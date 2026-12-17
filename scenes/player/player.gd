@@ -20,6 +20,12 @@ var _phase := "observe"
 var _hold := 0.0
 var _self_from := Vector3.ZERO
 var _elapsed := 0.0
+var _stopped_z := 1000.0
+var _other_stopped_z := 1000.0
+var _focus: Node3D
+var _prompt: Label
+const INTERACT_RAY := 10.0
+const INTERACT_MASK := 5
 
 
 func is_local_owner() -> bool:
@@ -56,6 +62,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if is_local_owner() and not Session.drive and not Session.watch:
+		_update_focus()
+		if Input.is_action_just_pressed("interact"):
+			_try_interact()
 	if _anim == null:
 		return
 	var clip := "idle"
@@ -120,10 +130,11 @@ func _drive_probe() -> void:
 		_fail_probe_after(10.0, "drive waiting for both players, seen=%d" % _seen_players)
 		return
 	var moved := global_position.distance_to(_self_from)
+	_stopped_z = minf(_stopped_z, global_position.z)
 	if moved > 0.8:
 		_hold += get_physics_process_delta_time()
 	if _hold > 1.0:
-		_finish_probe("OK seen=%d moved=%.2f" % [_seen_players, moved])
+		_finish_probe("OK seen=%d moved=%.2f stopped_z=%.2f" % [_seen_players, moved, _stopped_z])
 		return
 	_fail_probe_after(15.0, "drive seen=%d moved=%.2f" % [_seen_players, moved])
 
@@ -141,6 +152,7 @@ func _watch_probe() -> void:
 				_other_origin = other.global_position
 				_have_other_origin = true
 			_other_moved = maxf(_other_moved, other.global_position.distance_to(_other_origin))
+			_other_stopped_z = minf(_other_stopped_z, other.global_position.z)
 		if _seen_players >= 2 and _other_moved > 0.8 and others.is_empty():
 			_phase = "solo"
 			_self_from = global_position
@@ -151,8 +163,8 @@ func _watch_probe() -> void:
 	var self_moved := global_position.distance_to(_self_from)
 	if self_moved > 1.0:
 		_finish_probe(
-			"OK seen=%d other_moved=%.2f remaining=%d self_moved=%.2f"
-			% [_seen_players, _other_moved, get_tree().get_nodes_in_group("player").size(), self_moved]
+			"OK seen=%d other_moved=%.2f remaining=%d self_moved=%.2f other_stopped_z=%.2f"
+			% [_seen_players, _other_moved, get_tree().get_nodes_in_group("player").size(), self_moved, _other_stopped_z]
 		)
 		return
 	_fail_probe_after(20.0, "watch solo seen=%d self_moved=%.2f" % [_seen_players, self_moved])
@@ -171,14 +183,63 @@ func _finish_probe(line: String) -> void:
 	get_tree().quit(0 if line.begins_with("OK") else 1)
 
 
+func _update_focus() -> void:
+	_focus = _ray_interactable()
+	if _prompt == null:
+		return
+	if _focus != null and _focus.can_reach(global_position):
+		_prompt.text = "[E] %s" % str(_focus.get("prompt_text"))
+		_prompt.visible = true
+	else:
+		_prompt.visible = false
+		_focus = null
+
+
+func _try_interact() -> void:
+	if _focus == null or not _focus.can_reach(global_position):
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_focus.apply_interact_for_test(maxi(owner_peer_id, 2), global_position)
+		return
+	_focus.request_interact.rpc_id(1)
+
+
+func _ray_interactable() -> Node3D:
+	if not has_node("CameraRig/SpringArm3D/Camera3D"):
+		return null
+	var camera := $CameraRig/SpringArm3D/Camera3D as Camera3D
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return null
+	var from := camera.global_position
+	var to := from - camera.global_transform.basis.z * INTERACT_RAY
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = INTERACT_MASK
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var node := hit.collider as Node
+	while node != null:
+		if node.is_in_group("interactable"):
+			return node as Node3D
+		node = node.get_parent()
+	return null
+
+
 func _add_hint() -> void:
 	if not is_local_owner() or DisplayServer.get_name() == "headless":
 		return
 	var layer := CanvasLayer.new()
 	var label := Label.new()
 	label.position = Vector2(12, 12)
-	label.text = "WASD move    Shift sprint    Space jump    Mouse look    Esc frees the mouse    Peer %d" % owner_peer_id
+	label.text = "WASD move    Shift sprint    Space jump    E interact    Mouse look    Esc frees the mouse    Peer %d" % owner_peer_id
 	layer.add_child(label)
+	_prompt = Label.new()
+	_prompt.position = Vector2(12, 40)
+	_prompt.visible = false
+	layer.add_child(_prompt)
 	add_child(layer)
 
 

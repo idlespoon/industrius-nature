@@ -14,6 +14,8 @@ func _run() -> void:
 	_test_movement()
 	_test_launch()
 	_test_player_scene()
+	await _test_collision()
+	await _test_interaction()
 	var results := ProjectSettings.globalize_path("res://").path_join("tests/results")
 	DirAccess.make_dir_recursive_absolute(results)
 	var line := "OK" if _failures == 0 else "FAIL %d" % _failures
@@ -106,6 +108,83 @@ func _test_player_scene() -> void:
 		var pose_mid := skeleton.get_bone_pose_rotation(foot)
 		_check(pose_start.angle_to(pose_mid) > 0.01, "walk clip moves the skeleton")
 	player.free()
+
+
+func _test_collision() -> void:
+	var player: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	_check(player.collision_layer == 2, "player is on the players layer")
+	_check((player.collision_mask & 1) != 0, "player collides with the world layer")
+	_check((player.collision_mask & 2) != 0, "player collides with other players")
+	var world: Node3D = load("res://scenes/world/test_range.tscn").instantiate()
+	root.add_child(world)
+	var ground := world.get_node("Ground") as StaticBody3D
+	_check(ground.collision_layer == 1 and ground.collision_mask == 0, "ground is world geometry")
+	var wall := world.get_node_or_null("Solids/LaneWall") as StaticBody3D
+	_check(wall != null and wall.collision_layer == 1 and wall.collision_mask == 0, "lane wall is world geometry")
+	var crates := 0
+	for child in world.get_node("Solids").get_children():
+		if str(child.name).begins_with("Crate") and child is StaticBody3D and (child as StaticBody3D).collision_layer == 1:
+			crates += 1
+	_check(crates == 3, "solid crates are on the world layer")
+	player.position = Vector3(0, 0.15, 3)
+	player._wish = Vector2(0, -1)
+	world.add_child(player)
+	for _frame in 8:
+		await physics_frame
+	for _frame in 150:
+		await physics_frame
+	_check(
+		player.global_position.z > 0.95 and player.global_position.z < 1.5,
+		"player stops on the solid wall at z=%.2f" % player.global_position.z
+	)
+	var standing: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	standing.position = Vector3(4, 0.15, 2.4)
+	world.add_child(standing)
+	var walker: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	walker.position = Vector3(4, 0.15, 4.4)
+	walker._wish = Vector2(0, -1)
+	world.add_child(walker)
+	for _frame in 8:
+		await physics_frame
+	for _frame in 120:
+		await physics_frame
+	_check(
+		walker.global_position.z > standing.global_position.z + 0.5,
+		"players do not pass through each other, walker z=%.2f standing z=%.2f" % [walker.global_position.z, standing.global_position.z]
+	)
+	world.free()
+
+
+func _test_interaction() -> void:
+	var world: Node3D = load("res://scenes/world/test_range.tscn").instantiate()
+	root.add_child(world)
+	await process_frame
+	var switch: Node3D = world.get_node_or_null("TestSwitch") as Node3D
+	_check(switch != null and switch.is_in_group("interactable"), "test switch is an interactable")
+	_check(str(switch.get("prompt_text")) != "", "interactable exposes a prompt")
+	_check(switch.can_reach(switch.global_position + Vector3(0.0, 0.0, 1.0)), "nearby player is in range")
+	_check(not switch.can_reach(switch.global_position + Vector3(0.0, 0.0, 8.0)), "distant player is out of range")
+	_check(not switch.apply_interact_for_test(1, switch.global_position), "server peer cannot interact")
+	_check(not switch.apply_interact_for_test(4, switch.global_position + Vector3(0.0, 0.0, 8.0)), "out of range interact is rejected")
+	_check(switch.apply_interact_for_test(4, switch.global_position + Vector3(0.0, 0.0, 1.0)), "in-range interact toggles on")
+	_check(bool(switch.get("active")), "switch becomes active after interact")
+	_check(switch.apply_interact_for_test(4, switch.global_position + Vector3(0.0, 0.0, 1.0)), "second interact toggles off")
+	_check(not bool(switch.get("active")), "switch becomes inactive after second interact")
+	var player: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	player.owner_peer_id = 4
+	player.position = switch.position + Vector3(0.0, 0.15, 1.6)
+	world.add_child(player)
+	player.get_node("CameraRig").rotation.y = 0.0
+	player.get_node("CameraRig").pitch = -0.15
+	player.get_node("CameraRig/SpringArm3D").rotation.x = -0.15
+	for _frame in 4:
+		await physics_frame
+	var focused: Node3D = player._ray_interactable()
+	_check(focused == switch, "camera ray focuses the test switch")
+	player._focus = focused
+	player._try_interact()
+	_check(bool(switch.get("active")), "local interact path toggles the switch")
+	world.free()
 
 
 func _check(condition: bool, message: String) -> void:

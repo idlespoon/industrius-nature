@@ -45,7 +45,7 @@ func _run() -> void:
 		waited += 0.1
 
 	var errors: PackedStringArray = []
-	if not _has(drive_text, "seen", 2.0) or _num(drive_text, "moved") <= 0.8 or not drive_text.begins_with("OK"):
+	if not _has(drive_text, "seen", 2.0) or _num(drive_text, "moved") <= 0.8 or _num(drive_text, "stopped_z") < 0.95 or not drive_text.begins_with("OK"):
 		errors.append("drive: %s" % drive_text)
 	if (
 		not watch_text.begins_with("OK")
@@ -53,6 +53,7 @@ func _run() -> void:
 		or _num(watch_text, "other_moved") <= 0.8
 		or not is_equal_approx(_num(watch_text, "remaining"), 1.0)
 		or _num(watch_text, "self_moved") < 0.9
+		or _num(watch_text, "other_stopped_z") < 0.95
 	):
 		errors.append("watch: %s" % watch_text)
 	if (
@@ -63,6 +64,7 @@ func _run() -> void:
 		or not is_equal_approx(_num(server_text, "present"), 1.0)
 		or _num(server_text, "moved_gone") <= 0.8
 		or _num(server_text, "moved_remaining") < 0.5
+		or _num(server_text, "stopped_z") < 0.95
 	):
 		errors.append("server: %s" % server_text)
 

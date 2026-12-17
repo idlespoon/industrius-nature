@@ -7,8 +7,20 @@ var _travel := {}
 var _after_origin := {}
 var _after_travel := {}
 var _max_present := 0
+var _stopped_z := 1000.0
 var _reported := false
 
+
+const WORLD_LAYER := 1
+const LANE_WALL_AT := Vector3(2, 1.1, 0.6)
+const LANE_WALL_SIZE := Vector3(12, 2.2, 0.4)
+const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
+const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
+const _CRATES: Array[Dictionary] = [
+	{"at": Vector3(-6.2, 0.55, -8.2), "size": Vector3(1.1, 1.1, 1.1)},
+	{"at": Vector3(-4.8, 0.45, -8.6), "size": Vector3(0.9, 0.9, 0.9)},
+	{"at": Vector3(8.4, 0.6, 5.5), "size": Vector3(1.2, 1.2, 1.2)},
+]
 
 const _PROPS: Array[Dictionary] = [
 	{"path": "res://art/props/tree_default.glb", "at": Vector3(12, 0, 4), "scale": 2.2},
@@ -30,6 +42,8 @@ const _PROPS: Array[Dictionary] = [
 
 func _ready() -> void:
 	_dress_range()
+	_build_solids()
+	_build_switch()
 	$OverviewCamera.look_at(Vector3.ZERO)
 	if Session.mode == "server":
 		var err := Session.start_server()
@@ -39,7 +53,7 @@ func _ready() -> void:
 			return
 		Session.write_report("LISTENING")
 		return
-	if not multiplayer.is_server():
+	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
 		$Spawner.request_spawn.rpc_id(1)
 
 
@@ -57,6 +71,7 @@ func _process(delta: float) -> void:
 		if not _origin.has(peer_id):
 			_origin[peer_id] = body.global_position
 		_travel[peer_id] = maxf(float(_travel.get(peer_id, 0.0)), body.global_position.distance_to(_origin[peer_id]))
+		_stopped_z = minf(_stopped_z, body.global_position.z)
 	var gone := 0
 	var moved_gone := 0.0
 	for peer_id in _ever.keys():
@@ -74,8 +89,8 @@ func _process(delta: float) -> void:
 				_after_origin[peer_id] = body.global_position
 			_after_travel[peer_id] = body.global_position.distance_to(_after_origin[peer_id])
 			moved_remaining = maxf(moved_remaining, float(_after_travel[peer_id]))
-	var summary := "seen=%d max_present=%d disconnects=%d present=%d moved_gone=%.2f moved_remaining=%.2f" % [
-		_ever.size(), _max_present, gone, players.size(), moved_gone, moved_remaining
+	var summary := "seen=%d max_present=%d disconnects=%d present=%d moved_gone=%.2f moved_remaining=%.2f stopped_z=%.2f" % [
+		_ever.size(), _max_present, gone, players.size(), moved_gone, moved_remaining, _stopped_z
 	]
 	var passed := (
 		_ever.size() >= 2
@@ -107,3 +122,44 @@ func _dress_range() -> void:
 		var prop_scale := float(spec.scale)
 		prop.scale = Vector3.ONE * prop_scale
 		dressing.add_child(prop)
+
+
+func _build_solids() -> void:
+	var solids := Node3D.new()
+	solids.name = "Solids"
+	add_child(solids)
+	solids.add_child(_solid_box("LaneWall", LANE_WALL_AT, LANE_WALL_SIZE, Color(0.42, 0.3, 0.18)))
+	var crate_index := 0
+	for spec: Dictionary in _CRATES:
+		crate_index += 1
+		solids.add_child(_solid_box("Crate%d" % crate_index, spec.at, spec.size, Color(0.5, 0.34, 0.16)))
+
+
+func _build_switch() -> void:
+	var switch := SWITCH_SCENE.instantiate()
+	switch.name = "TestSwitch"
+	switch.position = SWITCH_AT
+	add_child(switch)
+
+
+func _solid_box(node_name: String, at: Vector3, box_size: Vector3, color: Color) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = WORLD_LAYER
+	body.collision_mask = 0
+	body.position = at
+	var shape := CollisionShape3D.new()
+	shape.name = "Shape"
+	var box := BoxShape3D.new()
+	box.size = box_size
+	shape.shape = box
+	body.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = box_size
+	mesh.mesh = box_mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material_override = material
+	body.add_child(mesh)
+	return body

@@ -24,3 +24,9 @@ Session="*res://net/session.gd"
 
 window/size/viewport_width=960
 window/size/viewport_height=540
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="players"
+3d_physics/layer_3="interact"
