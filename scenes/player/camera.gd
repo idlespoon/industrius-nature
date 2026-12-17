@@ -1,0 +1,39 @@
+extends Node3D
+
+@export var sensitivity := 0.0025
+@export var min_pitch := -0.6
+@export var max_pitch := 0.4
+
+var pitch := -0.2
+
+@onready var _arm: SpringArm3D = $SpringArm3D
+
+
+func _ready() -> void:
+	_arm.rotation.x = pitch
+	var player := get_parent()
+	if not player.is_local_owner():
+		set_process_unhandled_input(false)
+		return
+	_arm.add_excluded_object(player.get_rid())
+	if DisplayServer.get_name() == "headless":
+		set_process_unhandled_input(false)
+		return
+	$SpringArm3D/Camera3D.current = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * sensitivity)
+		pitch = clampf(pitch - event.relative.y * sensitivity, min_pitch, max_pitch)
+		_arm.rotation.x = pitch
+
+
+func yaw() -> float:
+	return rotation.y

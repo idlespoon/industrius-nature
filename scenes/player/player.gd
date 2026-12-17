@@ -1,0 +1,242 @@
+extends CharacterBody3D
+
+const Movement = preload("res://net/movement.gd")
+
+@export var locomotion := 0
+
+var owner_peer_id := 0
+
+var _wish := Vector2.ZERO
+var _yaw := 0.0
+var _jump := false
+var _sprint := false
+var _jump_latch := 0.0
+var _anim: AnimationPlayer
+var _seen_players := 0
+var _have_other_origin := false
+var _other_origin := Vector3.ZERO
+var _other_moved := 0.0
+var _phase := "observe"
+var _hold := 0.0
+var _self_from := Vector3.ZERO
+var _elapsed := 0.0
+
+
+func is_local_owner() -> bool:
+	return owner_peer_id > 1 and owner_peer_id == multiplayer.get_unique_id()
+
+
+func _ready() -> void:
+	add_to_group("player")
+	floor_snap_length = 0.2
+	_self_from = global_position
+	_build_body()
+	_build_animations()
+	$CameraRig.position.y = 1.2
+	_add_hint()
+
+
+func _physics_process(delta: float) -> void:
+	_elapsed += delta
+	if multiplayer.is_server():
+		var result: Dictionary = Movement.step(velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta)
+		velocity = result.velocity
+		_yaw = float(result.yaw)
+		_jump = false
+		move_and_slide()
+		$Visual.rotation.y = _yaw
+		locomotion = int(result.locomotion)
+		return
+	if is_local_owner():
+		_send_local_input(delta)
+		if Session.drive:
+			_drive_probe()
+		elif Session.watch:
+			_watch_probe()
+
+
+func _process(_delta: float) -> void:
+	if _anim == null:
+		return
+	var clip := "idle"
+	if locomotion == 1:
+		clip = "walk"
+	elif locomotion == 2:
+		clip = "jump"
+	elif locomotion == 3:
+		clip = "run"
+	if _anim.current_animation != clip:
+		_anim.play(clip)
+
+
+@rpc("any_peer", "unreliable_ordered", "call_remote")
+func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
+		return
+	_wish = Movement.clamp_wish(wish_x, wish_y)
+	_sprint = sprint
+	_yaw = yaw
+	if jump:
+		_jump = true
+
+
+func _send_local_input(delta: float) -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	var sample := _read_input(delta)
+	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw())
+
+
+func _sample_yaw() -> float:
+	if Session.drive or Session.watch:
+		return 0.0
+	if has_node("CameraRig"):
+		return $CameraRig.yaw()
+	return 0.0
+
+
+func _read_input(delta: float) -> Vector4:
+	if Session.drive or (Session.watch and _phase == "solo"):
+		return Vector4(0.0, -1.0, 0.0, 0.0)
+	if Session.watch:
+		return Vector4.ZERO
+	if Input.is_action_just_pressed("jump"):
+		_jump_latch = 0.12
+	var jump := _jump_latch > 0.0
+	_jump_latch = maxf(_jump_latch - delta, 0.0)
+	return Vector4(
+		Input.get_axis("move_left", "move_right"),
+		Input.get_axis("move_forward", "move_back"),
+		1.0 if jump else 0.0,
+		1.0 if Input.is_action_pressed("sprint") else 0.0
+	)
+
+
+func _drive_probe() -> void:
+	_seen_players = maxi(_seen_players, get_tree().get_nodes_in_group("player").size())
+	if _seen_players < 2:
+		_fail_probe_after(10.0, "drive waiting for both players, seen=%d" % _seen_players)
+		return
+	var moved := global_position.distance_to(_self_from)
+	if moved > 0.8:
+		_hold += get_physics_process_delta_time()
+	if _hold > 1.0:
+		_finish_probe("OK seen=%d moved=%.2f" % [_seen_players, moved])
+		return
+	_fail_probe_after(15.0, "drive seen=%d moved=%.2f" % [_seen_players, moved])
+
+
+func _watch_probe() -> void:
+	var others: Array[Node] = []
+	for node in get_tree().get_nodes_in_group("player"):
+		if node != self and is_instance_valid(node) and node.is_inside_tree():
+			others.append(node)
+	_seen_players = maxi(_seen_players, others.size() + 1)
+	if _phase == "observe":
+		if not others.is_empty():
+			var other := others[0] as Node3D
+			if not _have_other_origin:
+				_other_origin = other.global_position
+				_have_other_origin = true
+			_other_moved = maxf(_other_moved, other.global_position.distance_to(_other_origin))
+		if _seen_players >= 2 and _other_moved > 0.8 and others.is_empty():
+			_phase = "solo"
+			_self_from = global_position
+			_hold = 0.0
+		else:
+			_fail_probe_after(15.0, "watch seen=%d other_moved=%.2f others=%d" % [_seen_players, _other_moved, others.size()])
+		return
+	var self_moved := global_position.distance_to(_self_from)
+	if self_moved > 1.0:
+		_finish_probe(
+			"OK seen=%d other_moved=%.2f remaining=%d self_moved=%.2f"
+			% [_seen_players, _other_moved, get_tree().get_nodes_in_group("player").size(), self_moved]
+		)
+		return
+	_fail_probe_after(20.0, "watch solo seen=%d self_moved=%.2f" % [_seen_players, self_moved])
+
+
+func _fail_probe_after(limit: float, detail: String) -> void:
+	if Session.report_path.is_empty() or _elapsed < limit:
+		return
+	_finish_probe("FAIL " + detail)
+
+
+func _finish_probe(line: String) -> void:
+	if Session.report_path.is_empty():
+		return
+	Session.write_report(line)
+	get_tree().quit(0 if line.begins_with("OK") else 1)
+
+
+func _add_hint() -> void:
+	if not is_local_owner() or DisplayServer.get_name() == "headless":
+		return
+	var layer := CanvasLayer.new()
+	var label := Label.new()
+	label.position = Vector2(12, 12)
+	label.text = "WASD move    Shift sprint    Space jump    Mouse look    Esc frees the mouse    Peer %d" % owner_peer_id
+	layer.add_child(label)
+	add_child(layer)
+
+
+const _CHARACTER := preload("res://art/characters/character-medium.glb")
+const _CLIP_SCENES := {
+	"idle": preload("res://art/characters/idle.glb"),
+	"walk": preload("res://art/characters/walk.glb"),
+	"run": preload("res://art/characters/run.glb"),
+	"jump": preload("res://art/characters/jump.glb"),
+}
+const _CLIP_SOURCE_NAMES := {
+	"idle": "Idle",
+	"walk": "Walk",
+	"run": "Run",
+	"jump": "Jump",
+}
+const _SKINS: Array[Texture2D] = [
+	preload("res://art/skins/adventurer.png"),
+	preload("res://art/skins/skater-masculine.png"),
+]
+const _MODEL_SCALE := 0.48
+
+
+func _build_body() -> void:
+	var visual := $Visual as Node3D
+	var model := _CHARACTER.instantiate()
+	model.name = "Model"
+	model.scale = Vector3.ONE * _MODEL_SCALE
+	model.rotation.y = PI
+	visual.add_child(model)
+	var mesh := model.find_child("characterMedium", true, false) as MeshInstance3D
+	if mesh != null and mesh.get_active_material(0) is StandardMaterial3D:
+		var skin := mesh.get_active_material(0).duplicate() as StandardMaterial3D
+		skin.albedo_texture = _SKINS[absi(owner_peer_id) % _SKINS.size()]
+		skin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mesh.material_override = skin
+	var label := Label3D.new()
+	label.text = str(owner_peer_id)
+	label.position = Vector3(0, 2.05, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 48
+	label.outline_size = 8
+	visual.add_child(label)
+
+
+func _build_animations() -> void:
+	var model := $Visual.get_node("Model")
+	var player := AnimationPlayer.new()
+	player.name = "AnimationPlayer"
+	model.add_child(player)
+	var library := AnimationLibrary.new()
+	for clip_name: String in _CLIP_SCENES:
+		var donor := (_CLIP_SCENES[clip_name] as PackedScene).instantiate()
+		var source := donor.get_node("AnimationPlayer") as AnimationPlayer
+		var animation := source.get_animation(_CLIP_SOURCE_NAMES[clip_name]).duplicate()
+		animation.loop_mode = Animation.LOOP_LINEAR
+		library.add_animation(clip_name, animation)
+		donor.free()
+	player.add_animation_library("", library)
+	_anim = player
+	_anim.play("idle")

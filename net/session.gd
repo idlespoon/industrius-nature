@@ -1,0 +1,166 @@
+extends Node
+
+const DEFAULT_PORT := 7777
+const DEFAULT_ADDRESS := "127.0.0.1"
+
+signal client_connected
+signal client_failed(reason: String)
+
+var mode := "menu"
+var address := DEFAULT_ADDRESS
+var port := DEFAULT_PORT
+var drive := false
+var watch := false
+var report_path := ""
+
+var _peer: ENetMultiplayerPeer
+var _report_closed := false
+
+
+static func parse_args(args: PackedStringArray) -> Dictionary:
+	var parsed := {
+		"server": false,
+		"client": false,
+		"drive": false,
+		"watch": false,
+		"address": DEFAULT_ADDRESS,
+		"port": DEFAULT_PORT,
+		"result": "",
+		"window_x": -1,
+		"window_y": -1,
+	}
+	var index := 0
+	while index < args.size():
+		var token := str(args[index])
+		match token:
+			"--server":
+				parsed.server = true
+			"--client":
+				parsed.client = true
+			"--drive":
+				parsed.drive = true
+			"--watch":
+				parsed.watch = true
+			"--address", "--port", "--result", "--window-x", "--window-y":
+				index += 1
+				if index >= args.size():
+					break
+				var value := str(args[index])
+				match token:
+					"--address":
+						if not value.strip_edges().is_empty():
+							parsed.address = value.strip_edges()
+					"--port":
+						parsed.port = clampi(int(value), 1, 65535)
+					"--result":
+						parsed.result = value
+					"--window-x":
+						parsed.window_x = int(value)
+					"--window-y":
+						parsed.window_y = int(value)
+		index += 1
+	return parsed
+
+
+static func launch_mode(parsed: Dictionary, headless: bool) -> String:
+	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.client):
+		return "client"
+	if bool(parsed.server) or headless:
+		return "server"
+	return "menu"
+
+
+func apply(parsed: Dictionary) -> void:
+	address = str(parsed.address)
+	port = int(parsed.port)
+	drive = bool(parsed.drive)
+	watch = bool(parsed.watch)
+	report_path = str(parsed.result)
+
+
+func _ready() -> void:
+	_bind_key("move_forward", KEY_W)
+	_bind_key("move_back", KEY_S)
+	_bind_key("move_left", KEY_A)
+	_bind_key("move_right", KEY_D)
+	_bind_key("jump", KEY_SPACE)
+	_bind_key("sprint", KEY_SHIFT)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+func start_server() -> Error:
+	_clear_peer()
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_server(port, 8)
+	if err != OK:
+		_peer = null
+		return err
+	multiplayer.multiplayer_peer = _peer
+	print("Server listening on port %d" % port)
+	return OK
+
+
+func start_client() -> Error:
+	_clear_peer()
+	if address.strip_edges().is_empty():
+		return ERR_INVALID_PARAMETER
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_client(address, port)
+	if err != OK:
+		_peer = null
+		return err
+	multiplayer.multiplayer_peer = _peer
+	return OK
+
+
+func write_report(line: String) -> void:
+	var closes := line.begins_with("OK") or line.begins_with("FAIL")
+	if _report_closed:
+		return
+	if closes:
+		_report_closed = true
+	print(line)
+	if report_path.is_empty():
+		return
+	var file := FileAccess.open(report_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Could not write %s" % report_path)
+		return
+	file.store_string(line)
+
+
+func _clear_peer() -> void:
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	multiplayer.multiplayer_peer = null
+
+
+func _on_connected_to_server() -> void:
+	client_connected.emit()
+
+
+func _on_connection_failed() -> void:
+	client_failed.emit("connection failed")
+
+
+func _on_server_disconnected() -> void:
+	if mode != "client":
+		return
+	write_report("FAIL server disconnected")
+	client_failed.emit("server disconnected")
+	if not report_path.is_empty():
+		get_tree().quit(1)
+
+
+func _bind_key(action: String, keycode: Key) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey and event.physical_keycode == keycode:
+			return
+	var key := InputEventKey.new()
+	key.physical_keycode = keycode
+	InputMap.action_add_event(action, key)
