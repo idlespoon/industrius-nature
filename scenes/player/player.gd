@@ -28,14 +28,25 @@ var inventory := InventoryGrid.new()
 var credits := 0
 var hotbar: Array[String] = ["", "", "", "", ""]
 var trade_offer: Array[String] = []
+var equipped_uid := ""
+var level := 1
+var xp := 0
+var strength := 1
+var endurance := 1
+var magazine := 0
+var _health: Health
 var _inv_ui: CanvasLayer
 var _trade_ui: CanvasLayer
+var _hud: CanvasLayer
 var _open_container_path := NodePath()
 var _trading := false
+var _attack_cd := 0.0
+var _respawn_at := Vector3.ZERO
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
 const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
+const HudScript = preload("res://scenes/ui/hud.gd")
 
 
 func is_local_owner() -> bool:
@@ -46,7 +57,13 @@ func _ready() -> void:
 	add_to_group("player")
 	floor_snap_length = 0.2
 	_self_from = global_position
-	inventory.setup(6, 4, "player_%d" % owner_peer_id)
+	_respawn_at = global_position
+	inventory.setup(8, 5, "player_%d" % owner_peer_id)
+	_health = Health.new()
+	_health.name = "Health"
+	add_child(_health)
+	_health.setup(100.0)
+	_health.died.connect(_on_player_died)
 	_build_body()
 	_build_animations()
 	$CameraRig.position.y = 1.2
@@ -57,20 +74,24 @@ func _ready() -> void:
 		credits = Economy.credits_of(owner_peer_id)
 		call_deferred("_push_inventory")
 		call_deferred("_push_credits")
+		call_deferred("_push_stats")
 	if is_local_owner():
 		_setup_inventory_ui()
+		_setup_hud()
 
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
+	_attack_cd = maxf(0.0, _attack_cd - delta)
 	if multiplayer.is_server():
-		var result: Dictionary = Movement.step(velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta)
-		velocity = result.velocity
-		_yaw = float(result.yaw)
-		_jump = false
-		move_and_slide()
-		$Visual.rotation.y = _yaw
-		locomotion = int(result.locomotion)
+		if _health and _health.alive:
+			var result: Dictionary = Movement.step(velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta)
+			velocity = result.velocity
+			_yaw = float(result.yaw)
+			_jump = false
+			move_and_slide()
+			$Visual.rotation.y = _yaw
+			locomotion = int(result.locomotion)
 		return
 	if is_local_owner():
 		_send_local_input(delta)
@@ -89,6 +110,15 @@ func _process(_delta: float) -> void:
 			_toggle_inventory()
 		if Input.is_action_just_pressed("trade"):
 			_try_start_trade()
+		if Input.is_action_just_pressed("attack") and (_inv_ui == null or not _inv_ui.visible):
+			request_attack.rpc_id(1)
+		if Input.is_action_just_pressed("reload") and (_inv_ui == null or not _inv_ui.visible):
+			request_reload.rpc_id(1)
+		if Input.is_action_just_pressed("equip") and (_inv_ui == null or not _inv_ui.visible):
+			_equip_from_hotbar(0)
+		for i in 5:
+			if Input.is_action_just_pressed("hotbar_%d" % (i + 1)) and (_inv_ui == null or not _inv_ui.visible):
+				_equip_from_hotbar(i)
 	if _anim == null:
 		return
 	var clip := "idle"
@@ -306,6 +336,276 @@ func _toggle_inventory() -> void:
 func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("ration_pack", 2))
 	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
+	inventory.add_or_stack(Items.catalog().make_instance("primitive_axe", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("primitive_pickaxe", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("basic_melee", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("basic_firearm", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("ammo_ball", 18))
+	# Auto-equip axe for gathering out of the gate.
+	for uid in inventory.items.keys():
+		var item: ItemInstance = inventory.items[uid].item
+		if item.def_id == "primitive_axe":
+			equipped_uid = uid
+			hotbar[0] = uid
+			break
+
+
+func _setup_hud() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_hud = HudScript.new()
+	_hud.name = "HUD"
+	add_child(_hud)
+	_refresh_hud()
+
+
+func is_alive() -> bool:
+	return _health != null and _health.alive
+
+
+func equipped_tool_type() -> String:
+	var def := _equipped_def()
+	return def.tool_type if def else ""
+
+
+func _equipped_def() -> ItemDef:
+	if equipped_uid.is_empty():
+		return null
+	var item := inventory.get_item(equipped_uid)
+	if item == null:
+		return null
+	return Items.catalog().get_def(item.def_id)
+
+
+func server_grant_item(def_id: String, qty: int) -> bool:
+	if not multiplayer.is_server():
+		return false
+	var leftover: ItemInstance = inventory.add_or_stack(Items.catalog().make_instance(def_id, qty))
+	_push_inventory()
+	return leftover == null
+
+
+func server_add_xp(amount: int) -> void:
+	if not multiplayer.is_server() or amount <= 0:
+		return
+	xp += amount
+	while level < 10 and xp >= GameData.xp_to_reach(level + 1):
+		level += 1
+		strength += 1
+		endurance += 1
+		_health.max_health = 100.0 + float(endurance) * 10.0
+		_health.current = _health.max_health
+		AudioHooks.play_ui("level_up")
+	_push_stats()
+
+
+func server_receive_damage(amount: float, source_id: int) -> void:
+	if not multiplayer.is_server() or not is_alive():
+		return
+	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
+	_health.apply_damage(mitigated, source_id)
+	_push_stats()
+
+
+func _on_player_died() -> void:
+	if not multiplayer.is_server():
+		return
+	await get_tree().create_timer(2.0).timeout
+	global_position = _respawn_at
+	_health.setup(_health.max_health, _health.resistance)
+	_push_stats()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_attack() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not is_alive() or _attack_cd > 0.0:
+		return
+	var def := _equipped_def()
+	if def == null or def.damage <= 0.0:
+		return
+	_attack_cd = def.attack_cooldown
+	AudioHooks.play("weapon_attack", global_position)
+	if def.equip_slot == "firearm":
+		if magazine <= 0:
+			return
+		magazine -= 1
+		_hitscan(def)
+		_push_stats()
+		return
+	_melee_hit(def)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_reload() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var def := _equipped_def()
+	if def == null or def.magazine_size <= 0 or def.ammo_def.is_empty():
+		return
+	var need := def.magazine_size - magazine
+	if need <= 0:
+		return
+	var available := inventory.count_def(def.ammo_def)
+	var take := mini(need, available)
+	if take <= 0:
+		return
+	_consume_ammo(def.ammo_def, take)
+	magazine += take
+	_push_inventory()
+	_push_stats()
+
+
+func _melee_hit(def: ItemDef) -> void:
+	var origin := global_position + Vector3(0, 1.0, 0)
+	var forward := -global_transform.basis.z
+	# Prefer facing from visual yaw.
+	forward = Vector3(sin(_yaw), 0.0, cos(_yaw)) * -1.0 if absf(_yaw) > 0.0 else forward
+	forward = Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if not (node is Node3D) or not node.has_method("server_receive_damage"):
+			continue
+		var to_e: Vector3 = (node as Node3D).global_position - global_position
+		if to_e.length() > def.range_m:
+			continue
+		if forward.dot(to_e.normalized()) < 0.35:
+			continue
+		node.server_receive_damage(def.damage + float(strength), owner_peer_id)
+		return
+	for node2 in get_tree().get_nodes_in_group("resource_node"):
+		if node2.has_method("_try_harvest") and node2.can_reach(global_position):
+			node2._try_harvest(owner_peer_id)
+			return
+
+
+func _hitscan(def: ItemDef) -> void:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var from := global_position + Vector3(0, 1.2, 0)
+	var dir := Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * def.range_m)
+	query.collision_mask = 2
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider: Node = hit.collider
+	while collider:
+		if collider.is_in_group("enemy") and collider.has_method("server_receive_damage"):
+			collider.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
+			return
+		collider = collider.get_parent()
+
+
+func _consume_ammo(def_id: String, amount: int) -> void:
+	var left := amount
+	for uid in inventory.items.keys():
+		if left <= 0:
+			break
+		var item: ItemInstance = inventory.items[uid].item
+		if item.def_id != def_id:
+			continue
+		var take := mini(left, item.quantity)
+		item.quantity -= take
+		left -= take
+		if item.quantity <= 0:
+			inventory.remove(uid)
+
+
+func _equip_from_hotbar(slot: int) -> void:
+	if slot < 0 or slot >= hotbar.size():
+		return
+	var uid := hotbar[slot]
+	if uid.is_empty():
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		equipped_uid = uid
+		_refresh_hud()
+		return
+	request_equip.rpc_id(1, uid)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_equip(uid: String) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if inventory.get_item(uid) == null:
+		return
+	equipped_uid = uid
+	var def := _equipped_def()
+	if def and def.magazine_size > 0:
+		magazine = mini(magazine, def.magazine_size)
+	_push_stats()
+	sync_equipment.rpc(equipped_uid)
+
+
+@rpc("authority", "reliable", "call_local")
+func sync_equipment(uid: String) -> void:
+	equipped_uid = uid
+
+
+func _push_stats() -> void:
+	if not multiplayer.is_server():
+		return
+	var need := GameData.xp_to_reach(mini(level + 1, 10))
+	var def := _equipped_def()
+	var payload := {
+		"hp": _health.current if _health else 100.0,
+		"max_hp": _health.max_health if _health else 100.0,
+		"level": level,
+		"xp": xp,
+		"xp_need": need,
+		"equip": def.display_name if def else "",
+		"ammo": magazine,
+		"mag": def.magazine_size if def else 0,
+		"strength": strength,
+		"endurance": endurance,
+		"equipped_uid": equipped_uid,
+	}
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		receive_stats.rpc_id(owner_peer_id, payload)
+	sync_equipment.rpc(equipped_uid)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_stats(data: Dictionary) -> void:
+	level = int(data.get("level", level))
+	xp = int(data.get("xp", xp))
+	strength = int(data.get("strength", strength))
+	endurance = int(data.get("endurance", endurance))
+	magazine = int(data.get("ammo", magazine))
+	equipped_uid = str(data.get("equipped_uid", equipped_uid))
+	if _health:
+		_health.current = float(data.get("hp", _health.current))
+		_health.max_health = float(data.get("max_hp", _health.max_health))
+	_refresh_hud_from(data)
+
+
+func _refresh_hud() -> void:
+	if _hud == null:
+		return
+	var def := _equipped_def()
+	_hud.apply({
+		"hp": _health.current if _health else 100.0,
+		"max_hp": _health.max_health if _health else 100.0,
+		"level": level,
+		"xp": xp,
+		"xp_need": GameData.xp_to_reach(mini(level + 1, 10)),
+		"equip": def.display_name if def else "",
+		"ammo": magazine,
+		"mag": def.magazine_size if def else 0,
+	})
+
+
+func _refresh_hud_from(data: Dictionary) -> void:
+	if _hud:
+		_hud.apply(data)
 
 
 func _push_inventory() -> void:

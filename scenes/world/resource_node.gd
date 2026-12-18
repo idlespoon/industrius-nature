@@ -1,0 +1,139 @@
+extends Node3D
+
+@export var resource_id := "tree"
+@export var prompt_text := "Harvest"
+@export var max_range := 3.0
+
+var durability := 100.0
+var depleted := false
+var _busy := false
+var _mesh: MeshInstance3D
+var _material: StandardMaterial3D
+var _respawn_left := 0.0
+
+
+func _ready() -> void:
+	add_to_group("interactable")
+	add_to_group("resource_node")
+	_mesh = get_node_or_null("Mesh") as MeshInstance3D
+	if _mesh != null:
+		_material = StandardMaterial3D.new()
+		_mesh.material_override = _material
+	_reset_from_def()
+
+
+func _process(delta: float) -> void:
+	if not multiplayer.is_server() or not depleted:
+		return
+	_respawn_left -= delta
+	if _respawn_left <= 0.0:
+		_respawn()
+
+
+func can_reach(from_position: Vector3) -> bool:
+	return global_position.distance_to(from_position) <= max_range
+
+
+func focus_point() -> Vector3:
+	return global_position + Vector3(0.0, 1.0, 0.0)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_interact() -> void:
+	if not multiplayer.is_server():
+		return
+	_try_harvest(multiplayer.get_remote_sender_id())
+
+
+func apply_interact_for_test(peer_id: int, from_position: Vector3) -> bool:
+	if peer_id <= 1 or not can_reach(from_position):
+		return false
+	return _try_harvest(peer_id)
+
+
+func _try_harvest(peer_id: int) -> bool:
+	if depleted or _busy:
+		return false
+	var player := _player_for(peer_id)
+	if player == null or not can_reach(player.global_position):
+		return false
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if def == null:
+		return false
+	if not def.required_tool.is_empty():
+		if not player.has_method("equipped_tool_type") or str(player.equipped_tool_type()) != def.required_tool:
+			return false
+	_busy = true
+	durability = maxf(0.0, durability - def.hit_damage)
+	_sync_state()
+	var qty := randi_range(def.yield_min, def.yield_max)
+	var granted := false
+	if player.has_method("server_grant_item"):
+		granted = player.server_grant_item(def.yield_def_id, qty)
+	if not granted:
+		_spawn_drop(def.yield_def_id, qty)
+	if player.has_method("server_add_xp"):
+		player.server_add_xp(def.xp_reward)
+	if durability <= 0.0:
+		_deplete(def)
+	_busy = false
+	return true
+
+
+func _deplete(def: ResourceDef) -> void:
+	depleted = true
+	_respawn_left = def.respawn_sec
+	visible = false
+	if has_node("Body"):
+		$Body.collision_layer = 0
+	if not def.loot_table_id.is_empty():
+		var table: LootTable = GameData.get_loot(def.loot_table_id)
+		if table:
+			for drop in table.roll():
+				_spawn_drop(str(drop.def_id), int(drop.quantity))
+	_sync_state()
+
+
+func _respawn() -> void:
+	_reset_from_def()
+	visible = true
+	if has_node("Body"):
+		$Body.collision_layer = 5
+	_sync_state()
+
+
+func _reset_from_def() -> void:
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if def == null:
+		return
+	durability = def.max_durability
+	depleted = false
+	prompt_text = "Harvest %s" % def.display_name
+	if _material:
+		_material.albedo_color = def.color
+
+
+func _spawn_drop(def_id: String, qty: int) -> void:
+	var spawner := get_tree().get_first_node_in_group("world_item_spawner")
+	if spawner and spawner.has_method("spawn_item"):
+		spawner.spawn_item(def_id, qty, global_position + Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6)))
+
+
+func _sync_state() -> void:
+	sync_resource.rpc(durability, depleted, visible)
+
+
+@rpc("authority", "reliable", "call_local")
+func sync_resource(current: float, is_depleted: bool, is_visible: bool) -> void:
+	durability = current
+	depleted = is_depleted
+	visible = is_visible
+	if has_node("Body"):
+		$Body.collision_layer = 0 if depleted else 5
+
+
+func _player_for(peer_id: int) -> Node:
+	for node in get_tree().get_nodes_in_group("player"):
+		if int(node.get("owner_peer_id")) == peer_id:
+			return node
+	return null

@@ -21,6 +21,8 @@ config/icon="res://icon.svg"
 Session="*res://net/session.gd"
 ItemCatalog="*res://items/item_catalog.gd"
 Economy="*res://net/economy.gd"
+GameData="*res://game/game_data.gd"
+AudioHooks="*res://game/audio_hooks.gd"
 
 [display]
 

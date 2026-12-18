@@ -248,9 +248,9 @@ func _on_grid_input(event: InputEvent, wrap: Control) -> void:
 
 
 func _click_cell(is_player: bool, grid: InventoryGrid, x: int, y: int, event: InputEvent) -> void:
-	var ctrl := event is InputEventWithModifiers and event.ctrl_pressed
-	var shift := event is InputEventWithModifiers and event.shift_pressed
-	var alt := event is InputEventWithModifiers and event.alt_pressed
+	var ctrl: bool = event is InputEventWithModifiers and event.ctrl_pressed
+	var shift: bool = event is InputEventWithModifiers and event.shift_pressed
+	var alt: bool = event is InputEventWithModifiers and event.alt_pressed
 	var uid := grid.cell(x, y)
 	if alt and is_player and not uid.is_empty():
 		hotbar_bind_requested.emit(0, uid)

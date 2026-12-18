@@ -1,0 +1,103 @@
+extends Node
+
+## Data-driven defs for resources, loot, and progression.
+
+var resources := {}
+var loot_tables := {}
+var xp_table: Array[int] = []
+
+
+func _ready() -> void:
+	_register_items()
+	_register_resources()
+	_register_loot()
+	_build_xp_table()
+
+
+func get_resource(id: String) -> ResourceDef:
+	return resources.get(id) as ResourceDef
+
+
+func get_loot(id: String) -> LootTable:
+	return loot_tables.get(id) as LootTable
+
+
+func xp_to_reach(level: int) -> int:
+	if level <= 1:
+		return 0
+	var idx := mini(level - 1, xp_table.size() - 1)
+	return xp_table[idx]
+
+
+func _build_xp_table() -> void:
+	xp_table.clear()
+	var total := 0
+	for level in range(1, 11):
+		total += 40 + level * 25
+		xp_table.append(total)
+
+
+func _register_items() -> void:
+	var catalog := Items.catalog()
+	for data in [
+		{"id": "wood", "display_name": "Wood", "category": "material", "width": 1, "height": 1, "weight": 0.5, "max_stack": 30, "color": [0.45, 0.3, 0.15, 1]},
+		{"id": "stone", "display_name": "Stone", "category": "material", "width": 1, "height": 1, "weight": 0.8, "max_stack": 30, "color": [0.55, 0.55, 0.5, 1]},
+		{"id": "iron_ore", "display_name": "Iron Ore", "category": "material", "width": 1, "height": 1, "weight": 1.0, "max_stack": 20, "color": [0.45, 0.35, 0.3, 1]},
+		{"id": "copper_ore", "display_name": "Copper Ore", "category": "material", "width": 1, "height": 1, "weight": 0.9, "max_stack": 20, "color": [0.7, 0.45, 0.2, 1]},
+		{"id": "primitive_axe", "display_name": "Primitive Axe", "category": "tool", "width": 1, "height": 2, "weight": 1.5, "max_stack": 1, "color": [0.5, 0.4, 0.2, 1], "equip_slot": "tool", "tool_type": "axe", "damage": 8, "attack_cooldown": 0.55, "range_m": 1.8},
+		{"id": "primitive_pickaxe", "display_name": "Primitive Pickaxe", "category": "tool", "width": 1, "height": 2, "weight": 1.6, "max_stack": 1, "color": [0.45, 0.45, 0.5, 1], "equip_slot": "tool", "tool_type": "pickaxe", "damage": 7, "attack_cooldown": 0.6, "range_m": 1.8},
+		{"id": "basic_melee", "display_name": "Basic Blade", "category": "weapon", "width": 1, "height": 2, "weight": 1.2, "max_stack": 1, "color": [0.7, 0.7, 0.75, 1], "equip_slot": "melee", "damage": 12, "attack_cooldown": 0.45, "range_m": 1.9},
+		{"id": "basic_firearm", "display_name": "Basic Sidearm", "category": "weapon", "width": 2, "height": 1, "weight": 1.4, "max_stack": 1, "color": [0.25, 0.25, 0.28, 1], "equip_slot": "firearm", "damage": 18, "attack_cooldown": 0.35, "range_m": 18.0, "ammo_def": "ammo_ball", "magazine_size": 6},
+		{"id": "ammo_ball", "display_name": "Lead Ball", "category": "ammo", "width": 1, "height": 1, "weight": 0.05, "max_stack": 40, "color": [0.6, 0.6, 0.55, 1]},
+		{"id": "wildlife_hide", "display_name": "Hide", "category": "material", "width": 2, "height": 1, "weight": 0.6, "max_stack": 10, "color": [0.55, 0.4, 0.25, 1]},
+		{"id": "scavenger_parts", "display_name": "Scavenged Parts", "category": "material", "width": 1, "height": 1, "weight": 0.35, "max_stack": 20, "color": [0.5, 0.55, 0.4, 1]},
+	]:
+		catalog.register_def(ItemDef.from_dict(data))
+
+
+func _register_resources() -> void:
+	for data in [
+		{"id": "tree", "display_name": "Tree", "category": "wood", "max_durability": 80, "required_tool": "axe",
+			"yield_def_id": "wood", "yield_min": 2, "yield_max": 4, "hit_damage": 20, "respawn_sec": 50, "xp_reward": 8,
+			"color": [0.2, 0.45, 0.18, 1], "loot_table_id": "tree_bonus"},
+		{"id": "rock", "display_name": "Rock", "category": "stone", "max_durability": 90, "required_tool": "pickaxe",
+			"yield_def_id": "stone", "yield_min": 2, "yield_max": 3, "hit_damage": 18, "respawn_sec": 55, "xp_reward": 8,
+			"color": [0.5, 0.5, 0.48, 1], "loot_table_id": ""},
+		{"id": "iron_deposit", "display_name": "Iron Deposit", "category": "ore", "max_durability": 120, "required_tool": "pickaxe",
+			"yield_def_id": "iron_ore", "yield_min": 1, "yield_max": 2, "hit_damage": 15, "respawn_sec": 70, "xp_reward": 12,
+			"color": [0.4, 0.32, 0.28, 1], "loot_table_id": ""},
+		{"id": "copper_deposit", "display_name": "Copper Deposit", "category": "ore", "max_durability": 110, "required_tool": "pickaxe",
+			"yield_def_id": "copper_ore", "yield_min": 1, "yield_max": 3, "hit_damage": 16, "respawn_sec": 65, "xp_reward": 11,
+			"color": [0.65, 0.4, 0.18, 1], "loot_table_id": ""},
+		{"id": "scrap_pile", "display_name": "Scrap Pile", "category": "scrap", "max_durability": 60, "required_tool": "",
+			"yield_def_id": "scrap_metal", "yield_min": 1, "yield_max": 3, "hit_damage": 20, "respawn_sec": 40, "xp_reward": 6,
+			"color": [0.55, 0.55, 0.58, 1], "loot_table_id": "scrap_bonus"},
+	]:
+		var def := ResourceDef.from_dict(data)
+		resources[def.id] = def
+
+
+func _register_loot() -> void:
+	loot_tables["tree_bonus"] = LootTable.from_dict({
+		"id": "tree_bonus",
+		"entries": [{"def_id": "wood", "min": 1, "max": 1, "chance": 0.25}],
+	})
+	loot_tables["scrap_bonus"] = LootTable.from_dict({
+		"id": "scrap_bonus",
+		"entries": [{"def_id": "scrap_metal", "min": 1, "max": 2, "chance": 0.35}],
+	})
+	loot_tables["wildlife"] = LootTable.from_dict({
+		"id": "wildlife",
+		"entries": [
+			{"def_id": "wildlife_hide", "min": 1, "max": 1, "chance": 0.8},
+			{"def_id": "ration_pack", "min": 1, "max": 1, "chance": 0.2},
+		],
+	})
+	loot_tables["scavenger"] = LootTable.from_dict({
+		"id": "scavenger",
+		"entries": [
+			{"def_id": "scavenger_parts", "min": 1, "max": 3, "chance": 1.0},
+			{"def_id": "ammo_ball", "min": 1, "max": 4, "chance": 0.45},
+			{"def_id": "scrap_metal", "min": 1, "max": 2, "chance": 0.5},
+		],
+	})

@@ -47,8 +47,12 @@ func load_defs_from_dict(data: Dictionary) -> void:
 		_defs[def.id] = def
 
 
-func _register(def: ItemDef) -> void:
+func register_def(def: ItemDef) -> void:
 	_defs[def.id] = def
+
+
+func _register(def: ItemDef) -> void:
+	register_def(def)
 
 
 func _register_defaults() -> void:

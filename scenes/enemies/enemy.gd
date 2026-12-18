@@ -1,0 +1,162 @@
+extends CharacterBody3D
+
+enum Kind { WILDLIFE, SCAVENGER }
+
+@export var kind := Kind.WILDLIFE
+@export var move_speed := 3.2
+@export var attack_damage := 8.0
+@export var attack_range := 1.7
+@export var attack_cooldown := 1.0
+@export var aggro_range := 10.0
+@export var leash_range := 18.0
+@export var loot_table_id := "wildlife"
+
+var health: Health
+var state := "idle"
+var _target: Node3D
+var _origin := Vector3.ZERO
+var _attack_cd := 0.0
+var _patrol_t := 0.0
+var _patrol_dir := Vector3.FORWARD
+var _mesh: MeshInstance3D
+
+
+func _ready() -> void:
+	add_to_group("enemy")
+	_origin = global_position
+	health = Health.new()
+	health.name = "Health"
+	add_child(health)
+	if kind == Kind.SCAVENGER:
+		health.setup(70.0, 0.05)
+		move_speed = 3.6
+		attack_damage = 10.0
+		loot_table_id = "scavenger"
+	else:
+		health.setup(45.0, 0.0)
+		loot_table_id = "wildlife"
+	health.died.connect(_on_died)
+	_mesh = MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.7, 1.4, 0.7)
+	_mesh.mesh = box
+	_mesh.position.y = 0.7
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.2, 0.15) if kind == Kind.WILDLIFE else Color(0.25, 0.35, 0.45)
+	_mesh.material_override = mat
+	add_child(_mesh)
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.4
+	shape.shape = cap
+	shape.position.y = 0.7
+	add_child(shape)
+	collision_layer = 2
+	collision_mask = 1
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server() or not health.alive:
+		return
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_update_ai(delta)
+	move_and_slide()
+	sync_enemy.rpc(global_position, state, health.current, health.alive)
+
+
+func _update_ai(delta: float) -> void:
+	_target = _nearest_player()
+	var dist_home := global_position.distance_to(_origin)
+	if _target == null:
+		state = "patrol" if kind == Kind.SCAVENGER else "idle"
+	else:
+		var dist := global_position.distance_to(_target.global_position)
+		if dist_home > leash_range:
+			state = "idle"
+			_target = null
+		elif dist <= attack_range:
+			state = "attack"
+		elif dist <= aggro_range:
+			state = "chase"
+		elif kind == Kind.SCAVENGER:
+			state = "patrol"
+		else:
+			state = "idle"
+	match state:
+		"idle":
+			velocity = Vector3(0, velocity.y, 0)
+		"patrol":
+			_patrol_t -= delta
+			if _patrol_t <= 0.0:
+				_patrol_t = randf_range(1.5, 3.0)
+				_patrol_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+			velocity = _patrol_dir * move_speed * 0.6
+			if global_position.distance_to(_origin) > 6.0:
+				_patrol_dir = (_origin - global_position).normalized()
+		"chase":
+			var to_t := (_target.global_position - global_position)
+			to_t.y = 0.0
+			velocity = to_t.normalized() * move_speed
+		"attack":
+			velocity = Vector3.ZERO
+			if _attack_cd <= 0.0 and _target:
+				_attack_cd = attack_cooldown
+				if _target.has_method("server_receive_damage"):
+					_target.server_receive_damage(attack_damage, 0)
+		_:
+			velocity = Vector3.ZERO
+	if not is_on_floor():
+		velocity.y -= 19.6 * delta
+	else:
+		velocity.y = -1.0
+
+
+func server_receive_damage(amount: float, source_peer: int) -> void:
+	if not multiplayer.is_server() or not health.alive:
+		return
+	health.apply_damage(amount, source_peer)
+
+
+func _on_died() -> void:
+	state = "dead"
+	velocity = Vector3.ZERO
+	var table: LootTable = GameData.get_loot(loot_table_id)
+	if table:
+		var spawner := get_tree().get_first_node_in_group("world_item_spawner")
+		for drop in table.roll():
+			if spawner and spawner.has_method("spawn_item"):
+				spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5)))
+	# Award XP to nearest player.
+	var killer := _nearest_player()
+	if killer and killer.has_method("server_add_xp"):
+		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
+	sync_enemy.rpc(global_position, state, 0.0, false)
+	await get_tree().create_timer(1.0).timeout
+	queue_free()
+
+
+func _nearest_player() -> Node3D:
+	var best: Node3D = null
+	var best_d := aggro_range
+	for node in get_tree().get_nodes_in_group("player"):
+		if not (node is Node3D):
+			continue
+		if node.has_method("is_alive") and not node.is_alive():
+			continue
+		var d := global_position.distance_to((node as Node3D).global_position)
+		if d <= best_d:
+			best_d = d
+			best = node
+	return best
+
+
+@rpc("authority", "reliable", "call_local")
+func sync_enemy(pos: Vector3, new_state: String, hp: float, is_alive: bool) -> void:
+	if not multiplayer.is_server():
+		global_position = pos
+	state = new_state
+	if health:
+		health.current = hp
+		health.alive = is_alive
+	visible = is_alive or state != "dead"

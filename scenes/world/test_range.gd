@@ -23,6 +23,16 @@ const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
 const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
 const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
 const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
+const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
+const ENEMY_SCRIPT := preload("res://scenes/enemies/enemy.gd")
+const _RESOURCES: Array[Dictionary] = [
+	{"id": "tree", "at": Vector3(-5, 0, 6)},
+	{"id": "tree", "at": Vector3(6, 0, 8)},
+	{"id": "rock", "at": Vector3(7, 0, 2)},
+	{"id": "iron_deposit", "at": Vector3(-8, 0, 4)},
+	{"id": "copper_deposit", "at": Vector3(9, 0, -2)},
+	{"id": "scrap_pile", "at": Vector3(3, 0, 6)},
+]
 const _LOOT: Array[Dictionary] = [
 	{"def_id": "wood_plank", "qty": 2, "at": Vector3(-1.2, 0.0, 4.2)},
 	{"def_id": "wrench", "qty": 1, "at": Vector3(1.5, 0.0, 4.0)},
@@ -57,6 +67,8 @@ func _ready() -> void:
 	_build_solids()
 	_build_switch()
 	_build_storage()
+	_build_resources()
+	_build_enemies()
 	$OverviewCamera.look_at(Vector3.ZERO)
 	if Session.mode == "server":
 		var err := Session.start_server()
@@ -287,6 +299,35 @@ func _seed_loot() -> void:
 		return
 	for spec: Dictionary in _LOOT:
 		spawner.spawn_item(str(spec.def_id), int(spec.qty), spec.at)
+
+
+func _build_resources() -> void:
+	var host := Node3D.new()
+	host.name = "Resources"
+	add_child(host)
+	for spec: Dictionary in _RESOURCES:
+		var node := RESOURCE_SCENE.instantiate()
+		node.resource_id = str(spec.id)
+		node.position = spec.at
+		host.add_child(node)
+
+
+func _build_enemies() -> void:
+	var host := Node3D.new()
+	host.name = "Enemies"
+	add_child(host)
+	var wildlife := CharacterBody3D.new()
+	wildlife.set_script(ENEMY_SCRIPT)
+	wildlife.kind = 0
+	wildlife.position = Vector3(-3, 0.15, 8)
+	wildlife.name = "Wildlife"
+	host.add_child(wildlife)
+	var scav := CharacterBody3D.new()
+	scav.set_script(ENEMY_SCRIPT)
+	scav.kind = 1
+	scav.position = Vector3(8, 0.15, -6)
+	scav.name = "Scavenger"
+	host.add_child(scav)
 
 
 func _solid_box(node_name: String, at: Vector3, box_size: Vector3, color: Color) -> StaticBody3D:
