@@ -27,6 +27,7 @@ func _place_window(parsed: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	Engine.max_fps = 60
+	get_window().content_scale_factor = Session.ui_scale
 	if int(parsed.window_x) < 0 or int(parsed.window_y) < 0:
 		return
 	DisplayServer.window_set_position(Vector2i(int(parsed.window_x), int(parsed.window_y)))

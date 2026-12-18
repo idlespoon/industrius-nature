@@ -1,0 +1,205 @@
+extends Control
+
+signal cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt: bool)
+signal cell_released(x: int, y: int, uid: String)
+signal cell_hovered(x: int, y: int, uid: String)
+
+var grid: InventoryGrid
+var cell_size := 32
+var selected_uid := ""
+var held_uid := ""
+var held_item: ItemInstance
+var equipped_uid := ""
+var trade_offer_uids: Array[String] = []
+var _hover := Vector2i(-1, -1)
+var _press_cell := Vector2i(-1, -1)
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_NONE
+	resized.connect(queue_redraw)
+
+
+func bind_grid(next_grid: InventoryGrid) -> void:
+	grid = next_grid
+	_fit_cell()
+	queue_redraw()
+
+
+func set_selection(uid: String, item: ItemInstance) -> void:
+	held_uid = uid
+	held_item = item
+	selected_uid = uid
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_fit_cell()
+
+
+func _fit_cell() -> void:
+	if grid == null:
+		return
+	var fit_x := int(size.x / maxf(1.0, float(grid.width)))
+	var fit_y := int(size.y / maxf(1.0, float(grid.height)))
+	if fit_x < 18 or fit_y < 18:
+		cell_size = 18
+	else:
+		cell_size = clampi(mini(fit_x, fit_y), 18, 72)
+	var compact := Vector2(grid.width * 18 + 2, grid.height * 18 + 2)
+	if custom_minimum_size.x < compact.x or custom_minimum_size.y < compact.y:
+		custom_minimum_size = compact
+
+
+func _gui_input(event: InputEvent) -> void:
+	if grid == null:
+		return
+	if event is InputEventMouseMotion:
+		var cell := _cell_at(event.position)
+		if cell != _hover:
+			_hover = cell
+			var uid := grid.cell(cell.x, cell.y) if cell.x >= 0 else ""
+			cell_hovered.emit(cell.x, cell.y, uid)
+			_update_tooltip(uid)
+			queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var cell := _cell_at(event.position)
+		if cell.x < 0:
+			return
+		var uid := grid.cell(cell.x, cell.y)
+		if event.pressed:
+			_press_cell = cell
+			cell_pressed.emit(cell.x, cell.y, uid, event.shift_pressed, event.ctrl_pressed, event.alt_pressed)
+		else:
+			cell_released.emit(cell.x, cell.y, uid)
+			_press_cell = Vector2i(-1, -1)
+		accept_event()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		var cell := _cell_at(event.position)
+		if cell.x < 0:
+			return
+		cell_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), false, true, false)
+		accept_event()
+
+
+func _cell_at(local: Vector2) -> Vector2i:
+	if grid == null or cell_size <= 0:
+		return Vector2i(-1, -1)
+	var x := int(local.x / cell_size)
+	var y := int(local.y / cell_size)
+	if x < 0 or y < 0 or x >= grid.width or y >= grid.height:
+		return Vector2i(-1, -1)
+	return Vector2i(x, y)
+
+
+func _update_tooltip(uid: String) -> void:
+	if grid == null or uid.is_empty():
+		tooltip_text = ""
+		return
+	var item := grid.get_item(uid)
+	if item == null:
+		tooltip_text = ""
+		return
+	var def: ItemDef = Items.catalog().get_def(item.def_id)
+	var size := item.footprint(Items.catalog())
+	var lines: PackedStringArray = []
+	lines.append(def.display_name if def else item.def_id)
+	lines.append("Quantity: %d" % item.quantity)
+	if def:
+		lines.append("Category: %s" % def.category)
+		lines.append("Size: %dx%d" % [size.x, size.y])
+		lines.append("Weight: %.2f  (stack %.2f)" % [def.weight, item.total_weight(Items.catalog())])
+		lines.append("Stack limit: %d" % def.max_stack)
+		if not def.tool_type.is_empty():
+			lines.append("Tool: %s" % def.tool_type)
+		if def.damage > 0.0:
+			lines.append("Damage: %.1f" % def.damage)
+		if not def.equip_slot.is_empty():
+			lines.append("Slot: %s" % def.equip_slot)
+	if item.rotated:
+		lines.append("Rotated")
+	tooltip_text = "\n".join(lines)
+
+
+func _draw() -> void:
+	if grid == null:
+		return
+	_fit_cell()
+	for y in grid.height:
+		for x in grid.width:
+			var rect := Rect2(x * cell_size, y * cell_size, cell_size - 1, cell_size - 1)
+			draw_rect(rect, Color(0.12, 0.13, 0.15))
+			draw_rect(rect, Color(0.28, 0.3, 0.34), false, 1.0)
+	if held_item != null and _hover.x >= 0:
+		_draw_preview()
+	for uid in grid.items.keys():
+		_draw_item(str(uid))
+
+
+func _draw_preview() -> void:
+	var size := held_item.footprint(Items.catalog())
+	var occupant := grid.cell(_hover.x, _hover.y)
+	var valid := false
+	if not occupant.is_empty():
+		var target := grid.get_item(occupant)
+		valid = grid.can_stack_with(held_item, target) and target.stack_room(Items.catalog()) > 0
+	else:
+		valid = grid.can_place(held_item, _hover.x, _hover.y, held_uid)
+	var color := Color(0.25, 0.75, 0.35, 0.35) if valid else Color(0.8, 0.2, 0.2, 0.35)
+	for oy in size.y:
+		for ox in size.x:
+			var rect := Rect2((_hover.x + ox) * cell_size, (_hover.y + oy) * cell_size, cell_size - 1, cell_size - 1)
+			draw_rect(rect, color)
+
+
+func _draw_item(uid: String) -> void:
+	var entry: Dictionary = grid.get_entry(uid)
+	if entry.is_empty():
+		return
+	var item: ItemInstance = entry.item
+	var def: ItemDef = Items.catalog().get_def(item.def_id)
+	var footprint: Vector2i = item.footprint(Items.catalog())
+	var rect := Rect2(int(entry.x) * cell_size, int(entry.y) * cell_size, footprint.x * cell_size - 1, footprint.y * cell_size - 1)
+	var color: Color = def.color if def else Color(0.7, 0.7, 0.7)
+	draw_rect(rect, Color(color.r, color.g, color.b, 0.35))
+	var border := Color(0, 0, 0, 0.7)
+	var thick := 1.0
+	if uid == selected_uid or uid == held_uid:
+		border = Color(1, 1, 1, 0.95)
+		thick = 2.0
+	elif not equipped_uid.is_empty() and uid == equipped_uid:
+		border = Color(0.95, 0.82, 0.25, 1.0)
+		thick = 2.0
+	elif trade_offer_uids.has(uid):
+		border = Color(0.35, 0.75, 1.0, 1.0)
+		thick = 2.0
+	draw_rect(rect, border, false, thick)
+	var tex: Texture2D = null
+	if IconRegistry:
+		tex = IconRegistry.texture_for_item(def)
+	var label_space := 12.0 if def != null and def.max_stack > 1 else 4.0
+	if tex:
+		var pad := 3.0
+		var icon_box := Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0 + label_space))
+		_draw_icon(tex, icon_box)
+	var font := ThemeDB.fallback_font
+	var font_size := clampi(int(cell_size * 0.32), 10, 14)
+	if def != null and def.max_stack > 1:
+		draw_string(font, Vector2(rect.position.x + 3, rect.end.y - 3), "x%d" % item.quantity, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	elif tex == null:
+		var name := def.display_name if def else item.def_id
+		draw_string(font, Vector2(rect.position.x + 3, rect.position.y + font_size + 2), name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+
+
+func _draw_icon(tex: Texture2D, box: Rect2) -> void:
+	if box.size.x < 4.0 or box.size.y < 4.0:
+		return
+	var tex_size := tex.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		return
+	var scale := minf(box.size.x / tex_size.x, box.size.y / tex_size.y)
+	var drawn := tex_size * scale
+	var pos := box.position + (box.size - drawn) * 0.5
+	draw_texture_rect(tex, Rect2(pos, drawn), false)

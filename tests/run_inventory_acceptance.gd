@@ -142,16 +142,14 @@ func _scenario() -> void:
 	var contested: ItemInstance = catalog.make_instance("scrap_metal", 4)
 	crate.inventory.place(contested, 3, 2)
 	var contested_uid := contested.uid
+	var scrap_a_before: int = player_a.inventory.count_def("scrap_metal")
+	var scrap_b_before: int = player_b.inventory.count_def("scrap_metal")
 	var a_ok: bool = player_a.server_transfer_from_container(crate, contested_uid, 4, 0)
 	var b_ok: bool = player_b.server_transfer_from_container(crate, contested_uid, 4, 0)
 	_check(a_ok != b_ok, "exactly one competing withdrawal wins")
 	_check(crate.inventory.get_item(contested_uid) == null, "contested stack left the crate once")
-	var winners := 0
-	if player_a.inventory.get_item(contested_uid) != null:
-		winners += 1
-	if player_b.inventory.get_item(contested_uid) != null:
-		winners += 1
-	_check(winners == 1, "contested stack exists in exactly one bag")
+	var scrap_gain: int = (player_a.inventory.count_def("scrap_metal") - scrap_a_before) + (player_b.inventory.count_def("scrap_metal") - scrap_b_before)
+	_check(scrap_gain == 4, "contested scrap quantity exists in exactly one bag")
 
 	# 7) Invalid transfer must not destroy items.
 	var full := InventoryGrid.new()

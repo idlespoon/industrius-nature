@@ -74,9 +74,14 @@ func request_place(item_uid: String, x: int, y: int, from_player: bool) -> void:
 			return
 		if player.server_transfer_to_container(self, item_uid, x, y):
 			_broadcast_inventory()
+		elif player.has_method("client_inventory_feedback"):
+			player.client_inventory_feedback.rpc_id(peer_id, "full")
 	else:
-		if inventory.move(item_uid, x, y):
+		var moved: Dictionary = inventory.move_or_merge(item_uid, x, y)
+		if bool(moved.get("ok", false)):
 			_broadcast_inventory()
+		elif player.has_method("client_inventory_feedback"):
+			player.client_inventory_feedback.rpc_id(peer_id, str(moved.get("reason", "blocked")))
 
 
 @rpc("any_peer", "reliable", "call_remote")

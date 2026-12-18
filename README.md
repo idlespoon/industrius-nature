@@ -2,7 +2,7 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
-Build 0.0.6 adds a furnace, workbench, and mechanical fabricator, data-driven recipes, persistent production queues, and a shared industrial generator project.
+Build 0.0.7 keeps that manufacturing loop and reworks inventory and station interaction. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. Station screens show the player bag, station input and output, recipe requirements, and the production queue together.
 
 ## Session and persistence
 
@@ -31,9 +31,9 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $godot --path $project -- --client --character bravo --dev-token dev-bravo --window-x 700 --window-y 40
 ```
 
-WASD moves, Shift sprints, Space jumps, E uses a station, crate, or the generator project, Tab opens inventory, T trades, LMB attacks, R reloads, 1-5 equip the hotbar, the mouse looks, and Esc releases the mouse.
+WASD moves, Shift sprints, Space jumps, E uses a station, crate, or the generator project, Tab opens or closes the inventory and also closes an open station, crate, or trade panel, T trades, LMB attacks, R reloads, 1-5 equip the hotbar, the mouse looks, and Esc closes an open panel before it releases the mouse.
 
-Manufacturing: deposit ingredients into a station, start a recipe, and take outputs. The generator recipe needs level 2. Deliver one industrial generator to the generator project.
+Manufacturing: open a station with E, move items by selecting a stack and clicking a destination cell, or Shift-click to quick-transfer. Start a recipe from the recipe list. The generator recipe needs level 2. Deliver one industrial generator to the generator project. `--ui-scale` accepts values from 0.75 to 1.5.
 
 ## Tests
 
@@ -46,6 +46,7 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $console --headless --path $project --script res://tests/run_survival_tests.gd
 & $console --headless --path $project --script res://tests/run_persist_tests.gd
 & $console --headless --path $project --script res://tests/run_icon_tests.gd
+& $console --headless --path $project --script res://tests/run_inventory_ui_tests.gd
 & $console --headless --path $project --script res://tests/run_production_tests.gd
 & $console --headless --path $project --script res://tests/run_inventory_net_probe.gd
 & $console --headless --path $project --script res://tests/run_net_probe.gd

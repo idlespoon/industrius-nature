@@ -236,10 +236,10 @@ func _run_prod_probe_steps(players: Dictionary) -> void:
 	if wood_a.is_empty() or wood_b.is_empty():
 		_finish_inv_probe(false, "prod failed to give wood")
 		return
-	if not Production.deposit(furnace, int(player_a.owner_peer_id), wood_a):
+	if not bool(Production.deposit(furnace, int(player_a.owner_peer_id), wood_a).get("ok", false)):
 		_finish_inv_probe(false, "player A deposit failed")
 		return
-	if not Production.deposit(furnace, int(player_b.owner_peer_id), wood_b):
+	if not bool(Production.deposit(furnace, int(player_b.owner_peer_id), wood_b).get("ok", false)):
 		_finish_inv_probe(false, "player B deposit failed")
 		return
 	if furnace.input_inventory.count_def("wood") != 4:
@@ -260,10 +260,10 @@ func _run_prod_probe_steps(players: Dictionary) -> void:
 		_finish_inv_probe(false, "charcoal output=%d" % furnace.output_inventory.count_def("charcoal"))
 		return
 	var charcoal_uid := _grid_uid(furnace.output_inventory, "charcoal")
-	if not Production.take(furnace, int(player_a.owner_peer_id), "output", charcoal_uid):
+	if not bool(Production.take(furnace, int(player_a.owner_peer_id), "output", charcoal_uid).get("ok", false)):
 		_finish_inv_probe(false, "first output claim failed")
 		return
-	if Production.take(furnace, int(player_b.owner_peer_id), "output", charcoal_uid):
+	if bool(Production.take(furnace, int(player_b.owner_peer_id), "output", charcoal_uid).get("ok", false)):
 		_finish_inv_probe(false, "output claimed twice")
 		return
 	# Leave one charcoal in the furnace output so clients can observe shared state.
@@ -328,7 +328,7 @@ func _craft_generator(player_a: Node, player_b: Node, furnace: Node, workbench: 
 	Production.set_test_now(2011.0)
 	Production.tick(2011.0)
 	var gen_uid := _grid_uid(fabricator.output_inventory, "industrial_generator")
-	if gen_uid.is_empty() or not Production.take(fabricator, int(player_a.owner_peer_id), "output", gen_uid):
+	if gen_uid.is_empty() or not bool(Production.take(fabricator, int(player_a.owner_peer_id), "output", gen_uid).get("ok", false)):
 		_finish_inv_probe(false, "generator output missing")
 		return false
 	return true

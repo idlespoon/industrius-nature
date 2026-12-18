@@ -113,8 +113,8 @@ func _test_recipes_and_chain() -> void:
 	_check(fabricator.output_inventory.count_def("industrial_generator") == 1, "generator is in station output")
 
 	var gen_uid := _uid(fabricator.output_inventory, "industrial_generator")
-	_check(Production.take(fabricator, 4, "output", gen_uid), "player takes generator")
-	_check(not Production.take(fabricator, 4, "output", gen_uid), "generator cannot be taken twice")
+	_check(bool(Production.take(fabricator, 4, "output", gen_uid).get("ok", false)), "player takes generator")
+	_check(not bool(Production.take(fabricator, 4, "output", gen_uid).get("ok", false)), "generator cannot be taken twice")
 	player.position = project.global_position + Vector3(0, 0.15, 1.5)
 	var bag_uid := _uid(player.inventory, "industrial_generator")
 	var delivered: Dictionary = project.contribute(4, bag_uid)

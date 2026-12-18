@@ -24,7 +24,11 @@ func _ready() -> void:
 	dim.color = Color(0, 0, 0, 0.5)
 	root.add_child(dim)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(280, 120)
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.offset_left = -180
+	panel.offset_right = 180
+	panel.offset_top = 72
+	panel.offset_bottom = 280
 	root.add_child(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)

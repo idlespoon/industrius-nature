@@ -41,10 +41,14 @@ var _inv_ui: CanvasLayer
 var _trade_ui: CanvasLayer
 var _prod_ui: CanvasLayer
 var _hud: CanvasLayer
+var _ui: Node
 var _open_production_path := NodePath()
 var _prod_opened := false
 var _open_container_path := NodePath()
 var _trading := false
+var _seen_tx := {}
+var ui_capture_active := false
+var _hint_layer: CanvasLayer
 var _attack_cd := 0.0
 var _respawn_at := Vector3.ZERO
 const INTERACT_RAY := 10.0
@@ -53,6 +57,7 @@ const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
 const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
 const HudScript = preload("res://scenes/ui/hud.gd")
 const ProductionPanelScript = preload("res://scenes/ui/production_panel.gd")
+const UiControllerScript = preload("res://scenes/ui/ui_controller.gd")
 
 
 func is_local_owner() -> bool:
@@ -94,6 +99,8 @@ func _ready() -> void:
 		_setup_inventory_ui()
 		_setup_production_ui()
 		_setup_hud()
+		if not Session.ui_capture_dir.is_empty():
+			call_deferred("_start_ui_capture")
 
 
 func _physics_process(delta: float) -> void:
@@ -119,25 +126,42 @@ func _physics_process(delta: float) -> void:
 			_prod_watch_probe()
 
 
+func _input(event: InputEvent) -> void:
+	if not is_local_owner() or Session.drive or Session.watch:
+		return
+	if event.is_action_pressed("inventory") and not event.is_echo():
+		_toggle_inventory()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		if handle_cancel():
+			get_viewport().set_input_as_handled()
+
+
 func _process(_delta: float) -> void:
 	if is_local_owner() and not Session.drive and not Session.watch:
 		_update_focus()
-		if Input.is_action_just_pressed("interact"):
+		var ui_open := false
+		if _ui != null:
+			ui_open = bool(_ui.is_blocking())
+		if _hud:
+			_hud.visible = not ui_open
+		if _hint_layer:
+			_hint_layer.visible = not ui_open
+		_set_nameplates_visible(not ui_open)
+		if not ui_open and Input.is_action_just_pressed("interact"):
 			_try_interact()
-		if Input.is_action_just_pressed("inventory"):
-			_toggle_inventory()
-		if Input.is_action_just_pressed("trade"):
+		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
-		var bag_open := (_inv_ui != null and _inv_ui.visible) or (_prod_ui != null and _prod_ui.visible)
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		if not bag_open and mouse_captured and Input.is_action_just_pressed("attack"):
+		if not ui_open and mouse_captured and Input.is_action_just_pressed("attack"):
 			request_attack.rpc_id(1)
-		if not bag_open and Input.is_action_just_pressed("reload"):
+		if not ui_open and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
-		if not bag_open and Input.is_action_just_pressed("equip"):
+		if not ui_open and Input.is_action_just_pressed("equip"):
 			_equip_from_hotbar(0)
 		for i in 5:
-			if not bag_open and Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
+			if not ui_open and Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
 				_equip_from_hotbar(i)
 	if _anim == null:
 		return
@@ -168,7 +192,7 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 
 
 func _send_local_input(delta: float) -> void:
-	if multiplayer.multiplayer_peer == null:
+	if multiplayer.multiplayer_peer == null or ui_capture_active:
 		return
 	var sample := _read_input(delta)
 	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw())
@@ -325,15 +349,18 @@ func _add_hint() -> void:
 	if not is_local_owner() or DisplayServer.get_name() == "headless":
 		return
 	var layer := CanvasLayer.new()
+	layer.layer = 16
 	var label := Label.new()
+	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	label.position = Vector2(12, 12)
-	label.text = "WASD move  LMB attack  R reload  1-5 equip  E use  Tab inv  T trade  Esc free mouse  Peer %d" % owner_peer_id
+	label.text = "WASD move  LMB attack  R reload  1-5 equip  E use  Tab inventory  T trade  Esc close UI  Peer %d" % owner_peer_id
 	layer.add_child(label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 40)
 	_prompt.visible = false
 	layer.add_child(_prompt)
 	add_child(layer)
+	_hint_layer = layer
 
 
 func _setup_inventory_ui() -> void:
@@ -361,19 +388,15 @@ func _setup_inventory_ui() -> void:
 
 
 func _toggle_inventory() -> void:
-	if _inv_ui == null:
+	if _ui == null:
 		return
-	if _inv_ui.visible:
-		_inv_ui.close()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		AudioHooks.play_ui("inventory_close")
-	else:
-		_inv_ui.open_player(inventory)
-		_inv_ui.set_credits(credits)
-		_inv_ui.set_hotbar(hotbar)
-		_sync_inv_icon_state()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		AudioHooks.play_ui("inventory_open")
+	_ui.toggle_tab()
+
+
+func handle_cancel() -> bool:
+	if _ui == null:
+		return false
+	return _ui.handle_cancel()
 
 
 func _seed_starter_items() -> void:
@@ -407,6 +430,10 @@ func _setup_production_ui() -> void:
 	_prod_ui = ProductionPanelScript.new()
 	_prod_ui.name = "ProductionPanel"
 	add_child(_prod_ui)
+	_ui = UiControllerScript.new()
+	_ui.name = "UiController"
+	add_child(_ui)
+	_ui.setup(self, _inv_ui, _prod_ui, _trade_ui)
 
 
 func _setup_hud() -> void:
@@ -829,6 +856,8 @@ func receive_inventory(data: Dictionary) -> void:
 		_inv_ui.apply_player_snapshot(data)
 		_inv_ui.set_hotbar(hotbar)
 		_sync_inv_icon_state()
+	if _prod_ui != null and _prod_ui.visible:
+		_prod_ui.refresh(inventory)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -855,7 +884,10 @@ func client_open_production(station_path: NodePath) -> void:
 		return
 	if station.has_signal("state_changed") and not station.state_changed.is_connected(_on_production_changed):
 		station.state_changed.connect(_on_production_changed)
-	_prod_ui.open_station(station_path, inventory)
+	if _ui:
+		_ui.open_production(station_path, false)
+	else:
+		_prod_ui.open_station(station_path, inventory)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -866,7 +898,10 @@ func client_open_project(project_path: NodePath) -> void:
 		return
 	if project.has_signal("state_changed") and not project.state_changed.is_connected(_on_production_changed):
 		project.state_changed.connect(_on_production_changed)
-	_prod_ui.open_project(project_path, inventory)
+	if _ui:
+		_ui.open_production(project_path, true)
+	else:
+		_prod_ui.open_project(project_path, inventory)
 
 
 func _on_production_changed() -> void:
@@ -882,7 +917,10 @@ func client_open_container(container_path: NodePath) -> void:
 		return
 	if not container.inventory_changed.is_connected(_on_container_inventory_changed):
 		container.inventory_changed.connect(_on_container_inventory_changed)
-	_inv_ui.open_with_container(inventory, container.inventory)
+	if _ui:
+		_ui.open_storage(container_path)
+	else:
+		_inv_ui.open_with_container(inventory, container.inventory)
 
 
 func _on_container_inventory_changed() -> void:
@@ -929,39 +967,65 @@ func server_transfer_from_container(container: Node, item_uid: String, x: int, y
 	return false
 
 
-func _transfer_with_fallback(source: InventoryGrid, dest: InventoryGrid, item_uid: String, x: int, y: int) -> bool:
-	if source.transfer_to(dest, item_uid, x, y):
-		return true
-	var item: ItemInstance = source.get_item(item_uid)
-	if item == null:
+func _transfer_with_fallback(source: InventoryGrid, dest: InventoryGrid, item_uid: String, x: int, y: int, quantity: int = -1) -> bool:
+	if x >= 0 and y >= 0:
+		var placed: Dictionary = source.transfer_at(dest, item_uid, x, y, quantity)
+		if bool(placed.get("ok", false)):
+			return true
+		if str(placed.get("reason", "")) == "missing" or str(placed.get("reason", "")) == "bad_quantity":
+			return false
+	var moved: Dictionary = source.transfer_auto(dest, item_uid, quantity)
+	if not bool(moved.get("ok", false)):
+		_feedback(str(moved.get("reason", "full")))
 		return false
-	var spot := dest.find_fit(item)
-	if spot.x >= 0 and source.transfer_to(dest, item_uid, spot.x, spot.y):
+	return true
+
+
+func _feedback(reason: String) -> void:
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		client_inventory_feedback.rpc_id(owner_peer_id, reason)
+
+
+func _accept_tx(request_id: String) -> bool:
+	var clean := request_id.strip_edges()
+	if clean.is_empty():
 		return true
-	var entry: Dictionary = source.get_entry(item_uid)
-	if entry.is_empty():
+	if clean.length() > 64:
 		return false
-	var from_x := int(entry.x)
-	var from_y := int(entry.y)
-	var removed := source.remove(item_uid)
-	if removed == null:
+	if _seen_tx.has(clean):
 		return false
-	var leftover: ItemInstance = dest.add_or_stack(removed)
-	if leftover == null:
-		return true
-	source.place(leftover, from_x, from_y)
-	return false
+	_seen_tx[clean] = true
+	if _seen_tx.size() > 256:
+		_seen_tx.clear()
+		_seen_tx[clean] = true
+	return true
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_inventory_feedback(reason: String) -> void:
+	var message := "Cannot move item: %s" % reason
+	if _hud != null and _hud.has_method("toast"):
+		_hud.toast(message)
+	if _inv_ui != null and _inv_ui.visible and _inv_ui.has_method("show_feedback"):
+		_inv_ui.show_feedback(message)
+	if _prod_ui != null and _prod_ui.visible and _prod_ui.has_method("show_feedback"):
+		_prod_ui.show_feedback(message)
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_move_item(uid: String, x: int, y: int) -> void:
+func request_move_item(uid: String, x: int, y: int, quantity: int = -1, request_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	if multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
-	if inventory.move(uid, x, y):
+	if not _accept_tx(request_id):
+		return
+	var result: Dictionary = inventory.move_or_merge(uid, x, y, quantity)
+	if bool(result.get("ok", false)):
 		_push_inventory()
 		_mark_persist_dirty()
+	else:
+		_feedback(str(result.get("reason", "blocked")))
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -998,14 +1062,14 @@ func _on_place_requested(inventory_id: String, uid: String, x: int, y: int, from
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		if inventory_id == inventory.inventory_id:
-			inventory.move(uid, x, y)
+			inventory.move_or_merge(uid, x, y)
 		elif not _open_container_path.is_empty():
 			var container := get_node_or_null(_open_container_path)
 			if container:
 				if from_player:
 					inventory.transfer_to(container.inventory, uid, x, y)
 				else:
-					container.inventory.move(uid, x, y)
+					container.inventory.move_or_merge(uid, x, y)
 		if _inv_ui:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
 		return
@@ -1022,7 +1086,7 @@ func _on_take_requested(inventory_id: String, uid: String, x: int, y: int) -> vo
 	if peer == null or peer is OfflineMultiplayerPeer:
 		var container := get_node_or_null(_open_container_path)
 		if container:
-			container.inventory.transfer_to(inventory, uid, x, y)
+			_transfer_with_fallback(container.inventory, inventory, uid, x, y)
 			if _inv_ui:
 				_inv_ui.apply_player_snapshot(inventory.to_dict())
 				_inv_ui.apply_container_snapshot(container.inventory.to_dict())
@@ -1140,11 +1204,17 @@ func request_quick_transfer(uid: String) -> void:
 	if container == null:
 		return
 	if inventory.get_item(uid) != null:
-		if server_transfer_to_container(container, uid, 0, 0):
+		if _transfer_with_fallback(inventory, container.inventory, uid, -1, -1):
+			_push_inventory()
+			_mark_persist_dirty()
+			_mark_world_dirty()
 			if container.has_method("_broadcast_inventory"):
 				container._broadcast_inventory()
 	elif container.inventory.get_item(uid) != null:
-		if server_transfer_from_container(container, uid, 0, 0):
+		if _transfer_with_fallback(container.inventory, inventory, uid, -1, -1):
+			_push_inventory()
+			_mark_persist_dirty()
+			_mark_world_dirty()
 			if container.has_method("_broadcast_inventory"):
 				container._broadcast_inventory()
 
@@ -1187,9 +1257,9 @@ func _local_quick_transfer(uid: String) -> void:
 	if container == null:
 		return
 	if inventory.get_item(uid) != null:
-		_transfer_with_fallback(inventory, container.inventory, uid, 0, 0)
+		_transfer_with_fallback(inventory, container.inventory, uid, -1, -1)
 	elif container.inventory.get_item(uid) != null:
-		_transfer_with_fallback(container.inventory, inventory, uid, 0, 0)
+		_transfer_with_fallback(container.inventory, inventory, uid, -1, -1)
 	if _inv_ui:
 		_inv_ui.apply_player_snapshot(inventory.to_dict())
 		_inv_ui.apply_container_snapshot(container.inventory.to_dict())
@@ -1309,9 +1379,9 @@ func receive_trade_state(data: Dictionary) -> void:
 		trade_offer.append(str(uid))
 	if _trade_ui:
 		_trade_ui.open_trade(data, owner_peer_id)
+	if _ui:
+		_ui.open_trade()
 	_sync_inv_icon_state()
-	if _inv_ui and not _inv_ui.visible:
-		_toggle_inventory()
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -1320,6 +1390,11 @@ func receive_trade_closed(result: String) -> void:
 	trade_offer.clear()
 	if _trade_ui:
 		_trade_ui.close_trade()
+	if _ui and _ui.state == _ui.State.TRADE:
+		_ui.state = _ui.State.GAMEPLAY
+		if _inv_ui:
+			_inv_ui.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_sync_inv_icon_state()
 
 
@@ -1404,6 +1479,23 @@ func _build_body() -> void:
 	label.font_size = 48
 	label.outline_size = 8
 	visual.add_child(label)
+
+
+func _set_nameplates_visible(show_plates: bool) -> void:
+	for node in get_tree().get_nodes_in_group("player"):
+		var visual := node.get_node_or_null("Visual")
+		if visual == null:
+			continue
+		for child in visual.get_children():
+			if child is Label3D:
+				child.visible = show_plates
+
+
+func _start_ui_capture() -> void:
+	var capture: Node = load("res://scenes/ui/ui_capture.gd").new()
+	capture.name = "UiCapture"
+	add_child(capture)
+	capture.run(self)
 
 
 func _build_animations() -> void:

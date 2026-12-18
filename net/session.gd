@@ -20,6 +20,8 @@ var character_id := ""
 var dev_token := ""
 var persist_dir := ""
 var autosave_sec := 30.0
+var ui_scale := 1.0
+var ui_capture_dir := ""
 var last_claim_ok := false
 var last_claim_reason := ""
 var last_claim_character := ""
@@ -46,6 +48,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"dev_token": "",
 		"persist_dir": "",
 		"autosave_sec": 30.0,
+		"ui_scale": 1.0,
+		"ui_capture": "",
 	}
 	var index := 0
 	while index < args.size():
@@ -65,6 +69,16 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.prod_probe = true
 			"--prod-watch":
 				parsed.prod_watch = true
+			"--ui-scale":
+				index += 1
+				if index >= args.size():
+					break
+				parsed.ui_scale = clampf(float(str(args[index])), 0.75, 1.5)
+			"--ui-capture":
+				index += 1
+				if index >= args.size():
+					break
+				parsed.ui_capture = str(args[index]).strip_edges()
 			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec":
 				index += 1
 				if index >= args.size():
@@ -115,6 +129,8 @@ func apply(parsed: Dictionary) -> void:
 	dev_token = str(parsed.get("dev_token", ""))
 	persist_dir = str(parsed.get("persist_dir", ""))
 	autosave_sec = float(parsed.get("autosave_sec", 30.0))
+	ui_scale = clampf(float(parsed.get("ui_scale", 1.0)), 0.75, 1.5)
+	ui_capture_dir = str(parsed.get("ui_capture", ""))
 
 
 func _ready() -> void:

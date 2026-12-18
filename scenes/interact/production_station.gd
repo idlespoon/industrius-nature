@@ -17,6 +17,7 @@ var queue: Array[Dictionary] = []
 var active := false
 var _open_peers := {}
 var _seen_requests := {}
+var _seen_tx := {}
 var _mesh: MeshInstance3D
 var _material: StandardMaterial3D
 
@@ -91,17 +92,40 @@ func apply_interact_for_test(peer_id: int, from_position: Vector3) -> bool:
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_deposit(item_uid: String) -> void:
+func request_deposit(item_uid: String, x: int = -1, y: int = -1, quantity: int = -1, request_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
-	Production.deposit(self, multiplayer.get_remote_sender_id(), item_uid)
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _accept_tx(peer_id, request_id):
+		return
+	var result: Dictionary = Production.deposit(self, peer_id, item_uid, x, y, quantity)
+	_open_peers[peer_id] = true
+	sync_state.rpc_id(peer_id, snapshot_state())
+	_reply(peer_id, result)
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_take(bin: String, item_uid: String) -> void:
+func request_take(bin: String, item_uid: String, x: int = -1, y: int = -1, quantity: int = -1, request_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
-	Production.take(self, multiplayer.get_remote_sender_id(), bin, item_uid)
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _accept_tx(peer_id, request_id):
+		return
+	var result: Dictionary = Production.take(self, peer_id, bin, item_uid, x, y, quantity)
+	_open_peers[peer_id] = true
+	sync_state.rpc_id(peer_id, snapshot_state())
+	_reply(peer_id, result)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_move(bin: String, item_uid: String, x: int, y: int, quantity: int = -1, request_id: String = "") -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _accept_tx(peer_id, request_id):
+		return
+	var result: Dictionary = Production.move_inside(self, peer_id, bin, item_uid, x, y, quantity)
+	_reply(peer_id, result)
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -136,6 +160,28 @@ func _open_for(peer_id: int) -> void:
 	sync_state.rpc_id(peer_id, snapshot_state())
 	if player.has_method("client_open_production"):
 		player.client_open_production.rpc_id(peer_id, get_path())
+
+
+func _accept_tx(peer_id: int, request_id: String) -> bool:
+	var clean := request_id.strip_edges()
+	if clean.is_empty():
+		return true
+	if clean.length() > 64:
+		return false
+	var key := "%d:%s" % [peer_id, clean]
+	if _seen_tx.has(key):
+		return false
+	_seen_tx[key] = true
+	if _seen_tx.size() > 256:
+		_seen_tx.clear()
+		_seen_tx[key] = true
+	return true
+
+
+func _reply(peer_id: int, result: Dictionary) -> void:
+	var player := _player_for(peer_id)
+	if player != null and player.has_method("client_inventory_feedback") and not bool(result.get("ok", false)):
+		player.client_inventory_feedback.rpc_id(peer_id, str(result.get("reason", "rejected")))
 
 
 func _player_for(peer_id: int) -> Node:

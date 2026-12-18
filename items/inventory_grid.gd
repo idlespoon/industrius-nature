@@ -123,6 +123,17 @@ func find_fit(item: ItemInstance) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+func can_stack_with(left: ItemInstance, right: ItemInstance) -> bool:
+	if left == null or right == null:
+		return false
+	if left.def_id != right.def_id:
+		return false
+	var def: ItemDef = Items.catalog().get_def(left.def_id)
+	if def == null or def.max_stack <= 1:
+		return false
+	return true
+
+
 func try_stack_into_existing(item: ItemInstance) -> int:
 	if item == null:
 		return 0
@@ -132,7 +143,7 @@ func try_stack_into_existing(item: ItemInstance) -> int:
 			break
 		var entry: Dictionary = items[uid]
 		var other: ItemInstance = entry.item
-		if other.def_id != item.def_id or other.rotated != item.rotated:
+		if not can_stack_with(item, other):
 			continue
 		var room := other.stack_room(Items.catalog())
 		if room <= 0:
@@ -177,6 +188,129 @@ func transfer_to(dest: InventoryGrid, uid: String, x: int, y: int) -> bool:
 	# Never lose the item if destination placement fails after removal.
 	place(removed, from_x, from_y)
 	return false
+
+
+func transfer_auto(dest: InventoryGrid, uid: String, quantity: int = -1) -> Dictionary:
+	return _transfer_quantity(dest, uid, quantity, -1, -1, true)
+
+
+func transfer_at(dest: InventoryGrid, uid: String, x: int, y: int, quantity: int = -1) -> Dictionary:
+	return _transfer_quantity(dest, uid, quantity, x, y, false)
+
+
+func move_or_merge(uid: String, x: int, y: int, quantity: int = -1) -> Dictionary:
+	var occupant := cell(x, y)
+	if not occupant.is_empty() and occupant != uid:
+		var source: ItemInstance = get_item(uid)
+		var target: ItemInstance = get_item(occupant)
+		if can_stack_with(source, target):
+			return _merge_quantity_same(uid, occupant, quantity)
+	if quantity > 0:
+		var item := get_item(uid)
+		if item != null and quantity < item.quantity:
+			return _split_to_cell(uid, quantity, x, y)
+	if move(uid, x, y):
+		return {"ok": true, "reason": "moved", "moved": 0}
+	return {"ok": false, "reason": "blocked", "moved": 0}
+
+
+func _transfer_quantity(dest: InventoryGrid, uid: String, quantity: int, x: int, y: int, automatic: bool) -> Dictionary:
+	if dest == null or dest == self:
+		return {"ok": false, "reason": "bad_destination", "moved": 0}
+	var item := get_item(uid)
+	if item == null:
+		return {"ok": false, "reason": "missing", "moved": 0}
+	var qty := item.quantity if quantity < 0 else quantity
+	if qty <= 0 or qty > item.quantity:
+		return {"ok": false, "reason": "bad_quantity", "moved": 0}
+	var source_before := to_dict()
+	var dest_before := dest.to_dict()
+	var moving := _detach_quantity(uid, qty)
+	if moving == null:
+		return {"ok": false, "reason": "missing", "moved": 0}
+	var moved := 0
+	if automatic:
+		var leftover: ItemInstance = dest.add_or_stack(moving)
+		moved = qty if leftover == null else qty - leftover.quantity
+		if leftover != null:
+			from_dict(source_before)
+			dest.from_dict(dest_before)
+			return {"ok": false, "reason": "full", "moved": 0}
+	else:
+		var occupant := dest.cell(x, y)
+		if not occupant.is_empty():
+			var target: ItemInstance = dest.get_item(occupant)
+			if not dest.can_stack_with(moving, target):
+				from_dict(source_before)
+				dest.from_dict(dest_before)
+				return {"ok": false, "reason": "occupied", "moved": 0}
+			var room := target.stack_room(Items.catalog())
+			var take := mini(room, moving.quantity)
+			if take <= 0:
+				from_dict(source_before)
+				dest.from_dict(dest_before)
+				return {"ok": false, "reason": "stack_full", "moved": 0}
+			target.quantity += take
+			moving.quantity -= take
+			moved = take
+			if moving.quantity > 0:
+				# Overflow stays in the source stack. The destination kept what fit.
+				_restore_quantity(uid, moving)
+		elif dest.can_place(moving, x, y) and dest.place(moving, x, y):
+			moved = moving.quantity
+		else:
+			from_dict(source_before)
+			dest.from_dict(dest_before)
+			return {"ok": false, "reason": "blocked", "moved": 0}
+	return {"ok": moved > 0, "reason": "transferred" if moved == qty else "partial", "moved": moved}
+
+
+func _merge_quantity_same(source_uid: String, target_uid: String, quantity: int) -> Dictionary:
+	var source := get_item(source_uid)
+	var target := get_item(target_uid)
+	if source == null or target == null or not can_stack_with(source, target):
+		return {"ok": false, "reason": "incompatible", "moved": 0}
+	var qty := source.quantity if quantity < 0 else quantity
+	if qty <= 0 or qty > source.quantity:
+		return {"ok": false, "reason": "bad_quantity", "moved": 0}
+	var room := target.stack_room(Items.catalog())
+	var take := mini(room, qty)
+	if take <= 0:
+		return {"ok": false, "reason": "stack_full", "moved": 0}
+	target.quantity += take
+	source.quantity -= take
+	if source.quantity <= 0:
+		remove(source_uid)
+	return {"ok": true, "reason": "merged" if take == qty else "partial", "moved": take}
+
+
+func _split_to_cell(uid: String, quantity: int, x: int, y: int) -> Dictionary:
+	var split := split_stack(uid, quantity, x, y)
+	if split == null:
+		return {"ok": false, "reason": "blocked", "moved": 0}
+	return {"ok": true, "reason": "split", "moved": quantity}
+
+
+func _detach_quantity(uid: String, quantity: int) -> ItemInstance:
+	var item := get_item(uid)
+	if item == null or quantity <= 0 or quantity > item.quantity:
+		return null
+	if quantity == item.quantity:
+		return remove(uid)
+	item.quantity -= quantity
+	return ItemInstance.make(Items.catalog().next_uid("xfer"), item.def_id, quantity, item.rotated)
+
+
+func _restore_quantity(uid: String, leftover: ItemInstance) -> void:
+	if leftover == null or leftover.quantity <= 0:
+		return
+	var item := get_item(uid)
+	if item != null:
+		item.quantity += leftover.quantity
+		return
+	var spot := find_fit(leftover)
+	if spot.x >= 0:
+		place(leftover, spot.x, spot.y)
 
 
 func split_stack(uid: String, amount: int, x: int, y: int, new_uid: String = "") -> ItemInstance:
@@ -242,7 +376,7 @@ func merge_stack(source_uid: String, target_uid: String) -> bool:
 		return false
 	var source: ItemInstance = source_entry.item
 	var target: ItemInstance = target_entry.item
-	if source.def_id != target.def_id:
+	if not can_stack_with(source, target):
 		return false
 	var room := target.stack_room(Items.catalog())
 	if room <= 0:

@@ -110,50 +110,67 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 	return {"ok": true, "reason": "queued", "job_id": str(job.job_id)}
 
 
-func deposit(station: Node, peer_id: int, item_uid: String) -> bool:
+func deposit(station: Node, peer_id: int, item_uid: String, x: int = -1, y: int = -1, quantity: int = -1) -> Dictionary:
 	var player := _authorized_player(station, peer_id)
 	if player == null:
-		return false
-	var item: ItemInstance = player.inventory.get_item(item_uid)
-	if item == null:
-		return false
-	var spot: Vector2i = station.input_inventory.find_fit(item)
-	if spot.x < 0:
-		return false
-	if not player.inventory.transfer_to(station.input_inventory, item_uid, spot.x, spot.y):
-		return false
+		return _fail("unauthorized")
+	var result: Dictionary
+	if x < 0 or y < 0:
+		result = player.inventory.transfer_auto(station.input_inventory, item_uid, quantity)
+	else:
+		result = player.inventory.transfer_at(station.input_inventory, item_uid, x, y, quantity)
+	if not bool(result.get("ok", false)):
+		return _fail(str(result.get("reason", "transfer")))
 	player._push_inventory()
 	player._mark_persist_dirty()
 	station.broadcast()
 	_commit_actor(player)
-	return true
+	return {"ok": true, "reason": str(result.get("reason", "transferred")), "job_id": "", "moved": int(result.get("moved", 0))}
 
 
-func take(station: Node, peer_id: int, bin: String, item_uid: String) -> bool:
+func take(station: Node, peer_id: int, bin: String, item_uid: String, x: int = -1, y: int = -1, quantity: int = -1) -> Dictionary:
 	var player := _authorized_player(station, peer_id)
 	if player == null:
-		return false
-	var source: InventoryGrid = null
-	if bin == "input":
-		source = station.input_inventory
-	elif bin == "output":
-		source = station.output_inventory
+		return _fail("unauthorized")
+	var source := _bin(station, bin)
+	if source == null:
+		return _fail("bad_bin")
+	var result: Dictionary
+	if x < 0 or y < 0:
+		result = source.transfer_auto(player.inventory, item_uid, quantity)
 	else:
-		return false
-	var item: ItemInstance = source.get_item(item_uid)
-	if item == null:
-		return false
-	var spot: Vector2i = player.inventory.find_fit(item)
-	if spot.x < 0:
-		return false
-	if not source.transfer_to(player.inventory, item_uid, spot.x, spot.y):
-		return false
+		result = source.transfer_at(player.inventory, item_uid, x, y, quantity)
+	if not bool(result.get("ok", false)):
+		return _fail(str(result.get("reason", "transfer")))
 	player._push_inventory()
 	player._mark_persist_dirty()
 	station.broadcast()
 	_advance_station(station, now())
 	_commit_actor(player)
-	return true
+	return {"ok": true, "reason": str(result.get("reason", "transferred")), "job_id": "", "moved": int(result.get("moved", 0))}
+
+
+func move_inside(station: Node, peer_id: int, bin: String, item_uid: String, x: int, y: int, quantity: int = -1) -> Dictionary:
+	var player := _authorized_player(station, peer_id)
+	if player == null:
+		return _fail("unauthorized")
+	var grid := _bin(station, bin)
+	if grid == null:
+		return _fail("bad_bin")
+	var result: Dictionary = grid.move_or_merge(item_uid, x, y, quantity)
+	if not bool(result.get("ok", false)):
+		return _fail(str(result.get("reason", "blocked")))
+	station.broadcast()
+	_commit_actor(player)
+	return {"ok": true, "reason": str(result.get("reason", "moved")), "job_id": "", "moved": int(result.get("moved", 0))}
+
+
+func _bin(station: Node, bin: String) -> InventoryGrid:
+	if bin == "input":
+		return station.input_inventory
+	if bin == "output":
+		return station.output_inventory
+	return null
 
 
 func restore_station(station: Node, data: Dictionary) -> void:

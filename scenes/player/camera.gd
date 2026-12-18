@@ -25,6 +25,10 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		var player := get_parent()
+		if player != null and player.has_method("handle_cancel") and player.handle_cancel():
+			get_viewport().set_input_as_handled()
+			return
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	# Recapture on RMB so LMB stays free for attack once looking.
