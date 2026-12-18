@@ -51,6 +51,22 @@ func _register_items() -> void:
 		{"id": "ammo_ball", "display_name": "Lead Ball", "category": "ammo", "width": 1, "height": 1, "weight": 0.05, "max_stack": 40, "color": [0.6, 0.6, 0.55, 1], "icon_id": "item.ammo_ball"},
 		{"id": "wildlife_hide", "display_name": "Hide", "category": "material", "width": 2, "height": 1, "weight": 0.6, "max_stack": 10, "color": [0.55, 0.4, 0.25, 1], "icon_id": "item.wildlife_hide"},
 		{"id": "scavenger_parts", "display_name": "Scavenged Parts", "category": "material", "width": 1, "height": 1, "weight": 0.35, "max_stack": 20, "color": [0.5, 0.55, 0.4, 1], "icon_id": "item.scavenger_parts"},
+		{"id": "charcoal", "display_name": "Charcoal", "category": "material", "width": 1, "height": 1, "weight": 0.2, "max_stack": 30, "color": [0.15, 0.14, 0.13, 1], "icon_id": "item.charcoal"},
+		{"id": "iron_ingot", "display_name": "Iron Ingot", "category": "material", "width": 1, "height": 1, "weight": 1.2, "max_stack": 20, "color": [0.55, 0.56, 0.58, 1], "icon_id": "item.iron_ingot"},
+		{"id": "copper_ingot", "display_name": "Copper Ingot", "category": "material", "width": 1, "height": 1, "weight": 1.1, "max_stack": 20, "color": [0.72, 0.42, 0.22, 1], "icon_id": "item.copper_ingot"},
+		{"id": "stone_brick", "display_name": "Stone Brick", "category": "material", "width": 1, "height": 1, "weight": 0.9, "max_stack": 20, "color": [0.5, 0.48, 0.44, 1], "icon_id": "item.stone_brick"},
+		{"id": "iron_plate", "display_name": "Iron Plate", "category": "material", "width": 2, "height": 1, "weight": 1.4, "max_stack": 10, "color": [0.62, 0.64, 0.68, 1], "icon_id": "item.iron_plate"},
+		{"id": "copper_wire", "display_name": "Copper Wire", "category": "material", "width": 1, "height": 1, "weight": 0.15, "max_stack": 40, "color": [0.8, 0.48, 0.2, 1], "icon_id": "item.copper_wire"},
+		{"id": "iron_gear", "display_name": "Iron Gear", "category": "material", "width": 1, "height": 1, "weight": 0.6, "max_stack": 15, "color": [0.45, 0.46, 0.5, 1], "icon_id": "item.iron_gear"},
+		{"id": "fastener", "display_name": "Fastener", "category": "material", "width": 1, "height": 1, "weight": 0.05, "max_stack": 40, "color": [0.4, 0.4, 0.42, 1], "icon_id": "item.fastener"},
+		{"id": "circuit_board", "display_name": "Circuit Board", "category": "material", "width": 1, "height": 1, "weight": 0.25, "max_stack": 10, "color": [0.2, 0.45, 0.28, 1], "icon_id": "item.circuit_board"},
+		{"id": "tool_handle", "display_name": "Tool Handle", "category": "material", "width": 1, "height": 2, "weight": 0.4, "max_stack": 10, "color": [0.5, 0.34, 0.18, 1], "icon_id": "item.tool_handle"},
+		{"id": "repair_kit", "display_name": "Repair Kit", "category": "material", "width": 1, "height": 1, "weight": 0.5, "max_stack": 5, "color": [0.7, 0.25, 0.2, 1], "icon_id": "item.repair_kit"},
+		{"id": "reinforced_plank", "display_name": "Reinforced Plank", "category": "material", "width": 2, "height": 1, "weight": 1.0, "max_stack": 10, "color": [0.42, 0.3, 0.18, 1], "icon_id": "item.reinforced_plank"},
+		{"id": "machine_frame", "display_name": "Machine Frame", "category": "component", "width": 2, "height": 2, "weight": 4.0, "max_stack": 1, "color": [0.35, 0.38, 0.42, 1], "icon_id": "item.machine_frame"},
+		{"id": "copper_coil", "display_name": "Copper Coil", "category": "component", "width": 1, "height": 1, "weight": 1.0, "max_stack": 5, "color": [0.75, 0.4, 0.18, 1], "icon_id": "item.copper_coil"},
+		{"id": "generator_housing", "display_name": "Generator Housing", "category": "component", "width": 2, "height": 2, "weight": 5.0, "max_stack": 1, "color": [0.4, 0.4, 0.36, 1], "icon_id": "item.generator_housing"},
+		{"id": "industrial_generator", "display_name": "Industrial Generator", "category": "component", "width": 2, "height": 2, "weight": 8.0, "max_stack": 1, "color": [0.25, 0.45, 0.55, 1], "icon_id": "item.industrial_generator"},
 	]:
 		catalog.register_def(ItemDef.from_dict(data))
 

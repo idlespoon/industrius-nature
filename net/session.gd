@@ -12,6 +12,8 @@ var port := DEFAULT_PORT
 var drive := false
 var watch := false
 var inv_probe := false
+var prod_probe := false
+var prod_watch := false
 var report_path := ""
 ## Dev-only identity (0.0.5). Not production authentication.
 var character_id := ""
@@ -33,6 +35,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"drive": false,
 		"watch": false,
 		"inv_probe": false,
+		"prod_probe": false,
+		"prod_watch": false,
 		"address": DEFAULT_ADDRESS,
 		"port": DEFAULT_PORT,
 		"result": "",
@@ -57,6 +61,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.watch = true
 			"--inv-probe":
 				parsed.inv_probe = true
+			"--prod-probe":
+				parsed.prod_probe = true
+			"--prod-watch":
+				parsed.prod_watch = true
 			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec":
 				index += 1
 				if index >= args.size():
@@ -87,9 +95,9 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
-	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.client):
+	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.prod_watch) or bool(parsed.client):
 		return "client"
-	if bool(parsed.inv_probe) or bool(parsed.server) or headless:
+	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.server) or headless:
 		return "server"
 	return "menu"
 
@@ -100,6 +108,8 @@ func apply(parsed: Dictionary) -> void:
 	drive = bool(parsed.drive)
 	watch = bool(parsed.watch)
 	inv_probe = bool(parsed.inv_probe)
+	prod_probe = bool(parsed.prod_probe)
+	prod_watch = bool(parsed.prod_watch)
 	report_path = str(parsed.result)
 	character_id = str(parsed.get("character", ""))
 	dev_token = str(parsed.get("dev_token", ""))

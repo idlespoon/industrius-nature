@@ -248,6 +248,16 @@ func load_world_into_scene(scene_root: Node) -> void:
 		var eid := _entity_id_for(node)
 		if resources.has(eid) and node.has_method("apply_persist_blob"):
 			node.apply_persist_blob(resources[eid])
+	var stations: Dictionary = state.get("stations", {})
+	for node in scene_root.get_tree().get_nodes_in_group("production_station"):
+		var eid := _entity_id_for(node)
+		if stations.has(eid) and Production:
+			Production.restore_station(node, stations[eid])
+	var projects: Dictionary = state.get("projects", {})
+	for node in scene_root.get_tree().get_nodes_in_group("generator_project"):
+		var eid := _entity_id_for(node)
+		if projects.has(eid) and node.has_method("apply_state"):
+			node.apply_state(projects[eid])
 	# World items: clear existing then respawn
 	var drops: Array = state.get("world_items", [])
 	_clear_world_items(scene_root)
@@ -273,6 +283,16 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		var eid := _entity_id_for(node)
 		if node.has_method("to_persist_blob"):
 			resources[eid] = node.to_persist_blob()
+	var stations := {}
+	for node in scene_root.get_tree().get_nodes_in_group("production_station"):
+		var eid := _entity_id_for(node)
+		if node.has_method("snapshot_state"):
+			stations[eid] = node.snapshot_state()
+	var projects := {}
+	for node in scene_root.get_tree().get_nodes_in_group("generator_project"):
+		var eid := _entity_id_for(node)
+		if node.has_method("snapshot_state"):
+			projects[eid] = node.snapshot_state()
 	var world_items := []
 	var host := scene_root.get_node_or_null("WorldItems")
 	if host:
@@ -292,6 +312,8 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"updated_unix": Time.get_unix_time_from_system(),
 		"storages": storages,
 		"resources": resources,
+		"stations": stations,
+		"projects": projects,
 		"world_items": world_items,
 	}
 
@@ -303,14 +325,20 @@ func save_world_now(scene_root: Node = null) -> Error:
 	if root == null:
 		return ERR_DOES_NOT_EXIST
 	var blob := capture_world_blob(root)
+	_store.begin_transaction()
 	var err: Error = _store.put_document("world", "state", blob)
 	if err == OK:
-		_world_dirty = false
-		_store.put_document("meta", "world", {
+		err = _store.put_document("meta", "world", {
 			"schema_version": PersistStoreScript.SCHEMA_VERSION,
 			"world_id": "test_range",
 			"updated_unix": Time.get_unix_time_from_system(),
 		})
+	if err != OK:
+		_store.rollback_transaction()
+		return err
+	err = _store.commit_transaction()
+	if err == OK:
+		_world_dirty = false
 	return err
 
 

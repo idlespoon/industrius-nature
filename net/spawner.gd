@@ -83,10 +83,14 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	players.erase(peer_id)
 	print("Removed peer %d" % peer_id)
 	if multiplayer.is_server():
-		if Persist.character_of_peer(peer_id) != "":
-			Persist.save_peer_now(peer_id)
-			Persist.mark_world_dirty()
-			Persist.save_world_now(get_tree().current_scene)
+		var cid := Persist.character_of_peer(peer_id)
+		if cid != "":
+			# Character and world must commit together. A split save can duplicate
+			# or lose an item that moved between a bag and shared storage.
+			var saved := Persist.commit_related([cid], true)
+			if saved != OK:
+				Persist.save_peer_now(peer_id)
+				Persist.save_world_now(get_tree().current_scene)
 		Persist.release_peer(peer_id)
 		Economy.clear_peer(peer_id)
 		if is_instance_valid(player):

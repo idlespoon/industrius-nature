@@ -21,7 +21,10 @@ func open(root_path: String) -> Error:
 	if not DirAccess.dir_exists_absolute(_root):
 		return ERR_CANT_CREATE
 	_opened = true
-	_recover_journal()
+	var journal_err := _recover_journal()
+	if journal_err != OK:
+		_opened = false
+		return journal_err
 	return OK
 
 
@@ -41,6 +44,7 @@ func get_document(collection: String, id: String) -> Dictionary:
 	if not _opened:
 		return {}
 	var path := _doc_path(collection, id)
+	_recover_doc(path)
 	if not FileAccess.file_exists(path):
 		return {}
 	var raw := FileAccess.get_file_as_string(path)
@@ -145,15 +149,15 @@ func in_transaction() -> bool:
 	return _tx
 
 
-func _recover_journal() -> void:
+func _recover_journal() -> Error:
 	var jpath := "%s/_journal.json" % _root
 	if not FileAccess.file_exists(jpath):
-		return
+		return OK
 	var raw := FileAccess.get_file_as_string(jpath)
 	var data = JSON.parse_string(raw)
 	if typeof(data) != TYPE_DICTIONARY:
-		DirAccess.remove_absolute(jpath)
-		return
+		push_error("Persist journal is unreadable; refusing to discard it: %s" % jpath)
+		return ERR_FILE_CORRUPT
 	var ops: Array = data.get("ops", [])
 	for op in ops:
 		if typeof(op) != TYPE_DICTIONARY:
@@ -165,6 +169,7 @@ func _recover_journal() -> void:
 			if FileAccess.file_exists(path):
 				DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(jpath)
+	return OK
 
 
 func _doc_path(collection: String, id: String) -> String:
@@ -182,27 +187,39 @@ func _safe(value: String) -> String:
 	return out if not out.is_empty() else "_"
 
 
+func _recover_doc(path: String) -> void:
+	if FileAccess.file_exists(path):
+		return
+	var bak := path + ".bak"
+	var tmp := path + ".tmp"
+	if FileAccess.file_exists(bak):
+		DirAccess.rename_absolute(bak, path)
+	elif FileAccess.file_exists(tmp):
+		DirAccess.rename_absolute(tmp, path)
+
+
 func _atomic_write(path: String, data: Dictionary) -> Error:
 	var dir_path := path.get_base_dir()
 	DirAccess.make_dir_recursive_absolute(dir_path)
 	var tmp := path + ".tmp"
+	var bak := path + ".bak"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify(data, "\t"))
 	file.flush()
 	file = null
+	if FileAccess.file_exists(bak):
+		DirAccess.remove_absolute(bak)
 	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+		var backed := DirAccess.rename_absolute(path, bak)
+		if backed != OK:
+			return backed
 	var err := DirAccess.rename_absolute(tmp, path)
 	if err != OK:
-		# Fallback copy if rename across devices fails.
-		var raw := FileAccess.get_file_as_string(tmp)
-		var out := FileAccess.open(path, FileAccess.WRITE)
-		if out == null:
-			return FileAccess.get_open_error()
-		out.store_string(raw)
-		out.flush()
-		DirAccess.remove_absolute(tmp)
-		return OK
+		if FileAccess.file_exists(bak) and not FileAccess.file_exists(path):
+			DirAccess.rename_absolute(bak, path)
+		return err
+	if FileAccess.file_exists(bak):
+		DirAccess.remove_absolute(bak)
 	return OK

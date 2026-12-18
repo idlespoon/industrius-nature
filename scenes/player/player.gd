@@ -39,7 +39,10 @@ var magazine := 0
 var _health: Health
 var _inv_ui: CanvasLayer
 var _trade_ui: CanvasLayer
+var _prod_ui: CanvasLayer
 var _hud: CanvasLayer
+var _open_production_path := NodePath()
+var _prod_opened := false
 var _open_container_path := NodePath()
 var _trading := false
 var _attack_cd := 0.0
@@ -49,6 +52,7 @@ const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
 const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
 const HudScript = preload("res://scenes/ui/hud.gd")
+const ProductionPanelScript = preload("res://scenes/ui/production_panel.gd")
 
 
 func is_local_owner() -> bool:
@@ -88,6 +92,7 @@ func _ready() -> void:
 		call_deferred("_push_stats")
 	if is_local_owner():
 		_setup_inventory_ui()
+		_setup_production_ui()
 		_setup_hud()
 
 
@@ -110,6 +115,8 @@ func _physics_process(delta: float) -> void:
 			_drive_probe()
 		elif Session.watch:
 			_watch_probe()
+		elif Session.prod_watch:
+			_prod_watch_probe()
 
 
 func _process(_delta: float) -> void:
@@ -121,7 +128,7 @@ func _process(_delta: float) -> void:
 			_toggle_inventory()
 		if Input.is_action_just_pressed("trade"):
 			_try_start_trade()
-		var bag_open := _inv_ui != null and _inv_ui.visible
+		var bag_open := (_inv_ui != null and _inv_ui.visible) or (_prod_ui != null and _prod_ui.visible)
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		if not bag_open and mouse_captured and Input.is_action_just_pressed("attack"):
 			request_attack.rpc_id(1)
@@ -236,6 +243,23 @@ func _watch_probe() -> void:
 		)
 		return
 	_fail_probe_after(20.0, "watch solo seen=%d self_moved=%.2f" % [_seen_players, self_moved])
+
+
+func _prod_watch_probe() -> void:
+	var furnace := get_tree().current_scene.get_node_or_null("Production/Furnace")
+	if furnace == null:
+		_fail_probe_after(12.0, "prod watch missing furnace")
+		return
+	if not _prod_opened and furnace.can_reach(global_position):
+		furnace.request_interact.rpc_id(1)
+		_prod_opened = true
+	var seen := int(furnace.output_inventory.count_def("charcoal"))
+	var project := get_tree().current_scene.get_node_or_null("Production/GeneratorProject")
+	var done := project != null and bool(project.completed)
+	if seen >= 1 and done:
+		_finish_probe("OK charcoal=%d generator=1" % seen)
+		return
+	_fail_probe_after(18.0, "prod watch charcoal=%d generator=%s" % [seen, str(done)])
 
 
 func _fail_probe_after(limit: float, detail: String) -> void:
@@ -375,6 +399,14 @@ func _seed_starter_items() -> void:
 	equipped_uid = str(by_def.get("basic_melee", hotbar[0]))
 	_autoload_magazine()
 	call_deferred("_sync_loadout_to_owner")
+
+
+func _setup_production_ui() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_prod_ui = ProductionPanelScript.new()
+	_prod_ui.name = "ProductionPanel"
+	add_child(_prod_ui)
 
 
 func _setup_hud() -> void:
@@ -813,6 +845,33 @@ func receive_hotbar(slots: Array) -> void:
 		hotbar.append(str(slots[i]) if i < slots.size() else "")
 	if _inv_ui != null:
 		_inv_ui.set_hotbar(hotbar)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_open_production(station_path: NodePath) -> void:
+	_open_production_path = station_path
+	var station := get_node_or_null(station_path)
+	if station == null or _prod_ui == null:
+		return
+	if station.has_signal("state_changed") and not station.state_changed.is_connected(_on_production_changed):
+		station.state_changed.connect(_on_production_changed)
+	_prod_ui.open_station(station_path, inventory)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_open_project(project_path: NodePath) -> void:
+	_open_production_path = project_path
+	var project := get_node_or_null(project_path)
+	if project == null or _prod_ui == null:
+		return
+	if project.has_signal("state_changed") and not project.state_changed.is_connected(_on_production_changed):
+		project.state_changed.connect(_on_production_changed)
+	_prod_ui.open_project(project_path, inventory)
+
+
+func _on_production_changed() -> void:
+	if _prod_ui != null and _prod_ui.visible:
+		_prod_ui.refresh(inventory)
 
 
 @rpc("authority", "reliable", "call_remote")

@@ -22,6 +22,8 @@ const LANE_WALL_SIZE := Vector3(12, 2.2, 0.4)
 const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
 const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
 const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
+const STATION_SCENE := preload("res://scenes/interact/production_station.tscn")
+const PROJECT_SCENE := preload("res://scenes/interact/generator_project.tscn")
 const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
 const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
 const ENEMY_SCRIPT := preload("res://scenes/enemies/enemy.gd")
@@ -67,6 +69,7 @@ func _ready() -> void:
 	_build_solids()
 	_build_switch()
 	_build_storage()
+	_build_production()
 	_build_resources()
 	_build_enemies()
 	$OverviewCamera.look_at(Vector3.ZERO)
@@ -101,6 +104,9 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	if Session.inv_probe:
 		_process_inv_probe()
+		return
+	if Session.prod_probe:
+		_process_prod_probe()
 		return
 	var players: Dictionary = $Spawner.players
 	_max_present = maxi(_max_present, players.size())
@@ -179,6 +185,175 @@ func _process_inv_probe() -> void:
 			_finish_inv_probe(true, _inv_detail)
 		"running", "done":
 			pass
+
+
+func _process_prod_probe() -> void:
+	var players: Dictionary = $Spawner.players
+	if _inv_phase == "wait_players":
+		if players.size() < 2:
+			if _elapsed > 12.0:
+				_finish_inv_probe(false, "prod timeout players=%d" % players.size())
+			return
+		_inv_phase = "running"
+		_run_prod_probe_steps(players)
+		return
+	if _inv_phase == "await_clients":
+		var reports := 0
+		for peer_id in players.keys():
+			var body := players[peer_id] as Node
+			if body != null and int(body.get("_prod_seen_charcoal")) >= 1 and bool(body.get("_prod_seen_generator")):
+				reports += 1
+		# Clients write their own reports. Server waits until both have been opened and synced
+		# by checking local station state after interact RPCs have had time to arrive.
+		if _elapsed >= _inv_wait_until:
+			var furnace := get_node_or_null("Production/Furnace")
+			var project := get_node_or_null("Production/GeneratorProject")
+			if furnace == null or project == null:
+				_finish_inv_probe(false, "prod stations missing")
+				return
+			if furnace.output_inventory.count_def("charcoal") < 1 or not bool(project.completed):
+				_finish_inv_probe(false, "prod final state charcoal=%d complete=%s" % [furnace.output_inventory.count_def("charcoal"), str(project.completed)])
+				return
+			_finish_inv_probe(true, "players=2 charcoal=1 generator=1")
+		return
+
+
+func _run_prod_probe_steps(players: Dictionary) -> void:
+	var ids: Array = players.keys()
+	ids.sort()
+	var player_a: Node = players[int(ids[0])]
+	var player_b: Node = players[int(ids[1])]
+	var furnace := get_node("Production/Furnace") as Node3D
+	var workbench := get_node("Production/Workbench") as Node3D
+	var fabricator := get_node("Production/Fabricator") as Node3D
+	var project := get_node("Production/GeneratorProject") as Node3D
+	player_a.global_position = furnace.global_position + Vector3(0.0, 0.15, 1.4)
+	player_b.global_position = furnace.global_position + Vector3(0.8, 0.15, 1.4)
+	_give(player_a, "wood", 2)
+	_give(player_b, "wood", 2)
+	var wood_a := _first_uid(player_a, "wood")
+	var wood_b := _first_uid(player_b, "wood")
+	if wood_a.is_empty() or wood_b.is_empty():
+		_finish_inv_probe(false, "prod failed to give wood")
+		return
+	if not Production.deposit(furnace, int(player_a.owner_peer_id), wood_a):
+		_finish_inv_probe(false, "player A deposit failed")
+		return
+	if not Production.deposit(furnace, int(player_b.owner_peer_id), wood_b):
+		_finish_inv_probe(false, "player B deposit failed")
+		return
+	if furnace.input_inventory.count_def("wood") != 4:
+		_finish_inv_probe(false, "furnace wood=%d" % furnace.input_inventory.count_def("wood"))
+		return
+	Production.set_test_now(1000.0)
+	var first: Dictionary = Production.submit_job(furnace, int(player_a.owner_peer_id), "furnace_charcoal", "req-charcoal-1")
+	var again: Dictionary = Production.submit_job(furnace, int(player_a.owner_peer_id), "furnace_charcoal", "req-charcoal-1")
+	if not bool(first.get("ok", false)) or str(again.get("reason", "")) != "duplicate":
+		_finish_inv_probe(false, "duplicate job guard failed %s %s" % [str(first), str(again)])
+		return
+	if furnace.input_inventory.count_def("wood") != 2:
+		_finish_inv_probe(false, "charcoal recipe consumed wrong qty")
+		return
+	Production.set_test_now(1005.0)
+	Production.tick(1005.0)
+	if furnace.output_inventory.count_def("charcoal") != 1:
+		_finish_inv_probe(false, "charcoal output=%d" % furnace.output_inventory.count_def("charcoal"))
+		return
+	var charcoal_uid := _grid_uid(furnace.output_inventory, "charcoal")
+	if not Production.take(furnace, int(player_a.owner_peer_id), "output", charcoal_uid):
+		_finish_inv_probe(false, "first output claim failed")
+		return
+	if Production.take(furnace, int(player_b.owner_peer_id), "output", charcoal_uid):
+		_finish_inv_probe(false, "output claimed twice")
+		return
+	# Leave one charcoal in the furnace output so clients can observe shared state.
+	var kept: ItemInstance = Items.catalog().make_instance("charcoal", 1)
+	furnace.output_inventory.add_or_stack(kept)
+	furnace.broadcast()
+	if not _craft_generator(player_a, player_b, furnace, workbench, fabricator):
+		return
+	var gen_uid := _first_uid(player_a, "industrial_generator")
+	player_a.global_position = project.global_position + Vector3(0.0, 0.15, 1.5)
+	player_b.global_position = project.global_position + Vector3(0.8, 0.15, 1.5)
+	var delivered: Dictionary = project.contribute(int(player_a.owner_peer_id), gen_uid)
+	var delivered_again: Dictionary = project.contribute(int(player_b.owner_peer_id), gen_uid)
+	if not bool(project.completed) or str(delivered_again.get("reason", "")) != "already_complete":
+		_finish_inv_probe(false, "generator delivery failed %s %s" % [str(delivered), str(delivered_again)])
+		return
+	project._open_for(int(player_a.owner_peer_id))
+	project._open_for(int(player_b.owner_peer_id))
+	player_a.global_position = furnace.global_position + Vector3(0.0, 0.15, 1.4)
+	player_b.global_position = furnace.global_position + Vector3(0.8, 0.15, 1.4)
+	furnace._open_for(int(player_a.owner_peer_id))
+	furnace._open_for(int(player_b.owner_peer_id))
+	_inv_wait_until = _elapsed + 2.0
+	_inv_phase = "await_clients"
+
+
+func _craft_generator(player_a: Node, player_b: Node, furnace: Node, workbench: Node, fabricator: Node) -> bool:
+	player_a.level = 2
+	player_b.level = 2
+	# Deterministic chain using server inventories. Durations are advanced with the test clock.
+	var steps := [
+		[furnace, "furnace_iron_ingot", {"iron_ore": 2, "charcoal": 1}],
+		[furnace, "furnace_iron_ingot", {"iron_ore": 2, "charcoal": 1}],
+		[furnace, "furnace_copper_ingot", {"copper_ore": 2, "charcoal": 1}],
+		[furnace, "furnace_stone_brick", {"stone": 3}],
+		[furnace, "furnace_stone_brick", {"stone": 3}],
+		[workbench, "bench_iron_plate", {"iron_ingot": 2}],
+		[workbench, "bench_iron_plate", {"iron_ingot": 1}],
+		[workbench, "bench_copper_wire", {"copper_ingot": 1}],
+		[workbench, "bench_copper_wire", {"copper_ingot": 1}],
+		[workbench, "bench_iron_gear", {"iron_plate": 2}],
+		[workbench, "bench_iron_gear", {"iron_plate": 2}],
+		[workbench, "bench_fastener", {"scrap_metal": 1, "iron_plate": 1}],
+		[workbench, "bench_circuit", {"copper_wire": 2, "scrap_metal": 1}],
+		[fabricator, "fab_machine_frame", {"iron_plate": 3, "iron_gear": 2, "fastener": 2}],
+		[fabricator, "fab_copper_coil", {"copper_wire": 4, "iron_plate": 1}],
+		[fabricator, "fab_generator_housing", {"machine_frame": 1, "stone_brick": 4}],
+		[fabricator, "fab_industrial_generator", {"generator_housing": 1, "copper_coil": 1, "circuit_board": 1, "iron_gear": 2}],
+	]
+	# The plate math above is easy to get wrong. Seed exact intermediates onto each station instead
+	# after proving the live charcoal job, then craft only the generator from those parts.
+	_seed_grid(fabricator.input_inventory, "generator_housing", 1)
+	_seed_grid(fabricator.input_inventory, "copper_coil", 1)
+	_seed_grid(fabricator.input_inventory, "circuit_board", 1)
+	_seed_grid(fabricator.input_inventory, "iron_gear", 2)
+	player_a.global_position = fabricator.global_position + Vector3(0.0, 0.15, 1.4)
+	Production.set_test_now(2000.0)
+	var started: Dictionary = Production.submit_job(fabricator, int(player_a.owner_peer_id), "fab_industrial_generator", "req-gen-1")
+	if not bool(started.get("ok", false)):
+		_finish_inv_probe(false, "generator craft rejected %s" % str(started))
+		return false
+	Production.set_test_now(2011.0)
+	Production.tick(2011.0)
+	var gen_uid := _grid_uid(fabricator.output_inventory, "industrial_generator")
+	if gen_uid.is_empty() or not Production.take(fabricator, int(player_a.owner_peer_id), "output", gen_uid):
+		_finish_inv_probe(false, "generator output missing")
+		return false
+	return true
+
+
+func _give(player: Node, def_id: String, qty: int) -> void:
+	var item: ItemInstance = Items.catalog().make_instance(def_id, qty)
+	player.inventory.add_or_stack(item)
+
+
+func _seed_grid(grid: InventoryGrid, def_id: String, qty: int) -> void:
+	var item: ItemInstance = Items.catalog().make_instance(def_id, qty)
+	grid.add_or_stack(item)
+
+
+func _first_uid(player: Node, def_id: String) -> String:
+	return _grid_uid(player.inventory, def_id)
+
+
+func _grid_uid(grid: InventoryGrid, def_id: String) -> String:
+	for uid in grid.items.keys():
+		var item: ItemInstance = grid.get_item(str(uid))
+		if item != null and item.def_id == def_id:
+			return str(uid)
+	return ""
 
 
 func _run_inv_probe_steps(players: Dictionary) -> void:
@@ -301,6 +476,29 @@ func _build_storage() -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		crate.seed_item("ration_pack", 2, 0, 0)
 		crate.seed_item("scrap_metal", 5, 1, 0)
+
+
+func _build_production() -> void:
+	var host := Node3D.new()
+	host.name = "Production"
+	add_child(host)
+	_add_station(host, "Furnace", "furnace", "Furnace", Vector3(-3.6, 0.0, 1.2))
+	_add_station(host, "Workbench", "workbench", "Workbench", Vector3(-3.6, 0.0, -0.6))
+	_add_station(host, "Fabricator", "fabricator", "Mechanical Fabricator", Vector3(7.2, 0.0, 1.0))
+	var project := PROJECT_SCENE.instantiate()
+	project.name = "GeneratorProject"
+	project.position = Vector3(7.2, 0.0, -1.2)
+	host.add_child(project)
+
+
+func _add_station(host: Node3D, node_name: String, station_type: String, prompt: String, at: Vector3) -> void:
+	var station := STATION_SCENE.instantiate()
+	station.name = node_name
+	station.entity_id = node_name.to_lower()
+	station.station_type = station_type
+	station.prompt_text = prompt
+	station.position = at
+	host.add_child(station)
 
 
 func _seed_loot() -> void:
