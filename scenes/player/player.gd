@@ -347,6 +347,7 @@ func _toggle_inventory() -> void:
 		_inv_ui.open_player(inventory)
 		_inv_ui.set_credits(credits)
 		_inv_ui.set_hotbar(hotbar)
+		_sync_inv_icon_state()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		AudioHooks.play_ui("inventory_open")
 
@@ -639,6 +640,8 @@ func request_equip(uid: String) -> void:
 @rpc("authority", "reliable", "call_local")
 func sync_equipment(uid: String) -> void:
 	equipped_uid = uid
+	_sync_inv_icon_state()
+	_refresh_hud()
 
 
 func _push_stats() -> void:
@@ -793,6 +796,7 @@ func receive_inventory(data: Dictionary) -> void:
 	if _inv_ui != null and _inv_ui.visible:
 		_inv_ui.apply_player_snapshot(data)
 		_inv_ui.set_hotbar(hotbar)
+		_sync_inv_icon_state()
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -1246,6 +1250,7 @@ func receive_trade_state(data: Dictionary) -> void:
 		trade_offer.append(str(uid))
 	if _trade_ui:
 		_trade_ui.open_trade(data, owner_peer_id)
+	_sync_inv_icon_state()
 	if _inv_ui and not _inv_ui.visible:
 		_toggle_inventory()
 
@@ -1256,6 +1261,14 @@ func receive_trade_closed(result: String) -> void:
 	trade_offer.clear()
 	if _trade_ui:
 		_trade_ui.close_trade()
+	_sync_inv_icon_state()
+
+
+func _sync_inv_icon_state() -> void:
+	if _inv_ui == null:
+		return
+	_inv_ui.set_equipped(equipped_uid)
+	_inv_ui.set_trade_offer(trade_offer)
 
 
 func _toggle_trade_offer(uid: String) -> void:
@@ -1265,6 +1278,7 @@ func _toggle_trade_offer(uid: String) -> void:
 		trade_offer.erase(uid)
 	else:
 		trade_offer.append(uid)
+	_sync_inv_icon_state()
 	request_trade_offer.rpc_id(1, trade_offer)
 
 

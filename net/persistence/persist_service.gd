@@ -40,7 +40,11 @@ func boot_server() -> Error:
 		return ERR_UNAVAILABLE
 	configure_from_session()
 	if persist_dir.is_empty():
-		persist_dir = OS.get_user_data_dir().path_join("industrius_nature/persist")
+		if Session.inv_probe:
+			# Ephemeral store so inventory probes are not polluted by playtest saves.
+			persist_dir = OS.get_cache_dir().path_join("industrius_nature_inv_probe_%d" % Time.get_ticks_msec())
+		else:
+			persist_dir = OS.get_user_data_dir().path_join("industrius_nature/persist")
 	_store = JsonPersistStoreScript.new()
 	var err: Error = _store.open(persist_dir)
 	if err != OK:

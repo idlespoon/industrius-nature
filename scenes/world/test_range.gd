@@ -83,7 +83,9 @@ func _ready() -> void:
 			return
 		_seed_loot()
 		# Restore world after default seeds so saved storages/resources/drops win.
-		Persist.load_world_into_scene(self)
+		# Inventory probe needs deterministic seeds — skip stale user persist blobs.
+		if not Session.inv_probe:
+			Persist.load_world_into_scene(self)
 		get_tree().set_auto_accept_quit(true)
 		Session.write_report("LISTENING")
 		return

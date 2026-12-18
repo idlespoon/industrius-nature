@@ -65,6 +65,7 @@ func _register_defaults() -> void:
 		"weight": 0.4,
 		"max_stack": 20,
 		"color": [0.62, 0.64, 0.68, 1.0],
+		"icon_id": "item.scrap_metal",
 	}))
 	_register(ItemDef.from_dict({
 		"id": "wood_plank",
@@ -75,6 +76,7 @@ func _register_defaults() -> void:
 		"weight": 0.8,
 		"max_stack": 10,
 		"color": [0.55, 0.36, 0.18, 1.0],
+		"icon_id": "item.wood_plank",
 	}))
 	_register(ItemDef.from_dict({
 		"id": "ration_pack",
@@ -85,6 +87,7 @@ func _register_defaults() -> void:
 		"weight": 0.25,
 		"max_stack": 5,
 		"color": [0.35, 0.55, 0.3, 1.0],
+		"icon_id": "item.ration_pack",
 	}))
 	_register(ItemDef.from_dict({
 		"id": "wrench",
@@ -95,4 +98,5 @@ func _register_defaults() -> void:
 		"weight": 1.2,
 		"max_stack": 1,
 		"color": [0.85, 0.7, 0.2, 1.0],
+		"icon_id": "item.wrench",
 	}))

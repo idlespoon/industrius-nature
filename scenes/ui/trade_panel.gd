@@ -78,8 +78,8 @@ func refresh(data: Dictionary, local_peer: int) -> void:
 	var mine_ready := bool(data.get("ready_a", false) if local_peer == peer_a else data.get("ready_b", false))
 	var their_ready := bool(data.get("ready_b", false) if local_peer == peer_a else data.get("ready_a", false))
 	_title.text = "Trade with peer %d" % (int(data.get("peer_b", 0)) if local_peer == peer_a else peer_a)
-	_yours.text = "Your offer: %s | %d cr | ready=%s" % [", ".join(PackedStringArray(mine_offer)), mine_credits, mine_ready]
-	_theirs.text = "Their offer: %s | %d cr | ready=%s" % [", ".join(PackedStringArray(their_offer)), their_credits, their_ready]
+	_yours.text = "Your offer: %s | %d cr | ready=%s" % [_format_offer(mine_offer), mine_credits, mine_ready]
+	_theirs.text = "Their offer: %s | %d cr | ready=%s" % [_format_offer(their_offer), their_credits, their_ready]
 	_credits_edit.text = str(mine_credits)
 	_status.text = "Both ready settles the trade on the server." if not (mine_ready and their_ready) else "Settling..."
 
@@ -87,3 +87,12 @@ func refresh(data: Dictionary, local_peer: int) -> void:
 func close_trade() -> void:
 	visible = false
 	_trade.clear()
+
+
+func _format_offer(uids: Array) -> String:
+	if uids.is_empty():
+		return "(empty)"
+	var parts: PackedStringArray = PackedStringArray()
+	for uid in uids:
+		parts.append(str(uid))
+	return ", ".join(parts)

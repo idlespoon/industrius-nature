@@ -49,10 +49,13 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $console --headless --path $project --script res://tests/run_tests.gd
 & $console --headless --path $project --script res://tests/run_inventory_acceptance.gd
 & $console --headless --path $project --script res://tests/run_survival_tests.gd
+& $console --headless --path $project --script res://tests/run_persist_tests.gd
+& $console --headless --path $project --script res://tests/run_icon_tests.gd
 & $console --headless --path $project --script res://tests/run_inventory_net_probe.gd
 & $console --headless --path $project --script res://tests/run_net_probe.gd
 ```
 Combat/gathering: V attacks, B reloads, G/1-5 equip hotbar, E harvests with the required tool equipped.
 
+UI icons (0.0.5a): place the Unity **Low Poly Icon Pack** under `assets/Low Poly Icon Pack/`, then run `tools/import_icon_pack.ps1` and `tools/rebuild_icon_manifest.ps1`. Pack PNGs stay gitignored (Asset Store EULA); `IconRegistry` + `icon_manifest.json` ship in git.
 
 `run_tests.gd` checks movement, launch args, collision, interaction, and inventory primitives. `run_inventory_acceptance.gd` runs the Build 0.0.3 supply-transfer acceptance scenario against the authoritative inventory APIs. `run_inventory_net_probe.gd` runs a two-client networked inventory transfer, race, and disconnect check. `run_net_probe.gd` starts a server and two clients and checks that both players appear on the server and on each client, that one client's movement is visible to the other, that a disconnect removes that character, and that the remaining client still moves.

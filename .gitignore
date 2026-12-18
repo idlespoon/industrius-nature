@@ -20,3 +20,11 @@ assets/audio_quarantine/
 # Local Sonniss / large staging dumps
 assets/sounds/sonniss_gdc2026_inbox/
 
+# Unity Asset Store icon pack (polyperfect) — source + curated PNGs stay local.
+# EULA allows embedding in a finished product, not redistributing raw asset libraries.
+assets/Low Poly Icon Pack/
+assets/ui/icons/**/*.png
+assets/ui/icons/**/*.import
+!assets/ui/icons/general/fallback.png
+!assets/ui/icons/general/fallback.png.import
+

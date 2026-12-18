@@ -17,6 +17,8 @@ var player_inventory_id := ""
 var container_inventory_id := ""
 var credits := 0
 var hotbar: Array[String] = ["", "", "", "", ""]
+var trade_offer_uids: Array[String] = []
+var equipped_uid := ""
 var _player_grid: InventoryGrid
 var _container_grid: InventoryGrid
 var _held_uid := ""
@@ -85,6 +87,18 @@ func set_hotbar(slots: Array) -> void:
 	hotbar.clear()
 	for i in HOTBAR_SLOTS:
 		hotbar.append(str(slots[i]) if i < slots.size() else "")
+	_refresh()
+
+
+func set_trade_offer(uids: Array) -> void:
+	trade_offer_uids.clear()
+	for uid in uids:
+		trade_offer_uids.append(str(uid))
+	_refresh()
+
+
+func set_equipped(uid: String) -> void:
+	equipped_uid = uid
 	_refresh()
 
 
@@ -163,7 +177,8 @@ func _refresh() -> void:
 			if not uid.is_empty() and _player_grid != null:
 				var item: ItemInstance = _player_grid.get_item(uid)
 				if item:
-					label = item.def_id
+					var d: ItemDef = Items.catalog().get_def(item.def_id)
+					label = d.display_name if d else item.def_id
 			parts.append("%d:%s" % [i + 1, label])
 		_hotbar_label.text = "Hotbar  " + "  ".join(parts)
 	if _container_draw:
@@ -209,12 +224,39 @@ func _on_grid_draw(wrap: Control) -> void:
 		var color: Color = def.color if def else Color(0.7, 0.7, 0.7)
 		if uid == _held_uid:
 			color = color.lightened(0.25)
-		draw.draw_rect(rect, color)
-		draw.draw_rect(rect, Color(0, 0, 0, 0.7), false, 1.0)
-		var label := item.def_id
+		# Dim plate behind icon for contrast / missing-texture fallback.
+		draw.draw_rect(rect, Color(color.r, color.g, color.b, 0.35))
+		var border := Color(0, 0, 0, 0.7)
+		var thick := 1.0
+		if not equipped_uid.is_empty() and uid == equipped_uid:
+			border = Color(0.95, 0.82, 0.25, 1.0)
+			thick = 2.0
+		elif trade_offer_uids.has(uid):
+			border = Color(0.35, 0.75, 1.0, 1.0)
+			thick = 2.0
+		elif uid == _held_uid:
+			border = Color(1.0, 1.0, 1.0, 0.85)
+		draw.draw_rect(rect, border, false, thick)
+		var tex: Texture2D = null
+		if IconRegistry:
+			tex = IconRegistry.texture_for_item(def)
+		if tex:
+			var pad := 3.0
+			var icon_rect := Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0 + 10.0))
+			if icon_rect.size.y < 8.0:
+				icon_rect.size.y = maxf(8.0, rect.size.y - pad * 2.0)
+			var modulate := Color.WHITE
+			if uid == _held_uid:
+				modulate = Color(1.15, 1.15, 1.15)
+			elif trade_offer_uids.has(uid):
+				modulate = Color(0.85, 0.95, 1.15)
+			draw.draw_texture_rect(tex, icon_rect, false, modulate)
+		var label := def.display_name if def else item.def_id
 		if item.quantity > 1:
-			label = "%s x%d" % [item.def_id, item.quantity]
-		draw.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 3, rect.position.y + 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			label = "x%d" % item.quantity
+			draw.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 3, rect.end.y - 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		elif tex == null:
+			draw.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 3, rect.position.y + 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 
 
 func _on_grid_input(event: InputEvent, wrap: Control) -> void:

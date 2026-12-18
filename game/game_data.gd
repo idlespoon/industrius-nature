@@ -40,17 +40,17 @@ func _build_xp_table() -> void:
 func _register_items() -> void:
 	var catalog := Items.catalog()
 	for data in [
-		{"id": "wood", "display_name": "Wood", "category": "material", "width": 1, "height": 1, "weight": 0.5, "max_stack": 30, "color": [0.45, 0.3, 0.15, 1]},
-		{"id": "stone", "display_name": "Stone", "category": "material", "width": 1, "height": 1, "weight": 0.8, "max_stack": 30, "color": [0.55, 0.55, 0.5, 1]},
-		{"id": "iron_ore", "display_name": "Iron Ore", "category": "material", "width": 1, "height": 1, "weight": 1.0, "max_stack": 20, "color": [0.45, 0.35, 0.3, 1]},
-		{"id": "copper_ore", "display_name": "Copper Ore", "category": "material", "width": 1, "height": 1, "weight": 0.9, "max_stack": 20, "color": [0.7, 0.45, 0.2, 1]},
-		{"id": "primitive_axe", "display_name": "Primitive Axe", "category": "tool", "width": 1, "height": 2, "weight": 1.5, "max_stack": 1, "color": [0.5, 0.4, 0.2, 1], "equip_slot": "tool", "tool_type": "axe", "damage": 8, "attack_cooldown": 0.55, "range_m": 1.8},
-		{"id": "primitive_pickaxe", "display_name": "Primitive Pickaxe", "category": "tool", "width": 1, "height": 2, "weight": 1.6, "max_stack": 1, "color": [0.45, 0.45, 0.5, 1], "equip_slot": "tool", "tool_type": "pickaxe", "damage": 7, "attack_cooldown": 0.6, "range_m": 1.8},
-		{"id": "basic_melee", "display_name": "Basic Blade", "category": "weapon", "width": 1, "height": 2, "weight": 1.2, "max_stack": 1, "color": [0.7, 0.7, 0.75, 1], "equip_slot": "melee", "damage": 12, "attack_cooldown": 0.45, "range_m": 1.9},
-		{"id": "basic_firearm", "display_name": "Basic Sidearm", "category": "weapon", "width": 2, "height": 1, "weight": 1.4, "max_stack": 1, "color": [0.25, 0.25, 0.28, 1], "equip_slot": "firearm", "damage": 18, "attack_cooldown": 0.35, "range_m": 18.0, "ammo_def": "ammo_ball", "magazine_size": 6},
-		{"id": "ammo_ball", "display_name": "Lead Ball", "category": "ammo", "width": 1, "height": 1, "weight": 0.05, "max_stack": 40, "color": [0.6, 0.6, 0.55, 1]},
-		{"id": "wildlife_hide", "display_name": "Hide", "category": "material", "width": 2, "height": 1, "weight": 0.6, "max_stack": 10, "color": [0.55, 0.4, 0.25, 1]},
-		{"id": "scavenger_parts", "display_name": "Scavenged Parts", "category": "material", "width": 1, "height": 1, "weight": 0.35, "max_stack": 20, "color": [0.5, 0.55, 0.4, 1]},
+		{"id": "wood", "display_name": "Wood", "category": "material", "width": 1, "height": 1, "weight": 0.5, "max_stack": 30, "color": [0.45, 0.3, 0.15, 1], "icon_id": "item.wood"},
+		{"id": "stone", "display_name": "Stone", "category": "material", "width": 1, "height": 1, "weight": 0.8, "max_stack": 30, "color": [0.55, 0.55, 0.5, 1], "icon_id": "item.stone"},
+		{"id": "iron_ore", "display_name": "Iron Ore", "category": "material", "width": 1, "height": 1, "weight": 1.0, "max_stack": 20, "color": [0.45, 0.35, 0.3, 1], "icon_id": "item.iron_ore"},
+		{"id": "copper_ore", "display_name": "Copper Ore", "category": "material", "width": 1, "height": 1, "weight": 0.9, "max_stack": 20, "color": [0.7, 0.45, 0.2, 1], "icon_id": "item.copper_ore"},
+		{"id": "primitive_axe", "display_name": "Primitive Axe", "category": "tool", "width": 1, "height": 2, "weight": 1.5, "max_stack": 1, "color": [0.5, 0.4, 0.2, 1], "icon_id": "tool.primitive_axe", "equip_slot": "tool", "tool_type": "axe", "damage": 8, "attack_cooldown": 0.55, "range_m": 1.8},
+		{"id": "primitive_pickaxe", "display_name": "Primitive Pickaxe", "category": "tool", "width": 1, "height": 2, "weight": 1.6, "max_stack": 1, "color": [0.45, 0.45, 0.5, 1], "icon_id": "tool.primitive_pickaxe", "equip_slot": "tool", "tool_type": "pickaxe", "damage": 7, "attack_cooldown": 0.6, "range_m": 1.8},
+		{"id": "basic_melee", "display_name": "Basic Blade", "category": "weapon", "width": 1, "height": 2, "weight": 1.2, "max_stack": 1, "color": [0.7, 0.7, 0.75, 1], "icon_id": "weapon.basic_melee", "equip_slot": "melee", "damage": 12, "attack_cooldown": 0.45, "range_m": 1.9},
+		{"id": "basic_firearm", "display_name": "Basic Sidearm", "category": "weapon", "width": 2, "height": 1, "weight": 1.4, "max_stack": 1, "color": [0.25, 0.25, 0.28, 1], "icon_id": "weapon.basic_firearm", "equip_slot": "firearm", "damage": 18, "attack_cooldown": 0.35, "range_m": 18.0, "ammo_def": "ammo_ball", "magazine_size": 6},
+		{"id": "ammo_ball", "display_name": "Lead Ball", "category": "ammo", "width": 1, "height": 1, "weight": 0.05, "max_stack": 40, "color": [0.6, 0.6, 0.55, 1], "icon_id": "item.ammo_ball"},
+		{"id": "wildlife_hide", "display_name": "Hide", "category": "material", "width": 2, "height": 1, "weight": 0.6, "max_stack": 10, "color": [0.55, 0.4, 0.25, 1], "icon_id": "item.wildlife_hide"},
+		{"id": "scavenger_parts", "display_name": "Scavenged Parts", "category": "material", "width": 1, "height": 1, "weight": 0.35, "max_stack": 20, "color": [0.5, 0.55, 0.4, 1], "icon_id": "item.scavenger_parts"},
 	]:
 		catalog.register_def(ItemDef.from_dict(data))
 
