@@ -16,6 +16,7 @@ func _run() -> void:
 	_test_player_scene()
 	await _test_collision()
 	await _test_interaction()
+	_test_inventory()
 	var results := ProjectSettings.globalize_path("res://").path_join("tests/results")
 	DirAccess.make_dir_recursive_absolute(results)
 	var line := "OK" if _failures == 0 else "FAIL %d" % _failures
@@ -184,6 +185,81 @@ func _test_interaction() -> void:
 	player._focus = focused
 	player._try_interact()
 	_check(bool(switch.get("active")), "local interact path toggles the switch")
+	world.free()
+
+
+func _catalog() -> Node:
+	return root.get_node("ItemCatalog")
+
+
+func _test_inventory() -> void:
+	var catalog := _catalog()
+	_check(catalog.has_def("scrap_metal"), "catalog has scrap metal")
+	_check(catalog.has_def("wrench"), "catalog has wrench")
+	var scrap_def: ItemDef = catalog.get_def("scrap_metal")
+	_check(scrap_def.max_stack == 20 and scrap_def.category == "material", "scrap metal definition fields")
+	var round_trip: ItemDef = ItemDef.from_dict(scrap_def.to_dict())
+	_check(round_trip.id == scrap_def.id and round_trip.weight == scrap_def.weight, "item defs serialize")
+
+	var bag := InventoryGrid.new()
+	bag.setup(4, 3, "test_bag")
+	var scrap: ItemInstance = catalog.make_instance("scrap_metal", 5)
+	_check(bag.place(scrap, 0, 0), "place scrap in bag")
+	var wrench: ItemInstance = catalog.make_instance("wrench", 1)
+	_check(bag.place(wrench, 1, 0), "place tall wrench")
+	_check(not bag.place(catalog.make_instance("wood_plank", 1), 0, 0), "overlap place is rejected")
+	_check(bag.set_rotated(wrench.uid, true), "rotate wrench in place")
+	var rotated_size: Vector2i = bag.get_item(wrench.uid).footprint(catalog)
+	_check(rotated_size == Vector2i(2, 1), "rotated wrench footprint is 2x1")
+
+	var more: ItemInstance = catalog.make_instance("scrap_metal", 18)
+	var leftover: ItemInstance = bag.add_or_stack(more)
+	_check(leftover == null, "stacking fills existing scrap stack")
+	_check(bag.get_item(scrap.uid).quantity == 20, "scrap stacked to max")
+
+	var crate := InventoryGrid.new()
+	crate.setup(3, 3, "test_crate")
+	_check(bag.transfer_to(crate, wrench.uid, 0, 0), "transfer wrench into crate")
+	_check(bag.get_item(wrench.uid) == null and crate.get_item(wrench.uid) != null, "item left bag and entered crate")
+
+	var split_bag := InventoryGrid.new()
+	split_bag.setup(4, 3, "split_bag")
+	var split_source: ItemInstance = catalog.make_instance("ration_pack", 4)
+	_check(split_bag.place(split_source, 0, 0), "place ration stack for split")
+	var before_split: int = split_bag.count_def("ration_pack")
+	var split_piece: ItemInstance = split_bag.split_stack(split_source.uid, 1, 1, 0)
+	_check(split_piece != null and split_piece.quantity == 1, "split returns a one-count stack")
+	_check(split_bag.count_def("ration_pack") == before_split, "split preserves total quantity")
+	_check(split_bag.get_item(split_source.uid).quantity == 3, "source stack reduced after split")
+
+	var tiny := InventoryGrid.new()
+	tiny.setup(1, 1, "tiny")
+	tiny.place(catalog.make_instance("scrap_metal", 1), 0, 0)
+	var blocked_bag := InventoryGrid.new()
+	blocked_bag.setup(3, 2, "blocked_bag")
+	var blocked: ItemInstance = catalog.make_instance("wood_plank", 1)
+	blocked_bag.place(blocked, 0, 0)
+	var blocked_qty: int = blocked_bag.count_def("wood_plank")
+	_check(not blocked_bag.transfer_to(tiny, blocked.uid, 0, 0), "capacity rejection blocks transfer")
+	_check(blocked_bag.count_def("wood_plank") == blocked_qty, "failed transfer does not destroy the item")
+
+	var packed: Dictionary = bag.to_dict()
+	var restored := InventoryGrid.new()
+	restored.from_dict(packed)
+	_check(restored.items.size() == bag.items.size(), "inventory snapshot restores item count")
+	_check(is_equal_approx(restored.total_weight(), bag.total_weight()), "inventory weight survives snapshot")
+	_check(restored.count_def("ration_pack") == bag.count_def("ration_pack"), "snapshot keeps stack counts")
+
+	var world: Node3D = load("res://scenes/world/test_range.tscn").instantiate()
+	root.add_child(world)
+	var storage := world.get_node_or_null("SupplyCrate")
+	_check(storage != null and storage.is_in_group("storage_container"), "supply crate exists")
+	_check(storage.inventory.items.size() >= 1, "supply crate is seeded")
+	var player: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	player.owner_peer_id = 4
+	world.add_child(player)
+	_check(player.inventory.inventory_id.begins_with("player_"), "player bag id is persistence-ready")
+	_check(player.server_try_pickup_item(catalog.make_instance("ration_pack", 1).to_dict()), "player can pick up into bag")
 	world.free()
 
 

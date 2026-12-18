@@ -1,7 +1,8 @@
-[gd_scene load_steps=9 format=3 uid="uid://cindustriusrange"]
+[gd_scene load_steps=10 format=3 uid="uid://cindustriusrange"]
 
 [ext_resource type="Script" path="res://scenes/world/test_range.gd" id="1_world"]
 [ext_resource type="Script" path="res://net/spawner.gd" id="2_spawner"]
+[ext_resource type="Script" path="res://net/world_items.gd" id="3_items"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 
@@ -65,3 +66,11 @@ script = ExtResource("2_spawner")
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="Spawner"]
 spawn_path = NodePath("../../Players")
+
+[node name="WorldItems" type="Node3D" parent="."]
+
+[node name="ItemSpawner" type="Node" parent="."]
+script = ExtResource("3_items")
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ItemSpawner"]
+spawn_path = NodePath("../../WorldItems")

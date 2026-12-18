@@ -24,8 +24,12 @@ var _stopped_z := 1000.0
 var _other_stopped_z := 1000.0
 var _focus: Node3D
 var _prompt: Label
+var inventory := InventoryGrid.new()
+var _inv_ui: CanvasLayer
+var _open_container_path := NodePath()
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
+const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
 
 
 func is_local_owner() -> bool:
@@ -36,10 +40,16 @@ func _ready() -> void:
 	add_to_group("player")
 	floor_snap_length = 0.2
 	_self_from = global_position
+	inventory.setup(6, 4, "player_%d" % owner_peer_id)
 	_build_body()
 	_build_animations()
 	$CameraRig.position.y = 1.2
 	_add_hint()
+	if multiplayer.is_server():
+		_seed_starter_items()
+		call_deferred("_push_inventory")
+	if is_local_owner():
+		_setup_inventory_ui()
 
 
 func _physics_process(delta: float) -> void:
@@ -66,6 +76,8 @@ func _process(_delta: float) -> void:
 		_update_focus()
 		if Input.is_action_just_pressed("interact"):
 			_try_interact()
+		if Input.is_action_just_pressed("inventory"):
+			_toggle_inventory()
 	if _anim == null:
 		return
 	var clip := "idle"
@@ -234,13 +246,245 @@ func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	var label := Label.new()
 	label.position = Vector2(12, 12)
-	label.text = "WASD move    Shift sprint    Space jump    E interact    Mouse look    Esc frees the mouse    Peer %d" % owner_peer_id
+	label.text = "WASD move    Shift sprint    Space jump    E interact    Tab inventory    Mouse look    Esc frees mouse    Peer %d" % owner_peer_id
 	layer.add_child(label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 40)
 	_prompt.visible = false
 	layer.add_child(_prompt)
 	add_child(layer)
+
+
+func _setup_inventory_ui() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_inv_ui = InventoryPanelScript.new()
+	_inv_ui.name = "InventoryUI"
+	add_child(_inv_ui)
+	_inv_ui.place_requested.connect(_on_place_requested)
+	_inv_ui.take_requested.connect(_on_take_requested)
+	_inv_ui.rotate_requested.connect(_on_rotate_requested)
+	_inv_ui.drop_requested.connect(_on_drop_requested)
+	_inv_ui.closed.connect(func() -> void: _open_container_path = NodePath())
+
+
+func _toggle_inventory() -> void:
+	if _inv_ui == null:
+		return
+	if _inv_ui.visible:
+		_inv_ui.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_inv_ui.open_player(inventory)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _seed_starter_items() -> void:
+	inventory.add_or_stack(Items.catalog().make_instance("ration_pack", 2))
+	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
+
+
+func _push_inventory() -> void:
+	if not multiplayer.is_server():
+		return
+	var data := inventory.to_dict()
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		receive_inventory.rpc_id(owner_peer_id, data)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_inventory(data: Dictionary) -> void:
+	inventory.from_dict(data)
+	if _inv_ui != null and _inv_ui.visible:
+		_inv_ui.apply_player_snapshot(data)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_open_container(container_path: NodePath) -> void:
+	_open_container_path = container_path
+	var container := get_node_or_null(container_path)
+	if container == null or _inv_ui == null:
+		return
+	if not container.inventory_changed.is_connected(_on_container_inventory_changed):
+		container.inventory_changed.connect(_on_container_inventory_changed)
+	_inv_ui.open_with_container(inventory, container.inventory)
+
+
+func _on_container_inventory_changed() -> void:
+	if _inv_ui == null or not _inv_ui.visible or _open_container_path.is_empty():
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container:
+		_inv_ui.apply_container_snapshot(container.snapshot())
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+
+
+func server_try_pickup_item(item_data: Dictionary) -> bool:
+	if not multiplayer.is_server():
+		return false
+	var item := ItemInstance.from_dict(item_data)
+	var leftover := inventory.add_or_stack(item)
+	if leftover != null:
+		return false
+	_push_inventory()
+	return true
+
+
+func server_transfer_to_container(container: Node, item_uid: String, x: int, y: int) -> bool:
+	if not multiplayer.is_server() or container == null:
+		return false
+	if _transfer_with_fallback(inventory, container.inventory, item_uid, x, y):
+		_push_inventory()
+		return true
+	return false
+
+
+func server_transfer_from_container(container: Node, item_uid: String, x: int, y: int) -> bool:
+	if not multiplayer.is_server() or container == null:
+		return false
+	if _transfer_with_fallback(container.inventory, inventory, item_uid, x, y):
+		_push_inventory()
+		return true
+	return false
+
+
+func _transfer_with_fallback(source: InventoryGrid, dest: InventoryGrid, item_uid: String, x: int, y: int) -> bool:
+	if source.transfer_to(dest, item_uid, x, y):
+		return true
+	var item: ItemInstance = source.get_item(item_uid)
+	if item == null:
+		return false
+	var spot := dest.find_fit(item)
+	if spot.x >= 0 and source.transfer_to(dest, item_uid, spot.x, spot.y):
+		return true
+	var entry: Dictionary = source.get_entry(item_uid)
+	if entry.is_empty():
+		return false
+	var from_x := int(entry.x)
+	var from_y := int(entry.y)
+	var removed := source.remove(item_uid)
+	if removed == null:
+		return false
+	var leftover: ItemInstance = dest.add_or_stack(removed)
+	if leftover == null:
+		return true
+	source.place(leftover, from_x, from_y)
+	return false
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_move_item(uid: String, x: int, y: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if inventory.move(uid, x, y):
+		_push_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_rotate_item(uid: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var item := inventory.get_item(uid)
+	if item == null:
+		return
+	if inventory.set_rotated(uid, not item.rotated):
+		_push_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_drop_item(uid: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var item := inventory.remove(uid)
+	if item == null:
+		return
+	_push_inventory()
+	var world_items := get_tree().get_first_node_in_group("world_item_spawner")
+	if world_items != null and world_items.has_method("spawn_instance"):
+		var drop_at := global_position + Vector3(0.0, 0.1, 0.0) - global_transform.basis.z * 1.2
+		drop_at.y = 0.0
+		world_items.spawn_instance(item, drop_at)
+
+
+func _on_place_requested(inventory_id: String, uid: String, x: int, y: int, from_player: bool) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		if inventory_id == inventory.inventory_id:
+			inventory.move(uid, x, y)
+		elif not _open_container_path.is_empty():
+			var container := get_node_or_null(_open_container_path)
+			if container:
+				if from_player:
+					inventory.transfer_to(container.inventory, uid, x, y)
+				else:
+					container.inventory.move(uid, x, y)
+		if _inv_ui:
+			_inv_ui.apply_player_snapshot(inventory.to_dict())
+		return
+	if inventory_id == inventory.inventory_id:
+		request_move_item.rpc_id(1, uid, x, y)
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container:
+		container.request_place.rpc_id(1, uid, x, y, from_player)
+
+
+func _on_take_requested(inventory_id: String, uid: String, x: int, y: int) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		var container := get_node_or_null(_open_container_path)
+		if container:
+			container.inventory.transfer_to(inventory, uid, x, y)
+			if _inv_ui:
+				_inv_ui.apply_player_snapshot(inventory.to_dict())
+				_inv_ui.apply_container_snapshot(container.inventory.to_dict())
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container:
+		container.request_take.rpc_id(1, uid, x, y)
+
+
+func _on_rotate_requested(inventory_id: String, uid: String) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		if inventory_id == inventory.inventory_id:
+			var bag_item: ItemInstance = inventory.get_item(uid)
+			if bag_item:
+				inventory.set_rotated(uid, not bag_item.rotated)
+		elif not _open_container_path.is_empty():
+			var container := get_node_or_null(_open_container_path)
+			if container:
+				var crate_item: ItemInstance = container.inventory.get_item(uid)
+				if crate_item:
+					container.inventory.set_rotated(uid, not crate_item.rotated)
+		if _inv_ui:
+			_inv_ui.apply_player_snapshot(inventory.to_dict())
+		return
+	if inventory_id == inventory.inventory_id:
+		request_rotate_item.rpc_id(1, uid)
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container:
+		container.request_rotate.rpc_id(1, uid)
+
+
+func _on_drop_requested(uid: String) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		inventory.remove(uid)
+		if _inv_ui:
+			_inv_ui.apply_player_snapshot(inventory.to_dict())
+		return
+	request_drop_item.rpc_id(1, uid)
 
 
 const _CHARACTER := preload("res://art/characters/character-medium.glb")

@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="industrius nature"
-config/description="Two-player server-authoritative movement prototype."
+config/description="Two-player server-authoritative movement, interaction, and inventory prototype."
 run/main_scene="res://scenes/boot/boot.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Session="*res://net/session.gd"
+ItemCatalog="*res://items/item_catalog.gd"
 
 [display]
 

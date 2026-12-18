@@ -11,6 +11,7 @@ var address := DEFAULT_ADDRESS
 var port := DEFAULT_PORT
 var drive := false
 var watch := false
+var inv_probe := false
 var report_path := ""
 
 var _peer: ENetMultiplayerPeer
@@ -23,6 +24,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"client": false,
 		"drive": false,
 		"watch": false,
+		"inv_probe": false,
 		"address": DEFAULT_ADDRESS,
 		"port": DEFAULT_PORT,
 		"result": "",
@@ -41,6 +43,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.drive = true
 			"--watch":
 				parsed.watch = true
+			"--inv-probe":
+				parsed.inv_probe = true
 			"--address", "--port", "--result", "--window-x", "--window-y":
 				index += 1
 				if index >= args.size():
@@ -65,7 +69,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
 	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.client):
 		return "client"
-	if bool(parsed.server) or headless:
+	if bool(parsed.inv_probe) or bool(parsed.server) or headless:
 		return "server"
 	return "menu"
 
@@ -75,6 +79,7 @@ func apply(parsed: Dictionary) -> void:
 	port = int(parsed.port)
 	drive = bool(parsed.drive)
 	watch = bool(parsed.watch)
+	inv_probe = bool(parsed.inv_probe)
 	report_path = str(parsed.result)
 
 
@@ -86,6 +91,9 @@ func _ready() -> void:
 	_bind_key("jump", KEY_SPACE)
 	_bind_key("sprint", KEY_SHIFT)
 	_bind_key("interact", KEY_E)
+	_bind_key("inventory", KEY_TAB)
+	_bind_key("inventory_rotate", KEY_R)
+	_bind_key("inventory_drop", KEY_Q)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)

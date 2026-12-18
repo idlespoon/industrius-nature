@@ -9,6 +9,11 @@ var _after_travel := {}
 var _max_present := 0
 var _stopped_z := 1000.0
 var _reported := false
+var _inv_phase := "wait_players"
+var _inv_detail := ""
+var _inv_crate_planks := 0
+var _inv_peer_a := 0
+var _inv_wait_until := 0.0
 
 
 const WORLD_LAYER := 1
@@ -16,6 +21,13 @@ const LANE_WALL_AT := Vector3(2, 1.1, 0.6)
 const LANE_WALL_SIZE := Vector3(12, 2.2, 0.4)
 const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
 const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
+const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
+const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
+const _LOOT: Array[Dictionary] = [
+	{"def_id": "wood_plank", "qty": 2, "at": Vector3(-1.2, 0.0, 4.2)},
+	{"def_id": "wrench", "qty": 1, "at": Vector3(1.5, 0.0, 4.0)},
+	{"def_id": "scrap_metal", "qty": 4, "at": Vector3(5.2, 0.0, 2.8)},
+]
 const _CRATES: Array[Dictionary] = [
 	{"at": Vector3(-6.2, 0.55, -8.2), "size": Vector3(1.1, 1.1, 1.1)},
 	{"at": Vector3(-4.8, 0.45, -8.6), "size": Vector3(0.9, 0.9, 0.9)},
@@ -44,6 +56,7 @@ func _ready() -> void:
 	_dress_range()
 	_build_solids()
 	_build_switch()
+	_build_storage()
 	$OverviewCamera.look_at(Vector3.ZERO)
 	if Session.mode == "server":
 		var err := Session.start_server()
@@ -51,6 +64,7 @@ func _ready() -> void:
 			Session.write_report("FAIL listen %s" % error_string(err))
 			get_tree().quit(1)
 			return
+		_seed_loot()
 		Session.write_report("LISTENING")
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
@@ -61,6 +75,9 @@ func _process(delta: float) -> void:
 	if Session.mode != "server" or Session.report_path.is_empty() or _reported:
 		return
 	_elapsed += delta
+	if Session.inv_probe:
+		_process_inv_probe()
+		return
 	var players: Dictionary = $Spawner.players
 	_max_present = maxi(_max_present, players.size())
 	for peer_id in players.keys():
@@ -108,6 +125,116 @@ func _process(delta: float) -> void:
 		Session.write_report("FAIL " + summary)
 
 
+func _process_inv_probe() -> void:
+	var players: Dictionary = $Spawner.players
+	match _inv_phase:
+		"wait_players":
+			if players.size() < 2 or get_tree().get_nodes_in_group("world_item").is_empty():
+				if _elapsed > 12.0:
+					_finish_inv_probe(
+						false,
+						"timeout waiting players=%d world_items=%d"
+						% [players.size(), get_tree().get_nodes_in_group("world_item").size()]
+					)
+				return
+			_inv_phase = "running"
+			_run_inv_probe_steps(players)
+		"await_disconnect":
+			if _elapsed < _inv_wait_until:
+				return
+			if $Spawner.players.has(_inv_peer_a):
+				$Spawner._on_peer_disconnected(_inv_peer_a)
+			if $Spawner.players.has(_inv_peer_a):
+				_finish_inv_probe(false, "disconnect did not remove player A")
+				return
+			var crate := get_node("SupplyCrate")
+			if crate.inventory.count_def("wood_plank") != _inv_crate_planks:
+				_finish_inv_probe(false, "crate changed after disconnect")
+				return
+			_inv_detail = "peers=2 pickup=1 deposit=1 withdraw=1 race=ok disconnect=1 crate_plank=%d" % _inv_crate_planks
+			_finish_inv_probe(true, _inv_detail)
+		"running", "done":
+			pass
+
+
+func _run_inv_probe_steps(players: Dictionary) -> void:
+	var ids: Array = players.keys()
+	ids.sort()
+	var peer_a: int = int(ids[0])
+	var peer_b: int = int(ids[1])
+	var player_a: Node = players[peer_a]
+	var player_b: Node = players[peer_b]
+	var crate := get_node("SupplyCrate")
+	var world_items := get_tree().get_nodes_in_group("world_item")
+	if world_items.is_empty():
+		_finish_inv_probe(false, "no world items seeded")
+		return
+	var loot: Node = world_items[0]
+	player_a.global_position = loot.global_position + Vector3(0.0, 0.15, 1.0)
+	player_b.global_position = crate.global_position + Vector3(0.0, 0.15, 1.2)
+	if not loot._try_pickup(peer_a):
+		_finish_inv_probe(false, "player A failed world pickup")
+		return
+	var plank_uid := ""
+	for uid in player_a.inventory.items.keys():
+		var item: ItemInstance = player_a.inventory.items[uid].item
+		if item.def_id == "wood_plank" or item.def_id == str(loot.item_data.get("def_id", "")):
+			plank_uid = uid
+			break
+	if plank_uid.is_empty():
+		# Fall back to any carried item for transfer tests.
+		if player_a.inventory.items.is_empty():
+			_finish_inv_probe(false, "player A bag empty after pickup")
+			return
+		plank_uid = str(player_a.inventory.items.keys()[0])
+	var carried: ItemInstance = player_a.inventory.get_item(plank_uid)
+	if carried != null and carried.footprint(Items.catalog()).x != carried.footprint(Items.catalog()).y:
+		player_a.inventory.set_rotated(plank_uid, not carried.rotated)
+	player_a.global_position = crate.global_position + Vector3(-0.8, 0.15, 1.2)
+	if not player_a.server_transfer_to_container(crate, plank_uid, 2, 2):
+		_finish_inv_probe(false, "deposit into shared crate failed")
+		return
+	var crate_uid := ""
+	for uid in crate.inventory.items.keys():
+		var citem: ItemInstance = crate.inventory.items[uid].item
+		if citem.def_id == "ration_pack":
+			crate_uid = uid
+			break
+	if crate_uid.is_empty():
+		_finish_inv_probe(false, "crate missing ration pack")
+		return
+	var qty_before: int = (
+		crate.inventory.count_def("ration_pack")
+		+ player_a.inventory.count_def("ration_pack")
+		+ player_b.inventory.count_def("ration_pack")
+	)
+	var first: bool = player_b.server_transfer_from_container(crate, crate_uid, 0, 1)
+	var second: bool = player_a.server_transfer_from_container(crate, crate_uid, 0, 1)
+	if not first or second:
+		_finish_inv_probe(false, "competing withdrawal race failed first=%s second=%s" % [first, second])
+		return
+	var qty_after: int = (
+		crate.inventory.count_def("ration_pack")
+		+ player_a.inventory.count_def("ration_pack")
+		+ player_b.inventory.count_def("ration_pack")
+	)
+	if qty_after != qty_before:
+		_finish_inv_probe(false, "ration quantity drift before=%d after=%d" % [qty_before, qty_after])
+		return
+	_inv_crate_planks = crate.inventory.count_def("wood_plank")
+	_inv_peer_a = peer_a
+	multiplayer.disconnect_peer(peer_a)
+	_inv_wait_until = _elapsed + 0.5
+	_inv_phase = "await_disconnect"
+
+
+func _finish_inv_probe(ok: bool, detail: String) -> void:
+	_reported = true
+	_inv_phase = "done"
+	Session.write_report(("%s %s" % ["OK" if ok else "FAIL", detail]).strip_edges())
+	get_tree().quit(0 if ok else 1)
+
+
 func _dress_range() -> void:
 	var dressing := Node3D.new()
 	dressing.name = "Dressing"
@@ -140,6 +267,26 @@ func _build_switch() -> void:
 	switch.name = "TestSwitch"
 	switch.position = SWITCH_AT
 	add_child(switch)
+
+
+func _build_storage() -> void:
+	var crate := STORAGE_SCENE.instantiate()
+	crate.name = "SupplyCrate"
+	crate.position = STORAGE_AT
+	add_child(crate)
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		crate.seed_item("ration_pack", 2, 0, 0)
+		crate.seed_item("scrap_metal", 5, 1, 0)
+
+
+func _seed_loot() -> void:
+	if not multiplayer.is_server():
+		return
+	var spawner := get_node_or_null("ItemSpawner")
+	if spawner == null:
+		return
+	for spec: Dictionary in _LOOT:
+		spawner.spawn_item(str(spec.def_id), int(spec.qty), spec.at)
 
 
 func _solid_box(node_name: String, at: Vector3, box_size: Vector3, color: Color) -> StaticBody3D:

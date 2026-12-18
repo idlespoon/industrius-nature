@@ -32,5 +32,5 @@ Start-Godot @("--path", $project, "--", "--client", "--window-x", "40", "--windo
 Start-Godot @("--path", $project, "--", "--client", "--window-x", "720", "--window-y", "40")
 Write-Host ""
 Write-Host "Two game windows should open."
-Write-Host "WASD moves, E interacts, the mouse looks, and Esc frees the mouse."
+Write-Host "WASD moves, E interacts, Tab inventory, the mouse looks, and Esc frees the mouse."
 Write-Host "Close both windows when you are done. End Godot in Task Manager if the server keeps running."
