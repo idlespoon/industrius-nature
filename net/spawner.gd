@@ -52,5 +52,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	var player: Node = players[peer_id]
 	players.erase(peer_id)
 	print("Removed peer %d" % peer_id)
-	if multiplayer.is_server() and is_instance_valid(player):
-		player.queue_free()
+	if multiplayer.is_server():
+		Economy.clear_peer(peer_id)
+		if is_instance_valid(player):
+			player.queue_free()

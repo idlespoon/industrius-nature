@@ -212,6 +212,27 @@ func count_def(def_id: String) -> int:
 	return total
 
 
+func sort_compact() -> void:
+	var packed: Array = []
+	for uid in items.keys():
+		var entry: Dictionary = items[uid]
+		packed.append((entry.item as ItemInstance).to_dict())
+	packed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca := str(a.get("def_id", ""))
+		var cb := str(b.get("def_id", ""))
+		if ca == cb:
+			return int(a.get("quantity", 0)) > int(b.get("quantity", 0))
+		return ca < cb
+	)
+	setup(width, height, inventory_id)
+	for data in packed:
+		var item := ItemInstance.from_dict(data)
+		if add_or_stack(item) != null:
+			var spot := find_fit(item)
+			if spot.x >= 0:
+				place(item, spot.x, spot.y)
+
+
 func merge_stack(source_uid: String, target_uid: String) -> bool:
 	if source_uid == target_uid:
 		return false

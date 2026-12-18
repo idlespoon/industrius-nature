@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 Session="*res://net/session.gd"
 ItemCatalog="*res://items/item_catalog.gd"
+Economy="*res://net/economy.gd"
 
 [display]
 

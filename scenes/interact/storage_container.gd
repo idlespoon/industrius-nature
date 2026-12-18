@@ -121,6 +121,7 @@ func _open_for(peer_id: int) -> void:
 		return
 	_open_peers[peer_id] = true
 	opened.emit(peer_id)
+	player._open_container_path = get_path()
 	sync_inventory.rpc_id(peer_id, snapshot())
 	if player.has_method("client_open_container"):
 		player.client_open_container.rpc_id(peer_id, get_path())

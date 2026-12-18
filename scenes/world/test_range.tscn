@@ -74,3 +74,4 @@ script = ExtResource("3_items")
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ItemSpawner"]
 spawn_path = NodePath("../../WorldItems")
+spawn_limit = 64

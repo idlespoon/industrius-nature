@@ -7,8 +7,9 @@ const WORLD_ITEM_SCENE := preload("res://scenes/interact/world_item.tscn")
 
 func _ready() -> void:
 	add_to_group("world_item_spawner")
-	_spawner.spawn_path = NodePath("../WorldItems")
-	_spawner.spawn_function = _spawn
+	# Path is relative to the MultiplayerSpawner node (ItemSpawner/MultiplayerSpawner).
+	_spawner.spawn_path = NodePath("../../WorldItems")
+	_spawner.spawn_function = _spawn_for_replicator
 
 
 func spawn_item(def_id: String, quantity: int, at: Vector3, rotated: bool = false) -> Node:
@@ -27,24 +28,35 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 		"y": at.y,
 		"z": at.z,
 	}
-	if _spawner != null and multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
-		var spawned: Node = _spawner.spawn(payload)
-		if spawned != null:
-			return spawned
+	var peer := multiplayer.multiplayer_peer
+	if _spawner != null and peer != null and not (peer is OfflineMultiplayerPeer):
+		var host := get_node_or_null("../../WorldItems")
+		if host == null:
+			host = get_parent().get_node_or_null("WorldItems")
+		if host != null:
+			var spawned: Node = _spawner.spawn(payload)
+			if spawned != null:
+				return spawned
 	return _spawn_local(payload)
 
 
-func _spawn(data: Variant) -> Node:
-	return _spawn_local(data)
+func _spawn_for_replicator(data: Variant) -> Node:
+	# MultiplayerSpawner parents the returned node under spawn_path.
+	return _make_world_item(data)
 
 
 func _spawn_local(data: Variant) -> Node:
-	var node := WORLD_ITEM_SCENE.instantiate()
-	node.name = str(data["item"]["uid"])
-	node.position = Vector3(float(data["x"]), float(data["y"]), float(data["z"]))
-	node.configure(data["item"])
+	var node := _make_world_item(data)
 	var host := get_parent().get_node_or_null("WorldItems")
 	if host == null:
 		host = get_parent()
 	host.add_child(node, true)
+	return node
+
+
+func _make_world_item(data: Variant) -> Node:
+	var node := WORLD_ITEM_SCENE.instantiate()
+	node.name = str(data["item"]["uid"])
+	node.position = Vector3(float(data["x"]), float(data["y"]), float(data["z"]))
+	node.configure(data["item"])
 	return node

@@ -38,7 +38,7 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 
 The game window can also be opened with no arguments. It shows a connect menu aimed at `127.0.0.1:7777`.
 
-WASD moves, Shift sprints, Space jumps, E interacts, Tab opens inventory, R rotates a held item, Q drops from the hand, the mouse looks, and Esc releases the mouse.
+WASD moves, Shift sprints, Space jumps, E interacts, Tab opens inventory, T starts a nearby trade, R rotates a held item, Q drops, X splits, F/Ctrl-click quick-transfers, Z sorts, 1-5 bind hotbar slots, the mouse looks, and Esc releases the mouse. Players start with 100 credits.
 
 ## Tests
 

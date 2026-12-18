@@ -25,11 +25,17 @@ var _other_stopped_z := 1000.0
 var _focus: Node3D
 var _prompt: Label
 var inventory := InventoryGrid.new()
+var credits := 0
+var hotbar: Array[String] = ["", "", "", "", ""]
+var trade_offer: Array[String] = []
 var _inv_ui: CanvasLayer
+var _trade_ui: CanvasLayer
 var _open_container_path := NodePath()
+var _trading := false
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
+const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
 
 
 func is_local_owner() -> bool:
@@ -47,7 +53,10 @@ func _ready() -> void:
 	_add_hint()
 	if multiplayer.is_server():
 		_seed_starter_items()
+		Economy.ensure_wallet(owner_peer_id)
+		credits = Economy.credits_of(owner_peer_id)
 		call_deferred("_push_inventory")
+		call_deferred("_push_credits")
 	if is_local_owner():
 		_setup_inventory_ui()
 
@@ -78,6 +87,8 @@ func _process(_delta: float) -> void:
 			_try_interact()
 		if Input.is_action_just_pressed("inventory"):
 			_toggle_inventory()
+		if Input.is_action_just_pressed("trade"):
+			_try_start_trade()
 	if _anim == null:
 		return
 	var clip := "idle"
@@ -246,7 +257,7 @@ func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	var label := Label.new()
 	label.position = Vector2(12, 12)
-	label.text = "WASD move    Shift sprint    Space jump    E interact    Tab inventory    Mouse look    Esc frees mouse    Peer %d" % owner_peer_id
+	label.text = "WASD  Shift sprint  Space jump  E interact  Tab inv  T trade  Mouse look  Esc  Peer %d" % owner_peer_id
 	layer.add_child(label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 40)
@@ -265,7 +276,18 @@ func _setup_inventory_ui() -> void:
 	_inv_ui.take_requested.connect(_on_take_requested)
 	_inv_ui.rotate_requested.connect(_on_rotate_requested)
 	_inv_ui.drop_requested.connect(_on_drop_requested)
+	_inv_ui.split_requested.connect(_on_split_requested)
+	_inv_ui.sort_requested.connect(_on_sort_requested)
+	_inv_ui.transfer_requested.connect(_on_transfer_requested)
+	_inv_ui.hotbar_bind_requested.connect(_on_hotbar_bind_requested)
 	_inv_ui.closed.connect(func() -> void: _open_container_path = NodePath())
+	_trade_ui = TradePanelScript.new()
+	_trade_ui.name = "TradeUI"
+	add_child(_trade_ui)
+	_trade_ui.offer_changed.connect(_on_trade_offer_changed)
+	_trade_ui.credits_changed.connect(_on_trade_credits_changed)
+	_trade_ui.ready_pressed.connect(_on_trade_ready_pressed)
+	_trade_ui.cancel_pressed.connect(_on_trade_cancel_pressed)
 
 
 func _toggle_inventory() -> void:
@@ -276,6 +298,8 @@ func _toggle_inventory() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		_inv_ui.open_player(inventory)
+		_inv_ui.set_credits(credits)
+		_inv_ui.set_hotbar(hotbar)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -295,11 +319,39 @@ func _push_inventory() -> void:
 		receive_inventory.rpc_id(owner_peer_id, data)
 
 
+func _push_credits() -> void:
+	if not multiplayer.is_server():
+		return
+	credits = Economy.credits_of(owner_peer_id)
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		receive_credits.rpc_id(owner_peer_id, credits)
+
+
 @rpc("authority", "reliable", "call_remote")
 func receive_inventory(data: Dictionary) -> void:
 	inventory.from_dict(data)
 	if _inv_ui != null and _inv_ui.visible:
 		_inv_ui.apply_player_snapshot(data)
+		_inv_ui.set_hotbar(hotbar)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_credits(amount: int) -> void:
+	credits = amount
+	if _inv_ui != null and _inv_ui.visible:
+		_inv_ui.set_credits(credits)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_hotbar(slots: Array) -> void:
+	hotbar.clear()
+	for i in 5:
+		hotbar.append(str(slots[i]) if i < slots.size() else "")
+	if _inv_ui != null and _inv_ui.visible:
+		_inv_ui.set_hotbar(hotbar)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -485,6 +537,292 @@ func _on_drop_requested(uid: String) -> void:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
 		return
 	request_drop_item.rpc_id(1, uid)
+
+
+func _on_split_requested(uid: String) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_local_split(uid)
+		return
+	request_split_item.rpc_id(1, uid)
+
+
+func _on_sort_requested() -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		inventory.sort_compact()
+		if _inv_ui:
+			_inv_ui.apply_player_snapshot(inventory.to_dict())
+		return
+	request_sort_inventory.rpc_id(1)
+
+
+func _on_transfer_requested(uid: String) -> void:
+	if _trading:
+		_toggle_trade_offer(uid)
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_local_quick_transfer(uid)
+		return
+	request_quick_transfer.rpc_id(1, uid)
+
+
+func _on_hotbar_bind_requested(slot: int, uid: String) -> void:
+	var bind_uid: String = uid
+	if bind_uid.is_empty() and _inv_ui != null and _inv_ui.get("_held_uid") != null:
+		bind_uid = str(_inv_ui.get("_held_uid"))
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_set_hotbar_slot(slot, bind_uid)
+		return
+	request_hotbar_bind.rpc_id(1, slot, bind_uid)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_split_item(uid: String) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var item := inventory.get_item(uid)
+	if item == null or item.quantity < 2:
+		return
+	var amount := maxi(1, int(item.quantity / 2.0))
+	var probe: ItemInstance = Items.catalog().make_instance(item.def_id, amount, item.rotated)
+	var spot := inventory.find_fit(probe)
+	if spot.x < 0:
+		return
+	if inventory.split_stack(uid, amount, spot.x, spot.y, probe.uid) != null:
+		_push_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_sort_inventory() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	inventory.sort_compact()
+	_push_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_quick_transfer(uid: String) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if _open_container_path.is_empty():
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container == null:
+		return
+	if inventory.get_item(uid) != null:
+		if server_transfer_to_container(container, uid, 0, 0):
+			if container.has_method("_broadcast_inventory"):
+				container._broadcast_inventory()
+	elif container.inventory.get_item(uid) != null:
+		if server_transfer_from_container(container, uid, 0, 0):
+			if container.has_method("_broadcast_inventory"):
+				container._broadcast_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_hotbar_bind(slot: int, uid: String) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	_set_hotbar_slot(slot, uid)
+	receive_hotbar.rpc_id(owner_peer_id, hotbar)
+
+
+func _set_hotbar_slot(slot: int, uid: String) -> void:
+	if slot < 0 or slot >= hotbar.size():
+		return
+	if uid.is_empty() or inventory.get_item(uid) != null:
+		hotbar[slot] = uid
+	if _inv_ui != null and _inv_ui.visible:
+		_inv_ui.set_hotbar(hotbar)
+
+
+func _local_split(uid: String) -> void:
+	var item := inventory.get_item(uid)
+	if item == null or item.quantity < 2:
+		return
+	var amount := maxi(1, int(item.quantity / 2.0))
+	var probe: ItemInstance = Items.catalog().make_instance(item.def_id, amount, item.rotated)
+	var spot := inventory.find_fit(probe)
+	if spot.x < 0:
+		return
+	inventory.split_stack(uid, amount, spot.x, spot.y, probe.uid)
+	if _inv_ui:
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+
+
+func _local_quick_transfer(uid: String) -> void:
+	if _open_container_path.is_empty():
+		return
+	var container := get_node_or_null(_open_container_path)
+	if container == null:
+		return
+	if inventory.get_item(uid) != null:
+		_transfer_with_fallback(inventory, container.inventory, uid, 0, 0)
+	elif container.inventory.get_item(uid) != null:
+		_transfer_with_fallback(container.inventory, inventory, uid, 0, 0)
+	if _inv_ui:
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+		_inv_ui.apply_container_snapshot(container.inventory.to_dict())
+
+
+func _try_start_trade() -> void:
+	var other := _nearest_other_player()
+	if other == null:
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	request_trade.rpc_id(1, other.owner_peer_id)
+
+
+func _nearest_other_player() -> Node:
+	var best: Node = null
+	var best_dist := 3.5
+	for node in get_tree().get_nodes_in_group("player"):
+		if node == self or not (node is Node3D):
+			continue
+		var dist := global_position.distance_to((node as Node3D).global_position)
+		if dist < best_dist:
+			best_dist = dist
+			best = node
+	return best
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade(target_peer: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != owner_peer_id:
+		return
+	var trade: TradeSession = Economy.begin_trade(sender, target_peer)
+	if trade == null:
+		return
+	_broadcast_trade(trade)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade_offer(uids: Array) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var trade: TradeSession = Economy.trade_for(owner_peer_id)
+	if trade == null:
+		return
+	trade.set_offer(owner_peer_id, uids)
+	_broadcast_trade(trade)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade_credits(amount: int) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var trade: TradeSession = Economy.trade_for(owner_peer_id)
+	if trade == null:
+		return
+	trade.set_credits(owner_peer_id, amount)
+	_broadcast_trade(trade)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade_ready() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var trade: TradeSession = Economy.trade_for(owner_peer_id)
+	if trade == null:
+		return
+	trade.set_ready(owner_peer_id, true)
+	if trade.both_ready():
+		var other_id := trade.other(owner_peer_id)
+		var other := _player_by_peer(other_id)
+		if other == null:
+			Economy.cancel_trade_for(owner_peer_id)
+			return
+		var player_a := _player_by_peer(trade.peer_a)
+		var player_b := _player_by_peer(trade.peer_b)
+		var result := Economy.settle_trade(trade, player_a.inventory, player_b.inventory)
+		player_a._push_inventory()
+		player_b._push_inventory()
+		player_a._push_credits()
+		player_b._push_credits()
+		receive_trade_closed.rpc_id(trade.peer_a, result)
+		receive_trade_closed.rpc_id(trade.peer_b, result)
+		return
+	_broadcast_trade(trade)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade_cancel() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var trade: TradeSession = Economy.cancel_trade_for(owner_peer_id)
+	if trade == null:
+		return
+	receive_trade_closed.rpc_id(trade.peer_a, "cancel")
+	receive_trade_closed.rpc_id(trade.peer_b, "cancel")
+
+
+func _broadcast_trade(trade: TradeSession) -> void:
+	var data := trade.to_dict()
+	receive_trade_state.rpc_id(trade.peer_a, data)
+	receive_trade_state.rpc_id(trade.peer_b, data)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_trade_state(data: Dictionary) -> void:
+	_trading = true
+	trade_offer.clear()
+	var peer_a := int(data.get("peer_a", 0))
+	var mine: Array = data.get("offer_a", []) if owner_peer_id == peer_a else data.get("offer_b", [])
+	for uid in mine:
+		trade_offer.append(str(uid))
+	if _trade_ui:
+		_trade_ui.open_trade(data, owner_peer_id)
+	if _inv_ui and not _inv_ui.visible:
+		_toggle_inventory()
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_trade_closed(result: String) -> void:
+	_trading = false
+	trade_offer.clear()
+	if _trade_ui:
+		_trade_ui.close_trade()
+
+
+func _toggle_trade_offer(uid: String) -> void:
+	if inventory.get_item(uid) == null:
+		return
+	if trade_offer.has(uid):
+		trade_offer.erase(uid)
+	else:
+		trade_offer.append(uid)
+	request_trade_offer.rpc_id(1, trade_offer)
+
+
+func _on_trade_offer_changed(uids: Array) -> void:
+	request_trade_offer.rpc_id(1, uids)
+
+
+func _on_trade_credits_changed(amount: int) -> void:
+	request_trade_credits.rpc_id(1, amount)
+
+
+func _on_trade_ready_pressed() -> void:
+	request_trade_ready.rpc_id(1)
+
+
+func _on_trade_cancel_pressed() -> void:
+	request_trade_cancel.rpc_id(1)
+
+
+func _player_by_peer(peer_id: int) -> Node:
+	for node in get_tree().get_nodes_in_group("player"):
+		if int(node.get("owner_peer_id")) == peer_id:
+			return node
+	return null
 
 
 const _CHARACTER := preload("res://art/characters/character-medium.glb")
