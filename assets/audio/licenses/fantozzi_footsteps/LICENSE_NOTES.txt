@@ -1,0 +1,6 @@
+﻿Fantozzi's Footsteps (Grass/Sand & Stone)
+Creator: Fantozzi (sliced/submitted by qubodup)
+Source: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+License: CC0 1.0 (confirmed via OpenGameArt listing; no license file inside Fantozzi-footsteps.7z)
+Attribution: not required
+Imported: assets/audio/sfx/player/ (OGG only)

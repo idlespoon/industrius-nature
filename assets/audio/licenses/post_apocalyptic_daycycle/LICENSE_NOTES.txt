@@ -1,0 +1,6 @@
+﻿Post-Apocalyptic Morning, Afternoon and Night
+Creator: MintoDog
+Source: https://opengameart.org/content/post-apocalyptic-morning-afternoon-and-night
+License: CC0 1.0 (confirmed via OpenGameArt; no license file accompanied the loose downloads)
+Attribution: not required (credit appreciated)
+Imported: assets/audio/music/ (OGG only; MP3 kept outside git)

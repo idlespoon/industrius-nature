@@ -1,0 +1,5 @@
+﻿Unlabeled RPG-style SFX — FLAGGED FOR MANUAL REVIEW
+Found as loose .ogg files under assets/sounds/ without pack folder or license.
+Likely intended as "RPG Sound Effect Pack" but provenance is unverified.
+Do NOT treat as CC0 or cleared for commercial redistribution until identified.
+Imported into assets/audio/sfx/combat/, sfx/player/, and sfx/ui/.
