@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 var _station_path := NodePath()
 var _project_path := NodePath()
@@ -22,6 +23,8 @@ var _held_bin := ""
 var _held_item: ItemInstance
 var _feedback: Label
 var _missing_count := 0
+var _progress: ProgressBar
+var _help: Button
 
 
 func _ready() -> void:
@@ -57,12 +60,15 @@ func close() -> void:
 func show_feedback(message: String) -> void:
 	if _feedback:
 		_feedback.text = message
+		_feedback.visible = not message.is_empty()
 
 
 func refresh(player_inventory: InventoryGrid) -> void:
 	_player_inventory = player_inventory
 	if not visible:
 		return
+	if has_node("Root"):
+		_fit_root(get_node("Root"))
 	_relayout()
 	if not _station_path.is_empty():
 		_refresh_station()
@@ -84,6 +90,7 @@ func _refresh_station() -> void:
 	_output_view.visible = true
 	_rebuild_recipes(station)
 	_status.visible = false
+	_feedback.visible = not _feedback.text.is_empty()
 	_capacity_label.text = "Missing %d    Input %d stacks, %dx%d    Output %d stacks, %dx%d" % [
 		_missing_count,
 		station.input_inventory.items.size(),
@@ -94,6 +101,7 @@ func _refresh_station() -> void:
 		station.output_inventory.height,
 	]
 	_queue_label.text = _queue_text(station)
+	_update_progress(station)
 
 
 func _refresh_project() -> void:
@@ -103,6 +111,7 @@ func _refresh_project() -> void:
 		return
 	_title.text = "Industrial generator"
 	_status.visible = true
+	_feedback.visible = not _feedback.text.is_empty()
 	_bind(_player_view, _player_inventory, "bag")
 	_bind(_project_view, project.inventory, "project")
 	_input_view.visible = false
@@ -113,6 +122,8 @@ func _refresh_project() -> void:
 	_capacity_label.text = "Project slots %d/%d" % [project.inventory.items.size(), project.inventory.width * project.inventory.height]
 	_clear_recipes()
 	_queue_label.text = ""
+	if _progress:
+		_progress.value = 0
 
 
 func _rebuild_recipes(station: Node) -> void:
@@ -125,14 +136,16 @@ func _rebuild_recipes(station: Node) -> void:
 			continue
 		var button := Button.new()
 		var ready := _recipe_ready(station, recipe)
-		button.text = "%s  %.0fs%s" % [recipe_id, float(recipe.duration_sec), "" if ready else "  missing"]
+		button.text = "%s  %.0fs%s" % [_recipe_title(recipe), float(recipe.duration_sec), "" if ready else "  missing"]
 		button.clip_text = true
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiTheme.apply_button(button)
 		button.disabled = int(recipe.get("min_level", 1)) > 99
 		button.pressed.connect(func() -> void: _start_recipe(recipe_id))
 		_recipe_box.add_child(button)
 		var detail := Label.new()
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UiTheme.apply_label(detail, 11, UiTheme.MUTED)
 		detail.text = _ingredient_text(station, recipe)
 		_recipe_box.add_child(detail)
 		if not ready:
@@ -140,7 +153,20 @@ func _rebuild_recipes(station: Node) -> void:
 	_missing_count = missing_lines.size()
 
 
+func _recipe_title(recipe: Dictionary) -> String:
+	var outputs: Array = recipe.get("outputs", [])
+	if outputs.is_empty():
+		return str(recipe.get("id", "Recipe"))
+	var def_id := str(outputs[0].get("def_id", ""))
+	var def: ItemDef = Items.catalog().get_def(def_id)
+	return def.display_name if def else def_id
+
+
 func _recipe_matches(recipe: Dictionary, needle: String) -> bool:
+	if str(recipe.get("id", "")).contains(needle):
+		return true
+	if _recipe_title(recipe).to_lower().contains(needle):
+		return true
 	for entry in recipe.get("inputs", []):
 		if str(entry.get("def_id", "")).contains(needle):
 			return true
@@ -182,7 +208,9 @@ func _queue_text(station: Node) -> String:
 		var status := str(job.get("status", ""))
 		if status == "running" or status == "blocked":
 			progress = clampf((now - float(job.get("started_unix", now))) / duration, 0.0, 1.0)
-		lines.append("%d. %s  %s  %d%%" % [index, str(job.get("recipe_id", "")), status, int(progress * 100.0)])
+		var recipe: Dictionary = RecipeRegistry.get_recipe(str(job.get("recipe_id", "")))
+		var title := _recipe_title(recipe) if not recipe.is_empty() else str(job.get("recipe_id", ""))
+		lines.append("%d. %s  %s  %d%%" % [index, title, status, int(progress * 100.0)])
 	return "\n".join(lines)
 
 
@@ -328,11 +356,19 @@ func _view_for(bin: String) -> Control:
 func _relayout() -> void:
 	if _columns == null or _tabs == null:
 		return
-	var narrow := get_viewport().get_visible_rect().size.x < 860.0
+	var window := get_node_or_null("Root/Window") as Control
+	var view := get_viewport().get_visible_rect().size
+	var width := window.size.x if window != null else view.x
+	var screen_width := width * float(DisplayServer.window_get_size().x) / maxf(1.0, view.x)
+	var narrow := width < 700.0 or screen_width < 840.0
+	var entering_tabs := narrow and not _tabs.visible
 	if narrow:
 		_park_in_tabs()
+		if entering_tabs:
+			_tabs.current_tab = 0
 	else:
 		_park_in_columns()
+	_show_sections()
 	_columns.visible = not narrow
 	_tabs.visible = narrow
 
@@ -341,14 +377,16 @@ func _park_in_tabs() -> void:
 	if _player_view.get_parent() != _tabs:
 		var station_col := _input_view.get_parent()
 		var recipe_col := _filter.get_parent()
+		_player_view.name = "Bag"
+		station_col.name = "Station"
+		recipe_col.name = "Recipes"
 		_player_view.reparent(_tabs)
 		station_col.reparent(_tabs)
 		recipe_col.reparent(_tabs)
 		_tabs.set_tab_title(0, "Bag")
 		_tabs.set_tab_title(1, "Station")
 		_tabs.set_tab_title(2, "Recipes")
-	_player_view.visible = true
-	_input_view.get_parent().visible = true
+		_tabs.current_tab = 0
 
 
 func _park_in_columns() -> void:
@@ -356,29 +394,34 @@ func _park_in_columns() -> void:
 		return
 	var station_col := _input_view.get_parent()
 	var recipe_col := _filter.get_parent()
-	_player_view.reparent(_columns)
-	station_col.reparent(_columns)
-	recipe_col.reparent(_columns)
+	_restore_column(_player_view)
+	_restore_column(station_col)
+	_restore_column(recipe_col)
+
+
+func _restore_column(node: Control) -> void:
+	node.reparent(_columns)
+	node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	node.visible = true
+
+
+func _show_sections() -> void:
+	if _player_view:
+		_player_view.visible = true
+	if _input_view:
+		_input_view.get_parent().visible = true
+	if _filter:
+		_filter.get_parent().visible = true
 
 
 func _fit_root(root: Control) -> void:
-	var rect := get_viewport().get_visible_rect()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.position = Vector2.ZERO
-	root.size = rect.size
-	var margin := root.get_node_or_null("Margin") as Control
-	if margin:
-		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		margin.position = Vector2.ZERO
-		margin.size = rect.size
-		var panel := margin.get_node_or_null("Panel") as Control
-		if panel:
-			panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			panel.offset_left = 12
-			panel.offset_top = 12
-			panel.offset_right = -12
-			panel.offset_bottom = -12
-			panel.custom_minimum_size = Vector2.ZERO
+	var view := UiTheme.fit_root(root)
+	var window := root.get_node_or_null("Window") as Control
+	if window == null:
+		return
+	UiTheme.place_window(window, view, Vector2(1180, 640), Vector2(700, 420), 0.5)
 
 
 func _build() -> void:
@@ -391,43 +434,58 @@ func _build() -> void:
 		_fit_root(root)
 		_relayout()
 	)
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0, 0, 0, 0.5)
-	root.add_child(dim)
-	var margin := MarginContainer.new()
-	margin.name = "Margin"
-	margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	root.add_child(margin)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var catcher := ColorRect.new()
+	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catcher.color = Color(0, 0, 0, 0)
+	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(catcher)
 	var panel := PanelContainer.new()
-	panel.name = "Panel"
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.name = "Window"
 	panel.clip_contents = true
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.09, 0.11, 0.96)
-	style.border_color = Color(0.28, 0.32, 0.38, 1)
-	style.set_border_width_all(1)
-	style.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", style)
-	margin.add_child(panel)
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	root.add_child(panel)
 	var outer := VBoxContainer.new()
 	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", 4)
 	panel.add_child(outer)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	outer.add_child(header)
 	_title = Label.new()
-	outer.add_child(_title)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_label(_title, 16, UiTheme.ACCENT)
+	header.add_child(_title)
+	_help = Button.new()
+	_help.text = "?"
+	_help.tooltip_text = "Click an item, then a destination cell.\nShift-click quick-transfers.\nTab or Esc closes."
+	UiTheme.apply_button(_help)
+	header.add_child(_help)
+	var close := Button.new()
+	close.text = "Close"
+	UiTheme.apply_button(close)
+	close.pressed.connect(_request_close)
+	header.add_child(close)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_status, 12)
 	outer.add_child(_status)
 	_capacity_label = Label.new()
+	UiTheme.apply_label(_capacity_label, 11, UiTheme.MUTED)
 	outer.add_child(_capacity_label)
 	_feedback = Label.new()
+	_feedback.visible = false
+	UiTheme.apply_label(_feedback, 12, UiTheme.ACCENT)
 	outer.add_child(_feedback)
+	_progress = ProgressBar.new()
+	_progress.min_value = 0
+	_progress.max_value = 100
+	_progress.value = 0
+	_progress.show_percentage = false
+	_progress.custom_minimum_size = Vector2(0, 8)
+	UiTheme.apply_progress(_progress)
+	outer.add_child(_progress)
 	_columns = HBoxContainer.new()
 	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -447,6 +505,7 @@ func _build() -> void:
 	station_col.add_child(_input_view)
 	station_col.add_child(_output_view)
 	station_col.add_child(_project_view)
+	_project_view.visible = false
 	var recipe_col := VBoxContainer.new()
 	recipe_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recipe_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -454,6 +513,7 @@ func _build() -> void:
 	recipe_col.custom_minimum_size = Vector2(180, 0)
 	_filter = LineEdit.new()
 	_filter.placeholder_text = "Filter recipes"
+	_filter.add_theme_font_size_override("font_size", 12)
 	_filter.text_changed.connect(func(_text: String) -> void: refresh(_player_inventory))
 	recipe_col.add_child(_filter)
 	var scroll := ScrollContainer.new()
@@ -465,20 +525,37 @@ func _build() -> void:
 	scroll.add_child(_recipe_box)
 	_queue_label = Label.new()
 	_queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_queue_label, 11, UiTheme.MUTED)
 	recipe_col.add_child(_queue_label)
 	_columns.add_child(_player_view)
 	_columns.add_child(station_col)
 	_columns.add_child(recipe_col)
-	_hint(outer)
 	_fit_root(root)
 	_relayout()
 
 
-func _hint(outer: VBoxContainer) -> void:
-	var hint := Label.new()
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = "Click an item, then click a destination cell. Shift+click quick-transfers. Tab or Esc closes."
-	outer.add_child(hint)
+func _request_close() -> void:
+	var owner_player := get_parent()
+	if owner_player != null and owner_player.get("_ui") != null:
+		owner_player._ui.close_active()
+	else:
+		close()
+
+
+func _update_progress(station: Node) -> void:
+	if _progress == null:
+		return
+	if station.queue.is_empty():
+		_progress.value = 0
+		return
+	var job: Dictionary = station.queue[0]
+	var duration := maxf(0.1, float(job.get("duration_sec", 1.0)))
+	var now := Production.now() if Production else Time.get_unix_time_from_system()
+	var status := str(job.get("status", ""))
+	if status == "running" or status == "blocked":
+		_progress.value = clampf((now - float(job.get("started_unix", now))) / duration, 0.0, 1.0) * 100.0
+	else:
+		_progress.value = 0
 
 
 func _make_grid(label_text: String, bin: String) -> Control:
@@ -487,6 +564,7 @@ func _make_grid(label_text: String, bin: String) -> Control:
 	wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = label_text
+	UiTheme.apply_label(label, 12, UiTheme.MUTED)
 	wrap.add_child(label)
 	var view: Control = GridViewScript.new()
 	view.name = "Grid"

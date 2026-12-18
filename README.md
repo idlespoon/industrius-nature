@@ -2,7 +2,7 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
-Build 0.0.7 keeps that manufacturing loop and reworks inventory and station interaction. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. Station screens show the player bag, station input and output, recipe requirements, and the production queue together.
+Build 0.0.7a keeps that manufacturing loop and presents inventory and stations as compact floating windows. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. The inventory window shows carry weight, slot capacity, credits, and selected-item details. Station screens show the player bag, station input and output, recipe requirements, and the production queue together. Narrow windows switch the station panel to Bag, Station, and Recipes tabs.
 
 ## Session and persistence
 

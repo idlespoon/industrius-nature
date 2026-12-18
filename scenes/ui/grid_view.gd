@@ -47,7 +47,7 @@ func _fit_cell() -> void:
 	if fit_x < 18 or fit_y < 18:
 		cell_size = 18
 	else:
-		cell_size = clampi(mini(fit_x, fit_y), 18, 72)
+		cell_size = clampi(mini(fit_x, fit_y), 18, 96)
 	var compact := Vector2(grid.width * 18 + 2, grid.height * 18 + 2)
 	if custom_minimum_size.x < compact.x or custom_minimum_size.y < compact.y:
 		custom_minimum_size = compact
@@ -130,8 +130,11 @@ func _draw() -> void:
 	for y in grid.height:
 		for x in grid.width:
 			var rect := Rect2(x * cell_size, y * cell_size, cell_size - 1, cell_size - 1)
-			draw_rect(rect, Color(0.12, 0.13, 0.15))
-			draw_rect(rect, Color(0.28, 0.3, 0.34), false, 1.0)
+			draw_rect(rect, Color(0.11, 0.12, 0.14))
+			var edge := Color(0.32, 0.30, 0.26)
+			if _hover == Vector2i(x, y):
+				edge = Color(0.62, 0.58, 0.46)
+			draw_rect(rect, edge, false, 1.0)
 	if held_item != null and _hover.x >= 0:
 		_draw_preview()
 	for uid in grid.items.keys():

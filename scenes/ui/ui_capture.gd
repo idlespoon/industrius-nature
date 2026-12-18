@@ -27,6 +27,8 @@ func _capture() -> void:
 			_player._ui.open_inventory()
 		await get_tree().process_frame
 		await get_tree().process_frame
+		_select_first_item()
+		await get_tree().process_frame
 		await _save(dir.path_join("inventory_%dx%d.png" % [size.x, size.y]))
 		if _player._ui:
 			_player._ui.close_active()
@@ -42,6 +44,15 @@ func _capture() -> void:
 	DisplayServer.window_set_size(Vector2i(1100, 700))
 	await get_tree().create_timer(0.4).timeout
 	await _save(dir.path_join("production_resized_1100x700.png"))
+	DisplayServer.window_set_size(Vector2i(800, 520))
+	await get_tree().create_timer(0.4).timeout
+	await get_tree().process_frame
+	if _player._prod_ui != null and _player._prod_ui.get("_tabs") != null:
+		var tabs: TabContainer = _player._prod_ui.get("_tabs") as TabContainer
+		if tabs != null and tabs.visible:
+			tabs.current_tab = 0
+			await get_tree().process_frame
+	await _save(dir.path_join("production_narrow_800x500.png"))
 	var report := FileAccess.open(dir.path_join("capture_report.txt"), FileAccess.WRITE)
 	if report:
 		var station_open := false
@@ -56,11 +67,16 @@ func _capture() -> void:
 			_player.inventory.count_def("scrap_metal"), station_scrap, str(DisplayServer.window_get_size()),
 			str(get_viewport().get_visible_rect().size)
 		])
-		if _player._inv_ui != null and _player._inv_ui.has_node("Root"):
-			report.store_string("inventory_root=%s\n" % str(_player._inv_ui.get_node("Root").size))
-			var grid: Control = _player._inv_ui.find_child("Grid", true, false) as Control
-			if grid:
-				report.store_string("inventory_grid=%s min=%s cell=%s\n" % [str(grid.size), str(grid.custom_minimum_size), str(grid.cell_size)])
+		if _player._inv_ui != null and _player._inv_ui.has_node("Root/Window"):
+			var inv_window: Control = _player._inv_ui.get_node("Root/Window") as Control
+			report.store_string("inventory_window=%s pos=%s\n" % [str(inv_window.size), str(inv_window.position)])
+		if _player._prod_ui != null and _player._prod_ui.has_node("Root/Window"):
+			var prod_window: Control = _player._prod_ui.get_node("Root/Window") as Control
+			var bag_visible := false
+			var bag_view: Control = _player._prod_ui.get("_player_view") as Control
+			if bag_view:
+				bag_visible = bag_view.visible and bag_view.is_visible_in_tree()
+			report.store_string("production_window=%s pos=%s bag_visible=%s\n" % [str(prod_window.size), str(prod_window.position), str(bag_visible)])
 		if furnace:
 			report.store_string("furnace_dist=%.2f can_reach=%s player=%s furnace=%s\n" % [
 				_player.global_position.distance_to(furnace.global_position),
@@ -114,6 +130,18 @@ func _open_station() -> void:
 		await get_tree().create_timer(0.4).timeout
 		furnace.request_deposit.rpc_id(1, scrap_uid, -1, -1, -1, "capture-deposit")
 		await get_tree().create_timer(0.3).timeout
+
+
+func _select_first_item() -> void:
+	if _player._inv_ui == null or _player.inventory == null:
+		return
+	for uid in _player.inventory.items.keys():
+		var item: ItemInstance = _player.inventory.get_item(str(uid))
+		if item == null:
+			continue
+		var entry: Dictionary = _player.inventory.get_entry(str(uid))
+		_player._inv_ui._on_cell_pressed(int(entry.get("x", 0)), int(entry.get("y", 0)), str(uid), false, false, false, _player._inv_ui._player_view)
+		return
 
 
 func _tap_inventory() -> bool:
