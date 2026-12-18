@@ -5,6 +5,7 @@ extends Node
 var _wallets := {} # peer_id -> credits
 var _trades := {} # trade_id -> TradeSession
 var _peer_trade := {} # peer_id -> trade_id
+var _invites := {} # target peer -> requesting peer
 var _trade_counter := 0
 
 const STARTING_CREDITS := 100
@@ -39,6 +40,7 @@ func can_afford(peer_id: int, amount: int) -> bool:
 
 func clear_peer(peer_id: int) -> void:
 	cancel_trade_for(peer_id)
+	clear_invite_for(peer_id)
 	_wallets.erase(peer_id)
 
 
@@ -49,11 +51,44 @@ func trade_for(peer_id: int) -> TradeSession:
 	return _trades.get(trade_id) as TradeSession
 
 
+func invite_trade(from_peer: int, to_peer: int) -> bool:
+	if from_peer <= 1 or to_peer <= 1 or from_peer == to_peer:
+		return false
+	if _peer_trade.has(from_peer) or _peer_trade.has(to_peer):
+		return false
+	if _invites.has(from_peer) or _invites.has(to_peer):
+		return false
+	if _invites.values().has(from_peer) or _invites.values().has(to_peer):
+		return false
+	_invites[to_peer] = from_peer
+	return true
+
+
+func pending_invite_from(target_peer: int) -> int:
+	return int(_invites.get(target_peer, 0))
+
+
+func pending_invite_target(from_peer: int) -> int:
+	for target in _invites.keys():
+		if int(_invites[target]) == from_peer:
+			return int(target)
+	return 0
+
+
+func clear_invite_for(peer_id: int) -> void:
+	_invites.erase(peer_id)
+	for target in _invites.keys():
+		if int(_invites[target]) == peer_id:
+			_invites.erase(target)
+
+
 func begin_trade(peer_a: int, peer_b: int) -> TradeSession:
 	if peer_a <= 1 or peer_b <= 1 or peer_a == peer_b:
 		return null
 	if _peer_trade.has(peer_a) or _peer_trade.has(peer_b):
 		return null
+	clear_invite_for(peer_a)
+	clear_invite_for(peer_b)
 	ensure_wallet(peer_a)
 	ensure_wallet(peer_b)
 	_trade_counter += 1

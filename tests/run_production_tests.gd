@@ -150,7 +150,7 @@ func _test_guards_and_restart() -> void:
 
 	# A 1x1 output that already holds an item cannot accept charcoal.
 	furnace.output_inventory.setup(1, 1, "blocked_out")
-	_seed(furnace.output_inventory, "stone_brick", 1)
+	_seed(furnace.output_inventory, "wood", 1)
 	Production.set_test_now(60.0)
 	Production.tick(60.0)
 	_check(furnace.output_inventory.count_def("charcoal") == 0, "full output does not create charcoal")

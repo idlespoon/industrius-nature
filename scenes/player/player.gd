@@ -71,7 +71,7 @@ func _ready() -> void:
 	_respawn_at = global_position
 	if character_id.is_empty():
 		character_id = "peer_%d" % owner_peer_id
-	inventory.setup(8, 5, "player_%s" % character_id)
+	inventory.setup(8, 10, "player_%s" % character_id)
 	_health = Health.new()
 	_health.name = "Health"
 	add_child(_health)
@@ -385,6 +385,8 @@ func _setup_inventory_ui() -> void:
 	_trade_ui.credits_changed.connect(_on_trade_credits_changed)
 	_trade_ui.ready_pressed.connect(_on_trade_ready_pressed)
 	_trade_ui.cancel_pressed.connect(_on_trade_cancel_pressed)
+	_trade_ui.accept_pressed.connect(_on_trade_accept_pressed)
+	_trade_ui.decline_pressed.connect(_on_trade_decline_pressed)
 
 
 func _toggle_inventory() -> void:
@@ -838,6 +840,7 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	var inv_data: Dictionary = blob.get("inventory", {})
 	if not inv_data.is_empty():
 		inventory.from_dict(inv_data)
+	inventory.resize_keep_items(8, 10)
 	inventory.inventory_id = "player_%s" % character_id
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
@@ -1277,12 +1280,12 @@ func _try_start_trade() -> void:
 
 func _nearest_other_player() -> Node:
 	var best: Node = null
-	var best_dist := 3.5
+	var best_dist := 4.0
 	for node in get_tree().get_nodes_in_group("player"):
 		if node == self or not (node is Node3D):
 			continue
 		var dist := global_position.distance_to((node as Node3D).global_position)
-		if dist < best_dist:
+		if dist <= 4.0 and (best == null or dist < best_dist):
 			best_dist = dist
 			best = node
 	return best
@@ -1295,10 +1298,15 @@ func request_trade(target_peer: int) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != owner_peer_id:
 		return
-	var trade: TradeSession = Economy.begin_trade(sender, target_peer)
-	if trade == null:
+	var target := _player_by_peer(target_peer)
+	if target == null:
 		return
-	_broadcast_trade(trade)
+	if global_position.distance_to((target as Node3D).global_position) > 4.5:
+		return
+	if not Economy.invite_trade(sender, target_peer):
+		return
+	target.receive_trade_invite.rpc_id(target_peer, sender, character_id)
+	receive_trade_waiting.rpc_id(sender, target_peer, str(target.get("character_id")))
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -1330,7 +1338,7 @@ func request_trade_ready() -> void:
 	var trade: TradeSession = Economy.trade_for(owner_peer_id)
 	if trade == null:
 		return
-	trade.set_ready(owner_peer_id, true)
+	trade.set_ready(owner_peer_id, not _peer_ready(trade, owner_peer_id))
 	if trade.both_ready():
 		var other_id := trade.other(owner_peer_id)
 		var other := _player_by_peer(other_id)
@@ -1346,8 +1354,7 @@ func request_trade_ready() -> void:
 		player_b._push_credits()
 		if result == "ok" and Persist:
 			Persist.commit_related([player_a.character_id, player_b.character_id], false)
-		receive_trade_closed.rpc_id(trade.peer_a, result)
-		receive_trade_closed.rpc_id(trade.peer_b, result)
+		_send_trade_closed(trade, result)
 		return
 	_broadcast_trade(trade)
 
@@ -1357,20 +1364,117 @@ func request_trade_cancel() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
 	var trade: TradeSession = Economy.cancel_trade_for(owner_peer_id)
-	if trade == null:
+	if trade != null:
+		_send_trade_closed(trade, "cancel")
 		return
-	receive_trade_closed.rpc_id(trade.peer_a, "cancel")
-	receive_trade_closed.rpc_id(trade.peer_b, "cancel")
+	var from_peer := Economy.pending_invite_from(owner_peer_id)
+	var target_peer := Economy.pending_invite_target(owner_peer_id)
+	Economy.clear_invite_for(owner_peer_id)
+	if from_peer > 1:
+		var requester := _player_by_peer(from_peer)
+		if requester:
+			requester.receive_trade_closed.rpc_id(from_peer, "declined")
+	if target_peer > 1:
+		var target := _player_by_peer(target_peer)
+		if target:
+			target.receive_trade_closed.rpc_id(target_peer, "cancel")
+	receive_trade_closed.rpc_id(owner_peer_id, "cancel")
+
+
+func _peer_ready(trade: TradeSession, peer_id: int) -> bool:
+	if peer_id == trade.peer_a:
+		return trade.ready_a
+	if peer_id == trade.peer_b:
+		return trade.ready_b
+	return false
+
+
+func _send_trade_closed(trade: TradeSession, result: String) -> void:
+	var player_a := _player_by_peer(trade.peer_a)
+	var player_b := _player_by_peer(trade.peer_b)
+	if player_a:
+		player_a.receive_trade_closed.rpc_id(trade.peer_a, result)
+	if player_b:
+		player_b.receive_trade_closed.rpc_id(trade.peer_b, result)
 
 
 func _broadcast_trade(trade: TradeSession) -> void:
 	var data := trade.to_dict()
-	receive_trade_state.rpc_id(trade.peer_a, data)
-	receive_trade_state.rpc_id(trade.peer_b, data)
+	var player_a := _player_by_peer(trade.peer_a)
+	var player_b := _player_by_peer(trade.peer_b)
+	data["name_a"] = str(player_a.get("character_id")) if player_a else "Player"
+	data["name_b"] = str(player_b.get("character_id")) if player_b else "Player"
+	data["items_a"] = _offer_items(player_a, trade.offer_a)
+	data["items_b"] = _offer_items(player_b, trade.offer_b)
+	if player_a:
+		player_a.receive_trade_state.rpc_id(trade.peer_a, data)
+	if player_b:
+		player_b.receive_trade_state.rpc_id(trade.peer_b, data)
+
+
+func _offer_items(owner: Node, uids: Array) -> Array:
+	var out: Array = []
+	if owner == null:
+		return out
+	for uid in uids:
+		var item: ItemInstance = owner.inventory.get_item(str(uid))
+		if item == null:
+			continue
+		var def: ItemDef = Items.catalog().get_def(item.def_id)
+		out.append({
+			"uid": item.uid,
+			"name": def.display_name if def else item.def_id,
+			"qty": item.quantity,
+		})
+	return out
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade_respond(accept: bool) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	var from_peer := Economy.pending_invite_from(owner_peer_id)
+	if from_peer <= 1:
+		return
+	var requester := _player_by_peer(from_peer)
+	Economy.clear_invite_for(owner_peer_id)
+	if not accept or requester == null:
+		if requester:
+			requester.receive_trade_closed.rpc_id(from_peer, "declined")
+		receive_trade_closed.rpc_id(owner_peer_id, "declined")
+		return
+	var trade: TradeSession = Economy.begin_trade(from_peer, owner_peer_id)
+	if trade == null:
+		receive_trade_closed.rpc_id(owner_peer_id, "declined")
+		requester.receive_trade_closed.rpc_id(from_peer, "declined")
+		return
+	_broadcast_trade(trade)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_trade_invite(from_peer: int, from_name: String) -> void:
+	if not is_local_owner():
+		return
+	if _trade_ui and _trade_ui.has_method("open_invite"):
+		_trade_ui.open_invite(from_peer, from_name)
+	if _ui and _ui.has_method("open_trade_invite"):
+		_ui.open_trade_invite()
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_trade_waiting(target_peer: int, target_name: String) -> void:
+	if not is_local_owner():
+		return
+	if _trade_ui and _trade_ui.has_method("open_waiting"):
+		_trade_ui.open_waiting(target_peer, target_name)
+	if _ui and _ui.has_method("open_trade_invite"):
+		_ui.open_trade_invite()
 
 
 @rpc("authority", "reliable", "call_remote")
 func receive_trade_state(data: Dictionary) -> void:
+	if not is_local_owner():
+		return
 	_trading = true
 	trade_offer.clear()
 	var peer_a := int(data.get("peer_a", 0))
@@ -1386,6 +1490,8 @@ func receive_trade_state(data: Dictionary) -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func receive_trade_closed(result: String) -> void:
+	if not is_local_owner():
+		return
 	_trading = false
 	trade_offer.clear()
 	if _trade_ui:
@@ -1426,6 +1532,14 @@ func _on_trade_credits_changed(amount: int) -> void:
 
 func _on_trade_ready_pressed() -> void:
 	request_trade_ready.rpc_id(1)
+
+
+func _on_trade_accept_pressed() -> void:
+	request_trade_respond.rpc_id(1, true)
+
+
+func _on_trade_decline_pressed() -> void:
+	request_trade_respond.rpc_id(1, false)
 
 
 func _on_trade_cancel_pressed() -> void:

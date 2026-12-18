@@ -75,10 +75,16 @@ func open_production(path: NodePath, project: bool) -> void:
 	_show_mouse()
 
 
+func open_trade_invite() -> void:
+	state = State.TRADE
+	_show_mouse()
+
+
 func open_trade() -> void:
-	_close_panels()
 	state = State.TRADE
 	if inventory_panel and player:
+		if inventory_panel.has_method("set_trade_mode"):
+			inventory_panel.set_trade_mode(true)
 		inventory_panel.open_player(player.inventory)
 		inventory_panel.set_credits(player.credits)
 		inventory_panel.set_hotbar(player.hotbar)
@@ -117,6 +123,8 @@ func _close_panels() -> void:
 		inventory_panel.close()
 	if production_panel:
 		production_panel.close()
+	if inventory_panel and inventory_panel.has_method("set_trade_mode"):
+		inventory_panel.set_trade_mode(false)
 	if trade_panel and state == State.TRADE:
 		trade_panel.close_trade()
 

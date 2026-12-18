@@ -103,7 +103,7 @@ func _run() -> void:
 
 func _bag_with(def_id: String, qty: int) -> Dictionary:
 	var bag := InventoryGrid.new()
-	bag.setup(8, 5, "bag")
+	bag.setup(8, 10, "bag")
 	bag.place(Items.catalog().make_instance(def_id, qty), 0, 0)
 	return bag.to_dict()
 

@@ -38,12 +38,19 @@ var _container_view: Control
 var _row: HBoxContainer
 var _hover_uid := ""
 var _hover_from_player := true
+var trade_mode := false
 
 
 func _ready() -> void:
 	layer = 20
 	visible = false
 	_build()
+
+
+func set_trade_mode(enabled: bool) -> void:
+	trade_mode = enabled
+	if has_node("Root"):
+		_fit_root(get_node("Root"))
 
 
 func open_player(grid: InventoryGrid) -> void:
@@ -131,9 +138,9 @@ func _fit_root(root: Control) -> void:
 	if window == null:
 		return
 	var storage_open := _container_grid != null
-	var screen := Vector2(980, 650) if storage_open else Vector2(750, 650)
-	var floor_size := Vector2(560, 400) if storage_open else Vector2(360, 300)
-	var size := UiTheme.place_window(window, view, screen, floor_size, 0.46)
+	var screen := Vector2(980, 780) if storage_open else Vector2(750, 780)
+	var floor_size := Vector2(560, 460) if storage_open else Vector2(360, 420)
+	var size := UiTheme.place_window(window, view, screen, floor_size, 0.28 if trade_mode else 0.46)
 	_size_grids(size)
 
 
@@ -171,7 +178,7 @@ func _build() -> void:
 	header.add_child(_credits_label)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "Tab or Esc closes.\nClick to select, click a cell to place or merge.\nDrag to move. Shift-click quick-transfers.\nR rotate. Q drop. X split. Z sort.\n1-5 binds the selected item to the hotbar."
+	_help.tooltip_text = "Tab or Esc closes.\nDrag an item to preview and drop it on a cell.\nClick to select, then click a cell to place or merge.\nShift-click quick-transfers.\nR rotate. Q drop. X split. Z sort.\n1-5 binds the selected item to the hotbar."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -295,7 +302,7 @@ func _refresh() -> void:
 	if _credits_label:
 		_credits_label.text = "%d cr" % credits
 	if _weight_label and _player_grid != null:
-		var used := _player_grid.items.size()
+		var used := _player_grid.occupied_count()
 		var slots := _player_grid.width * _player_grid.height
 		_weight_label.text = "Carry %.1f    Capacity %d/%d" % [_player_grid.total_weight(), used, slots]
 	_refresh_details()
@@ -357,6 +364,9 @@ func _on_cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt:
 	if (shift or ctrl) and not uid.is_empty():
 		transfer_requested.emit(uid)
 		return
+	if trade_mode and is_player and not uid.is_empty():
+		transfer_requested.emit(uid)
+		return
 	if _held_uid.is_empty():
 		if uid.is_empty():
 			return
@@ -375,13 +385,38 @@ func _on_cell_released(x: int, y: int, _uid: String, wrap: Control) -> void:
 	if _drag_uid.is_empty() or _held_uid.is_empty():
 		return
 	var view: Control = wrap.get_node("Grid")
-	if view._press_cell.x < 0:
-		return
 	if view._press_cell == Vector2i(x, y):
 		_drag_uid = ""
 		return
 	_place_held(wrap == _player_view, x, y)
 	_drag_uid = ""
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or _held_uid.is_empty():
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_drop_drag_under_mouse()
+
+
+func _drop_drag_under_mouse() -> void:
+	if _held_uid.is_empty():
+		return
+	for wrap in [_player_view, _container_view]:
+		if wrap == null or not wrap.visible:
+			continue
+		var view: Control = wrap.get_node("Grid")
+		var local: Vector2 = view.get_local_mouse_position()
+		if not Rect2(Vector2.ZERO, view.size).has_point(local):
+			continue
+		var cell: Vector2i = view._cell_at(local)
+		if cell.x < 0:
+			return
+		if view._press_cell == cell and _drag_uid == _held_uid:
+			_drag_uid = ""
+			return
+		_place_held(wrap == _player_view, cell.x, cell.y)
+		return
 
 
 func _place_held(is_player: bool, x: int, y: int) -> void:

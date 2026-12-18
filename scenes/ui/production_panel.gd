@@ -256,6 +256,26 @@ func _on_released(x: int, y: int, _uid: String, bin: String) -> void:
 	_drop_held(bin, x, y)
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or _held_uid.is_empty():
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		for bin in ["bag", "input", "output", "project"]:
+			var view := _view_for(bin)
+			if view == null or not view.is_visible_in_tree():
+				continue
+			var local: Vector2 = view.get_local_mouse_position()
+			if not Rect2(Vector2.ZERO, view.size).has_point(local):
+				continue
+			var cell: Vector2i = view._cell_at(local)
+			if cell.x < 0:
+				return
+			if view._press_cell == cell:
+				return
+			_drop_held(bin, cell.x, cell.y)
+			return
+
+
 func _drop_held(bin: String, x: int, y: int) -> void:
 	if _held_uid.is_empty():
 		return
@@ -421,7 +441,7 @@ func _fit_root(root: Control) -> void:
 	var window := root.get_node_or_null("Window") as Control
 	if window == null:
 		return
-	UiTheme.place_window(window, view, Vector2(1180, 640), Vector2(700, 420), 0.5)
+	UiTheme.place_window(window, view, Vector2(1180, 760), Vector2(700, 460), 0.5)
 
 
 func _build() -> void:

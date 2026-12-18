@@ -4,99 +4,194 @@ signal offer_changed(uids: Array)
 signal credits_changed(amount: int)
 signal ready_pressed
 signal cancel_pressed
+signal accept_pressed
+signal decline_pressed
+
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 var _title: Label
 var _yours: Label
 var _theirs: Label
 var _credits_edit: LineEdit
 var _status: Label
+var _ready_btn: Button
+var _cancel_btn: Button
+var _accept_btn: Button
+var _decline_btn: Button
+var _offer_box: VBoxContainer
 var _trade: Dictionary = {}
+var _mode := "trade"
 
 
 func _ready() -> void:
 	layer = 22
 	visible = false
 	var root := Control.new()
+	root.name = "Root"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0, 0, 0, 0.5)
-	root.add_child(dim)
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	panel.offset_left = -180
-	panel.offset_right = 180
-	panel.offset_top = 72
-	panel.offset_bottom = 280
+	panel.name = "Window"
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	root.add_child(panel)
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
 	_title = Label.new()
-	_title.text = "Trade"
+	UiTheme.apply_label(_title, 16, UiTheme.ACCENT)
 	box.add_child(_title)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_status, 12)
+	box.add_child(_status)
+	_offer_box = VBoxContainer.new()
+	box.add_child(_offer_box)
 	_yours = Label.new()
-	box.add_child(_yours)
+	_yours.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_yours, 12)
+	_offer_box.add_child(_yours)
 	_theirs = Label.new()
-	box.add_child(_theirs)
+	_theirs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_theirs, 12, UiTheme.MUTED)
+	_offer_box.add_child(_theirs)
 	var row := HBoxContainer.new()
-	box.add_child(row)
+	_offer_box.add_child(row)
 	var credit_label := Label.new()
-	credit_label.text = "Offer credits:"
+	credit_label.text = "Your credits"
+	UiTheme.apply_label(credit_label, 12)
 	row.add_child(credit_label)
 	_credits_edit = LineEdit.new()
-	_credits_edit.custom_minimum_size = Vector2(80, 0)
+	_credits_edit.custom_minimum_size = Vector2(72, 0)
 	_credits_edit.text = "0"
-	_credits_edit.text_submitted.connect(func(t: String) -> void: credits_changed.emit(int(t)))
+	_credits_edit.text_submitted.connect(func(text: String) -> void: credits_changed.emit(maxi(0, int(text))))
 	row.add_child(_credits_edit)
-	_status = Label.new()
-	box.add_child(_status)
-	var buttons := HBoxContainer.new()
-	box.add_child(buttons)
-	var ready_btn := Button.new()
-	ready_btn.text = "Ready"
-	ready_btn.pressed.connect(func() -> void: ready_pressed.emit())
-	buttons.add_child(ready_btn)
-	var cancel_btn := Button.new()
-	cancel_btn.text = "Cancel"
-	cancel_btn.pressed.connect(func() -> void: cancel_pressed.emit())
-	buttons.add_child(cancel_btn)
 	var hint := Label.new()
-	hint.text = "Ctrl+click inventory items while trading to toggle them into your offer."
-	box.add_child(hint)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text = "Click a bag item to add or remove it. Both players must ready before the trade completes."
+	UiTheme.apply_label(hint, 11, UiTheme.MUTED)
+	_offer_box.add_child(hint)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	box.add_child(buttons)
+	_ready_btn = Button.new()
+	_ready_btn.text = "Ready"
+	UiTheme.apply_button(_ready_btn)
+	_ready_btn.pressed.connect(_on_ready_pressed)
+	buttons.add_child(_ready_btn)
+	_accept_btn = Button.new()
+	_accept_btn.text = "Accept"
+	UiTheme.apply_button(_accept_btn)
+	_accept_btn.pressed.connect(func() -> void: accept_pressed.emit())
+	buttons.add_child(_accept_btn)
+	_decline_btn = Button.new()
+	_decline_btn.text = "Decline"
+	UiTheme.apply_button(_decline_btn)
+	_decline_btn.pressed.connect(func() -> void: decline_pressed.emit())
+	buttons.add_child(_decline_btn)
+	_cancel_btn = Button.new()
+	_cancel_btn.text = "Cancel"
+	UiTheme.apply_button(_cancel_btn)
+	_cancel_btn.pressed.connect(func() -> void: cancel_pressed.emit())
+	buttons.add_child(_cancel_btn)
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+
+
+func open_invite(from_peer: int, from_name: String) -> void:
+	_mode = "invite"
+	visible = true
+	_title.text = "Trade request"
+	_status.text = "%s wants to trade." % from_name
+	_set_mode_visibility()
+	_fit()
+
+
+func open_waiting(target_peer: int, target_name: String) -> void:
+	_mode = "waiting"
+	visible = true
+	_title.text = "Trade request"
+	_status.text = "Waiting for %s to accept." % target_name
+	_set_mode_visibility()
+	_fit()
 
 
 func open_trade(data: Dictionary, local_peer: int) -> void:
-	_trade = data.duplicate(true)
+	_mode = "trade"
 	visible = true
 	refresh(data, local_peer)
 
 
 func refresh(data: Dictionary, local_peer: int) -> void:
 	_trade = data.duplicate(true)
+	_mode = "trade"
 	var peer_a := int(data.get("peer_a", 0))
-	var mine_offer: Array = data.get("offer_a", []) if local_peer == peer_a else data.get("offer_b", [])
-	var their_offer: Array = data.get("offer_b", []) if local_peer == peer_a else data.get("offer_a", [])
+	var mine_items: Array = data.get("items_a", []) if local_peer == peer_a else data.get("items_b", [])
+	var their_items: Array = data.get("items_b", []) if local_peer == peer_a else data.get("items_a", [])
 	var mine_credits := int(data.get("credits_a", 0) if local_peer == peer_a else data.get("credits_b", 0))
 	var their_credits := int(data.get("credits_b", 0) if local_peer == peer_a else data.get("credits_a", 0))
 	var mine_ready := bool(data.get("ready_a", false) if local_peer == peer_a else data.get("ready_b", false))
 	var their_ready := bool(data.get("ready_b", false) if local_peer == peer_a else data.get("ready_a", false))
-	_title.text = "Trade with peer %d" % (int(data.get("peer_b", 0)) if local_peer == peer_a else peer_a)
-	_yours.text = "Your offer: %s | %d cr | ready=%s" % [_format_offer(mine_offer), mine_credits, mine_ready]
-	_theirs.text = "Their offer: %s | %d cr | ready=%s" % [_format_offer(their_offer), their_credits, their_ready]
-	_credits_edit.text = str(mine_credits)
-	_status.text = "Both ready settles the trade on the server." if not (mine_ready and their_ready) else "Settling..."
+	var their_name := str(data.get("name_b", "Player") if local_peer == peer_a else data.get("name_a", "Player"))
+	_title.text = "Trade with %s" % their_name
+	_yours.text = "You offer: %s\nCredits: %d\n%s" % [_format_items(mine_items), mine_credits, "Ready" if mine_ready else "Not ready"]
+	_theirs.text = "%s offers: %s\nCredits: %d\n%s" % [their_name, _format_items(their_items), their_credits, "Ready" if their_ready else "Not ready"]
+	if not _credits_edit.has_focus():
+		_credits_edit.text = str(mine_credits)
+	_ready_btn.text = "Cancel ready" if mine_ready else "Ready"
+	if mine_ready and their_ready:
+		_status.text = "Both players are ready."
+	elif mine_ready:
+		_status.text = "Waiting for %s to ready." % their_name
+	elif their_ready:
+		_status.text = "%s is ready." % their_name
+	else:
+		_status.text = "Review both offers, then ready."
+	_set_mode_visibility()
+	_fit()
 
 
 func close_trade() -> void:
 	visible = false
 	_trade.clear()
+	_mode = "trade"
 
 
-func _format_offer(uids: Array) -> String:
-	if uids.is_empty():
-		return "(empty)"
+func _on_ready_pressed() -> void:
+	credits_changed.emit(maxi(0, int(_credits_edit.text)))
+	ready_pressed.emit()
+
+
+func _set_mode_visibility() -> void:
+	var trading := _mode == "trade"
+	_offer_box.visible = trading
+	_ready_btn.visible = trading
+	_accept_btn.visible = _mode == "invite"
+	_decline_btn.visible = _mode == "invite"
+	_cancel_btn.visible = _mode != "invite"
+
+
+func _fit() -> void:
+	var root := get_node_or_null("Root") as Control
+	if root == null:
+		return
+	var view := UiTheme.fit_root(root)
+	var window := root.get_node_or_null("Window") as Control
+	if window == null:
+		return
+	var target := Vector2(360, 168) if _mode != "trade" else Vector2(420, 420)
+	var floor_size := Vector2(260, 120) if _mode != "trade" else Vector2(280, 240)
+	var size := UiTheme.place_window(window, view, target, floor_size, 0.82)
+	window.size = size
+
+
+func _format_items(items: Array) -> String:
+	if items.is_empty():
+		return "nothing"
 	var parts: PackedStringArray = PackedStringArray()
-	for uid in uids:
-		parts.append(str(uid))
+	for entry in items:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		parts.append("%s x%d" % [str(entry.get("name", "Item")), int(entry.get("qty", 1))])
 	return ", ".join(parts)

@@ -19,6 +19,16 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 	resized.connect(queue_redraw)
+	mouse_exited.connect(_clear_hover)
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if grid == null or not is_visible_in_tree():
+		return
+	var local := get_local_mouse_position()
+	var inside := Rect2(Vector2.ZERO, size).has_point(local)
+	_set_hover(_cell_at(local) if inside else Vector2i(-1, -1))
 
 
 func bind_grid(next_grid: InventoryGrid) -> void:
@@ -44,12 +54,12 @@ func _fit_cell() -> void:
 		return
 	var fit_x := int(size.x / maxf(1.0, float(grid.width)))
 	var fit_y := int(size.y / maxf(1.0, float(grid.height)))
-	if fit_x < 18 or fit_y < 18:
+	if size.x < 2.0 or size.y < 2.0:
 		cell_size = 18
 	else:
-		cell_size = clampi(mini(fit_x, fit_y), 18, 96)
-	var compact := Vector2(grid.width * 18 + 2, grid.height * 18 + 2)
-	if custom_minimum_size.x < compact.x or custom_minimum_size.y < compact.y:
+		cell_size = clampi(mini(fit_x, fit_y), 12, 96)
+	var compact := Vector2(grid.width * 12 + 2, grid.height * 12 + 2)
+	if custom_minimum_size != compact:
 		custom_minimum_size = compact
 
 
@@ -57,13 +67,7 @@ func _gui_input(event: InputEvent) -> void:
 	if grid == null:
 		return
 	if event is InputEventMouseMotion:
-		var cell := _cell_at(event.position)
-		if cell != _hover:
-			_hover = cell
-			var uid := grid.cell(cell.x, cell.y) if cell.x >= 0 else ""
-			cell_hovered.emit(cell.x, cell.y, uid)
-			_update_tooltip(uid)
-			queue_redraw()
+		_set_hover(_cell_at(event.position))
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var cell := _cell_at(event.position)
 		if cell.x < 0:
@@ -82,6 +86,22 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		cell_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), false, true, false)
 		accept_event()
+
+
+func _clear_hover() -> void:
+	_set_hover(Vector2i(-1, -1))
+
+
+func _set_hover(cell: Vector2i) -> void:
+	if cell == _hover:
+		return
+	_hover = cell
+	var uid := ""
+	if grid != null and cell.x >= 0:
+		uid = grid.cell(cell.x, cell.y)
+	cell_hovered.emit(cell.x, cell.y, uid)
+	_update_tooltip(uid)
+	queue_redraw()
 
 
 func _cell_at(local: Vector2) -> Vector2i:
@@ -135,7 +155,7 @@ func _draw() -> void:
 			if _hover == Vector2i(x, y):
 				edge = Color(0.62, 0.58, 0.46)
 			draw_rect(rect, edge, false, 1.0)
-	if held_item != null and _hover.x >= 0:
+	if held_item != null and _hover.x >= 0 and Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
 		_draw_preview()
 	for uid in grid.items.keys():
 		_draw_item(str(uid))
@@ -151,10 +171,19 @@ func _draw_preview() -> void:
 	else:
 		valid = grid.can_place(held_item, _hover.x, _hover.y, held_uid)
 	var color := Color(0.25, 0.75, 0.35, 0.35) if valid else Color(0.8, 0.2, 0.2, 0.35)
+	var preview := Rect2(_hover.x * cell_size, _hover.y * cell_size, size.x * cell_size - 1, size.y * cell_size - 1)
 	for oy in size.y:
 		for ox in size.x:
-			var rect := Rect2((_hover.x + ox) * cell_size, (_hover.y + oy) * cell_size, cell_size - 1, cell_size - 1)
+			var cell_x := _hover.x + ox
+			var cell_y := _hover.y + oy
+			if cell_x < 0 or cell_y < 0 or cell_x >= grid.width or cell_y >= grid.height:
+				continue
+			var rect := Rect2(cell_x * cell_size, cell_y * cell_size, cell_size - 1, cell_size - 1)
 			draw_rect(rect, color)
+	var def: ItemDef = Items.catalog().get_def(held_item.def_id)
+	var tex: Texture2D = IconRegistry.texture_for_item(def) if IconRegistry else null
+	if tex:
+		_draw_icon(tex, preview.grow(-4.0))
 
 
 func _draw_item(uid: String) -> void:

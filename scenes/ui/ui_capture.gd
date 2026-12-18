@@ -35,6 +35,7 @@ func _capture() -> void:
 		await get_tree().process_frame
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	await get_tree().create_timer(0.3).timeout
+	await _capture_drag_preview(dir)
 	await _open_station()
 	for size in sizes:
 		DisplayServer.window_set_size(size)
@@ -77,6 +78,19 @@ func _capture() -> void:
 			if bag_view:
 				bag_visible = bag_view.visible and bag_view.is_visible_in_tree()
 			report.store_string("production_window=%s pos=%s bag_visible=%s\n" % [str(prod_window.size), str(prod_window.position), str(bag_visible)])
+		if _player.inventory != null:
+			report.store_string("bag=%dx%d items=%d occupied=%d\n" % [_player.inventory.width, _player.inventory.height, _player.inventory.items.size(), _player.inventory.occupied_count()])
+			for def_id in ["stone", "iron_ore", "primitive_axe", "primitive_pickaxe", "basic_melee", "wood"]:
+				var def: ItemDef = Items.catalog().get_def(def_id)
+				if def:
+					report.store_string("size %s %dx%d\n" % [def_id, def.width, def.height])
+			for uid in _player.inventory.items.keys():
+				var item: ItemInstance = _player.inventory.get_item(str(uid))
+				if item == null:
+					continue
+				var footprint: Vector2i = item.footprint(Items.catalog())
+				var entry: Dictionary = _player.inventory.get_entry(str(uid))
+				report.store_string("item %s %dx%d at %d,%d\n" % [item.def_id, footprint.x, footprint.y, int(entry.get("x", -1)), int(entry.get("y", -1))])
 		if furnace:
 			report.store_string("furnace_dist=%.2f can_reach=%s player=%s furnace=%s\n" % [
 				_player.global_position.distance_to(furnace.global_position),
@@ -130,6 +144,66 @@ func _open_station() -> void:
 		await get_tree().create_timer(0.4).timeout
 		furnace.request_deposit.rpc_id(1, scrap_uid, -1, -1, -1, "capture-deposit")
 		await get_tree().create_timer(0.3).timeout
+
+
+func _capture_drag_preview(dir: String) -> void:
+	if _player._ui:
+		_player._ui.open_inventory()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var pick_uid := ""
+	var pick_entry := {}
+	for uid in _player.inventory.items.keys():
+		var item: ItemInstance = _player.inventory.get_item(str(uid))
+		if item != null and item.def_id == "primitive_pickaxe":
+			pick_uid = str(uid)
+			pick_entry = _player.inventory.get_entry(pick_uid)
+			break
+	if pick_uid.is_empty() or _player._inv_ui == null:
+		return
+	_player._inv_ui._on_cell_pressed(int(pick_entry.get("x", 0)), int(pick_entry.get("y", 0)), pick_uid, false, false, false, _player._inv_ui._player_view)
+	await get_tree().process_frame
+	var view: Control = _player._inv_ui._player_view.get_node("Grid")
+	var cell := _drop_cell_for(pick_uid)
+	var local := Vector2((float(cell.x) + 0.5) * float(view.cell_size), (float(cell.y) + 0.5) * float(view.cell_size))
+	var canvas_pos: Vector2 = view.get_global_transform_with_canvas() * local
+	Input.warp_mouse(canvas_pos)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _save(dir.path_join("inventory_drag_preview.png"))
+	Input.warp_mouse(Vector2(8, 8))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _save(dir.path_join("inventory_preview_cleared.png"))
+	Input.warp_mouse(canvas_pos)
+	await get_tree().process_frame
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = canvas_pos
+	release.global_position = canvas_pos
+	get_viewport().push_input(release)
+	await get_tree().create_timer(0.45).timeout
+	await get_tree().process_frame
+	await _save(dir.path_join("inventory_after_drag.png"))
+	if _player._ui:
+		_player._ui.close_active()
+	await get_tree().process_frame
+
+
+func _drop_cell_for(uid: String) -> Vector2i:
+	var item: ItemInstance = _player.inventory.get_item(uid)
+	var entry: Dictionary = _player.inventory.get_entry(uid)
+	var origin := Vector2i(int(entry.get("x", 0)), int(entry.get("y", 0)))
+	if item == null:
+		return origin
+	for y in range(_player.inventory.height - 1, -1, -1):
+		for x in range(_player.inventory.width - 1, -1, -1):
+			if Vector2i(x, y) == origin:
+				continue
+			if _player.inventory.can_place(item, x, y, uid):
+				return Vector2i(x, y)
+	return origin
 
 
 func _select_first_item() -> void:

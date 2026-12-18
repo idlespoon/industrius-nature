@@ -389,6 +389,14 @@ func merge_stack(source_uid: String, target_uid: String) -> bool:
 	return true
 
 
+func occupied_count() -> int:
+	var count := 0
+	for occupant in _cells:
+		if not str(occupant).is_empty():
+			count += 1
+	return count
+
+
 func total_weight() -> float:
 	var sum := 0.0
 	for uid in items.keys():
@@ -418,11 +426,51 @@ func to_dict() -> Dictionary:
 func from_dict(data: Dictionary) -> void:
 	setup(int(data.get("width", width)), int(data.get("height", height)), str(data.get("inventory_id", inventory_id)))
 	var packed: Array = data.get("items", [])
+	var pending: Array[ItemInstance] = []
 	for entry in packed:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var item := ItemInstance.from_dict(entry.get("item", {}))
-		place(item, int(entry.get("x", 0)), int(entry.get("y", 0)))
+		if not place(item, int(entry.get("x", 0)), int(entry.get("y", 0))):
+			pending.append(item)
+	for item in pending:
+		var spot := find_fit(item)
+		if spot.x >= 0:
+			place(item, spot.x, spot.y)
+
+
+func resize_keep_items(grid_width: int, grid_height: int) -> void:
+	if width == grid_width and height == grid_height:
+		_reflow_invalid()
+		return
+	var saved: Array[Dictionary] = []
+	for uid in items.keys():
+		var entry: Dictionary = items[uid]
+		saved.append({"item": entry.item, "x": int(entry.x), "y": int(entry.y)})
+	setup(grid_width, grid_height, inventory_id)
+	var pending: Array[ItemInstance] = []
+	for entry in saved:
+		var item: ItemInstance = entry.item
+		if not place(item, int(entry.x), int(entry.y)):
+			pending.append(item)
+	for item in pending:
+		var spot := find_fit(item)
+		if spot.x >= 0:
+			place(item, spot.x, spot.y)
+
+
+func _reflow_invalid() -> void:
+	var pending: Array[ItemInstance] = []
+	for uid in items.keys():
+		var entry: Dictionary = items[uid]
+		var item: ItemInstance = entry.item
+		if not can_place(item, int(entry.x), int(entry.y), uid):
+			remove(uid)
+			pending.append(item)
+	for item in pending:
+		var spot := find_fit(item)
+		if spot.x >= 0:
+			place(item, spot.x, spot.y)
 
 
 func _stamp(uid: String, x: int, y: int, size: Vector2i, fill: bool) -> void:

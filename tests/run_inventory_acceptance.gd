@@ -77,6 +77,7 @@ func _scenario() -> void:
 	var wrench: ItemInstance = catalog.make_instance("wrench", 1)
 	_check(player_a.inventory.add_or_stack(wrench) == null, "player A receives wrench")
 	var wrench_uid := wrench.uid
+	_check(_move_wrench_to_rotatable_cell(player_a.inventory, wrench_uid), "player A can place the wrench where it can rotate")
 	_check(player_a.inventory.set_rotated(wrench_uid, true), "player A rotates wrench")
 	_check(player_a.inventory.get_item(wrench_uid).rotated, "rotated flag persisted")
 
@@ -213,6 +214,25 @@ func _total_qty(player_a: Node, player_b: Node, crate: Node, world_items: Array)
 		if node != null and is_instance_valid(node) and not node.is_queued_for_deletion():
 			total += int(node.item_data.get("quantity", 0))
 	return total
+
+
+func _move_wrench_to_rotatable_cell(bag: InventoryGrid, uid: String) -> bool:
+	var item: ItemInstance = bag.get_item(uid)
+	if item == null:
+		return false
+	if item.rotated and not bag.set_rotated(uid, false):
+		return false
+	for y in bag.height:
+		for x in bag.width:
+			if not bag.can_place(item, x, y, uid):
+				continue
+			var previous := item.rotated
+			item.rotated = true
+			var fits_rotated := bag.can_place(item, x, y, uid)
+			item.rotated = previous
+			if fits_rotated and bag.move(uid, x, y):
+				return true
+	return false
 
 
 func _check(condition: bool, message: String) -> void:
