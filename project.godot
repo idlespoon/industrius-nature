@@ -25,6 +25,7 @@ Economy="*res://net/economy.gd"
 GameData="*res://game/game_data.gd"
 AudioManager="*res://game/audio_manager.gd"
 AudioHooks="*res://game/audio_hooks.gd"
+Persist="*res://net/persistence/persist_service.gd"
 
 [display]
 

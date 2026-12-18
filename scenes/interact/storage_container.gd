@@ -7,6 +7,7 @@ signal inventory_changed
 @export var max_range := 3.0
 @export var grid_width := 5
 @export var grid_height := 4
+@export var entity_id := ""
 
 var inventory := InventoryGrid.new()
 var _mesh: MeshInstance3D
@@ -17,8 +18,10 @@ var _open_peers := {}
 func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("storage_container")
+	if entity_id.is_empty():
+		entity_id = str(name)
 	if inventory.width != grid_width or inventory.height != grid_height or inventory.inventory_id.is_empty():
-		inventory.setup(grid_width, grid_height, "storage_%s" % name.to_lower())
+		inventory.setup(grid_width, grid_height, "storage_%s" % entity_id.to_lower())
 	_mesh = get_node_or_null("Mesh") as MeshInstance3D
 	if _mesh != null:
 		_material = StandardMaterial3D.new()
@@ -132,6 +135,8 @@ func _broadcast_inventory() -> void:
 	var data := snapshot()
 	for peer_id in _open_peers.keys():
 		sync_inventory.rpc_id(int(peer_id), data)
+	if multiplayer.is_server() and Persist:
+		Persist.mark_world_dirty()
 
 
 func _player_for(peer_id: int) -> Node:

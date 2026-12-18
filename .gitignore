@@ -4,6 +4,8 @@
 export.cfg
 export_presets.cfg
 tests/results/
+# Local persistence sandboxes (keep out of git)
+data/persist/
 
 # Local audio/kit staging (full packs stay outside the curated library commit)
 assets/sounds/

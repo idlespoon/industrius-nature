@@ -38,6 +38,19 @@ func item_instance() -> ItemInstance:
 	return ItemInstance.from_dict(item_data)
 
 
+func get_item_dict() -> Dictionary:
+	return item_data.duplicate(true)
+
+
+func to_persist_blob() -> Dictionary:
+	return {
+		"item": item_data.duplicate(true),
+		"x": global_position.x,
+		"y": global_position.y,
+		"z": global_position.z,
+	}
+
+
 @rpc("any_peer", "reliable", "call_remote")
 func request_interact() -> void:
 	if not multiplayer.is_server():
@@ -69,6 +82,8 @@ func _try_pickup(peer_id: int) -> bool:
 		return false
 	AudioHooks.play("item_pickup", global_position)
 	picked_up.emit(peer_id, str(item_data.get("uid", "")))
+	if multiplayer.is_server() and Persist:
+		Persist.mark_world_dirty()
 	queue_free()
 	return true
 

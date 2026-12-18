@@ -5,6 +5,8 @@ const Movement = preload("res://net/movement.gd")
 @export var locomotion := 0
 
 var owner_peer_id := 0
+var character_id := ""
+var _persist_has_save := false
 
 var _wish := Vector2.ZERO
 var _yaw := 0.0
@@ -58,7 +60,9 @@ func _ready() -> void:
 	floor_snap_length = 0.2
 	_self_from = global_position
 	_respawn_at = global_position
-	inventory.setup(8, 5, "player_%d" % owner_peer_id)
+	if character_id.is_empty():
+		character_id = "peer_%d" % owner_peer_id
+	inventory.setup(8, 5, "player_%s" % character_id)
 	_health = Health.new()
 	_health.name = "Health"
 	add_child(_health)
@@ -69,9 +73,16 @@ func _ready() -> void:
 	$CameraRig.position.y = 1.2
 	_add_hint()
 	if multiplayer.is_server():
-		_seed_starter_items()
-		Economy.ensure_wallet(owner_peer_id)
-		credits = Economy.credits_of(owner_peer_id)
+		if _persist_has_save:
+			var blob: Dictionary = Persist.load_character_blob(character_id)
+			apply_persist_blob(blob)
+		else:
+			_seed_starter_items()
+			Economy.ensure_wallet(owner_peer_id)
+			credits = Economy.credits_of(owner_peer_id)
+			if Persist:
+				Persist.mark_character_dirty(character_id)
+				Persist.save_character_now(character_id, self)
 		call_deferred("_push_inventory")
 		call_deferred("_push_credits")
 		call_deferred("_push_stats")
@@ -397,6 +408,7 @@ func server_grant_item(def_id: String, qty: int) -> bool:
 		return false
 	var leftover: ItemInstance = inventory.add_or_stack(Items.catalog().make_instance(def_id, qty))
 	_push_inventory()
+	_mark_persist_dirty()
 	return leftover == null
 
 
@@ -412,6 +424,7 @@ func server_add_xp(amount: int) -> void:
 		_health.current = _health.max_health
 		AudioHooks.play_ui("level_up")
 	_push_stats()
+	_mark_persist_dirty()
 
 
 func server_receive_damage(amount: float, source_id: int) -> void:
@@ -712,6 +725,68 @@ func _push_credits() -> void:
 		receive_credits.rpc_id(owner_peer_id, credits)
 
 
+func _mark_persist_dirty() -> void:
+	if not multiplayer.is_server() or character_id.is_empty():
+		return
+	if Persist == null:
+		return
+	Persist.mark_character_dirty(character_id)
+
+
+func _mark_world_dirty() -> void:
+	if Persist:
+		Persist.mark_world_dirty()
+
+
+func to_persist_blob() -> Dictionary:
+	credits = Economy.credits_of(owner_peer_id)
+	var hot: Array = []
+	for slot in hotbar:
+		hot.append(str(slot))
+	return {
+		"character_id": character_id,
+		"level": level,
+		"xp": xp,
+		"strength": strength,
+		"endurance": endurance,
+		"magazine": magazine,
+		"equipped_uid": equipped_uid,
+		"hotbar": hot,
+		"credits": credits,
+		"inventory": inventory.to_dict(),
+		"health": _health.to_dict() if _health else {},
+		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
+		"yaw": _yaw,
+	}
+
+
+func apply_persist_blob(blob: Dictionary) -> void:
+	if blob.is_empty():
+		return
+	level = int(blob.get("level", level))
+	xp = int(blob.get("xp", xp))
+	strength = int(blob.get("strength", strength))
+	endurance = int(blob.get("endurance", endurance))
+	magazine = int(blob.get("magazine", magazine))
+	equipped_uid = str(blob.get("equipped_uid", equipped_uid))
+	hotbar.clear()
+	var hot: Array = blob.get("hotbar", [])
+	for i in 5:
+		hotbar.append(str(hot[i]) if i < hot.size() else "")
+	var inv_data: Dictionary = blob.get("inventory", {})
+	if not inv_data.is_empty():
+		inventory.from_dict(inv_data)
+	inventory.inventory_id = "player_%s" % character_id
+	var hp: Dictionary = blob.get("health", {})
+	if _health and not hp.is_empty():
+		_health.from_dict(hp)
+	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
+	Economy.set_credits(owner_peer_id, credits)
+	_yaw = float(blob.get("yaw", _yaw))
+	if $Visual:
+		$Visual.rotation.y = _yaw
+
+
 @rpc("authority", "reliable", "call_remote")
 func receive_inventory(data: Dictionary) -> void:
 	inventory.from_dict(data)
@@ -764,6 +839,8 @@ func server_try_pickup_item(item_data: Dictionary) -> bool:
 	if leftover != null:
 		return false
 	_push_inventory()
+	_mark_persist_dirty()
+	_mark_world_dirty()
 	return true
 
 
@@ -772,6 +849,8 @@ func server_transfer_to_container(container: Node, item_uid: String, x: int, y: 
 		return false
 	if _transfer_with_fallback(inventory, container.inventory, item_uid, x, y):
 		_push_inventory()
+		_mark_persist_dirty()
+		_mark_world_dirty()
 		return true
 	return false
 
@@ -781,6 +860,8 @@ func server_transfer_from_container(container: Node, item_uid: String, x: int, y
 		return false
 	if _transfer_with_fallback(container.inventory, inventory, item_uid, x, y):
 		_push_inventory()
+		_mark_persist_dirty()
+		_mark_world_dirty()
 		return true
 	return false
 
@@ -817,6 +898,7 @@ func request_move_item(uid: String, x: int, y: int) -> void:
 		return
 	if inventory.move(uid, x, y):
 		_push_inventory()
+		_mark_persist_dirty()
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -1129,6 +1211,8 @@ func request_trade_ready() -> void:
 		player_b._push_inventory()
 		player_a._push_credits()
 		player_b._push_credits()
+		if result == "ok" and Persist:
+			Persist.commit_related([player_a.character_id, player_b.character_id], false)
 		receive_trade_closed.rpc_id(trade.peer_a, result)
 		receive_trade_closed.rpc_id(trade.peer_b, result)
 		return

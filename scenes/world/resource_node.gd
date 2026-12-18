@@ -3,6 +3,7 @@ extends Node3D
 @export var resource_id := "tree"
 @export var prompt_text := "Harvest"
 @export var max_range := 3.0
+@export var entity_id := ""
 
 var durability := 100.0
 var depleted := false
@@ -15,11 +16,34 @@ var _respawn_left := 0.0
 func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("resource_node")
+	if entity_id.is_empty():
+		entity_id = str(name)
 	_mesh = get_node_or_null("Mesh") as MeshInstance3D
 	if _mesh != null:
 		_material = StandardMaterial3D.new()
 		_mesh.material_override = _material
 	_reset_from_def()
+
+
+func to_persist_blob() -> Dictionary:
+	return {
+		"entity_id": entity_id,
+		"resource_id": resource_id,
+		"durability": durability,
+		"depleted": depleted,
+		"respawn_left": _respawn_left,
+		"visible": visible,
+	}
+
+
+func apply_persist_blob(data: Dictionary) -> void:
+	durability = float(data.get("durability", durability))
+	depleted = bool(data.get("depleted", depleted))
+	_respawn_left = float(data.get("respawn_left", _respawn_left))
+	visible = bool(data.get("visible", not depleted))
+	if has_node("Body"):
+		$Body.collision_layer = 0 if depleted else 5
+	_sync_state()
 
 
 func _process(delta: float) -> void:
@@ -78,6 +102,8 @@ func _try_harvest(peer_id: int) -> bool:
 	if durability <= 0.0:
 		_deplete(def)
 	_busy = false
+	if Persist:
+		Persist.mark_world_dirty()
 	return true
 
 
@@ -93,6 +119,8 @@ func _deplete(def: ResourceDef) -> void:
 			for drop in table.roll():
 				_spawn_drop(str(drop.def_id), int(drop.quantity))
 	_sync_state()
+	if Persist:
+		Persist.mark_world_dirty()
 
 
 func _respawn() -> void:
@@ -101,6 +129,8 @@ func _respawn() -> void:
 	if has_node("Body"):
 		$Body.collision_layer = 5
 	_sync_state()
+	if Persist:
+		Persist.mark_world_dirty()
 
 
 func _reset_from_def() -> void:

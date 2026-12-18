@@ -76,11 +76,21 @@ func _ready() -> void:
 			Session.write_report("FAIL listen %s" % error_string(err))
 			get_tree().quit(1)
 			return
+		var perr := Persist.boot_server()
+		if perr != OK:
+			Session.write_report("FAIL persist %s" % error_string(perr))
+			get_tree().quit(1)
+			return
 		_seed_loot()
+		# Restore world after default seeds so saved storages/resources/drops win.
+		Persist.load_world_into_scene(self)
+		get_tree().set_auto_accept_quit(true)
 		Session.write_report("LISTENING")
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
-		$Spawner.request_spawn.rpc_id(1)
+		var cid := Session.character_id if not Session.character_id.is_empty() else ""
+		var token := Session.dev_token if not Session.dev_token.is_empty() else ""
+		$Spawner.request_spawn.rpc_id(1, cid, token)
 
 
 func _process(delta: float) -> void:

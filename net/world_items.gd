@@ -29,15 +29,18 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 		"z": at.z,
 	}
 	var peer := multiplayer.multiplayer_peer
+	var spawned: Node = null
 	if _spawner != null and peer != null and not (peer is OfflineMultiplayerPeer):
 		var host := get_node_or_null("../../WorldItems")
 		if host == null:
 			host = get_parent().get_node_or_null("WorldItems")
 		if host != null:
-			var spawned: Node = _spawner.spawn(payload)
-			if spawned != null:
-				return spawned
-	return _spawn_local(payload)
+			spawned = _spawner.spawn(payload)
+	if spawned == null:
+		spawned = _spawn_local(payload)
+	if Persist:
+		Persist.mark_world_dirty()
+	return spawned
 
 
 func _spawn_for_replicator(data: Variant) -> Node:

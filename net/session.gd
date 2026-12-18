@@ -13,6 +13,14 @@ var drive := false
 var watch := false
 var inv_probe := false
 var report_path := ""
+## Dev-only identity (0.0.5). Not production authentication.
+var character_id := ""
+var dev_token := ""
+var persist_dir := ""
+var autosave_sec := 30.0
+var last_claim_ok := false
+var last_claim_reason := ""
+var last_claim_character := ""
 
 var _peer: ENetMultiplayerPeer
 var _report_closed := false
@@ -30,6 +38,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"result": "",
 		"window_x": -1,
 		"window_y": -1,
+		"character": "",
+		"dev_token": "",
+		"persist_dir": "",
+		"autosave_sec": 30.0,
 	}
 	var index := 0
 	while index < args.size():
@@ -45,7 +57,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.watch = true
 			"--inv-probe":
 				parsed.inv_probe = true
-			"--address", "--port", "--result", "--window-x", "--window-y":
+			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec":
 				index += 1
 				if index >= args.size():
 					break
@@ -62,6 +74,14 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 						parsed.window_x = int(value)
 					"--window-y":
 						parsed.window_y = int(value)
+					"--character":
+						parsed.character = value.strip_edges()
+					"--dev-token":
+						parsed.dev_token = value.strip_edges()
+					"--persist-dir":
+						parsed.persist_dir = value.strip_edges()
+					"--autosave-sec":
+						parsed.autosave_sec = maxf(5.0, float(value))
 		index += 1
 	return parsed
 
@@ -81,6 +101,10 @@ func apply(parsed: Dictionary) -> void:
 	watch = bool(parsed.watch)
 	inv_probe = bool(parsed.inv_probe)
 	report_path = str(parsed.result)
+	character_id = str(parsed.get("character", ""))
+	dev_token = str(parsed.get("dev_token", ""))
+	persist_dir = str(parsed.get("persist_dir", ""))
+	autosave_sec = float(parsed.get("autosave_sec", 30.0))
 
 
 func _ready() -> void:
