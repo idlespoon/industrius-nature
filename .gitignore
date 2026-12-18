@@ -11,6 +11,10 @@ assets/music/
 *.zip
 *.7z
 
+# Restricted / unverified audio kept out of the public source tree (0.0.4c+)
+assets/audio_private/
+assets/audio_quarantine/
+
 # Local Sonniss / large staging dumps
 assets/sounds/sonniss_gdc2026_inbox/
 

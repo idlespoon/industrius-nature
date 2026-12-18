@@ -4,12 +4,14 @@ extends Node
 ## UI/music stay 2D; world events use AudioStreamPlayer3D pools.
 
 const MANIFEST_PATH := "res://assets/audio/audio_manifest.json"
+const PRIVATE_MANIFEST_PATH := "res://assets/audio_private/audio_manifest_private.json"
 const SFX_POOL_SIZE := 10
 const SPATIAL_POOL_SIZE := 16
 const SPATIAL_MAX_DISTANCE := 42.0
 const SPATIAL_UNIT_SIZE := 8.0
 
-## event_id -> preferred asset id from audio_manifest.json
+## Public defaults: verified CC0 only (build 0.0.4c redistribution policy).
+## Optional private overlay (gitignored Sonniss/VD library) may replace some events when present.
 const EVENT_BINDINGS := {
 	"ui_click": "ui_click1",
 	"ui_hover": "ui_rollover1",
@@ -25,11 +27,11 @@ const EVENT_BINDINGS := {
 	"footstep": "player_fantozzi_sandl1",
 	"footstep_stone": "player_fantozzi_stonel1",
 	"weapon_attack": "combat_punch",
-	"weapon_melee": "combat_metlfric_swing_scrape_swift_melee_weapon_swing_with_a_long_blade_14_ddum",
-	"weapon_hit": "combat_metlimpt_metal_swing_hit_weapon_swing_to_metallic_body_impact_and_resona",
+	"weapon_melee": "combat_baseballbat",
+	"weapon_hit": "ind_hammer_on_metal",
 	"player_hurt": "combat_hurt",
 	"player_die": "combat_explosion",
-	"harvest": "gather_metal_beam_hit_01",
+	"harvest": "ind_hammer_on_metal",
 	"reload": "ui_switch5",
 	"equip": "ui_switch8",
 	"trade_open": "ui_switch3",
@@ -37,12 +39,24 @@ const EVENT_BINDINGS := {
 	"music_morning": "music_post_apocalyptic_morning_bpm80",
 	"music_afternoon": "music_post_apocalyptic_afternoon_bpm85",
 	"music_night": "music_post_apocalyptic_night_bpm80",
-	"ambience_factory": "amb_factory_floor_loop_01",
-	"ambience_hum": "amb_transformer_hum_loop_01",
-	"ambience_fire": "amb_fireburn_loop_elements_fire_crackling_crunchy_flame_burn_03_esm_snls",
-	"ambience_wind": "amb_windint_loop_weather_wind_whipping_constricted_flow_turbulent_01_esm_snl",
-	"vehicle_horn": "veh_forklift_horn_01",
-	"industrial_hit": "ind_metal_beam_hit_01",
+	"ambience_factory": "ind_conveyor_belt_loop",
+	"ambience_hum": "ind_air_compressor_running",
+	# fire/wind: no verified PUBLIC_OK beds; private overlay supplies these when present
+	"vehicle_horn": "ind_factory_alarm",
+	"industrial_hit": "ind_hammer_on_metal",
+}
+
+## Used only when assets/audio_private is present locally (not shipped in public git).
+const PRIVATE_EVENT_OVERLAY := {
+	"weapon_melee": "priv_metlfric_swing_scrape_swift_melee_weapon_swing_with_a_long_blade_14_ddum",
+	"weapon_hit": "priv_metlimpt_metal_swing_hit_weapon_swing_to_metallic_body_impact_and_resona",
+	"harvest": "priv_metal_beam_hit_01",
+	"industrial_hit": "priv_metal_beam_hit_01",
+	"ambience_factory": "priv_factory_floor_loop_01",
+	"ambience_hum": "priv_transformer_hum_loop_01",
+	"ambience_fire": "priv_fireburn_loop_elements_fire_crackling_crunchy_flame_burn_03_esm_snls",
+	"ambience_wind": "priv_windint_loop_weather_wind_whipping_constricted_flow_turbulent_01_esm_snl",
+	"vehicle_horn": "priv_forklift_horn_01",
 }
 
 ## Events that should play in world space when a position is provided.
@@ -145,7 +159,7 @@ func set_music_period(period: String) -> void:
 func spawn_world_emitter(event_id: String, at: Vector3, volume_db: float = -16.0) -> AudioStreamPlayer3D:
 	if not _can_audibly_play() or not spatial_enabled:
 		return null
-	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var asset_id := _resolve_asset_id(event_id)
 	var stream := _stream_for(asset_id)
 	if stream == null:
 		return null
@@ -180,6 +194,16 @@ func _play_event_rpc(event_id: String, at: Vector3) -> void:
 	_play_event_local(event_id, at)
 
 
+func _resolve_asset_id(event_id: String) -> String:
+	var public_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	if not PRIVATE_EVENT_OVERLAY.has(event_id):
+		return public_id
+	var private_id := str(PRIVATE_EVENT_OVERLAY[event_id])
+	if _stream_for(private_id) != null:
+		return private_id
+	return public_id
+
+
 func _play_event_local(event_id: String, at: Vector3) -> void:
 	if not _can_audibly_play():
 		return
@@ -189,7 +213,7 @@ func _play_event_local(event_id: String, at: Vector3) -> void:
 	if event_id.begins_with("ambience_") and at == Vector3.ZERO:
 		_play_ambience_event(event_id)
 		return
-	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var asset_id := _resolve_asset_id(event_id)
 	var use_spatial := spatial_enabled and bool(SPATIAL_EVENTS.get(event_id, false)) and at != Vector3.ZERO
 	if use_spatial:
 		_play_spatial_id(asset_id, at, spatial_volume_db)
@@ -200,7 +224,7 @@ func _play_event_local(event_id: String, at: Vector3) -> void:
 func _play_music_event(event_id: String) -> void:
 	if not music_enabled or not _can_audibly_play():
 		return
-	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var asset_id := _resolve_asset_id(event_id)
 	if asset_id == _music_track and _music and _music.playing:
 		return
 	var stream := _stream_for(asset_id)
@@ -215,7 +239,7 @@ func _play_music_event(event_id: String) -> void:
 func _play_ambience_event(event_id: String) -> void:
 	if not ambience_enabled or not _can_audibly_play():
 		return
-	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var asset_id := _resolve_asset_id(event_id)
 	var stream := _stream_for(asset_id)
 	if stream == null or _ambience == null:
 		return
@@ -326,6 +350,16 @@ func _build_players() -> void:
 	add_child(_ambience)
 
 
+func _ingest_manifest_assets(assets: Array) -> void:
+	for entry in assets:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var id := str(entry.get("id", ""))
+		if id.is_empty():
+			continue
+		_by_id[id] = entry
+
+
 func _load_manifest() -> void:
 	if not FileAccess.file_exists(MANIFEST_PATH):
 		push_warning("AudioManager: missing %s" % MANIFEST_PATH)
@@ -335,14 +369,13 @@ func _load_manifest() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		push_warning("AudioManager: bad manifest JSON")
 		return
-	var assets: Array = data.get("assets", [])
-	for entry in assets:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var id := str(entry.get("id", ""))
-		if id.is_empty():
-			continue
-		_by_id[id] = entry
+	_ingest_manifest_assets(data.get("assets", []))
+	# Optional local private library (gitignored). Enhances fidelity without shipping restricted sources.
+	if FileAccess.file_exists(PRIVATE_MANIFEST_PATH):
+		var private_raw := FileAccess.get_file_as_string(PRIVATE_MANIFEST_PATH)
+		var private_data = JSON.parse_string(private_raw)
+		if typeof(private_data) == TYPE_DICTIONARY:
+			_ingest_manifest_assets(private_data.get("assets", []))
 
 
 func _start_world_audio() -> void:
@@ -365,11 +398,10 @@ func _install_default_world_beds() -> void:
 	var scene := get_tree().current_scene
 	if scene == null:
 		return
-	# Industrial machine cluster
+	# Industrial machine cluster (PUBLIC_OK conveyor loop, or private factory floor)
 	spawn_world_emitter("ambience_factory", Vector3(13, 1.2, -9), -15.0)
-	# Campfire area near survival props
+	# Campfire / wind beds require private library assets (Sonniss); skip silently if absent
 	spawn_world_emitter("ambience_fire", Vector3(-7, 0.6, -7.5), -12.0)
-	# Open wind near north edge
 	spawn_world_emitter("ambience_wind", Vector3(0, 2.0, 12), -20.0)
 
 

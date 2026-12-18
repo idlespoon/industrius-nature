@@ -1,0 +1,45 @@
+﻿{
+    "total_audited":  444,
+    "verified_cc0":  178,
+    "custom_royalty_free":  236,
+    "requiring_manual_review":  30,
+    "safe_for_public_repo":  178,
+    "requiring_private_storage":  236,
+    "public_on_disk":  178,
+    "private_on_disk":  236,
+    "quarantine_on_disk":  30,
+    "by_pack":  [
+                    {
+                        "count":  3,
+                        "name":  "mintodog"
+                    },
+                    {
+                        "count":  12,
+                        "name":  "delta12"
+                    },
+                    {
+                        "count":  100,
+                        "name":  "riclmbr"
+                    },
+                    {
+                        "count":  12,
+                        "name":  "fantozzi"
+                    },
+                    {
+                        "count":  51,
+                        "name":  "kenney_ui"
+                    },
+                    {
+                        "count":  206,
+                        "name":  "sonniss2026"
+                    },
+                    {
+                        "count":  30,
+                        "name":  "vdsounds"
+                    },
+                    {
+                        "count":  30,
+                        "name":  "quarantine"
+                    }
+                ]
+}

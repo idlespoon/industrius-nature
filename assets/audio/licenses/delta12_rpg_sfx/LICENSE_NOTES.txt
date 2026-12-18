@@ -1,0 +1,12 @@
+RPG Sound Effect Pack — Delta12 Studio
+License: CC0 1.0 (Creative Commons Zero)
+Source: https://opengameart.org/content/rpg-sound-effect-pack
+Also published on Freesound by Delta12Studio (e.g. punch.ogg, hurt.ogg).
+
+Evidence for project files (filename + approximate size match to OGA listing):
+ baseballbat.ogg, bat.ogg, bee.ogg, cancel.ogg, door.ogg, explosion.ogg,
+ explosion1.ogg, grass.ogg, hurt.ogg, item.ogg, punch.ogg, steps.ogg
+
+These were previously labeled "Unlabeled RPG-style SFX" pending review.
+Reclassified PUBLIC_OK after matching the Delta12 OpenGameArt pack (2026-12-17 audit).
+Canonical CC0 legalcode: https://creativecommons.org/publicdomain/zero/1.0/legalcode
