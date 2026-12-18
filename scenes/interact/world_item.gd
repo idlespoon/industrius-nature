@@ -67,6 +67,7 @@ func _try_pickup(peer_id: int) -> bool:
 	if not ok:
 		_claimed = false
 		return false
+	AudioHooks.play("item_pickup", global_position)
 	picked_up.emit(peer_id, str(item_data.get("uid", "")))
 	queue_free()
 	return true

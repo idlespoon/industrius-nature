@@ -25,12 +25,15 @@ function Start-Godot([string[]]$gameArgs) {
   [void][System.Diagnostics.Process]::Start($psi)
 }
 
+$serverLog = Join-Path $project "tests\results\server_playtest.log"
 Write-Host "Starting the dedicated server and two clients..."
+Write-Host "Server console exports every few seconds to:"
+Write-Host $serverLog
 Start-Godot @("--headless", "--path", $project, "--", "--server")
 Start-Sleep -Seconds 2
 Start-Godot @("--path", $project, "--", "--client", "--window-x", "40", "--window-y", "40")
 Start-Godot @("--path", $project, "--", "--client", "--window-x", "720", "--window-y", "40")
 Write-Host ""
 Write-Host "Two game windows should open."
-Write-Host "WASD moves, E interacts, Tab inventory, the mouse looks, and Esc frees the mouse."
+Write-Host "WASD move, LMB attack, R reload, 1-5 equip (blade/gun/axe/pick), E use, Tab inventory, Esc frees mouse."
 Write-Host "Close both windows when you are done. End Godot in Task Manager if the server keeps running."

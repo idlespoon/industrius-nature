@@ -103,8 +103,11 @@ func _ready() -> void:
 	_bind_key("hotbar_3", KEY_3)
 	_bind_key("hotbar_4", KEY_4)
 	_bind_key("hotbar_5", KEY_5)
-	_bind_key("attack", KEY_V)
-	_bind_key("reload", KEY_B)
+	# Combat: LMB attack, R reload (inventory rotate still uses R while bag is open).
+	_bind_mouse("attack", MOUSE_BUTTON_LEFT)
+	_bind_key("attack", KEY_V) # fallback
+	_bind_key("reload", KEY_R)
+	_bind_key("reload", KEY_B) # fallback
 	_bind_key("equip", KEY_G)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
@@ -185,3 +188,14 @@ func _bind_key(action: String, keycode: Key) -> void:
 	var key := InputEventKey.new()
 	key.physical_keycode = keycode
 	InputMap.action_add_event(action, key)
+
+
+func _bind_mouse(action: String, button: MouseButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event in InputMap.action_get_events(action):
+		if event is InputEventMouseButton and event.button_index == button:
+			return
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = button
+	InputMap.action_add_event(action, mouse)

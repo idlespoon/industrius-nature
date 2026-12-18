@@ -1,0 +1,163 @@
+﻿=== sort sounds+music 2026-12-17T19:58:59.1870141-05:00 ===
+copied=161 dup=147 huge=0
+COPY big_lever_pull.ogg -> assets/audio/sfx/industrial/
+COPY electric_motor_loop.ogg -> assets/audio/sfx/industrial/
+COPY electric_motor_start.ogg -> assets/audio/sfx/industrial/
+COPY electric_motor_stop.ogg -> assets/audio/sfx/industrial/
+COPY generator_running.ogg -> assets/audio/sfx/industrial/
+COPY generator_shutdown.ogg -> assets/audio/sfx/industrial/
+COPY heavy_switch_on.ogg -> assets/audio/sfx/industrial/
+COPY lathe_turning_metal.ogg -> assets/audio/sfx/industrial/
+COPY machine_power_down.ogg -> assets/audio/sfx/industrial/
+COPY machine_power_up.ogg -> assets/audio/sfx/industrial/
+COPY chain_hoist_lift.ogg -> assets/audio/sfx/industrial/
+COPY clockwork_mechanism.ogg -> assets/audio/sfx/industrial/
+COPY crate_roller_slide.ogg -> assets/audio/sfx/industrial/
+COPY gears_turning_loop.ogg -> assets/audio/sfx/industrial/
+COPY gear_engage.ogg -> assets/audio/sfx/industrial/
+COPY gear_shift_clunk.ogg -> assets/audio/sfx/industrial/
+COPY index_table_steps.ogg -> assets/audio/sfx/industrial/
+COPY overhead_crane_move.ogg -> assets/audio/sfx/industrial/
+COPY package_diverter_push.ogg -> assets/audio/sfx/industrial/
+COPY pulley_squeak.ogg -> assets/audio/sfx/industrial/
+COPY ratchet_clicks.ogg -> assets/audio/sfx/industrial/
+COPY sorting_gate_flip.ogg -> assets/audio/sfx/industrial/
+COPY spring_mechanism_release.ogg -> assets/audio/sfx/industrial/
+COPY agv_cart_moving.ogg -> assets/audio/sfx/industrial/
+COPY cnc_mill_cutting.ogg -> assets/audio/sfx/industrial/
+COPY laser_cutter_cutting.ogg -> assets/audio/sfx/industrial/
+COPY pneumatic_piston_push.ogg -> assets/audio/sfx/industrial/
+COPY pneumatic_piston_return.ogg -> assets/audio/sfx/industrial/
+COPY robot_calibration_beeps.ogg -> assets/audio/sfx/industrial/
+COPY robot_emergency_halt.ogg -> assets/audio/sfx/industrial/
+COPY robot_gripper_close.ogg -> assets/audio/sfx/industrial/
+COPY robot_gripper_open.ogg -> assets/audio/sfx/industrial/
+COPY robot_power_off.ogg -> assets/audio/sfx/industrial/
+COPY robot_power_on.ogg -> assets/audio/sfx/industrial/
+COPY robot_welding_sparks.ogg -> assets/audio/sfx/industrial/
+COPY spot_welder_zap.ogg -> assets/audio/sfx/industrial/
+COPY stepper_motor_steps.ogg -> assets/audio/sfx/industrial/
+COPY suction_cup_pick.ogg -> assets/audio/sfx/industrial/
+COPY barcode_scanner_beep.ogg -> assets/audio/sfx/industrial/
+COPY bolts_drop_bin.ogg -> assets/audio/sfx/industrial/
+COPY bolt_tighten_ratchet.ogg -> assets/audio/sfx/industrial/
+COPY cardboard_box_fold.ogg -> assets/audio/sfx/industrial/
+COPY dot_matrix_printer.ogg -> assets/audio/sfx/industrial/
+COPY electric_screwdriver.ogg -> assets/audio/sfx/industrial/
+COPY hammer_on_metal.ogg -> assets/audio/sfx/industrial/
+COPY impact_wrench_burst.ogg -> assets/audio/sfx/industrial/
+COPY industrial_printer.ogg -> assets/audio/sfx/industrial/
+COPY label_printer.ogg -> assets/audio/sfx/industrial/
+COPY panel_fit_clunk.ogg -> assets/audio/sfx/industrial/
+COPY part_snap_in.ogg -> assets/audio/sfx/industrial/
+COPY printer_3d_moves.ogg -> assets/audio/sfx/industrial/
+COPY product_drop_bin.ogg -> assets/audio/sfx/industrial/
+COPY quality_check_fail.ogg -> assets/audio/sfx/industrial/
+COPY quality_check_pass.ogg -> assets/audio/sfx/industrial/
+COPY rivet_gun_burst.ogg -> assets/audio/sfx/industrial/
+COPY stamp_label_thunk.ogg -> assets/audio/sfx/industrial/
+COPY tape_gun_box_seal.ogg -> assets/audio/sfx/industrial/
+COPY torque_wrench_click.ogg -> assets/audio/sfx/industrial/
+COPY belt_snap.ogg -> assets/audio/sfx/industrial/
+COPY boiler_pipe_bang.ogg -> assets/audio/sfx/industrial/
+COPY bolt_pop_off.ogg -> assets/audio/sfx/industrial/
+COPY chain_snap.ogg -> assets/audio/sfx/industrial/
+COPY electrical_short.ogg -> assets/audio/sfx/industrial/
+COPY emergency_stop.ogg -> assets/audio/sfx/industrial/
+COPY engine_sputter_fail.ogg -> assets/audio/sfx/industrial/
+COPY factory_alarm.ogg -> assets/audio/sfx/industrial/
+COPY fuse_blow_power_out.ogg -> assets/audio/sfx/industrial/
+COPY gear_grinding_failure.ogg -> assets/audio/sfx/industrial/
+COPY machine_breakdown.ogg -> assets/audio/sfx/industrial/
+COPY machine_explosion.ogg -> assets/audio/sfx/industrial/
+COPY machine_jam.ogg -> assets/audio/sfx/industrial/
+COPY metal_part_fall.ogg -> assets/audio/sfx/industrial/
+COPY motor_stall.ogg -> assets/audio/sfx/industrial/
+COPY overheat_warning.ogg -> assets/audio/sfx/industrial/
+COPY shelf_collapse.ogg -> assets/audio/sfx/industrial/
+COPY shift_whistle.ogg -> assets/audio/sfx/industrial/
+COPY system_reboot.ogg -> assets/audio/sfx/industrial/
+COPY warning_buzzer.ogg -> assets/audio/sfx/industrial/
+COPY breaker_off_01.wav -> assets/audio/sfx/industrial/
+COPY breaker_on_01.wav -> assets/audio/sfx/industrial/
+COPY chain_hoist_down_01.wav -> assets/audio/sfx/industrial/
+COPY chain_hoist_short_01.wav -> assets/audio/sfx/industrial/
+COPY chain_hoist_up_01.wav -> assets/audio/sfx/industrial/
+COPY gear_grind_fast_01.wav -> assets/audio/sfx/industrial/
+COPY lever_pull_light_01.wav -> assets/audio/sfx/industrial/
+COPY motor_spin_down_small_01.wav -> assets/audio/sfx/industrial/
+COPY motor_spin_up_large_01.wav -> assets/audio/sfx/industrial/
+COPY press_stamp_sequence_01.wav -> assets/audio/sfx/industrial/
+COPY sheet_metal_small_01.wav -> assets/audio/sfx/gathering/
+COPY sheet_metal_wobble_01.wav -> assets/audio/sfx/gathering/
+COPY steam_piston_fast_loop_01.wav -> assets/audio/ambience/
+COPY steam_vent_long_01.wav -> assets/audio/sfx/industrial/
+COPY steam_whistle_short_01.wav -> assets/audio/sfx/industrial/
+COPY valve_wheel_turn_short_01.wav -> assets/audio/sfx/industrial/
+COPY welding_arc_short_01.wav -> assets/audio/sfx/industrial/
+COPY ice, block of ice crushed, heavy-015.wav -> assets/audio/sfx/industrial/
+COPY ice, crack, ice block snapping-001.wav -> assets/audio/sfx/industrial/
+COPY ice, surface cracking, fissure, fast, hard-003.wav -> assets/audio/sfx/industrial/
+COPY magic, action gesture, evil presence, onslaught-004.wav -> assets/audio/sfx/industrial/
+COPY magic, energy flow, astonishment-001.wav -> assets/audio/sfx/industrial/
+COPY GAMEMisc_Magic Creation 23_CB Sounddesign_APPlicable Sounds.wav -> assets/audio/sfx/combat/
+COPY TOONMisc_Bird Flutes 3_CB Sounddesign_APPlicable Sounds.wav -> assets/audio/sfx/industrial/
+COPY Cartoon Bubbles Short.wav -> assets/audio/sfx/vehicles/
+COPY Cartoon Pull Swoosh Readout.wav -> assets/audio/sfx/vehicles/
+COPY Cartoon Transition Bass Down.wav -> assets/audio/sfx/vehicles/
+COPY Arrow Hit Rattle.wav -> assets/audio/sfx/industrial/
+COPY Cartoon Confused Dizzy.wav -> assets/audio/sfx/vehicles/
+COPY Character Elf It Shall Be Done.wav -> assets/audio/sfx/industrial/
+COPY Cartoon Airy Impact Creaks.wav -> assets/audio/sfx/vehicles/
+COPY Cartoon Pops Random Sequence Reverb.wav -> assets/audio/sfx/vehicles/
+COPY Transition Frantic Shaker Snap.wav -> assets/audio/sfx/industrial/
+COPY Woosh Debris.wav -> assets/audio/sfx/industrial/
+COPY Cofetti Whoosh Pluck Spill.wav -> assets/audio/sfx/industrial/
+COPY Foley Coin Flip Single Fast.wav -> assets/audio/sfx/player/
+COPY Game Entry Happy Short.wav -> assets/audio/sfx/industrial/
+COPY Interface Accept Glassy Snap.wav -> assets/audio/sfx/industrial/
+COPY Interface Percussion Snap.wav -> assets/audio/sfx/industrial/
+COPY Interface Pop High Short.wav -> assets/audio/sfx/industrial/
+COPY Encyclopedia Glossy Page Turn Muted.wav -> assets/audio/sfx/industrial/
+COPY Interface Arp Reveal Down Long.wav -> assets/audio/sfx/industrial/
+COPY Interface Deny Low Fat Dark.wav -> assets/audio/sfx/industrial/
+COPY Interface Sci-Fi Ping Down.wav -> assets/audio/sfx/industrial/
+COPY Accept Boing Crunch.wav -> assets/audio/sfx/industrial/
+COPY Deny Muted.wav -> assets/audio/sfx/industrial/
+COPY Ting Coins.wav -> assets/audio/sfx/industrial/
+COPY Transition Braam Slow Dark Creepy.wav -> assets/audio/sfx/industrial/
+COPY Woosh Sweep Slide Infographics Basic.wav -> assets/audio/sfx/industrial/
+COPY Interface Plucks Happy.wav -> assets/audio/sfx/industrial/
+COPY Readout Thin Long.wav -> assets/audio/sfx/industrial/
+COPY HMNBrth_British Detective Breathing Vocal Female Idle Annoyed Breath Grunt_ESM_AAAGCBFD.wav -> assets/audio/sfx/combat/
+COPY VOXCry_British Detective Crying Vocal Female Low Energy Weep_ESM_AAAGCBFD.wav -> assets/audio/sfx/combat/
+COPY VOXFem_British Detective Custom Lines Vocal Female In A World Of Lies And Deception Im The One They Turn To When They Need The Truth B_ESM_AAAGCBFD.wav -> assets/audio/sfx/combat/
+COPY VOXReac_British Detective Pain Vocal Female Dying High Grunt Breath_ESM_AAAGCBFD.wav -> assets/audio/sfx/combat/
+COPY HMNBrth_Police Officer Gasp Vocal Male Shocked Alert 1.wav -> assets/audio/sfx/combat/
+COPY HMNCough_Police Officer Cough Vocal Male 11.wav -> assets/audio/sfx/combat/
+COPY VOXLaff_Police Officer Laugh Vocal Male 1.wav -> assets/audio/sfx/combat/
+COPY VOXMale_Police Officer Custom Lines Vocal Male Emergency Shots Fired Need Backup.wav -> assets/audio/sfx/combat/
+COPY GAMEBoard_Event Board Reset Organic Multiple Pieces Wood Small 02_ESM_BG.wav -> assets/audio/sfx/gathering/
+COPY GAMEBoard_Game Play Piece Action Organic Connect Dots Fall Bounce 04_ESM_BG.wav -> assets/audio/sfx/industrial/
+COPY PAPRHndl_Game Play Cards Dry Show Flip Toss Disgard Near 12_ESM_BG.wav -> assets/audio/sfx/vehicles/
+COPY UIClick_UI Button Analog Vintage Double Click Neutral Dry Press 11_ESM_BG.wav -> assets/audio/sfx/industrial/
+COPY ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav -> assets/audio/sfx/ui/
+COPY GLASMvmt_Whoosh Glass Crystal Fragments Sharp Shards Dry 05_ESM_EMWI.wav -> assets/audio/sfx/industrial/
+COPY VOXMale_Voice Wet Male Emergency Broadcast Announcement Dry War 01_ESM_FA.wav -> assets/audio/sfx/combat/
+COPY CLOTHFlp_Action Inventory Open Flip Cloth Canvas Bag Slide Light 02_ESM_FG2.wav -> assets/audio/sfx/player/
+COPY GAMEMisc_Source Card Tarot Deck Generic Neutral Dry Heavy Shuffle 01_ESM_FG2.wav -> assets/audio/sfx/vehicles/
+COPY MAGAngl_Magic Light Spell Enchantment Potion Effect Tonal Bright 03_ESM_FG2.wav -> assets/audio/sfx/industrial/
+COPY UIAlert_Collect Scifi Futuristic Electronic Bass Burst Sweep Heavy 04_ESM_FG2.wav -> assets/audio/sfx/ui/
+COPY DSGNEthr_Jumpscare Vocal Aggressive Whisper Harsh Distortion 02_ESM_HALG.wav -> assets/audio/sfx/vehicles/
+COPY WOODFric_Wood Shaker Microphone Head Roll Table Alternate Grainy 05_ESM_HDGM.wav -> assets/audio/ambience/
+COPY MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav -> assets/audio/sfx/ui/
+COPY VOXFutz_Announcer Vocal Male Wet Countdown Ten Kills Remaining 03_ESM_SGAV.wav -> assets/audio/sfx/combat/
+COPY VOXFutz_Announcer Vocal Male Wet Special Kill Laugh Monster Kill Hahaha 02_ESM_SGAV.wav -> assets/audio/sfx/combat/
+COPY VOXMale_Announcer Vocal Male Dry Game Statement Objective Completed 04_ESM_SGAV.wav -> assets/audio/sfx/combat/
+COPY VOXMale_Announcer Vocal Male Dry Special Kill Headshot 01_ESM_SGAV.wav -> assets/audio/sfx/combat/
+COPY ANMLAmph_Animal Frog Echo Short Squished Frequency Formant 03_ESM_SNLS.wav -> assets/audio/sfx/ui/
+COPY WINDInt_Loop Weather Wind Whipping Constricted Flow Turbulent 01_ESM_SNLS.wav -> assets/audio/sfx/combat/
+COPY DSGNStngr_Action Deploy Units Sword Slice Special Move Layered Swish 04_ESM_TDG.wav -> assets/audio/sfx/combat/
+COPY ICEBrk_Skill Freeze Whoosh Break Impact Layered Movement Shatter 03_ESM_TDG.wav -> assets/audio/sfx/combat/
+COPY ROBTMvmt_Tower Deploy Hitech Robot Motor Dark Thump Servo Whine 04_ESM_TDG.wav -> assets/audio/sfx/vehicles/
+COPY WOODImpt_Hit Blood Spill Splat Wood Impact Light Hit Squelch Small Thump 03_ESM_TDG.wav -> assets/audio/ambience/

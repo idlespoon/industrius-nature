@@ -121,6 +121,7 @@ func server_receive_damage(amount: float, source_peer: int) -> void:
 func _on_died() -> void:
 	state = "dead"
 	velocity = Vector3.ZERO
+	AudioHooks.play("weapon_hit", global_position)
 	var table: LootTable = GameData.get_loot(loot_table_id)
 	if table:
 		var spawner := get_tree().get_first_node_in_group("world_item_spawner")

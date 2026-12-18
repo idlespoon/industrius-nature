@@ -1,6 +1,6 @@
 # Industrius Nature — Audio Asset Licenses
 
-Build **0.0.3a** preliminary audio library.  
+Build **0.0.4b** foundational audio library + spatial playback.  
 This document covers only assets imported under `assets/audio/`. Staging dumps under `assets/sounds/` and `assets/music/` are local source caches and are **not** part of the shipped repository tree.
 
 > Do not assume royalty-free means CC0. Each pack is listed with its stated license. Assets with unclear provenance are flagged for manual review.
@@ -16,7 +16,7 @@ This document covers only assets imported under `assets/audio/`. Staging dumps u
 | Factory & Automation SFX | `sfx/industrial/`, `sfx/gathering/` | CC0 1.0 | Cleared |
 | Industrial Machinery SFX (VD Sounds) | `sfx/industrial/`, `sfx/vehicles/`, `ambience/`, `sfx/gathering/` | Royalty-free (custom) | Cleared for game use; redistribution restrictions apply |
 | Post-Apocalyptic Morning, Afternoon and Night | `music/` | CC0 1.0 | Cleared (verified via OpenGameArt) |
-| Sonniss GDC 2026 Game Audio Bundle | curated subset across sfx/ | Royalty-free (Sonniss GDC terms) | Cleared for game use; full archive kept outside Git |
+| Sonniss GDC 2026 Game Audio Bundle | curated subset across `sfx/`, `ambience/` | Royalty-free (Sonniss GDC terms) | Cleared for game use; **full pack dumps kept outside Git** |
 | Unlabeled RPG-style SFX | `sfx/combat/`, `sfx/player/`, `sfx/ui/` | **Unclear** | **FLAGGED — manual review** |
 | The World Fell Silent | — | — | **Missing — not downloaded** |
 | Named “RPG Sound Effect Pack” archive | — | — | **Not found as a labeled pack** (loose files only) |
@@ -101,20 +101,25 @@ Original license artifacts are preserved under `assets/audio/licenses/`.
 
 ## 6. Sonniss GDC 2026 Game Audio Bundle (curated)
 
-- **Asset pack name:** Sonniss.com GDC 2026 Game Audio Bundle (Part 1 of 5 / filelist references Part 9 branding in readme)
-- **Original creators:** Multiple (344 Audio and others listed in Sonniss readme)
+- **Asset pack name:** Sonniss.com GDC 2026 Game Audio Bundle (supplier packs extracted locally)
+- **Original creators:** Multiple (344 Audio, Alexander Kopeikin, CB_Sounddesign, Cinematic Sound Design, David Dumais Audio, Epic Stock Media, Federico Soler, and others listed in Sonniss readme)
 - **Source URL:** https://sonniss.com (GDC Game Audio Bundle)
 - **License type:** Royalty-free (Sonniss GDC bundle terms — personal or commercial use without attribution)
 - **Attribution requirements:** Not required per bundle readme
-- **Download date:** Present locally as `Sonniss.com-GDC2026-GameAudioBundle1of5.zip` (~1.21 GB)
-- **Imported directory:** Curated small WAV subset only:
+- **Download date:** Local ZIP + extracted supplier folders
+- **Imported directories (size-capped ≤12 MB per file):**
+  - `assets/audio/sfx/ui/`
   - `assets/audio/sfx/player/`
+  - `assets/audio/sfx/combat/`
   - `assets/audio/sfx/industrial/`
   - `assets/audio/sfx/vehicles/`
-  - `assets/audio/sfx/combat/`
+  - `assets/audio/ambience/`
 - **Redistribution restrictions:** Follow Sonniss GDC bundle license PDF. Sounds may be used in games; do not republish the full bundle. **Full multi-GB collection stays outside GitHub.**
 - **Preserved license artifacts:** `licenses/sonniss_gdc2026/License - GDC Game Audio.pdf`, `Readme.txt`
-- **Curation note:** Large / long ambience WAVs (tens–hundreds of MB) were intentionally **not** imported. Remaining source ZIP remains in Downloads only.
+- **Local staging (gitignored):** `assets/sounds/sonniss_gdc2026_inbox/` holds the full dumped supplier folders (~1.5 GB). Files over 12 MB (long ambiences, large weapon beds, etc.) stay there only. Additional inbox drops also land under `assets/sounds/inbox/` before sorting.
+- **Curation logs:** `tools/sort_sonniss_curation_log.txt`, `tools/sort_audio_last_run.txt`
+- **Skipped for now:** VO / announcer / fake-ad packs; oversized campfire/church/walla/wave beds — kept in staging, not copied into the game library.
+- **Playback:** Build 0.0.4b `AudioManager` plays UI/music in 2D and world SFX via `AudioStreamPlayer3D` pools, with looping spatial beds at factory / campfire / wind anchors. Oversized source beds remain in local staging only.
 
 ---
 

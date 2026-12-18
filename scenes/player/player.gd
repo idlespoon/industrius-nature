@@ -110,14 +110,16 @@ func _process(_delta: float) -> void:
 			_toggle_inventory()
 		if Input.is_action_just_pressed("trade"):
 			_try_start_trade()
-		if Input.is_action_just_pressed("attack") and (_inv_ui == null or not _inv_ui.visible):
+		var bag_open := _inv_ui != null and _inv_ui.visible
+		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		if not bag_open and mouse_captured and Input.is_action_just_pressed("attack"):
 			request_attack.rpc_id(1)
-		if Input.is_action_just_pressed("reload") and (_inv_ui == null or not _inv_ui.visible):
+		if not bag_open and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
-		if Input.is_action_just_pressed("equip") and (_inv_ui == null or not _inv_ui.visible):
+		if not bag_open and Input.is_action_just_pressed("equip"):
 			_equip_from_hotbar(0)
 		for i in 5:
-			if Input.is_action_just_pressed("hotbar_%d" % (i + 1)) and (_inv_ui == null or not _inv_ui.visible):
+			if not bag_open and Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
 				_equip_from_hotbar(i)
 	if _anim == null:
 		return
@@ -130,6 +132,8 @@ func _process(_delta: float) -> void:
 		clip = "run"
 	if _anim.current_animation != clip:
 		_anim.play(clip)
+	if is_local_owner() and (locomotion == 1 or locomotion == 3):
+		AudioHooks.play_footstep(locomotion == 3, global_position)
 
 
 @rpc("any_peer", "unreliable_ordered", "call_remote")
@@ -251,6 +255,7 @@ func _update_focus() -> void:
 func _try_interact() -> void:
 	if _focus == null or not _focus.can_reach(global_position):
 		return
+	AudioHooks.play_ui("interact")
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		_focus.apply_interact_for_test(maxi(owner_peer_id, 2), global_position)
@@ -287,7 +292,7 @@ func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	var label := Label.new()
 	label.position = Vector2(12, 12)
-	label.text = "WASD  Shift sprint  Space jump  E interact  Tab inv  T trade  Mouse look  Esc  Peer %d" % owner_peer_id
+	label.text = "WASD move  LMB attack  R reload  1-5 equip  E use  Tab inv  T trade  Esc free mouse  Peer %d" % owner_peer_id
 	layer.add_child(label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 40)
@@ -326,11 +331,13 @@ func _toggle_inventory() -> void:
 	if _inv_ui.visible:
 		_inv_ui.close()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		AudioHooks.play_ui("inventory_close")
 	else:
 		_inv_ui.open_player(inventory)
 		_inv_ui.set_credits(credits)
 		_inv_ui.set_hotbar(hotbar)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		AudioHooks.play_ui("inventory_open")
 
 
 func _seed_starter_items() -> void:
@@ -341,13 +348,21 @@ func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("basic_melee", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("basic_firearm", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("ammo_ball", 18))
-	# Auto-equip axe for gathering out of the gate.
+	# Hotbar: 1 blade, 2 sidearm, 3 axe, 4 pickaxe. Start with blade equipped + mag loaded.
+	var by_def := {}
 	for uid in inventory.items.keys():
 		var item: ItemInstance = inventory.items[uid].item
-		if item.def_id == "primitive_axe":
-			equipped_uid = uid
-			hotbar[0] = uid
-			break
+		by_def[item.def_id] = uid
+	hotbar = [
+		str(by_def.get("basic_melee", "")),
+		str(by_def.get("basic_firearm", "")),
+		str(by_def.get("primitive_axe", "")),
+		str(by_def.get("primitive_pickaxe", "")),
+		"",
+	]
+	equipped_uid = str(by_def.get("basic_melee", hotbar[0]))
+	_autoload_magazine()
+	call_deferred("_sync_loadout_to_owner")
 
 
 func _setup_hud() -> void:
@@ -404,12 +419,14 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_health.apply_damage(mitigated, source_id)
+	AudioHooks.play("player_hurt", global_position)
 	_push_stats()
 
 
 func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return
+	AudioHooks.play("player_die", global_position)
 	await get_tree().create_timer(2.0).timeout
 	global_position = _respawn_at
 	_health.setup(_health.max_health, _health.resistance)
@@ -426,9 +443,12 @@ func request_attack() -> void:
 	if def == null or def.damage <= 0.0:
 		return
 	_attack_cd = def.attack_cooldown
-	AudioHooks.play("weapon_attack", global_position)
+	AudioHooks.play("weapon_melee" if def.equip_slot != "firearm" else "weapon_attack", global_position)
 	if def.equip_slot == "firearm":
 		if magazine <= 0:
+			# Empty click — cue reload instead of silently failing.
+			AudioHooks.play_ui("ui_error")
+			_push_stats()
 			return
 		magazine -= 1
 		_hitscan(def)
@@ -441,37 +461,69 @@ func request_attack() -> void:
 func request_reload() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
-	var def := _equipped_def()
-	if def == null or def.magazine_size <= 0 or def.ammo_def.is_empty():
+	if not _autoload_magazine():
 		return
-	var need := def.magazine_size - magazine
-	if need <= 0:
-		return
-	var available := inventory.count_def(def.ammo_def)
-	var take := mini(need, available)
-	if take <= 0:
-		return
-	_consume_ammo(def.ammo_def, take)
-	magazine += take
+	AudioHooks.play_ui("reload")
 	_push_inventory()
 	_push_stats()
 
 
+func _autoload_magazine() -> bool:
+	var def := _equipped_def()
+	if def == null or def.magazine_size <= 0 or def.ammo_def.is_empty():
+		return false
+	var need := def.magazine_size - magazine
+	if need <= 0:
+		return false
+	var available := inventory.count_def(def.ammo_def)
+	var take := mini(need, available)
+	if take <= 0:
+		return false
+	_consume_ammo(def.ammo_def, take)
+	magazine += take
+	return true
+
+
+func _sync_loadout_to_owner() -> void:
+	if not multiplayer.is_server():
+		return
+	_push_stats()
+	sync_equipment.rpc(equipped_uid)
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		receive_hotbar.rpc_id(owner_peer_id, hotbar)
+
+
+func _aim_forward() -> Vector3:
+	# Horizontal facing from replicated yaw; slight downward bias helps hitscan.
+	return (Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)).normalized()
+
+
 func _melee_hit(def: ItemDef) -> void:
-	var origin := global_position + Vector3(0, 1.0, 0)
-	var forward := -global_transform.basis.z
-	# Prefer facing from visual yaw.
-	forward = Vector3(sin(_yaw), 0.0, cos(_yaw)) * -1.0 if absf(_yaw) > 0.0 else forward
-	forward = Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)
+	var forward := _aim_forward()
+	var best: Node3D = null
+	var best_dot := 0.15
 	for node in get_tree().get_nodes_in_group("enemy"):
 		if not (node is Node3D) or not node.has_method("server_receive_damage"):
 			continue
-		var to_e: Vector3 = (node as Node3D).global_position - global_position
-		if to_e.length() > def.range_m:
+		if node.has_method("is_alive") and not node.is_alive():
 			continue
-		if forward.dot(to_e.normalized()) < 0.35:
+		var enemy := node as Node3D
+		var to_e: Vector3 = enemy.global_position - global_position
+		to_e.y = 0.0
+		var dist := to_e.length()
+		if dist > def.range_m or dist < 0.05:
 			continue
-		node.server_receive_damage(def.damage + float(strength), owner_peer_id)
+		var facing := forward.dot(to_e.normalized())
+		if facing < best_dot:
+			continue
+		best_dot = facing
+		best = enemy
+	if best:
+		best.server_receive_damage(def.damage + float(strength), owner_peer_id)
+		AudioHooks.play("weapon_hit", best.global_position)
 		return
 	for node2 in get_tree().get_nodes_in_group("resource_node"):
 		if node2.has_method("_try_harvest") and node2.can_reach(global_position):
@@ -484,19 +536,46 @@ func _hitscan(def: ItemDef) -> void:
 	if space == null:
 		return
 	var from := global_position + Vector3(0, 1.2, 0)
-	var dir := Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)
+	var dir := _aim_forward()
 	var query := PhysicsRayQueryParameters3D.create(from, from + dir * def.range_m)
-	query.collision_mask = 2
+	query.collision_mask = 2 # players + enemies share layer 2 today
 	query.exclude = [get_rid()]
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
+		# Fallback sphere check so shots still land if ray misses thin capsules.
+		_hitscan_fallback(def, dir)
 		return
 	var collider: Node = hit.collider
 	while collider:
-		if collider.is_in_group("enemy") and collider.has_method("server_receive_damage"):
+		if collider != self and collider.is_in_group("enemy") and collider.has_method("server_receive_damage"):
 			collider.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
+			AudioHooks.play("weapon_hit", (collider as Node3D).global_position)
 			return
 		collider = collider.get_parent()
+	_hitscan_fallback(def, dir)
+
+
+func _hitscan_fallback(def: ItemDef, dir: Vector3) -> void:
+	var best: Node3D = null
+	var best_score := 0.0
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if not (node is Node3D) or not node.has_method("server_receive_damage"):
+			continue
+		var enemy := node as Node3D
+		var to_e: Vector3 = (enemy.global_position + Vector3(0, 0.7, 0)) - (global_position + Vector3(0, 1.2, 0))
+		var dist := to_e.length()
+		if dist > def.range_m or dist < 0.05:
+			continue
+		var facing := dir.dot(to_e.normalized())
+		if facing < 0.92:
+			continue
+		var score := facing * (1.0 / maxf(dist, 0.5))
+		if score > best_score:
+			best_score = score
+			best = enemy
+	if best:
+		best.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
+		AudioHooks.play("weapon_hit", best.global_position)
 
 
 func _consume_ammo(def_id: String, amount: int) -> void:
@@ -523,6 +602,7 @@ func _equip_from_hotbar(slot: int) -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		equipped_uid = uid
+		AudioHooks.play_ui("equip")
 		_refresh_hud()
 		return
 	request_equip.rpc_id(1, uid)
@@ -535,9 +615,10 @@ func request_equip(uid: String) -> void:
 	if inventory.get_item(uid) == null:
 		return
 	equipped_uid = uid
-	var def := _equipped_def()
-	if def and def.magazine_size > 0:
-		magazine = mini(magazine, def.magazine_size)
+	magazine = 0
+	_autoload_magazine()
+	AudioHooks.play_ui("equip")
+	_push_inventory()
 	_push_stats()
 	sync_equipment.rpc(equipped_uid)
 
@@ -570,6 +651,7 @@ func _push_stats() -> void:
 		return
 	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
 		receive_stats.rpc_id(owner_peer_id, payload)
+		receive_hotbar.rpc_id(owner_peer_id, hotbar)
 	sync_equipment.rpc(equipped_uid)
 
 
@@ -650,7 +732,7 @@ func receive_hotbar(slots: Array) -> void:
 	hotbar.clear()
 	for i in 5:
 		hotbar.append(str(slots[i]) if i < slots.size() else "")
-	if _inv_ui != null and _inv_ui.visible:
+	if _inv_ui != null:
 		_inv_ui.set_hotbar(hotbar)
 
 

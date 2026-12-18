@@ -1,0 +1,138 @@
+﻿=== Sonniss curation 2026-12-17T19:43:30.4138595-05:00 ===
+maxMB=12 copied=89 huge_skipped=27
+
+--- copied ---
+ambience/ice_block_of_ice_crushed_heavy-015.wav  0.78MB  [Alexander Kopeikin - 100 kHz Designed Ice]
+ambience/ice_crack_ice_block_snapping-001.wav  1.64MB  [Alexander Kopeikin - 100 kHz Designed Ice]
+ambience/ice_surface_cracking_fissure_fast_hard-003.wav  2.77MB  [Alexander Kopeikin - 100 kHz Designed Ice]
+ambience/magic_action_gesture_evil_presence_onslaught-004.wav  10.5MB  [Alexander Kopeikin - Emotion and Magic]
+ambience/magic_energy_flow_astonishment-001.wav  5.26MB  [Alexander Kopeikin - Emotion and Magic]
+sfx/ui/GAMEMisc_Magic_Creation_23_CB_Sounddesign_APPlicable_Sounds.wav  0.88MB  [CB_Sounddesign - Applicable Sounds - Organic UI and Building Games SFX]
+sfx/ui/TOONMisc_Bird_Flutes_3_CB_Sounddesign_APPlicable_Sounds.wav  0.29MB  [CB_Sounddesign - Applicable Sounds - Organic UI and Building Games SFX]
+sfx/ui/UIMisc_Kalimba_3_Up_CB_Sounddesign_APPlicable_Sounds.wav  0.15MB  [CB_Sounddesign - Applicable Sounds - Organic UI and Building Games SFX]
+sfx/ui/UIMisc_Xylophone_Ringtone_2_CB_Sounddesign_APPlicable_Sounds.wav  1.13MB  [CB_Sounddesign - Applicable Sounds - Organic UI and Building Games SFX]
+sfx/ui/Cartoon_Bubbles_Short.wav  0.48MB  [Cinematic Sound Design - Cartoon & Animation Vol 2]
+sfx/ui/Cartoon_Pull_Swoosh_Readout.wav  1.26MB  [Cinematic Sound Design - Cartoon & Animation Vol 2]
+sfx/ui/Cartoon_Transition_Bass_Down.wav  1.93MB  [Cinematic Sound Design - Cartoon & Animation Vol 2]
+sfx/ui/Arrow_Hit_Rattle.wav  0.6MB  [Cinematic Sound Design - Cartoon Bloopers]
+sfx/ui/Cartoon_Confused_Dizzy.wav  0.83MB  [Cinematic Sound Design - Cartoon Bloopers]
+sfx/ui/Character_Elf_It_Shall_Be_Done.wav  0.34MB  [Cinematic Sound Design - Cartoon Bloopers]
+sfx/combat/Cartoon_Airy_Impact_Creaks.wav  1.38MB  [Cinematic Sound Design - Cartoon Impacts]
+sfx/combat/Cartoon_Pops_Random_Sequence_Reverb.wav  0.77MB  [Cinematic Sound Design - Cartoon Impacts]
+sfx/combat/Vibrato_Impact_Snap_Spin_Transition.wav  1.76MB  [Cinematic Sound Design - Cartoon Impacts]
+sfx/combat/Impact_Cut_Sweep.wav  1.54MB  [Cinematic Sound Design - Colossal Impacts]
+sfx/combat/Transition_Frantic_Shaker_Snap.wav  0.8MB  [Cinematic Sound Design - Colossal Impacts]
+sfx/combat/Woosh_Debris.wav  1.31MB  [Cinematic Sound Design - Colossal Impacts]
+sfx/ui/Cofetti_Whoosh_Pluck_Spill.wav  1.4MB  [Cinematic Sound Design - Hybrid Game & UI Elements]
+sfx/ui/Foley_Coin_Flip_Single_Fast.wav  0.52MB  [Cinematic Sound Design - Hybrid Game & UI Elements]
+sfx/ui/Game_Entry_Happy_Short.wav  0.48MB  [Cinematic Sound Design - Hybrid Game & UI Elements]
+sfx/ui/Interface_Accept_Glassy_Snap.wav  0.24MB  [Cinematic Sound Design - Interface & Infographics]
+sfx/ui/Interface_Percussion_Snap.wav  0.36MB  [Cinematic Sound Design - Interface & Infographics]
+sfx/ui/Interface_Pop_High_Short.wav  0.36MB  [Cinematic Sound Design - Interface & Infographics]
+sfx/player/A4_Printing_Paper_Rattle_Page_Turn_Tail.wav  0.7MB  [Cinematic Sound Design - Paper Foley]
+sfx/player/Encyclopedia_Glossy_Page_Turn_Muted.wav  0.3MB  [Cinematic Sound Design - Paper Foley]
+sfx/player/Newspaper_Static_Foley_Rummage.wav  2.83MB  [Cinematic Sound Design - Paper Foley]
+sfx/ui/Interface_Arp_Reveal_Down_Long.wav  0.64MB  [Cinematic Sound Design - System & UI Feedback Elements]
+sfx/ui/Interface_Deny_Low_Fat_Dark.wav  0.41MB  [Cinematic Sound Design - System & UI Feedback Elements]
+sfx/ui/Interface_Sci-Fi_Ping_Down.wav  0.41MB  [Cinematic Sound Design - System & UI Feedback Elements]
+sfx/ui/Accept_Boing_Crunch.wav  0.53MB  [Cinematic Sound Design - UI Interaction Elements]
+sfx/ui/Deny_Muted.wav  0.44MB  [Cinematic Sound Design - UI Interaction Elements]
+sfx/ui/Ting_Coins.wav  0.61MB  [Cinematic Sound Design - UI Interaction Elements]
+sfx/combat/Impact_Hit_Rapid_Chord_Reverb.wav  1.76MB  [Cinematic Sound Design - Ultra Transitions & Impacts]
+sfx/combat/Transition_Braam_Slow_Dark_Creepy.wav  2.48MB  [Cinematic Sound Design - Ultra Transitions & Impacts]
+sfx/combat/Woosh_Sweep_Slide_Infographics_Basic.wav  0.28MB  [Cinematic Sound Design - Ultra Transitions & Impacts]
+sfx/ui/Button_Arp_Twinkle.wav  1MB  [Cinematic Sound Design - User Interface]
+sfx/ui/Interface_Plucks_Happy.wav  0.47MB  [Cinematic Sound Design - User Interface]
+sfx/ui/Readout_Thin_Long.wav  2.41MB  [Cinematic Sound Design - User Interface]
+sfx/combat/METLFric_SWING_SCRAPE_Swift_Melee_Weapon_Swing_With_A_Long_Blade_14_DDUM.wav  5.39MB  [David Dumais Audio - Melee Weapons Sound Effects Pack 2]
+sfx/combat/METLImpt_METAL_SWING_HIT_Weapon_Swing_To_Metallic_Body_Impact_And_Resona.wav  5.71MB  [David Dumais Audio - Melee Weapons Sound Effects Pack 2]
+sfx/combat/WEAPWhip_WHIP_Snap_Crack_05_DDUMAIS_MWP2.wav  4.91MB  [David Dumais Audio - Melee Weapons Sound Effects Pack 2]
+sfx/combat/DSGNMisc_Misc_Monster_Tentacle_Modulated_Creature_Shadow_Abstract_Swept.wav  1.65MB  [Epic Stock Media - Anime Game]
+sfx/combat/DSGNStngr_Power_Up_Bright_Positive_Successful_Light_Saturation_Crash_Shi.wav  1.36MB  [Epic Stock Media - Anime Game]
+sfx/combat/EXPLDsgn_Explosion_Small_Blast_Enemy_Death_Crunchy_Boom_Cartoon_Noisy_Cr.wav  1.34MB  [Epic Stock Media - Anime Game]
+sfx/combat/FGHTImpt_Combat_Punch_Impact_Light_Hit_Delay_Crunchy_Vintage_Quick_Smack.wav  1.11MB  [Epic Stock Media - Anime Game]
+sfx/ui/GAMEBoard_Event_Board_Reset_Organic_Multiple_Pieces_Wood_Small_02_ESM_BG.wav  0.74MB  [Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games]
+sfx/ui/GAMEBoard_Game_Play_Piece_Action_Organic_Connect_Dots_Fall_Bounce_04_ESM.wav  0.24MB  [Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games]
+sfx/ui/PAPRHndl_Game_Play_Cards_Dry_Show_Flip_Toss_Disgard_Near_12_ESM_BG.wav  0.22MB  [Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games]
+sfx/ui/UIClick_UI_Button_Analog_Vintage_Double_Click_Neutral_Dry_Press_11_ESM_B.wav  0.48MB  [Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games]
+sfx/combat/ELECMisc_Impact_Electric_Tonal_Deep_Movement_Motion_Hiss_Glitch_01_ESM_E.wav  2.4MB  [Epic Stock Media - Elemental Mutation Whooshes and Impacts]
+sfx/combat/FIREWhsh_Whoosh_Fire_Deep_Growl_Monster_Saturated_Crisp_03_ESM_EMWI.wav  1.73MB  [Epic Stock Media - Elemental Mutation Whooshes and Impacts]
+sfx/combat/GLASMvmt_Whoosh_Glass_Crystal_Fragments_Sharp_Shards_Dry_05_ESM_EMWI.wav  1.82MB  [Epic Stock Media - Elemental Mutation Whooshes and Impacts]
+sfx/combat/WATRImpt_Impact_Water_Deep_Submerge_Bubble_Drown_Ship_Hit_05_ESM_EMWI.wav  1.56MB  [Epic Stock Media - Elemental Mutation Whooshes and Impacts]
+sfx/combat/CLOTHFlp_Action_Inventory_Open_Flip_Cloth_Canvas_Bag_Slide_Light_02_ESM.wav  0.95MB  [Epic Stock Media - Fantasy Game 2 - Sound Kit for Enchanted Realms]
+sfx/combat/GAMEMisc_Source_Card_Tarot_Deck_Generic_Neutral_Dry_Heavy_Shuffle_01_ESM.wav  3.27MB  [Epic Stock Media - Fantasy Game 2 - Sound Kit for Enchanted Realms]
+sfx/combat/MAGAngl_Magic_Light_Spell_Enchantment_Potion_Effect_Tonal_Bright_03_ESM.wav  3.43MB  [Epic Stock Media - Fantasy Game 2 - Sound Kit for Enchanted Realms]
+sfx/combat/UIAlert_Collect_Scifi_Futuristic_Electronic_Bass_Burst_Sweep_Heavy_04_ES.wav  0.75MB  [Epic Stock Media - Fantasy Game 2 - Sound Kit for Enchanted Realms]
+sfx/combat/CREABeast_Creature_Werewolf_Growl_Menacing_Monstrous_06_ESM_HALG.wav  3.47MB  [Epic Stock Media - Halloween Game - Haunted House and Horror Audio Scare Kit]
+sfx/combat/DSGNEthr_Jumpscare_Vocal_Aggressive_Whisper_Harsh_Distortion_02_ESM_HALG.wav  1.85MB  [Epic Stock Media - Halloween Game - Haunted House and Horror Audio Scare Kit]
+sfx/combat/GORESplt_Gore_Designed_Transient_Heavy_Impact_Smash_01_ESM_HALG.wav  1.18MB  [Epic Stock Media - Halloween Game - Haunted House and Horror Audio Scare Kit]
+sfx/combat/UIAlert_Alert_Designed_Transition_Swell_Creature_Strange_Alien_Layered_0.wav  3.57MB  [Epic Stock Media - Halloween Game - Haunted House and Horror Audio Scare Kit]
+sfx/industrial/ICEFric_Dry_Ice_High_Metal_Squeal_Groan_Bright_Squeak_Dissonant_Short_13.wav  2.56MB  [Epic Stock Media - HD Game Materials]
+sfx/industrial/ICEFric_Dry_Ice_Squeak_Metal_Animal_Mouse_Imitation_Short_07_ESM_HDGM.wav  1.6MB  [Epic Stock Media - HD Game Materials]
+sfx/industrial/METLImpt_Metal_Old_File_Impact_Tap_Against_Tire_Iron_Metallic_Hit_01_ESM.wav  0.66MB  [Epic Stock Media - HD Game Materials]
+sfx/industrial/WOODFric_Wood_Shaker_Microphone_Head_Roll_Table_Alternate_Grainy_05_ESM.wav  2.69MB  [Epic Stock Media - HD Game Materials]
+sfx/industrial/MACHMech_Mechanism_Counting_Machine_Interact_Loose_Container_Short_01_ES.wav  0.44MB  [Epic Stock Media - HD Lock And Mechanism Sound Design Kit]
+sfx/industrial/MECHLtch_Click_Deep_Mechanism_Latch_Button_Nearfield_Thunk_02_ESM_HDLM.wav  0.56MB  [Epic Stock Media - HD Lock And Mechanism Sound Design Kit]
+sfx/industrial/MECHMisc_Tool_Tape_Measure_Pull_Retract_Spring_Slide_Spin_Long_07_ESM_HD.wav  3.73MB  [Epic Stock Media - HD Lock And Mechanism Sound Design Kit]
+sfx/combat/CREAHmn_Designed_Orc_Male_Attack_Long_Heavy_Hit_Charged_Up_03_ESM_HC4.wav  1.88MB  [Epic Stock Media - Humanoid Creatures Vol 4 - Monstrous and Undead Creature Vocalization Sound Sets]
+sfx/combat/CREAMnstr_Designed_Sea_Beast_Creature_Pain_Intense_Yell_Long_04_ESM_HC4.wav  3.18MB  [Epic Stock Media - Humanoid Creatures Vol 4 - Monstrous and Undead Creature Vocalization Sound Sets]
+sfx/combat/HMNBrth_Construction_Kit_Male_Screeching_Breath_Inhale_Weak_Squeal_05_ES.wav  1.01MB  [Epic Stock Media - Humanoid Creatures Vol 4 - Monstrous and Undead Creature Vocalization Sound Sets]
+sfx/combat/VOXReac_Construction_Kit_Male_Flutter_Death_Vocal_Stuttered_Long_05_ESM.wav  3.19MB  [Epic Stock Media - Humanoid Creatures Vol 4 - Monstrous and Undead Creature Vocalization Sound Sets]
+ambience/ANMLAmph_Animal_Frog_Echo_Short_Squished_Frequency_Formant_03_ESM_SNLS.wav  0.98MB  [Epic Stock Media - Synthesized Nature Loops and Sounds]
+ambience/FIREBurn_Loop_Elements_Fire_Crackling_Crunchy_Flame_Burn_03_ESM_SNLS.wav  3.73MB  [Epic Stock Media - Synthesized Nature Loops and Sounds]
+ambience/WINDInt_Loop_Weather_Wind_Whipping_Constricted_Flow_Turbulent_01_ESM_SNL.wav  4.47MB  [Epic Stock Media - Synthesized Nature Loops and Sounds]
+sfx/industrial/DSGNStngr_Action_Deploy_Units_Sword_Slice_Special_Move_Layered_Swish_04.wav  4.45MB  [Epic Stock Media - Tower Defense Game]
+sfx/industrial/ICEBrk_Skill_Freeze_Whoosh_Break_Impact_Layered_Movement_Shatter_03_ESM.wav  4.48MB  [Epic Stock Media - Tower Defense Game]
+sfx/industrial/ROBTMvmt_Tower_Deploy_Hitech_Robot_Motor_Dark_Thump_Servo_Whine_04_ESM_T.wav  3.67MB  [Epic Stock Media - Tower Defense Game]
+sfx/industrial/WOODImpt_Hit_Blood_Spill_Splat_Wood_Impact_Light_Hit_Squelch_Small_Thump.wav  3.28MB  [Epic Stock Media - Tower Defense Game]
+sfx/industrial/EffectiveTrailer_Alarms_Vol2_HalfNotes_003.wav  8.24MB  [Federico Soler - Effective Trailer Alarms Vol. 2]
+sfx/industrial/EffectiveTrailer_Alarms_Vol2_QuarterNotes_013.wav  8.24MB  [Federico Soler - Effective Trailer Alarms Vol. 2]
+sfx/industrial/EffectiveTrailer_Alarms_Vol2_WholeNotes_011.wav  8.24MB  [Federico Soler - Effective Trailer Alarms Vol. 2]
+sfx/combat/EffectiveTrailer_Booms_Vol2_011.wav  9.49MB  [Federico Soler - Effective Trailer Booms Vol. 2]
+sfx/combat/EffectiveTrailer_Booms_Vol2_075.wav  8.49MB  [Federico Soler - Effective Trailer Booms Vol. 2]
+sfx/combat/EffectiveTrailer_Booms_Vol2_214.wav  8.94MB  [Federico Soler - Effective Trailer Booms Vol. 2]
+
+--- skipped huge ---
+45.7MB ice, movement, ice drift, ice field cracking up, initial, wide-001.wav
+17.6MB magic, drone, tension, spellbound, evanescence-002.wav
+33.5MB magic, energy flow, astral travel-015.wav
+17.2MB Dark Industrial Ambience.wav
+34.3MB Psycho Glitched Screechy Tones Noise.wav
+39.9MB Roomtone Space Ship Interior Muted.wav
+38.1MB SWSH_SWING IMPACTS Quick Heavy Weapon Swing To Thud Impact Var 01_DDUMAIS_MWP2.wav
+12.8MB METLTonl_Item Spring Wire Impact Flick Top Clatter Light Tap Roll Handling Short 01_ESM_HDLM.wav
+41.5MB AEROInt_Airplane Interior Small Plane Cruise Altitude Calm Flight 01_ESM_CPS.wav
+66.2MB AMBTraf_Downtown Construction Traffic Light Walla 03 Distant Beep_ESM_CPS.wav
+14.4MB BOATMotr_Diesel Engine Boat Idle Steady Rpm Hum Motor Mic One 01_ESM_CPS.wav
+25.1MB TRNElec_Electric Train Passby 02 Long Subway Slow_ESM_CPS.wav
+77.4MB AMBPubl_Cruise Ship Walla Distant Adults Children Laughing Screaming 4_ESM_CPS.wav
+46.1MB AMBPubl_Metro Station Entrance Hall Dings Walla Footsteps 01 Women Shopping_ESM_CPS.wav
+44.2MB AMBWar_Paintball Match Firefight Shots Walla Nearfield Full 05_ESM_CPS.wav
+81.1MB CRWDChld_Walla Children Kids Daytime School Playing Laughing Playground 01_ESM_CPS.wav
+82.5MB AMBPark_Berlin City Humboldthain Park Strong Wind On Trees Foliage Traffic Wash 03_ESM_CPS.wav
+72.6MB STORM_Texas Rain Thunder Initial Crash Boom Storm 01 Clap Lightning_ESM_CPS.wav
+56.7MB WATRLap_Summer Tennessee Lake Dock Water Ripples Wake Wave Gentle 05 Distant_ESM_CPS.wav
+60.5MB AMBCnst_Baltimore Construction Streetside Heavy Machinery And Jakchammers 01_ESM_CPS.wav
+94.9MB AMBTown_City Courtyard Calm Street Distant Traffic Children Playing 03_ESM_CPS.wav
+91.0MB AMBUrbn_City Nightlife Ext Street In Reutersplatz German Walla Traffic 01_ESM_CPS.wav
+32.8MB AMBRoom_Factory Loop Heavy Machinery Tonal Roomtone Dark Wind Vent_ESM_SGA3.wav
+33.3MB DSGNSynth_Dark Loop Mystic Forest Tonal Steady Synth_ESM_SGA3.wav
+33.5MB DSGNSynth_Scifi Loop Ship Reactor Synth Layer Layered Saw Buzz_ESM_SGA3.wav
+25.0MB MAGShim_Shimmer Loop Small Bell Metal Taps_ESM_SGA3.wav
+22.9MB AMBTrop_Loop Ambience Jungle Night Humid Birds Bug Chirps 01_ESM_SNLS.wav
+
+--- skipped other ---
+Epic Stock Media - AAA Game Character British Female Detective / HMNBrth_British Detective Breathing Vocal Female Idle Annoyed Breath Grunt_ESM_AAAGCBFD.wav
+Epic Stock Media - AAA Game Character British Female Detective / VOXCry_British Detective Crying Vocal Female Low Energy Weep_ESM_AAAGCBFD.wav
+Epic Stock Media - AAA Game Character British Female Detective / VOXFem_British Detective Custom Lines Vocal Female In A World Of Lies And Deception Im The One They Turn To When They Need The Truth B_ESM_AAAGCBFD.wav
+Epic Stock Media - AAA Game Character British Female Detective / VOXReac_British Detective Pain Vocal Female Dying High Grunt Breath_ESM_AAAGCBFD.wav
+Epic Stock Media - AAA Game Character Police Officer / HMNBrth_Police Officer Gasp Vocal Male Shocked Alert 1.wav
+Epic Stock Media - AAA Game Character Police Officer / HMNCough_Police Officer Cough Vocal Male 11.wav
+Epic Stock Media - AAA Game Character Police Officer / VOXLaff_Police Officer Laugh Vocal Male 1.wav
+Epic Stock Media - AAA Game Character Police Officer / VOXMale_Police Officer Custom Lines Vocal Male Emergency Shots Fired Need Backup.wav
+Epic Stock Media - Fake Advertisements and Radio Sound Effects Audio Construction Kit / COMStatic_Radio Ham Loop Static Hum Active Powered On Garbled Noise 01_ESM_FA.wav
+Epic Stock Media - Fake Advertisements and Radio Sound Effects Audio Construction Kit / VOXMale_Voice Wet Male Emergency Broadcast Announcement Dry War 01_ESM_FA.wav
+Epic Stock Media - Shooter Game Announcer Voice / VOXFutz_Announcer Vocal Male Wet Countdown Ten Kills Remaining 03_ESM_SGAV.wav
+Epic Stock Media - Shooter Game Announcer Voice / VOXFutz_Announcer Vocal Male Wet Special Kill Laugh Monster Kill Hahaha 02_ESM_SGAV.wav
+Epic Stock Media - Shooter Game Announcer Voice / VOXMale_Announcer Vocal Male Dry Game Statement Objective Completed 04_ESM_SGAV.wav
+Epic Stock Media - Shooter Game Announcer Voice / VOXMale_Announcer Vocal Male Dry Special Kill Headshot 01_ESM_SGAV.wav

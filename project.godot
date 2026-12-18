@@ -19,9 +19,11 @@ config/icon="res://icon.svg"
 [autoload]
 
 Session="*res://net/session.gd"
+ServerConsoleLog="*res://net/server_console_log.gd"
 ItemCatalog="*res://items/item_catalog.gd"
 Economy="*res://net/economy.gd"
 GameData="*res://game/game_data.gd"
+AudioManager="*res://game/audio_manager.gd"
 AudioHooks="*res://game/audio_hooks.gd"
 
 [display]

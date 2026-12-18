@@ -10,3 +10,7 @@ assets/sounds/
 assets/music/
 *.zip
 *.7z
+
+# Local Sonniss / large staging dumps
+assets/sounds/sonniss_gdc2026_inbox/
+

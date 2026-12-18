@@ -52,7 +52,12 @@ func _test_harvest_and_combat() -> void:
 	player.position = tree.global_position + Vector3(0, 0.15, 1.2)
 	world.add_child(player)
 	await process_frame
-	_check(player.equipped_tool_type() == "axe", "starter axe is equipped")
+	_check(str(player.hotbar[0]).is_empty() == false, "hotbar seeds blade")
+	_check(str(player.hotbar[1]).is_empty() == false, "hotbar seeds firearm")
+	_check(str(player.hotbar[2]).is_empty() == false, "hotbar seeds axe")
+	# Equip axe for harvest (default loadout starts on blade for combat).
+	player.equipped_uid = str(player.hotbar[2])
+	_check(player.equipped_tool_type() == "axe", "axe equips from hotbar slot 3")
 	var before: int = player.inventory.count_def("wood")
 	_check(tree.apply_interact_for_test(4, player.global_position), "harvest hit accepted")
 	_check(player.inventory.count_def("wood") >= before, "harvest grants wood or pending drop path")

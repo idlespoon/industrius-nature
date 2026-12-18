@@ -305,11 +305,14 @@ func _build_resources() -> void:
 	var host := Node3D.new()
 	host.name = "Resources"
 	add_child(host)
+	var index := 0
 	for spec: Dictionary in _RESOURCES:
 		var node := RESOURCE_SCENE.instantiate()
+		node.name = "Resource_%s_%d" % [str(spec.id), index]
 		node.resource_id = str(spec.id)
 		node.position = spec.at
 		host.add_child(node)
+		index += 1
 
 
 func _build_enemies() -> void:

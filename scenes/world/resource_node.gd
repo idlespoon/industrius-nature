@@ -65,6 +65,7 @@ func _try_harvest(peer_id: int) -> bool:
 			return false
 	_busy = true
 	durability = maxf(0.0, durability - def.hit_damage)
+	AudioHooks.play("harvest", global_position)
 	_sync_state()
 	var qty := randi_range(def.yield_min, def.yield_max)
 	var granted := false

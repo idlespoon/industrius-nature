@@ -1,0 +1,401 @@
+extends Node
+
+## Foundational audio playback with spatial SFX (Build 0.0.4b).
+## UI/music stay 2D; world events use AudioStreamPlayer3D pools.
+
+const MANIFEST_PATH := "res://assets/audio/audio_manifest.json"
+const SFX_POOL_SIZE := 10
+const SPATIAL_POOL_SIZE := 16
+const SPATIAL_MAX_DISTANCE := 42.0
+const SPATIAL_UNIT_SIZE := 8.0
+
+## event_id -> preferred asset id from audio_manifest.json
+const EVENT_BINDINGS := {
+	"ui_click": "ui_click1",
+	"ui_hover": "ui_rollover1",
+	"ui_open": "ui_switch1",
+	"ui_close": "ui_cancel",
+	"ui_confirm": "ui_click5",
+	"ui_error": "ui_switch10",
+	"inventory_open": "ui_switch2",
+	"inventory_close": "ui_cancel",
+	"item_pickup": "ui_item",
+	"level_up": "ui_switch20",
+	"interact": "ui_click3",
+	"footstep": "player_fantozzi_sandl1",
+	"footstep_stone": "player_fantozzi_stonel1",
+	"weapon_attack": "combat_punch",
+	"weapon_melee": "combat_metlfric_swing_scrape_swift_melee_weapon_swing_with_a_long_blade_14_ddum",
+	"weapon_hit": "combat_metlimpt_metal_swing_hit_weapon_swing_to_metallic_body_impact_and_resona",
+	"player_hurt": "combat_hurt",
+	"player_die": "combat_explosion",
+	"harvest": "gather_metal_beam_hit_01",
+	"reload": "ui_switch5",
+	"equip": "ui_switch8",
+	"trade_open": "ui_switch3",
+	"door": "player_door",
+	"music_morning": "music_post_apocalyptic_morning_bpm80",
+	"music_afternoon": "music_post_apocalyptic_afternoon_bpm85",
+	"music_night": "music_post_apocalyptic_night_bpm80",
+	"ambience_factory": "amb_factory_floor_loop_01",
+	"ambience_hum": "amb_transformer_hum_loop_01",
+	"ambience_fire": "amb_fireburn_loop_elements_fire_crackling_crunchy_flame_burn_03_esm_snls",
+	"ambience_wind": "amb_windint_loop_weather_wind_whipping_constricted_flow_turbulent_01_esm_snl",
+	"vehicle_horn": "veh_forklift_horn_01",
+	"industrial_hit": "ind_metal_beam_hit_01",
+}
+
+## Events that should play in world space when a position is provided.
+const SPATIAL_EVENTS := {
+	"footstep": true,
+	"footstep_stone": true,
+	"weapon_attack": true,
+	"weapon_melee": true,
+	"weapon_hit": true,
+	"player_hurt": true,
+	"player_die": true,
+	"harvest": true,
+	"item_pickup": true,
+	"door": true,
+	"interact": true,
+	"industrial_hit": true,
+	"vehicle_horn": true,
+}
+
+var enabled := true
+var music_enabled := true
+var ambience_enabled := true
+var spatial_enabled := true
+var sfx_volume_db := -6.0
+var music_volume_db := -14.0
+var ambience_volume_db := -18.0
+var spatial_volume_db := -4.0
+
+var _by_id: Dictionary = {}
+var _streams: Dictionary = {}
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_index := 0
+var _spatial_players: Array[AudioStreamPlayer3D] = []
+var _spatial_index := 0
+var _music: AudioStreamPlayer
+var _ambience: AudioStreamPlayer
+var _spatial_root: Node3D
+var _world_emitters: Array[AudioStreamPlayer3D] = []
+var _footstep_cd := 0.0
+var _music_track := ""
+var _started := false
+
+
+func _ready() -> void:
+	_load_manifest()
+	_build_players()
+	if _can_audibly_play():
+		call_deferred("_start_world_audio")
+
+
+func _process(delta: float) -> void:
+	_footstep_cd = maxf(0.0, _footstep_cd - delta)
+
+
+func play_event(event_id: String, at: Vector3 = Vector3.ZERO) -> void:
+	if not enabled:
+		return
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server() and _is_dedicated():
+		_play_event_rpc.rpc(event_id, at)
+		return
+	_play_event_local(event_id, at)
+
+
+func play_ui(event_id: String) -> void:
+	play_event(event_id, Vector3.ZERO)
+
+
+func play_footstep(running: bool = false, at: Vector3 = Vector3.ZERO) -> void:
+	if not _can_audibly_play():
+		return
+	var gap := 0.28 if running else 0.42
+	if _footstep_cd > 0.0:
+		return
+	_footstep_cd = gap
+	var variants := [
+		"player_fantozzi_sandl1", "player_fantozzi_sandl2", "player_fantozzi_sandl3",
+		"player_fantozzi_sandr1", "player_fantozzi_sandr2", "player_fantozzi_sandr3",
+		"player_fantozzi_stonel1", "player_fantozzi_stonel2", "player_fantozzi_stoner1",
+	]
+	var pick: String = variants[Time.get_ticks_msec() % variants.size()]
+	var pos := at
+	if pos == Vector3.ZERO:
+		pos = _listener_position()
+	_play_spatial_id(pick, pos, sfx_volume_db + (-2.0 if running else 0.0))
+
+
+func set_music_period(period: String) -> void:
+	var event := "music_morning"
+	match period:
+		"afternoon":
+			event = "music_afternoon"
+		"night":
+			event = "music_night"
+		_:
+			event = "music_morning"
+	_play_music_event(event)
+
+
+## Attach looping ambient beds at world positions (factory floor, campfire, wind, etc.).
+func spawn_world_emitter(event_id: String, at: Vector3, volume_db: float = -16.0) -> AudioStreamPlayer3D:
+	if not _can_audibly_play() or not spatial_enabled:
+		return null
+	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var stream := _stream_for(asset_id)
+	if stream == null:
+		return null
+	var emitter := AudioStreamPlayer3D.new()
+	emitter.name = "WorldAmb_%s" % event_id
+	emitter.stream = stream
+	emitter.volume_db = volume_db
+	emitter.max_distance = SPATIAL_MAX_DISTANCE * 1.4
+	emitter.unit_size = SPATIAL_UNIT_SIZE
+	emitter.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	emitter.bus = "Master"
+	emitter.autoplay = false
+	var host := get_tree().current_scene
+	if host == null:
+		host = self
+	host.add_child(emitter)
+	emitter.global_position = at
+	emitter.play()
+	_world_emitters.append(emitter)
+	return emitter
+
+
+func clear_world_emitters() -> void:
+	for emitter in _world_emitters:
+		if is_instance_valid(emitter):
+			emitter.queue_free()
+	_world_emitters.clear()
+
+
+@rpc("authority", "reliable", "call_local")
+func _play_event_rpc(event_id: String, at: Vector3) -> void:
+	_play_event_local(event_id, at)
+
+
+func _play_event_local(event_id: String, at: Vector3) -> void:
+	if not _can_audibly_play():
+		return
+	if event_id.begins_with("music_"):
+		_play_music_event(event_id)
+		return
+	if event_id.begins_with("ambience_") and at == Vector3.ZERO:
+		_play_ambience_event(event_id)
+		return
+	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var use_spatial := spatial_enabled and bool(SPATIAL_EVENTS.get(event_id, false)) and at != Vector3.ZERO
+	if use_spatial:
+		_play_spatial_id(asset_id, at, spatial_volume_db)
+	else:
+		_play_id(asset_id, sfx_volume_db)
+
+
+func _play_music_event(event_id: String) -> void:
+	if not music_enabled or not _can_audibly_play():
+		return
+	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	if asset_id == _music_track and _music and _music.playing:
+		return
+	var stream := _stream_for(asset_id)
+	if stream == null or _music == null:
+		return
+	_music.stream = stream
+	_music.volume_db = music_volume_db
+	_music.play()
+	_music_track = asset_id
+
+
+func _play_ambience_event(event_id: String) -> void:
+	if not ambience_enabled or not _can_audibly_play():
+		return
+	var asset_id := str(EVENT_BINDINGS.get(event_id, event_id))
+	var stream := _stream_for(asset_id)
+	if stream == null or _ambience == null:
+		return
+	if _ambience.playing and _ambience.stream == stream:
+		return
+	_ambience.stream = stream
+	_ambience.volume_db = ambience_volume_db
+	_ambience.play()
+
+
+func _play_id(asset_id: String, volume_db: float) -> void:
+	var stream := _stream_for(asset_id)
+	if stream == null:
+		return
+	var player := _next_sfx()
+	if player == null:
+		return
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = randf_range(0.96, 1.04)
+	player.play()
+
+
+func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float) -> void:
+	var stream := _stream_for(asset_id)
+	if stream == null:
+		return
+	var player := _next_spatial()
+	if player == null:
+		return
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = randf_range(0.96, 1.04)
+	player.global_position = at
+	player.play()
+
+
+func _stream_for(asset_id: String) -> AudioStream:
+	if asset_id.is_empty():
+		return null
+	if _streams.has(asset_id):
+		return _streams[asset_id]
+	var path := ""
+	if _by_id.has(asset_id):
+		path = "res://" + str(_by_id[asset_id].get("path", ""))
+	elif asset_id.begins_with("assets/") or asset_id.begins_with("res://"):
+		path = asset_id if asset_id.begins_with("res://") else ("res://" + asset_id)
+	else:
+		return null
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return null
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return null
+	var want_loop := bool(_by_id.get(asset_id, {}).get("looping", false))
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = want_loop
+	elif stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if want_loop else AudioStreamWAV.LOOP_DISABLED
+	_streams[asset_id] = stream
+	return stream
+
+
+func _next_sfx() -> AudioStreamPlayer:
+	if _sfx_players.is_empty():
+		return null
+	var player: AudioStreamPlayer = _sfx_players[_sfx_index]
+	_sfx_index = (_sfx_index + 1) % _sfx_players.size()
+	return player
+
+
+func _next_spatial() -> AudioStreamPlayer3D:
+	if _spatial_players.is_empty():
+		return null
+	var player: AudioStreamPlayer3D = _spatial_players[_spatial_index]
+	_spatial_index = (_spatial_index + 1) % _spatial_players.size()
+	return player
+
+
+func _build_players() -> void:
+	for i in SFX_POOL_SIZE:
+		var p := AudioStreamPlayer.new()
+		p.name = "Sfx_%d" % i
+		p.bus = "Master"
+		add_child(p)
+		_sfx_players.append(p)
+	# Fixed world root so spatial players keep absolute positions (camera is the listener).
+	_spatial_root = Node3D.new()
+	_spatial_root.name = "SpatialRoot"
+	add_child(_spatial_root)
+	for i in SPATIAL_POOL_SIZE:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.name = "Spatial_%d" % i
+		p3.bus = "Master"
+		p3.max_distance = SPATIAL_MAX_DISTANCE
+		p3.unit_size = SPATIAL_UNIT_SIZE
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_spatial_root.add_child(p3)
+		_spatial_players.append(p3)
+	_music = AudioStreamPlayer.new()
+	_music.name = "Music"
+	_music.bus = "Master"
+	add_child(_music)
+	_ambience = AudioStreamPlayer.new()
+	_ambience.name = "Ambience"
+	_ambience.bus = "Master"
+	add_child(_ambience)
+
+
+func _load_manifest() -> void:
+	if not FileAccess.file_exists(MANIFEST_PATH):
+		push_warning("AudioManager: missing %s" % MANIFEST_PATH)
+		return
+	var raw := FileAccess.get_file_as_string(MANIFEST_PATH)
+	var data = JSON.parse_string(raw)
+	if typeof(data) != TYPE_DICTIONARY:
+		push_warning("AudioManager: bad manifest JSON")
+		return
+	var assets: Array = data.get("assets", [])
+	for entry in assets:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var id := str(entry.get("id", ""))
+		if id.is_empty():
+			continue
+		_by_id[id] = entry
+
+
+func _start_world_audio() -> void:
+	if _started:
+		return
+	_started = true
+	set_music_period("morning")
+	# Soft global bed under spatial zones.
+	_play_ambience_event("ambience_hum")
+	var timer := Timer.new()
+	timer.wait_time = 180.0
+	timer.autostart = true
+	timer.timeout.connect(_cycle_music)
+	add_child(timer)
+	call_deferred("_install_default_world_beds")
+
+
+func _install_default_world_beds() -> void:
+	clear_world_emitters()
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	# Industrial machine cluster
+	spawn_world_emitter("ambience_factory", Vector3(13, 1.2, -9), -15.0)
+	# Campfire area near survival props
+	spawn_world_emitter("ambience_fire", Vector3(-7, 0.6, -7.5), -12.0)
+	# Open wind near north edge
+	spawn_world_emitter("ambience_wind", Vector3(0, 2.0, 12), -20.0)
+
+
+func _cycle_music() -> void:
+	match _music_track:
+		"music_post_apocalyptic_morning_bpm80":
+			set_music_period("afternoon")
+		"music_post_apocalyptic_afternoon_bpm85":
+			set_music_period("night")
+		_:
+			set_music_period("morning")
+
+
+func _listener_position() -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		return cam.global_position
+	for node in get_tree().get_nodes_in_group("player"):
+		if node.has_method("is_local_owner") and node.is_local_owner():
+			return (node as Node3D).global_position + Vector3(0, 1.2, 0)
+	return Vector3.ZERO
+
+
+func _can_audibly_play() -> bool:
+	return DisplayServer.get_name() != "headless"
+
+
+func _is_dedicated() -> bool:
+	return DisplayServer.get_name() == "headless"
