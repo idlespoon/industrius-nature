@@ -162,14 +162,30 @@ foreach ($png in $pngs) {
 
 # Explicit gameplay mappings (stable IDs used by ItemDef.icon_id)
 $gameMaps = @{
-  'item.scrap_metal' = @{ cat = 'materials'; match = 'Icon_Bars_Iron_LP.png' }
+  'item.scrap_metal' = @{ cat = 'resources'; match = 'Icon_Resource_Iron_LP.png' }
   'item.wood_plank' = @{ cat = 'resources'; match = 'Icon_Wood_LP.png' }
   'item.ration_pack' = @{ cat = 'items'; match = 'Icon_Can_Pack_Small_LP.png' }
   'item.wrench' = @{ cat = 'tools'; match = 'Icon_Wrench_LP.png' }
   'item.wood' = @{ cat = 'resources'; match = 'Icon_Wood_Birch_LP.png' }
   'item.stone' = @{ cat = 'resources'; match = 'Icon_Stone_LP.png' }
   'item.iron_ore' = @{ cat = 'resources'; match = 'Icon_Iron_Ore_LP.png' }
-  'item.copper_ore' = @{ cat = 'resources'; match = 'Icon_Magma_Ore_LP.png' }
+  'item.copper_ore' = @{ cat = 'resources'; match = 'Icon_Clay_LP.png' }
+  'item.charcoal' = @{ cat = 'resources'; match = 'Icon_Resource_Carbon_LP.png' }
+  'item.iron_ingot' = @{ cat = 'materials'; match = 'Icon_Bars_Silver_LP.png' }
+  'item.copper_ingot' = @{ cat = 'materials'; match = 'Icon_Bars_Iron_LP.png' }
+  'item.stone_brick' = @{ cat = 'materials'; match = 'Icon_Bricks_LP.png' }
+  'item.iron_plate' = @{ cat = 'materials'; match = 'Icon_Superalloy_LP.png' }
+  'item.copper_wire' = @{ cat = 'materials'; match = 'Icon_Conductive_Wire_LP.png' }
+  'item.iron_gear' = @{ cat = 'materials'; match = 'Icon_Gear_Wheel_LP.png' }
+  'item.fastener' = @{ cat = 'tools'; match = 'Icon_Nails_LP.png' }
+  'item.circuit_board' = @{ cat = 'materials'; match = 'Icon_Printed_Circuit_LP.png' }
+  'item.tool_handle' = @{ cat = 'resources'; match = 'Icon_Stick_Wood_LP.png' }
+  'item.repair_kit' = @{ cat = 'materials'; match = 'Icon_Tools_Steel_LP.png' }
+  'item.reinforced_plank' = @{ cat = 'items'; match = 'Icon_Barricade_Window_LP.png' }
+  'item.machine_frame' = @{ cat = 'industrial'; match = 'Icon_Scifi_Buggy_Chassis_LP.png' }
+  'item.copper_coil' = @{ cat = 'materials'; match = 'Icon_Conductive_Wire_LP.png' }
+  'item.generator_housing' = @{ cat = 'industrial'; match = 'Icon_Scifi_Door_Metal_LP.png' }
+  'item.industrial_generator' = @{ cat = 'items'; match = 'Icon_Generator_LP.png' }
   'tool.primitive_axe' = @{ cat = 'tools'; match = 'Icon_Axe_LP.png' }
   'tool.primitive_pickaxe' = @{ cat = 'tools'; match = 'Icon_Pickaxe_LP.png' }
   'weapon.basic_melee' = @{ cat = 'weapons'; match = 'Icon_Sword_LP.png' }

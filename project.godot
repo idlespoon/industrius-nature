@@ -10,14 +10,16 @@ config_version=5
 
 [application]
 
-config/name="industrius nature"
-config/description="Two-player server-authoritative survival and industrial production prototype."
+config/name="Industrius Nature"
+config/description="Server-authoritative survival and industrial production prototype."
 run/main_scene="res://scenes/boot/boot.tscn"
+config/version="0.0.8"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]
 
+BuildInfo="*res://game/build_info.gd"
 Session="*res://net/session.gd"
 ServerConsoleLog="*res://net/server_console_log.gd"
 ItemCatalog="*res://items/item_catalog.gd"

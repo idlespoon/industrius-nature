@@ -2,6 +2,8 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
+Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
+
 Build 0.0.7a keeps that manufacturing loop and presents inventory and stations as compact floating windows. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. The inventory window shows carry weight, slot capacity, credits, and selected-item details. Station screens show the player bag, station input and output, recipe requirements, and the production queue together. Narrow windows switch the station panel to Bag, Station, and Recipes tabs.
 
 ## Session and persistence
@@ -52,6 +54,8 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $console --headless --path $project --script res://tests/run_net_probe.gd
 & $console --headless --path $project --script res://tests/run_persist_reconnect_probe.gd
 & $console --headless --path $project --script res://tests/run_production_net_probe.gd
+& $console --headless --path $project --script res://tests/run_distribution_tests.gd
+& $console --headless --path $project --script res://tests/run_distribution_net_probe.gd
 ```
 
 `run_production_tests.gd` runs the recipe chain through the generator and checks duplicate jobs, blocked output, and restart restore. `run_production_net_probe.gd` runs two clients against a dedicated server and restarts that server on the same save.

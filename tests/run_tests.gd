@@ -202,15 +202,16 @@ func _test_inventory() -> void:
 	_check(round_trip.id == scrap_def.id and round_trip.weight == scrap_def.weight, "item defs serialize")
 
 	var bag := InventoryGrid.new()
-	bag.setup(4, 3, "test_bag")
+	bag.setup(6, 4, "test_bag")
 	var scrap: ItemInstance = catalog.make_instance("scrap_metal", 5)
 	_check(bag.place(scrap, 0, 0), "place scrap in bag")
 	var wrench: ItemInstance = catalog.make_instance("wrench", 1)
-	_check(bag.place(wrench, 1, 0), "place tall wrench")
+	_check(bag.place(wrench, 2, 0), "place tall wrench")
+	_check(bag.get_item(wrench.uid).footprint(catalog) == Vector2i(1, 3), "wrench footprint is 1x3")
 	_check(not bag.place(catalog.make_instance("wood_plank", 1), 0, 0), "overlap place is rejected")
 	_check(bag.set_rotated(wrench.uid, true), "rotate wrench in place")
 	var rotated_size: Vector2i = bag.get_item(wrench.uid).footprint(catalog)
-	_check(rotated_size == Vector2i(2, 1), "rotated wrench footprint is 2x1")
+	_check(rotated_size == Vector2i(3, 1), "rotated wrench footprint is 3x1")
 
 	var more: ItemInstance = catalog.make_instance("scrap_metal", 18)
 	var leftover: ItemInstance = bag.add_or_stack(more)
@@ -255,6 +256,15 @@ func _test_inventory() -> void:
 	var storage := world.get_node_or_null("SupplyCrate")
 	_check(storage != null and storage.is_in_group("storage_container"), "supply crate exists")
 	_check(storage.inventory.items.size() >= 1, "supply crate is seeded")
+	var shipping := world.get_node_or_null("ShippingContainer")
+	_check(shipping != null and shipping.is_in_group("storage_container"), "shipping container exists")
+	_check(shipping.inventory.width == 16 and shipping.inventory.height == 12, "shipping container grid is 16x12")
+	var missing := 0
+	for def in catalog.all_defs():
+		if shipping.inventory.count_def(def.id) < 1:
+			missing += 1
+		_check(def.width <= 5 and def.height <= 5, "%s fits the 5x5 size limit" % def.id)
+	_check(missing == 0, "shipping container holds every item")
 	var player: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
 	player.owner_peer_id = 4
 	world.add_child(player)

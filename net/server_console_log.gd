@@ -60,7 +60,10 @@ func _ready() -> void:
 	if not enabled:
 		return
 	var root := ProjectSettings.globalize_path("res://")
-	log_path = root.path_join(DEFAULT_REL_PATH)
+	if FileAccess.file_exists(root.path_join("project.godot")):
+		log_path = root.path_join(DEFAULT_REL_PATH)
+	else:
+		log_path = OS.get_user_data_dir().path_join("industrius_nature/logs/server.log")
 	DirAccess.make_dir_recursive_absolute(log_path.get_base_dir())
 	_started_at = Time.get_datetime_string_from_system(true, true)
 	_mutex.lock()
@@ -89,9 +92,8 @@ func _notification(what: int) -> void:
 
 
 func _should_enable_for_launch() -> bool:
-	var user_args := OS.get_cmdline_user_args()
-	var parsed := Session.parse_args(user_args)
-	var headless := "--headless" in OS.get_cmdline_args()
+	var parsed := Session.parse_args(Session.command_args())
+	var headless := "--headless" in OS.get_cmdline_args() or OS.has_feature("dedicated_server")
 	return Session.launch_mode(parsed, headless) == "server"
 
 

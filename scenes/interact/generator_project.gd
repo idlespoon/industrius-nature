@@ -20,7 +20,7 @@ var _material: StandardMaterial3D
 func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("generator_project")
-	inventory.setup(4, 3, "project_%s" % entity_id)
+	inventory.setup(6, 5, "project_%s" % entity_id)
 	_mesh = get_node_or_null("Mesh") as MeshInstance3D
 	if _mesh != null:
 		_material = StandardMaterial3D.new()
@@ -53,6 +53,7 @@ func apply_state(data: Dictionary) -> void:
 	var inv: Dictionary = data.get("inventory", {})
 	if not inv.is_empty():
 		inventory.from_dict(inv)
+		inventory.resize_keep_items(6, 5)
 	_apply_visual()
 	state_changed.emit()
 

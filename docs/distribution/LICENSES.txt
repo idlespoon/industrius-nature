@@ -1,0 +1,24 @@
+Industrius Nature 0.0.8 licenses and attribution
+
+Game code and original project content
+Copyright Industrius Nature. Distributed for invited playtesting.
+
+Godot Engine
+This client and server are built with Godot Engine 4.8.
+Godot Engine is licensed under the MIT license.
+https://godotengine.org/license
+
+Audio
+Public audio shipped with the game is CC0 1.0 unless a file notice says otherwise.
+Kenney UI Audio, Fantozzi's Footsteps, RPG Sound Effect Pack, Factory and Automation SFX, and Post-Apocalyptic Morning, Afternoon and Night are included under CC0.
+See the source repository audio license register for pack-level notes.
+Private or unverified audio libraries are not included.
+
+Icons
+Inventory and crafting icons are embedded from the polyperfect Low Poly Icon Pack under the Unity Asset Store EULA.
+The icons are part of the finished game. The raw icon library is not included and may not be extracted or redistributed as an asset pack.
+Fallback icon: Industrius Nature, project-owned.
+
+Models and other art
+Runtime models and scenes included in the game data are part of this playtest build.
+Source asset archives are not included.

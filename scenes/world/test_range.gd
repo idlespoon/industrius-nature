@@ -9,6 +9,8 @@ var _after_travel := {}
 var _max_present := 0
 var _stopped_z := 1000.0
 var _reported := false
+var _tick_accum := 0.0
+var _tick_peak_ms := 0.0
 var _inv_phase := "wait_players"
 var _inv_detail := ""
 var _inv_crate_planks := 0
@@ -22,9 +24,11 @@ const LANE_WALL_SIZE := Vector3(12, 2.2, 0.4)
 const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
 const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
 const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
+const SHIPPING_SCENE := preload("res://scenes/interact/shipping_container.tscn")
 const STATION_SCENE := preload("res://scenes/interact/production_station.tscn")
 const PROJECT_SCENE := preload("res://scenes/interact/generator_project.tscn")
 const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
+const SHIPPING_AT := Vector3(13.5, 0.0, 11.5)
 const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
 const ENEMY_SCRIPT := preload("res://scenes/enemies/enemy.gd")
 const _RESOURCES: Array[Dictionary] = [
@@ -76,6 +80,7 @@ func _ready() -> void:
 	if Session.mode == "server":
 		var err := Session.start_server()
 		if err != OK:
+			push_error("Server could not listen on UDP port %d: %s" % [Session.port, error_string(err)])
 			Session.write_report("FAIL listen %s" % error_string(err))
 			get_tree().quit(1)
 			return
@@ -93,15 +98,41 @@ func _ready() -> void:
 		Session.write_report("LISTENING")
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
-		var cid := Session.character_id if not Session.character_id.is_empty() else ""
-		var token := Session.dev_token if not Session.dev_token.is_empty() else ""
-		$Spawner.request_spawn.rpc_id(1, cid, token)
+		if Session.playtest_join:
+			$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential)
+		else:
+			var cid := Session.character_id if not Session.character_id.is_empty() else ""
+			var token := Session.dev_token if not Session.dev_token.is_empty() else ""
+			$Spawner.request_spawn.rpc_id(1, cid, token)
+
+
+func _report_playtest_join() -> void:
+	if Session.character_id.is_empty():
+		return
+	var local := get_node_or_null("Players/%d" % multiplayer.get_unique_id())
+	if local == null:
+		return
+	_reported = true
+	Session.write_report("OK %s save=%s" % [Session.character_id, str(bool(local.get("_persist_has_save")))])
+	if not Session.stay_connected:
+		get_tree().quit()
 
 
 func _process(delta: float) -> void:
+	if Session.playtest_join and not Session.report_path.is_empty() and not _reported:
+		_report_playtest_join()
+	if Session.mode == "server":
+		_tick_accum += delta
+		_tick_peak_ms = maxf(_tick_peak_ms, delta * 1000.0)
+		if _tick_accum >= 10.0:
+			print("Server tick peak %.1f ms over %.0fs, peers %d" % [_tick_peak_ms, _tick_accum, $Spawner.players.size()])
+			_tick_accum = 0.0
+			_tick_peak_ms = 0.0
 	if Session.mode != "server" or Session.report_path.is_empty() or _reported:
 		return
 	_elapsed += delta
+	if not Session.inv_probe and not Session.prod_probe and not Session.report_path.get_file().begins_with("server"):
+		return
 	if Session.inv_probe:
 		_process_inv_probe()
 		return
@@ -387,10 +418,14 @@ func _run_inv_probe_steps(players: Dictionary) -> void:
 			return
 		plank_uid = str(player_a.inventory.items.keys()[0])
 	var carried: ItemInstance = player_a.inventory.get_item(plank_uid)
-	if carried != null and carried.footprint(Items.catalog()).x != carried.footprint(Items.catalog()).y:
-		player_a.inventory.set_rotated(plank_uid, not carried.rotated)
 	player_a.global_position = crate.global_position + Vector3(-0.8, 0.15, 1.2)
-	if not player_a.server_transfer_to_container(crate, plank_uid, 2, 2):
+	carried = player_a.inventory.get_item(plank_uid)
+	var deposit_at: Vector2i = crate.inventory.find_fit(carried) if carried != null else Vector2i(-1, -1)
+	if deposit_at.x < 0 and carried != null:
+		player_a.inventory.set_rotated(plank_uid, not carried.rotated)
+		carried = player_a.inventory.get_item(plank_uid)
+		deposit_at = crate.inventory.find_fit(carried) if carried != null else Vector2i(-1, -1)
+	if deposit_at.x < 0 or not player_a.server_transfer_to_container(crate, plank_uid, deposit_at.x, deposit_at.y):
 		_finish_inv_probe(false, "deposit into shared crate failed")
 		return
 	var crate_uid := ""
@@ -476,6 +511,12 @@ func _build_storage() -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		crate.seed_item("ration_pack", 2, 0, 0)
 		crate.seed_item("scrap_metal", 5, 1, 0)
+	var shipping := SHIPPING_SCENE.instantiate()
+	shipping.name = "ShippingContainer"
+	shipping.position = SHIPPING_AT
+	add_child(shipping)
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		shipping.seed_catalog()
 
 
 func _build_production() -> void:

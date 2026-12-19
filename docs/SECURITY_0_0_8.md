@@ -1,0 +1,25 @@
+# Security notes for build 0.0.8
+
+The dedicated server remains authoritative for movement, inventory, combat, harvesting, crafting, production, currency, and persistence. Client RPCs are checked for server context and, where the action belongs to a player, for the sending peer.
+
+## Playtest identity
+
+External players do not receive the development tokens. The client menu asks for a display name, and the server issues a random credential on the first successful join. The server stores a hash of that credential. The client stores the credential in `user://`. A display name is not authentication.
+
+This is an interim playtest system. It is not production authentication. Anyone who copies the local credential file can resume that character while it is offline. Duplicate login is rejected while the character is already connected. A wrong credential cannot load the character.
+
+Packaged servers reject the development spawn path unless started with `--allow-dev-auth`. That flag is for local automated tests and source-tree development. Do not enable it on a server reachable by the internet.
+
+## Version check
+
+The client sends a protocol number during join. A mismatch is rejected and logged with the protocol numbers only.
+
+## Limits
+
+Join attempts from one connection are spaced by a short cooldown. Movement input faster than the server accepts is ignored. Production jobs ignore a repeated request id.
+
+## Not included
+
+There is no account password, no encrypted credential store, no automatic update channel, and no DDoS protection. Keep the external test server limited to invited participants. Do not publish persistence files, credentials, or server logs that might contain player names.
+
+Credentials are not written to the server console by the join path.

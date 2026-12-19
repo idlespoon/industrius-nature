@@ -12425,54 +12425,24 @@
                        "path":  "assets/ui/icons/weapons/Icon_Thompson_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Bolts_LP.png",
-                       "id":  "item.scavenger_parts",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "materials",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/materials/Icon_Bolts_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Pistol_Bullets_LP.png",
-                       "id":  "item.ammo_ball",
+                       "original_filename":  "Icon_Pistol_LP.png",
+                       "id":  "weapon.basic_firearm",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
                        "category":  "weapons",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/weapons/Icon_Pistol_Bullets_LP.png"
+                       "path":  "assets/ui/icons/weapons/Icon_Pistol_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Bars_Iron_LP.png",
-                       "id":  "item.scrap_metal",
+                       "original_filename":  "Icon_Gear_Wheel_LP.png",
+                       "id":  "item.iron_gear",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
                        "category":  "materials",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/materials/Icon_Bars_Iron_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Pickaxe_LP.png",
-                       "id":  "tool.primitive_pickaxe",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "tools",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/tools/Icon_Pickaxe_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Scifi_Wind_Turbine_LP.png",
-                       "id":  "industrial.wind_turbine",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "industrial",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/industrial/Icon_Scifi_Wind_Turbine_LP.png"
+                       "path":  "assets/ui/icons/materials/Icon_Gear_Wheel_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Building_Cabin_Small_LP.png",
@@ -12485,64 +12455,44 @@
                        "path":  "assets/ui/icons/locations/Icon_Building_Cabin_Small_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Pistol_LP.png",
-                       "id":  "weapon.basic_firearm",
+                       "original_filename":  "Icon_Pistol_Bullets_LP.png",
+                       "id":  "item.ammo_ball",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
                        "category":  "weapons",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/weapons/Icon_Pistol_LP.png"
+                       "path":  "assets/ui/icons/weapons/Icon_Pistol_Bullets_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Can_Pack_Small_LP.png",
-                       "id":  "item.ration_pack",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "items",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/items/Icon_Can_Pack_Small_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Wrench_LP.png",
-                       "id":  "item.wrench",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "tools",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/tools/Icon_Wrench_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Anvil_LP.png",
-                       "id":  "building.furnace",
-                       "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "tools",
-                       "size_px":  128,
-                       "status":  "implemented",
-                       "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/tools/Icon_Anvil_LP.png"
-                   },
-                   {
-                       "original_filename":  "Icon_Stone_LP.png",
-                       "id":  "item.stone",
+                       "original_filename":  "Icon_Resource_Iron_LP.png",
+                       "id":  "item.scrap_metal",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
                        "category":  "resources",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Stone_LP.png"
+                       "path":  "assets/ui/icons/resources/Icon_Resource_Iron_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Iron_Ore_LP.png",
-                       "id":  "item.iron_ore",
+                       "original_filename":  "Icon_Scifi_Buggy_Chassis_LP.png",
+                       "id":  "item.machine_frame",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "resources",
+                       "category":  "industrial",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Iron_Ore_LP.png"
+                       "path":  "assets/ui/icons/industrial/Icon_Scifi_Buggy_Chassis_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Superalloy_LP.png",
+                       "id":  "item.iron_plate",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Superalloy_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Axe_LP.png",
@@ -12555,34 +12505,54 @@
                        "path":  "assets/ui/icons/tools/Icon_Axe_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Leather_LP.png",
-                       "id":  "item.wildlife_hide",
+                       "original_filename":  "Icon_Bricks_LP.png",
+                       "id":  "item.stone_brick",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
                        "category":  "materials",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/materials/Icon_Leather_LP.png"
+                       "path":  "assets/ui/icons/materials/Icon_Bricks_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Wood_LP.png",
-                       "id":  "item.wood_plank",
+                       "original_filename":  "Icon_Generator_LP.png",
+                       "id":  "item.industrial_generator",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "resources",
+                       "category":  "items",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Wood_LP.png"
+                       "path":  "assets/ui/icons/items/Icon_Generator_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Magma_Ore_LP.png",
-                       "id":  "item.copper_ore",
+                       "original_filename":  "Icon_Scifi_Door_Metal_LP.png",
+                       "id":  "item.generator_housing",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "resources",
+                       "category":  "industrial",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Magma_Ore_LP.png"
+                       "path":  "assets/ui/icons/industrial/Icon_Scifi_Door_Metal_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Bars_Iron_LP.png",
+                       "id":  "item.copper_ingot",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Bars_Iron_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Nails_LP.png",
+                       "id":  "item.fastener",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Nails_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Wood_Birch_LP.png",
@@ -12595,24 +12565,94 @@
                        "path":  "assets/ui/icons/resources/Icon_Wood_Birch_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Sword_LP.png",
-                       "id":  "weapon.basic_melee",
+                       "original_filename":  "Icon_Can_Pack_Small_LP.png",
+                       "id":  "item.ration_pack",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "weapons",
+                       "category":  "items",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/weapons/Icon_Sword_LP.png"
+                       "path":  "assets/ui/icons/items/Icon_Can_Pack_Small_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Knife_LP.png",
-                       "id":  "ability.melee_attack",
+                       "original_filename":  "Icon_Conductive_Wire_LP.png",
+                       "id":  "item.copper_wire",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "weapons",
+                       "category":  "materials",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/weapons/Icon_Knife_LP.png"
+                       "path":  "assets/ui/icons/materials/Icon_Conductive_Wire_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Tools_Steel_LP.png",
+                       "id":  "item.repair_kit",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Tools_Steel_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Conductive_Wire_LP.png",
+                       "id":  "item.copper_coil",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Conductive_Wire_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Wrench_LP.png",
+                       "id":  "item.wrench",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Wrench_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Pickaxe_LP.png",
+                       "id":  "tool.primitive_pickaxe",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Pickaxe_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Stone_LP.png",
+                       "id":  "item.stone",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Stone_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Printed_Circuit_LP.png",
+                       "id":  "item.circuit_board",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Printed_Circuit_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Iron_Ore_LP.png",
+                       "id":  "item.iron_ore",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Iron_Ore_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Fire_LP.png",
@@ -12625,6 +12665,116 @@
                        "path":  "assets/ui/icons/resources/Icon_Fire_LP.png"
                    },
                    {
+                       "original_filename":  "Icon_Bolts_LP.png",
+                       "id":  "item.scavenger_parts",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Bolts_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Bars_Silver_LP.png",
+                       "id":  "item.iron_ingot",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Bars_Silver_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Leather_LP.png",
+                       "id":  "item.wildlife_hide",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Leather_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Barricade_Window_LP.png",
+                       "id":  "item.reinforced_plank",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "items",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/items/Icon_Barricade_Window_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Wood_LP.png",
+                       "id":  "item.wood_plank",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Wood_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Scifi_Wind_Turbine_LP.png",
+                       "id":  "industrial.wind_turbine",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "industrial",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/industrial/Icon_Scifi_Wind_Turbine_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Clay_LP.png",
+                       "id":  "item.copper_ore",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Clay_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Knife_LP.png",
+                       "id":  "ability.melee_attack",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Knife_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Sword_LP.png",
+                       "id":  "weapon.basic_melee",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Sword_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Anvil_LP.png",
+                       "id":  "building.furnace",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Anvil_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Stick_Wood_LP.png",
+                       "id":  "item.tool_handle",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Stick_Wood_LP.png"
+                   },
+                   {
                        "original_filename":  "Icon_Solar_Panel_LP.png",
                        "id":  "industrial.solar_panel",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
@@ -12633,10 +12783,20 @@
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
                        "path":  "assets/ui/icons/industrial/Icon_Solar_Panel_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Resource_Carbon_LP.png",
+                       "id":  "item.charcoal",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "resources",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/resources/Icon_Resource_Carbon_LP.png"
                    }
                ],
-    "generated":  "2026-12-17",
+    "generated":  "2026-12-18",
     "source_url":  "https://assetstore.unity.com/packages/2d/gui/icons/low-poly-icon-pack-183824",
     "source_pack":  "polyperfect Low Poly Icon Pack",
-    "asset_count":  1263
+    "asset_count":  1279
 }

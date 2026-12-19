@@ -150,12 +150,12 @@ func _test_guards_and_restart() -> void:
 
 	# A 1x1 output that already holds an item cannot accept charcoal.
 	furnace.output_inventory.setup(1, 1, "blocked_out")
-	_seed(furnace.output_inventory, "wood", 1)
+	_seed(furnace.output_inventory, "fastener", 1)
 	Production.set_test_now(60.0)
 	Production.tick(60.0)
 	_check(furnace.output_inventory.count_def("charcoal") == 0, "full output does not create charcoal")
 	_check(furnace.queue.size() == 1 and str(furnace.queue[0].status) == "blocked", "blocked job stays queued")
-	furnace.output_inventory.setup(6, 4, furnace.output_inventory.inventory_id)
+	furnace.output_inventory.setup(8, 6, furnace.output_inventory.inventory_id)
 	Production.tick(60.0)
 	_check(furnace.output_inventory.count_def("charcoal") == 1, "blocked job completes once space exists")
 	_check(furnace.queue.is_empty(), "completed job leaves the queue")
@@ -165,7 +165,7 @@ func _test_guards_and_restart() -> void:
 	Production.submit_job(furnace, 5, "furnace_charcoal", "restart")
 	var saved: Dictionary = furnace.snapshot_state()
 	furnace.queue.clear()
-	furnace.output_inventory.setup(6, 4, "cleared")
+	furnace.output_inventory.setup(8, 6, "cleared")
 	furnace.apply_state(saved)
 	Production.set_test_now(80.0)
 	Production.restore_station(furnace, saved)

@@ -2,9 +2,13 @@ extends Node
 
 const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
+const SETTINGS_PATH := "user://industrius_client.cfg"
+const CONNECT_TIMEOUT_SEC := 10.0
 
 signal client_connected
 signal client_failed(reason: String)
+signal join_accepted(character_id: String)
+signal join_rejected(reason: String)
 
 var mode := "menu"
 var address := DEFAULT_ADDRESS
@@ -18,6 +22,15 @@ var report_path := ""
 ## Dev-only identity (0.0.5). Not production authentication.
 var character_id := ""
 var dev_token := ""
+var display_name := ""
+var credential := ""
+var playtest_join := false
+var connect_deadline := 0.0
+var allow_dev_auth := false
+var last_fail_reason := ""
+var client_profile := ""
+var protocol := BuildInfo.PROTOCOL
+var stay_connected := false
 var persist_dir := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
@@ -28,6 +41,14 @@ var last_claim_character := ""
 
 var _peer: ENetMultiplayerPeer
 var _report_closed := false
+
+
+static func command_args() -> PackedStringArray:
+	var user := OS.get_cmdline_user_args()
+	if not user.is_empty():
+		return user
+	# Exported builds receive player arguments without a `--` separator.
+	return OS.get_cmdline_args()
 
 
 static func parse_args(args: PackedStringArray) -> Dictionary:
@@ -50,6 +71,11 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"autosave_sec": 30.0,
 		"ui_scale": 1.0,
 		"ui_capture": "",
+		"display_name": "",
+		"profile": "",
+		"allow_dev_auth": false,
+		"protocol": BuildInfo.PROTOCOL,
+		"stay": false,
 	}
 	var index := 0
 	while index < args.size():
@@ -57,6 +83,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		match token:
 			"--server":
 				parsed.server = true
+			"--allow-dev-auth":
+				parsed.allow_dev_auth = true
+			"--stay":
+				parsed.stay = true
 			"--client":
 				parsed.client = true
 			"--drive":
@@ -79,7 +109,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				if index >= args.size():
 					break
 				parsed.ui_capture = str(args[index]).strip_edges()
-			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec":
+			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec", "--name", "--profile", "--protocol":
 				index += 1
 				if index >= args.size():
 					break
@@ -104,6 +134,12 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 						parsed.persist_dir = value.strip_edges()
 					"--autosave-sec":
 						parsed.autosave_sec = maxf(5.0, float(value))
+					"--name":
+						parsed.display_name = value.strip_edges()
+					"--profile":
+						parsed.profile = _clean_profile(value)
+					"--protocol":
+						parsed.protocol = int(value)
 		index += 1
 	return parsed
 
@@ -127,10 +163,19 @@ func apply(parsed: Dictionary) -> void:
 	report_path = str(parsed.result)
 	character_id = str(parsed.get("character", ""))
 	dev_token = str(parsed.get("dev_token", ""))
+	display_name = character_id
+	playtest_join = false
 	persist_dir = str(parsed.get("persist_dir", ""))
 	autosave_sec = float(parsed.get("autosave_sec", 30.0))
 	ui_scale = clampf(float(parsed.get("ui_scale", 1.0)), 0.75, 1.5)
 	ui_capture_dir = str(parsed.get("ui_capture", ""))
+	client_profile = _clean_profile(str(parsed.get("profile", "")))
+	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
+	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
+	stay_connected = bool(parsed.get("stay", false))
+	var cli_name := str(parsed.get("display_name", "")).strip_edges()
+	if not cli_name.is_empty():
+		display_name = cli_name
 
 
 func _ready() -> void:
@@ -172,21 +217,128 @@ func start_server() -> Error:
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
-	print("Server listening on port %d" % port)
+	print("Server listening on UDP port %d (all interfaces)" % port)
+	print("Build %s protocol %d" % [BuildInfo.VERSION, BuildInfo.PROTOCOL])
 	return OK
 
 
 func start_client() -> Error:
 	_clear_peer()
-	if address.strip_edges().is_empty():
+	var problem := validate_address(address)
+	if not problem.is_empty():
+		return ERR_INVALID_PARAMETER
+	if port < 1 or port > 65535:
 		return ERR_INVALID_PARAMETER
 	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_client(address, port)
+	var err := _peer.create_client(address.strip_edges(), port)
 	if err != OK:
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
+	connect_deadline = Time.get_ticks_msec() / 1000.0 + CONNECT_TIMEOUT_SEC
 	return OK
+
+
+static func validate_address(value: String) -> String:
+	var host := value.strip_edges()
+	if host.is_empty():
+		return "Enter a server address."
+	if host.length() > 253:
+		return "Server address is too long."
+	if host.contains(" ") or host.contains("/") or host.contains("\\"):
+		return "Server address cannot contain spaces or paths."
+	return ""
+
+
+static func validate_display_name(value: String) -> String:
+	var name := value.strip_edges()
+	if name.length() < 2 or name.length() > 24:
+		return "Character name must be 2 to 24 characters."
+	for i in name.length():
+		var ch := name.unicode_at(i)
+		var ok := (ch >= 97 and ch <= 122) or (ch >= 65 and ch <= 90) or (ch >= 48 and ch <= 57) or ch == 32 or ch == 45 or ch == 95
+		if not ok:
+			return "Character name can use letters, numbers, spaces, hyphen, and underscore."
+	return ""
+
+
+static func validate_port_text(value: String) -> String:
+	var text := value.strip_edges()
+	if text.is_empty() or not text.is_valid_int():
+		return "Port must be a number from 1 to 65535."
+	var number := int(text)
+	if number < 1 or number > 65535:
+		return "Port must be a number from 1 to 65535."
+	return ""
+
+
+func settings_path() -> String:
+	if client_profile.is_empty():
+		return SETTINGS_PATH
+	return "user://industrius_client_%s.cfg" % client_profile
+
+
+static func _clean_profile(value: String) -> String:
+	var out := ""
+	var text := value.strip_edges().to_lower()
+	for i in text.length():
+		var ch := text.unicode_at(i)
+		if (ch >= 97 and ch <= 122) or (ch >= 48 and ch <= 57) or ch == 95:
+			out += char(ch)
+	return out.substr(0, 24)
+
+
+static func validate_credential(value: String) -> String:
+	var token := value.strip_edges()
+	if token.is_empty():
+		return ""
+	if token.length() != 32:
+		return "Saved character credential is not valid."
+	for i in token.length():
+		var ch := token.unicode_at(i)
+		var hex := (ch >= 48 and ch <= 57) or (ch >= 97 and ch <= 102) or (ch >= 65 and ch <= 70)
+		if not hex:
+			return "Saved character credential is not valid."
+	return ""
+
+
+func load_client_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(settings_path()) != OK:
+		return
+	var saved_address := str(cfg.get_value("client", "address", ""))
+	if not saved_address.is_empty():
+		address = saved_address
+	port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
+	display_name = str(cfg.get_value("client", "display_name", display_name))
+	character_id = str(cfg.get_value("identity", "character_id", ""))
+	credential = str(cfg.get_value("identity", "credential", ""))
+
+
+func save_client_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(settings_path())
+	cfg.set_value("client", "address", address)
+	cfg.set_value("client", "port", port)
+	cfg.set_value("client", "display_name", display_name)
+	cfg.set_value("identity", "character_id", character_id)
+	cfg.set_value("identity", "credential", credential)
+	cfg.save(settings_path())
+
+
+func clear_local_identity() -> void:
+	character_id = ""
+	credential = ""
+	save_client_settings()
+
+
+func connection_timed_out() -> bool:
+	return connect_deadline > 0.0 and Time.get_ticks_msec() / 1000.0 >= connect_deadline
+
+
+func cancel_connection() -> void:
+	connect_deadline = 0.0
+	_clear_peer()
 
 
 func write_report(line: String) -> void:
@@ -213,20 +365,25 @@ func _clear_peer() -> void:
 
 
 func _on_connected_to_server() -> void:
+	connect_deadline = 0.0
 	client_connected.emit()
 
 
 func _on_connection_failed() -> void:
-	client_failed.emit("connection failed")
+	last_fail_reason = "Connection failed. Check the address, port, and firewall."
+	client_failed.emit(last_fail_reason)
 
 
 func _on_server_disconnected() -> void:
 	if mode != "client":
 		return
 	write_report("FAIL server disconnected")
-	client_failed.emit("server disconnected")
+	last_fail_reason = "The server closed the connection."
+	client_failed.emit(last_fail_reason)
 	if not report_path.is_empty():
 		get_tree().quit(1)
+	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
+		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 
 
 func _bind_key(action: String, keycode: Key) -> void:

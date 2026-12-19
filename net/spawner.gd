@@ -6,6 +6,7 @@ var players := {}
 var _cursor := 0
 ## peer_id -> pending claim {character_id, token} when claim arrives before spawn or vice versa
 var _pending_claim := {}
+var _join_msec := {}
 
 
 func _ready() -> void:
@@ -20,6 +21,13 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	if players.has(peer_id) or peer_id <= 1:
+		return
+	if not Session.allow_dev_auth:
+		print("Spawn refused peer %d: development identity disabled" % peer_id)
+		spawn_rejected.rpc_id(peer_id, "This server requires the playtest join flow.")
+		return
+	if not _allow_join_attempt(peer_id):
+		spawn_rejected.rpc_id(peer_id, "Join requests are arriving too quickly.")
 		return
 	var cid := character_id.strip_edges()
 	var token := dev_token.strip_edges()
@@ -55,10 +63,119 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
 
 
+@rpc("any_peer", "reliable", "call_remote")
+func request_join(protocol: int, display_name: String, credential: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if players.has(peer_id) or peer_id <= 1:
+		return
+	if not _allow_join_attempt(peer_id):
+		join_rejected.rpc_id(peer_id, "Join requests are arriving too quickly.")
+		return
+	if protocol != BuildInfo.PROTOCOL:
+		print("Join refused peer %d: version mismatch client_protocol=%d server_protocol=%d" % [peer_id, protocol, BuildInfo.PROTOCOL])
+		join_rejected.rpc_id(peer_id, "This server requires build protocol %d. Your client sent protocol %d." % [BuildInfo.PROTOCOL, protocol])
+		_drop_peer_soon(peer_id)
+		return
+	var name_problem := Session.validate_display_name(display_name)
+	if not name_problem.is_empty():
+		join_rejected.rpc_id(peer_id, name_problem)
+		return
+	var credential_problem := Session.validate_credential(credential)
+	if not credential_problem.is_empty():
+		join_rejected.rpc_id(peer_id, credential_problem)
+		return
+	var claim: Dictionary = Persist.claim_playtest(peer_id, display_name, credential)
+	if not bool(claim.get("ok", false)):
+		print("Join refused peer %d: %s" % [peer_id, claim.get("reason", "?")])
+		join_rejected.rpc_id(peer_id, _join_reason(str(claim.get("reason", "claim_failed"))))
+		return
+	var issued := str(claim.get("credential", ""))
+	join_accepted.rpc_id(peer_id, str(claim.get("character_id", "")), issued)
+	_spawn_claimed(peer_id, str(claim.get("character_id", "")))
+
+
+@rpc("authority", "reliable", "call_remote")
+func join_accepted(character_id: String, credential: String) -> void:
+	Session.character_id = character_id
+	if not credential.is_empty():
+		Session.credential = credential
+	Session.save_client_settings()
+	Session.join_accepted.emit(character_id)
+
+
+@rpc("authority", "reliable", "call_remote")
+func join_rejected(reason: String) -> void:
+	Session.last_fail_reason = reason
+	Session.join_rejected.emit(reason)
+	Session.client_failed.emit(reason)
+	if Session.report_path.is_empty():
+		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+	else:
+		Session.write_report("FAIL join %s" % reason)
+		get_tree().quit(1)
+
+
 @rpc("authority", "reliable", "call_remote")
 func spawn_rejected(reason: String) -> void:
 	push_warning("Spawn rejected: %s" % reason)
 	Session.write_report("FAIL spawn %s" % reason)
+	Session.client_failed.emit(reason)
+
+
+func _drop_peer_soon(peer_id: int) -> void:
+	await get_tree().create_timer(0.35).timeout
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer_id):
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+
+
+func _allow_join_attempt(peer_id: int) -> bool:
+	var now := Time.get_ticks_msec()
+	var previous := int(_join_msec.get(peer_id, 0))
+	if previous > 0 and now - previous < 500:
+		return false
+	_join_msec[peer_id] = now
+	return true
+
+
+func _join_reason(reason: String) -> String:
+	match reason:
+		"character_online":
+			return "That character is already connected."
+		"bad_credential":
+			return "Saved character credential was rejected. Use New character to start again."
+		"bad_name":
+			return "Character name was rejected."
+		"character_taken":
+			return "Could not allocate a character name. Try a different name."
+		"already_claimed":
+			return "This connection already claimed a character."
+		_:
+			return "Join rejected: %s" % reason
+
+
+func _spawn_claimed(peer_id: int, cid: String) -> void:
+	var markers := get_parent().get_node("SpawnPoints").get_children()
+	if markers.is_empty():
+		push_error("No spawn points")
+		return
+	var marker: Node3D = markers[_cursor % markers.size()]
+	_cursor += 1
+	var origin := marker.global_position
+	var blob: Dictionary = Persist.load_character_blob(cid)
+	if not blob.is_empty() and blob.has("position"):
+		var pos: Dictionary = blob.get("position", {})
+		origin = Vector3(float(pos.get("x", origin.x)), float(pos.get("y", origin.y)), float(pos.get("z", origin.z)))
+	$MultiplayerSpawner.spawn({
+		"id": peer_id,
+		"character_id": cid,
+		"x": origin.x,
+		"y": origin.y,
+		"z": origin.z,
+		"has_save": not blob.is_empty(),
+	})
+	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
 
 
 func _spawn(data: Variant) -> Node:

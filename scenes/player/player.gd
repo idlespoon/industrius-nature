@@ -49,7 +49,10 @@ var _trading := false
 var _seen_tx := {}
 var ui_capture_active := false
 var _hint_layer: CanvasLayer
+var _net_label: Label
+var _net_accum := 0.0
 var _attack_cd := 0.0
+var _last_input_msec := 0
 var _respawn_at := Vector3.ZERO
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
@@ -139,6 +142,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if is_local_owner():
+		_net_accum += _delta
+		if _net_accum >= 1.0:
+			_net_accum = 0.0
+			_refresh_net_label()
 	if is_local_owner() and not Session.drive and not Session.watch:
 		_update_focus()
 		var ui_open := false
@@ -184,6 +192,10 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 		return
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
+	var now := Time.get_ticks_msec()
+	if now - _last_input_msec < 8:
+		return
+	_last_input_msec = now
 	_wish = Movement.clamp_wish(wish_x, wish_y)
 	_sprint = sprint
 	_yaw = yaw
@@ -345,6 +357,24 @@ func _ray_interactable() -> Node3D:
 	return null
 
 
+func _refresh_net_label() -> void:
+	if _net_label == null:
+		return
+	var fps := Engine.get_frames_per_second()
+	var rtt := -1.0
+	var loss := -1.0
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		var packet_peer := peer.get_peer(1)
+		if packet_peer != null:
+			rtt = packet_peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
+			loss = packet_peer.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS)
+	if rtt < 0.0:
+		_net_label.text = "FPS %d" % fps
+	else:
+		_net_label.text = "FPS %d  RTT %.0f ms  loss %.1f%%" % [fps, rtt, loss]
+
+
 func _add_hint() -> void:
 	if not is_local_owner() or DisplayServer.get_name() == "headless":
 		return
@@ -355,6 +385,10 @@ func _add_hint() -> void:
 	label.position = Vector2(12, 12)
 	label.text = "WASD move  LMB attack  R reload  1-5 equip  E use  Tab inventory  T trade  Esc close UI  Peer %d" % owner_peer_id
 	layer.add_child(label)
+	_net_label = Label.new()
+	_net_label.position = Vector2(12, 58)
+	_net_label.text = "Net --"
+	layer.add_child(_net_label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 40)
 	_prompt.visible = false

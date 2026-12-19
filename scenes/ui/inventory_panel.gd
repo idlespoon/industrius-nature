@@ -35,6 +35,7 @@ var _hotbar_label: Label
 var _status_label: Label
 var _player_view: Control
 var _container_view: Control
+var _container_caption: Label
 var _row: HBoxContainer
 var _hover_uid := ""
 var _hover_from_player := true
@@ -73,7 +74,7 @@ func open_with_container(player_grid: InventoryGrid, container_grid: InventoryGr
 	container_inventory_id = container_grid.inventory_id
 	_clear_hold()
 	visible = true
-	_title.text = "Inventory + Storage"
+	_title.text = "Inventory + Shipping Container" if container_grid.width > 8 else "Inventory + Storage"
 	if has_node("Root"):
 		_fit_root(get_node("Root"))
 	_refresh()
@@ -138,8 +139,9 @@ func _fit_root(root: Control) -> void:
 	if window == null:
 		return
 	var storage_open := _container_grid != null
-	var screen := Vector2(980, 780) if storage_open else Vector2(750, 780)
-	var floor_size := Vector2(560, 460) if storage_open else Vector2(360, 420)
+	var wide_storage := storage_open and _container_grid.width > 8
+	var screen := Vector2(1280, 820) if wide_storage else (Vector2(980, 780) if storage_open else Vector2(750, 780))
+	var floor_size := Vector2(720, 480) if wide_storage else (Vector2(560, 460) if storage_open else Vector2(360, 420))
 	var size := UiTheme.place_window(window, view, screen, floor_size, 0.28 if trade_mode else 0.46)
 	_size_grids(size)
 
@@ -240,6 +242,8 @@ func _make_grid(label_text: String) -> Control:
 	label.text = label_text
 	UiTheme.apply_label(label, 12, UiTheme.MUTED)
 	wrap.add_child(label)
+	if label_text == "Storage":
+		_container_caption = label
 	var view: Control = GridViewScript.new()
 	view.name = "Grid"
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -320,6 +324,8 @@ func _refresh() -> void:
 		_hotbar_label.text = "Hotbar  " + "  ".join(parts.slice(0, 3)) + "\n" + "  ".join(parts.slice(3, parts.size()))
 	if _container_view:
 		_container_view.visible = _container_grid != null
+	if _container_caption:
+		_container_caption.text = "Shipping Container" if _container_grid != null and _container_grid.width > 8 else "Storage"
 	if has_node("Root"):
 		_fit_root(get_node("Root"))
 	_bind_view(_player_view, _player_grid, true)
@@ -333,7 +339,10 @@ func _bind_view(wrap: Control, grid: InventoryGrid, is_player: bool) -> void:
 	var view: Control = wrap.get_node("Grid")
 	view.bind_grid(grid)
 	view.equipped_uid = equipped_uid if is_player else ""
-	view.trade_offer_uids = trade_offer_uids if is_player else []
+	var offered: Array[String] = []
+	if is_player:
+		offered = trade_offer_uids
+	view.trade_offer_uids = offered
 	var held_item := _item_for_held()
 	view.set_selection(_held_uid if _held_from_player == is_player else "", held_item)
 

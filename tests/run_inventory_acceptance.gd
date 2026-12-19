@@ -90,7 +90,9 @@ func _scenario() -> void:
 			break
 	_check(not scrap_uid.is_empty(), "found scrap stack to split")
 	var before_scrap: int = player_a.inventory.count_def("scrap_metal")
-	var split_item: ItemInstance = player_a.inventory.split_stack(scrap_uid, 1, 5, 3)
+	var scrap_piece: ItemInstance = catalog.make_instance("scrap_metal", 1)
+	var split_at: Vector2i = player_a.inventory.find_fit(scrap_piece)
+	var split_item: ItemInstance = player_a.inventory.split_stack(scrap_uid, 1, split_at.x, split_at.y)
 	_check(split_item != null, "split creates a new stack")
 	_check(player_a.inventory.count_def("scrap_metal") == before_scrap, "split preserves scrap quantity")
 
@@ -117,7 +119,7 @@ func _scenario() -> void:
 			break
 	_check(not deposit_uid.is_empty(), "player A still holds wood plank")
 	_check(
-		player_a.server_transfer_to_container(crate, deposit_uid, 2, 1),
+		player_a.server_transfer_to_container(crate, deposit_uid, 0, 2),
 		"player A deposits plank into shared crate"
 	)
 	_check(player_a.inventory.count_def("wood_plank") == 0, "plank left player A bag")

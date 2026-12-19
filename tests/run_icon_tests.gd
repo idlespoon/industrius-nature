@@ -59,6 +59,15 @@ func _test_icon_registry() -> void:
 	_check(reg.has_icon("item.scrap_metal"), "gameplay binding item.scrap_metal in manifest")
 	_check(reg.has_icon("weapon.basic_melee"), "gameplay binding weapon.basic_melee in manifest")
 	_check(reg.all_ids().size() > 100, "manifest loaded many icons")
+	var fallback: Texture2D = reg.get_texture("general.fallback")
+	for def in _catalog().all_defs():
+		_check(not def.icon_id.is_empty(), "%s has an icon id" % def.id)
+		_check(reg.has_icon(def.icon_id), "%s icon id is bound" % def.id)
+		var entry: Dictionary = reg.get_entry(def.icon_id)
+		var path := str(entry.get("path", ""))
+		_check(FileAccess.file_exists("res://" + path), "%s icon file exists" % def.id)
+		var item_icon: Texture2D = reg.texture_for_item(def)
+		_check(item_icon != null and item_icon != fallback, "%s resolves a real icon" % def.id)
 
 
 func _check(condition: bool, message: String) -> void:

@@ -6,10 +6,10 @@ signal state_changed
 @export var max_range := 3.2
 @export var entity_id := ""
 @export var station_type := "workbench"
-@export var input_width := 6
-@export var input_height := 4
-@export var output_width := 6
-@export var output_height := 4
+@export var input_width := 8
+@export var input_height := 6
+@export var output_width := 8
+@export var output_height := 6
 
 var input_inventory := InventoryGrid.new()
 var output_inventory := InventoryGrid.new()
@@ -66,8 +66,10 @@ func apply_state(data: Dictionary) -> void:
 	var output_data: Dictionary = data.get("output", {})
 	if not input_data.is_empty():
 		input_inventory.from_dict(input_data)
+		input_inventory.resize_keep_items(input_width, input_height)
 	if not output_data.is_empty():
 		output_inventory.from_dict(output_data)
+		output_inventory.resize_keep_items(output_width, output_height)
 	queue.clear()
 	for job in data.get("queue", []):
 		if typeof(job) == TYPE_DICTIONARY:

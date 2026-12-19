@@ -8,6 +8,7 @@ signal inventory_changed
 @export var grid_width := 5
 @export var grid_height := 4
 @export var entity_id := ""
+@export var shipping_visual := false
 
 var inventory := InventoryGrid.new()
 var _mesh: MeshInstance3D
@@ -23,7 +24,9 @@ func _ready() -> void:
 	if inventory.width != grid_width or inventory.height != grid_height or inventory.inventory_id.is_empty():
 		inventory.setup(grid_width, grid_height, "storage_%s" % entity_id.to_lower())
 	_mesh = get_node_or_null("Mesh") as MeshInstance3D
-	if _mesh != null:
+	if shipping_visual:
+		_build_shipping_visual()
+	elif _mesh != null:
 		_material = StandardMaterial3D.new()
 		_material.albedo_color = Color(0.42, 0.3, 0.18)
 		_mesh.material_override = _material
@@ -34,6 +37,8 @@ func can_reach(from_position: Vector3) -> bool:
 
 
 func focus_point() -> Vector3:
+	if shipping_visual:
+		return global_position + Vector3(0.0, 1.4, 1.3)
 	return global_position + Vector3(0.0, 0.6, 0.0)
 
 
@@ -43,6 +48,8 @@ func snapshot() -> Dictionary:
 
 func apply_snapshot(data: Dictionary) -> void:
 	inventory.from_dict(data)
+	inventory.resize_keep_items(grid_width, grid_height)
+	inventory.inventory_id = "storage_%s" % entity_id.to_lower()
 	inventory_changed.emit()
 
 
@@ -123,6 +130,21 @@ func seed_item(def_id: String, quantity: int, x: int, y: int) -> void:
 	inventory.place(item, x, y)
 
 
+func seed_catalog() -> void:
+	var defs: Array = Items.catalog().all_defs()
+	defs.sort_custom(func(a: ItemDef, b: ItemDef) -> bool:
+		return a.width * a.height > b.width * b.height
+	)
+	for def in defs:
+		var item: ItemInstance = Items.catalog().make_instance(def.id, 1)
+		var spot := inventory.find_fit(item)
+		if spot.x < 0 and def.width != def.height:
+			item.rotated = true
+			spot = inventory.find_fit(item)
+		if spot.x >= 0:
+			inventory.place(item, spot.x, spot.y)
+
+
 func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
 	if player == null or not can_reach(player.global_position):
@@ -142,6 +164,60 @@ func _broadcast_inventory() -> void:
 		sync_inventory.rpc_id(int(peer_id), data)
 	if multiplayer.is_server() and Persist:
 		Persist.mark_world_dirty()
+
+
+func _build_shipping_visual() -> void:
+	var body := get_node_or_null("Body") as StaticBody3D
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = "Body"
+		body.collision_layer = 5
+		body.collision_mask = 0
+		add_child(body)
+	var shape := body.get_node_or_null("Shape") as CollisionShape3D
+	if shape == null:
+		shape = CollisionShape3D.new()
+		shape.name = "Shape"
+		body.add_child(shape)
+	var box := BoxShape3D.new()
+	box.size = Vector3(6.1, 2.6, 2.5)
+	shape.shape = box
+	shape.position = Vector3(0.0, 1.3, 0.0)
+	_add_box("Hull", Vector3(0.0, 1.3, 0.0), Vector3(6.0, 2.5, 2.4), Color(0.7, 0.27, 0.11))
+	_add_box("Roof", Vector3(0.0, 2.6, 0.0), Vector3(6.15, 0.14, 2.55), Color(0.38, 0.14, 0.07))
+	_add_box("Base", Vector3(0.0, 0.08, 0.0), Vector3(6.2, 0.16, 2.55), Color(0.22, 0.12, 0.08))
+	_add_box("DoorLeft", Vector3(-1.45, 1.28, 1.22), Vector3(2.7, 2.15, 0.08), Color(0.55, 0.2, 0.1))
+	_add_box("DoorRight", Vector3(1.45, 1.28, 1.22), Vector3(2.7, 2.15, 0.08), Color(0.48, 0.17, 0.09))
+	_add_box("DoorBar", Vector3(0.0, 1.28, 1.28), Vector3(0.1, 2.15, 0.06), Color(0.18, 0.1, 0.07))
+	for i in 11:
+		var rib_x := -2.5 + float(i) * 0.5
+		_add_box("Rib", Vector3(rib_x, 1.3, -1.22), Vector3(0.08, 2.35, 0.06), Color(0.58, 0.22, 0.1))
+		_add_box("Rib", Vector3(rib_x, 1.3, 1.18), Vector3(0.08, 2.2, 0.05), Color(0.58, 0.22, 0.1))
+	for x in [-2.92, 2.92]:
+		for z in [-1.18, 1.18]:
+			_add_box("Post", Vector3(x, 1.32, z), Vector3(0.18, 2.64, 0.18), Color(0.24, 0.11, 0.07))
+			_add_box("Casting", Vector3(x, 2.52, z), Vector3(0.28, 0.18, 0.28), Color(0.16, 0.16, 0.17))
+			_add_box("Casting", Vector3(x, 0.14, z), Vector3(0.28, 0.18, 0.28), Color(0.16, 0.16, 0.17))
+	var label := Label3D.new()
+	label.name = "Label"
+	label.text = "SHIPPING"
+	label.font_size = 72
+	label.modulate = Color(0.96, 0.92, 0.78)
+	label.position = Vector3(0.0, 2.05, 1.32)
+	add_child(label)
+
+
+func _add_box(node_name: String, at: Vector3, size: Vector3, color: Color) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.position = at
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material_override = material
+	add_child(mesh)
 
 
 func _player_for(peer_id: int) -> Node:

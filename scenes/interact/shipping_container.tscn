@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3 uid="uid://cindustriusshipping"]
+
+[ext_resource type="Script" path="res://scenes/interact/storage_container.gd" id="1_storage"]
+
+[node name="ShippingContainer" type="Node3D"]
+script = ExtResource("1_storage")
+prompt_text = "Open shipping container"
+max_range = 5.0
+grid_width = 16
+grid_height = 12
+shipping_visual = true

@@ -5,7 +5,7 @@
 **Repo:** https://github.com/idlespoon/industrius-nature  
 **Branch:** `master`  
 **HEAD before this build:** `5da2173` — inventory and production UI  
-**Current build:** 0.0.7a compact inventory and crafting windows
+**Current build:** 0.0.8 external multiplayer client distribution. Local and LAN export checks passed. A second computer on another network was not tested.
 
 Use this document to advise on the next milestone. Keep recommendations server-authoritative.
 
@@ -13,7 +13,7 @@ Use this document to advise on the next milestone. Keep recommendations server-a
 
 Spawn with a development character token, gather, refine in the furnace, manufacture on the workbench and fabricator, transfer outputs, assemble an industrial generator, and deliver it to the shared generator project. Combat, inventory, trade, XP, audio, icons, and JSON persistence remain in place.
 
-Tab opens the bag from gameplay and closes whichever inventory panel is active. Esc closes that panel before releasing the mouse. Inventory and station screens are floating windows, so the world stays visible around them. The inventory header shows carry weight, slot capacity, and credits. Selecting or hovering an item shows its name, category, quantity, weight, and size. Station interaction opens one grid interface: player bag, station input and output, recipe filter, missing ingredients, and queue. Narrow windows switch that station panel to Bag, Station, and Recipes tabs. Click, drag, and Shift-click move items. Compatible stacks merge before a new cell is allocated. Transfers stay server-authoritative and use request ids. The canvas reference stays 960x540 and scales to the window. `--ui-scale` adjusts `content_scale_factor`. Items have no carry-weight cap, so capacity is the 8x10 bag. Heavy goods such as ores, ingots, stone, and the axe occupy 2x2 cells, the pickaxe occupies 2x3, and the blade occupies 1x3. Dragging an item previews its footprint on the cell under the cursor.
+Tab opens the bag from gameplay and closes whichever inventory panel is active. Esc closes that panel before releasing the mouse. Inventory and station screens are floating windows, so the world stays visible around them. The inventory header shows carry weight, slot capacity, and credits. Selecting or hovering an item shows its name, category, quantity, weight, and size. Station interaction opens one grid interface: player bag, station input and output, recipe filter, missing ingredients, and queue. Narrow windows switch that station panel to Bag, Station, and Recipes tabs. Click, drag, and Shift-click move items. Compatible stacks merge before a new cell is allocated. Transfers stay server-authoritative and use request ids. The canvas reference stays 960x540 and scales to the window. `--ui-scale` adjusts `content_scale_factor`. Items have no carry-weight cap, so capacity is the 8x10 bag. Item footprints stay within 5x5 and follow each item's bulk, from 1x1 fasteners and charcoal, through 2x2 ores and 3x1 planks, up to a 4x3 generator housing and a 5x4 industrial generator. A shipping container at the east edge of the range holds one of every item on a 16x12 grid. Every catalog item, including charcoal, copper ingot, and the fabricator components, has a bound icon. Dragging an item previews its footprint on the cell under the cursor.
 
 ## Architecture
 

@@ -67,6 +67,7 @@ func shutdown_server() -> void:
 	if not _booted:
 		return
 	save_all(true)
+	print("Persist: shutdown saved characters and world")
 	if _store:
 		_store.close()
 	_store = null
@@ -111,6 +112,8 @@ func is_character_online(character_id: String) -> bool:
 func claim_character(character_id: String, dev_token: String) -> void:
 	if not multiplayer.is_server() or not _booted:
 		return
+	if not Session.allow_dev_auth:
+		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	var result := _claim_for_peer(peer_id, character_id, dev_token)
 	claim_result.rpc_id(peer_id, result.ok, result.reason, result.character_id)
@@ -126,6 +129,63 @@ func claim_result(ok: bool, reason: String, character_id: String) -> void:
 
 func claim_for_peer_local(peer_id: int, character_id: String, dev_token: String) -> Dictionary:
 	return _claim_for_peer(peer_id, character_id, dev_token)
+
+
+func claim_playtest(peer_id: int, display_name: String, credential: String) -> Dictionary:
+	if peer_id <= 1:
+		return {"ok": false, "reason": "bad_peer", "character_id": "", "credential": ""}
+	if _peer_character.has(peer_id):
+		return {"ok": false, "reason": "already_claimed", "character_id": str(_peer_character[peer_id]), "credential": ""}
+	var token := credential.strip_edges()
+	if not token.is_empty() and not Session.validate_credential(token).is_empty():
+		return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+	if not token.is_empty():
+		var fingerprint := _token_fingerprint(token)
+		var account: Dictionary = _store.get_document("accounts", fingerprint)
+		if account.is_empty():
+			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+		var owned := str(account.get("character_id", ""))
+		if owned.is_empty():
+			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+		if _character_peer.has(owned):
+			return {"ok": false, "reason": "character_online", "character_id": owned, "credential": ""}
+		_peer_character[peer_id] = owned
+		_character_peer[owned] = peer_id
+		if not display_name.strip_edges().is_empty():
+			account["display_name"] = display_name.strip_edges()
+			_store.put_document("accounts", fingerprint, account)
+		return {"ok": true, "reason": "ok", "character_id": owned, "credential": ""}
+	var base := _sanitize_id(display_name)
+	if base.is_empty():
+		return {"ok": false, "reason": "bad_name", "character_id": "", "credential": ""}
+	var cid := base
+	var guard := 0
+	while (not _store.get_document("characters", cid).is_empty() or _character_peer.has(cid) or not _fingerprint_owns_character(cid).is_empty()) and guard < 8:
+		cid = "%s_%s" % [base.substr(0, 24), _random_suffix()]
+		guard += 1
+	if not _store.get_document("characters", cid).is_empty() or _character_peer.has(cid) or not _fingerprint_owns_character(cid).is_empty():
+		return {"ok": false, "reason": "character_taken", "character_id": "", "credential": ""}
+	var issued := _random_credential()
+	var issued_print := _token_fingerprint(issued)
+	_store.put_document("accounts", issued_print, {
+		"character_id": cid,
+		"display_name": display_name.strip_edges(),
+		"created_unix": Time.get_unix_time_from_system(),
+		"dev_auth": false,
+	})
+	_peer_character[peer_id] = cid
+	_character_peer[cid] = peer_id
+	return {"ok": true, "reason": "ok", "character_id": cid, "credential": issued}
+
+
+func _random_credential() -> String:
+	var crypto := Crypto.new()
+	return crypto.generate_random_bytes(16).hex_encode()
+
+
+func _random_suffix() -> String:
+	var crypto := Crypto.new()
+	return crypto.generate_random_bytes(3).hex_encode()
 
 
 func _claim_for_peer(peer_id: int, character_id: String, dev_token: String) -> Dictionary:
