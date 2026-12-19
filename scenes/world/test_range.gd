@@ -34,6 +34,7 @@ const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
 const SHIPPING_AT := Vector3(13.5, 0.0, 11.5)
 const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
 const ENEMY_SCRIPT := preload("res://scenes/enemies/enemy.gd")
+const MapBuilder = preload("res://scenes/world/map_builder.gd")
 const _RESOURCES: Array[Dictionary] = [
 	{"id": "tree", "at": Vector3(-5, 0, 6)},
 	{"id": "tree", "at": Vector3(6, 0, 8)},
@@ -41,6 +42,12 @@ const _RESOURCES: Array[Dictionary] = [
 	{"id": "iron_deposit", "at": Vector3(-8, 0, 4)},
 	{"id": "copper_deposit", "at": Vector3(9, 0, -2)},
 	{"id": "scrap_pile", "at": Vector3(3, 0, 6)},
+	{"id": "tree", "at": Vector3(-22, 0, 10)},
+	{"id": "tree", "at": Vector3(20, 0, -14)},
+	{"id": "rock", "at": Vector3(18, 0, 16)},
+	{"id": "iron_deposit", "at": Vector3(-26, 0, -12)},
+	{"id": "copper_deposit", "at": Vector3(28, 0, 8)},
+	{"id": "scrap_pile", "at": Vector3(12, 0, 28)},
 ]
 const _LOOT: Array[Dictionary] = [
 	{"def_id": "wood_plank", "qty": 2, "at": Vector3(-1.2, 0.0, 4.2)},
@@ -53,22 +60,7 @@ const _CRATES: Array[Dictionary] = [
 	{"at": Vector3(8.4, 0.6, 5.5), "size": Vector3(1.2, 1.2, 1.2)},
 ]
 
-const _PROPS: Array[Dictionary] = [
-	{"path": "res://art/props/tree_default.glb", "at": Vector3(12, 0, 4), "scale": 2.2},
-	{"path": "res://art/props/tree_pine.glb", "at": Vector3(14, 0, -3), "scale": 2.4},
-	{"path": "res://art/props/tree_oak.glb", "at": Vector3(-11, 0, 2), "scale": 2.2},
-	{"path": "res://art/props/tree_default.glb", "at": Vector3(-13, 0, -8), "scale": 2.0},
-	{"path": "res://art/props/tree_pine.glb", "at": Vector3(11, 0, -12), "scale": 2.6},
-	{"path": "res://art/props/rock_large.glb", "at": Vector3(9, 0, 7), "scale": 1.6},
-	{"path": "res://art/props/rock_small.glb", "at": Vector3(-8, 0, 8), "scale": 1.4},
-	{"path": "res://art/props/survival/tent.glb", "at": Vector3(-9, 0, -9), "scale": 4.0},
-	{"path": "res://art/props/survival/campfire.glb", "at": Vector3(-7, 0, -7.5), "scale": 4.0},
-	{"path": "res://art/props/survival/chest.glb", "at": Vector3(-8.2, 0, -6.4), "scale": 4.0},
-	{"path": "res://art/props/survival/barrel.glb", "at": Vector3(-6.2, 0, -8.4), "scale": 4.0},
-	{"path": "res://art/props/survival/box.glb", "at": Vector3(-6.0, 0, -6.6), "scale": 4.0},
-	{"path": "res://art/props/survival/fence.glb", "at": Vector3(-11, 0, -6), "scale": 4.0},
-	{"path": "res://art/props/factory/machine.glb", "at": Vector3(13, 0, -9), "scale": 3.0},
-]
+const _PROPS: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -477,30 +469,25 @@ func _finish_inv_probe(ok: bool, detail: String) -> void:
 
 
 func _dress_range() -> void:
-	var dressing := Node3D.new()
-	dressing.name = "Dressing"
-	add_child(dressing)
-	for spec: Dictionary in _PROPS:
-		var packed := load(str(spec.path)) as PackedScene
-		if packed == null:
-			push_error("Missing prop %s" % str(spec.path))
-			continue
-		var prop := packed.instantiate()
-		prop.position = spec.at
-		var prop_scale := float(spec.scale)
-		prop.scale = Vector3.ONE * prop_scale
-		dressing.add_child(prop)
+	MapBuilder.dress(self)
 
 
 func _build_solids() -> void:
 	var solids := Node3D.new()
 	solids.name = "Solids"
 	add_child(solids)
-	solids.add_child(_solid_box("LaneWall", LANE_WALL_AT, LANE_WALL_SIZE, Color(0.42, 0.3, 0.18)))
+	var wall := _solid_box("LaneWall", LANE_WALL_AT, LANE_WALL_SIZE, Color(0.42, 0.3, 0.18))
+	_hide_box_mesh(wall)
+	_attach_model(wall, "res://art/world/building/wall.glb", 3.4)
+	solids.add_child(wall)
 	var crate_index := 0
 	for spec: Dictionary in _CRATES:
 		crate_index += 1
-		solids.add_child(_solid_box("Crate%d" % crate_index, spec.at, spec.size, Color(0.5, 0.34, 0.16)))
+		var crate := _solid_box("Crate%d" % crate_index, spec.at, spec.size, Color(0.5, 0.34, 0.16))
+		_hide_box_mesh(crate)
+		var crate_path := "res://art/props/survival/chest.glb" if crate_index == 2 else "res://art/props/survival/barrel.glb"
+		_attach_model(crate, crate_path, 1.2)
+		solids.add_child(crate)
 
 
 func _build_switch() -> void:
@@ -721,13 +708,13 @@ func _build_enemies() -> void:
 	var wildlife := CharacterBody3D.new()
 	wildlife.set_script(ENEMY_SCRIPT)
 	wildlife.kind = 0
-	wildlife.position = Vector3(-3, 0.15, 8)
+	wildlife.position = Vector3(-4, 0.15, 30)
 	wildlife.name = "Wildlife"
 	host.add_child(wildlife)
 	var scav := CharacterBody3D.new()
 	scav.set_script(ENEMY_SCRIPT)
 	scav.kind = 1
-	scav.position = Vector3(8, 0.15, -6)
+	scav.position = Vector3(8, 0.15, 32)
 	scav.name = "Scavenger"
 	host.add_child(scav)
 
@@ -753,3 +740,18 @@ func _solid_box(node_name: String, at: Vector3, box_size: Vector3, color: Color)
 	mesh.material_override = material
 	body.add_child(mesh)
 	return body
+
+
+func _hide_box_mesh(body: StaticBody3D) -> void:
+	for child in body.get_children():
+		if child is MeshInstance3D:
+			child.visible = false
+
+
+func _attach_model(body: StaticBody3D, path: String, model_scale: float) -> void:
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return
+	var visual := packed.instantiate() as Node3D
+	visual.scale = Vector3.ONE * model_scale
+	body.add_child(visual)

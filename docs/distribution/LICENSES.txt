@@ -1,4 +1,4 @@
-Industrius Nature 0.0.8 licenses and attribution
+Industrius Nature 0.0.9a licenses and attribution
 
 Game code and original project content
 Copyright Industrius Nature. Distributed for invited playtesting.

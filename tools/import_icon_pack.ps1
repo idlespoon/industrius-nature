@@ -192,6 +192,20 @@ $gameMaps = @{
   'tool.primitive_pickaxe' = @{ cat = 'tools'; match = 'Icon_Pickaxe_LP.png' }
   'weapon.basic_melee' = @{ cat = 'weapons'; match = 'Icon_Sword_LP.png' }
   'weapon.basic_firearm' = @{ cat = 'weapons'; match = 'Icon_Pistol_LP.png' }
+  'tool.iron_axe' = @{ cat = 'tools'; match = 'Icon_Axe_LP.png' }
+  'tool.steel_axe' = @{ cat = 'tools'; match = 'Icon_Axe_LP.png' }
+  'tool.iron_pickaxe' = @{ cat = 'tools'; match = 'Icon_Pickaxe_LP.png' }
+  'tool.steel_pickaxe' = @{ cat = 'tools'; match = 'Icon_Pickaxe_LP.png' }
+  'tool.iron_hammer' = @{ cat = 'tools'; match = 'Icon_Hammer_LP.png' }
+  'weapon.combat_knife' = @{ cat = 'weapons'; match = 'Icon_Knife_LP.png' }
+  'weapon.iron_blade' = @{ cat = 'weapons'; match = 'Icon_Sword_Pirate_LP.png' }
+  'weapon.nail_bat' = @{ cat = 'weapons'; match = 'Icon_Baseball_Bat_Nails_LP.png' }
+  'weapon.hunting_bow' = @{ cat = 'weapons'; match = 'Icon_Bow_LP.png' }
+  'weapon.hunting_rifle' = @{ cat = 'weapons'; match = 'Icon_Rifle_Old_LP.png' }
+  'weapon.pump_shotgun' = @{ cat = 'weapons'; match = 'Icon_Shotgun_Old_LP.png' }
+  'item.arrow' = @{ cat = 'weapons'; match = 'Icon_Arrow_LP.png' }
+  'item.ammo_rifle' = @{ cat = 'weapons'; match = 'Icon_Ammo_Box_LP.png' }
+  'item.ammo_shell' = @{ cat = 'weapons'; match = 'Icon_Shotgun_Shells_LP.png' }
   'item.ammo_ball' = @{ cat = 'weapons'; match = 'Icon_Pistol_Bullets_LP.png' }
   'item.wildlife_hide' = @{ cat = 'materials'; match = 'Icon_Leather_LP.png' }
   'item.scavenger_parts' = @{ cat = 'materials'; match = 'Icon_Bolts_LP.png' }

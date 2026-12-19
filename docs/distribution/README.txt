@@ -1,4 +1,4 @@
-Industrius Nature 0.0.8
+Industrius Nature 0.0.9a
 Windows client
 
 This package is the game client. It does not include the Godot editor, project source, or developer tools.
@@ -14,10 +14,11 @@ This package is the game client. It does not include the Godot editor, project s
 New character clears the saved credential on this computer. Use it only when you want a fresh character.
 
 Controls
-WASD moves. Shift sprints. Space jumps. The mouse looks. Esc releases the mouse, and Esc again closes an open panel first.
+WASD jogs. Ctrl walks. Shift sprints. C crouches. Z prones. Space jumps, and holding Space against a wall climbs. The mouse looks. Alt frees the cursor. Esc closes an open panel first, then opens the in-game menu.
 E uses a station, crate, shipping container, or the generator project.
-Tab opens or closes the inventory. T starts a trade. LMB attacks. R reloads. 1-5 equip the hotbar.
+Tab opens or closes the inventory. T opens chat. Y starts a trade. V is push-to-talk. LMB attacks. R reloads. 1-5 equip the hotbar.
 In an inventory or station window, click a stack and click a destination cell. Shift-click quick-transfers. R rotates the held item.
+The main menu and the Esc menu both choose a character model and skin. Peer numbers stay above each player.
 
 The server decides movement, inventory, combat, crafting, production, currency, and saves. A short delay on remote movement is expected.
 

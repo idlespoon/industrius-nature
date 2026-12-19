@@ -22,6 +22,8 @@ func _ready() -> void:
 	if _mesh != null:
 		_material = StandardMaterial3D.new()
 		_mesh.material_override = _material
+		_mesh.visible = false
+	_spawn_model()
 	_reset_from_def()
 
 
@@ -131,6 +133,33 @@ func _respawn() -> void:
 	_sync_state()
 	if Persist:
 		Persist.mark_world_dirty()
+
+
+func _spawn_model() -> void:
+	var path := "res://art/world/tree_default.glb"
+	var model_scale := 2.2
+	match resource_id:
+		"rock":
+			path = "res://art/world/rock_largeA.glb"
+			model_scale = 1.8
+		"iron_deposit", "copper_deposit":
+			path = "res://art/world/cliff_blockHalf_rock.glb"
+			model_scale = 1.6
+		"scrap_pile":
+			path = "res://art/props/survival/barrel.glb"
+			model_scale = 1.3
+		_:
+			path = "res://art/props/tree_default.glb" if ResourceLoader.exists("res://art/props/tree_default.glb") else path
+			model_scale = 2.2
+	var packed := load(path) as PackedScene
+	if packed == null:
+		if _mesh:
+			_mesh.visible = true
+		return
+	var model := packed.instantiate() as Node3D
+	model.name = "Model"
+	model.scale = Vector3.ONE * model_scale
+	add_child(model)
 
 
 func _reset_from_def() -> void:

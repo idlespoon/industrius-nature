@@ -36,10 +36,14 @@ func set_ready(peer_id: int, value: bool) -> void:
 func set_credits(peer_id: int, amount: int) -> void:
 	amount = maxi(0, amount)
 	if peer_id == peer_a:
+		if credits_a == amount:
+			return
 		credits_a = amount
 		ready_a = false
 		ready_b = false
 	elif peer_id == peer_b:
+		if credits_b == amount:
+			return
 		credits_b = amount
 		ready_a = false
 		ready_b = false
@@ -50,10 +54,14 @@ func set_offer(peer_id: int, uids: Array) -> void:
 	for uid in uids:
 		cleaned.append(str(uid))
 	if peer_id == peer_a:
+		if offer_a == cleaned:
+			return
 		offer_a = cleaned
 		ready_a = false
 		ready_b = false
 	elif peer_id == peer_b:
+		if offer_b == cleaned:
+			return
 		offer_b = cleaned
 		ready_a = false
 		ready_b = false

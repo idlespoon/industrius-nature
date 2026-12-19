@@ -25,6 +25,8 @@ var report_path := ""
 var character_id := ""
 var dev_token := ""
 var display_name := ""
+var model_id := "medium"
+var skin_id := ""
 var credential := ""
 var playtest_join := false
 var connect_deadline := 0.0
@@ -207,6 +209,9 @@ func _ready() -> void:
 	_bind_key("move_right", KEY_D)
 	_bind_key("jump", KEY_SPACE)
 	_bind_key("sprint", KEY_SHIFT)
+	_bind_key("walk", KEY_CTRL)
+	_bind_key("crouch", KEY_C)
+	_bind_key("prone", KEY_Z)
 	_bind_key("interact", KEY_E)
 	_bind_key("inventory", KEY_TAB)
 	_bind_key("inventory_rotate", KEY_R)
@@ -214,7 +219,10 @@ func _ready() -> void:
 	_bind_key("inventory_sort", KEY_Z)
 	_bind_key("inventory_transfer", KEY_F)
 	_bind_key("inventory_split", KEY_X)
-	_bind_key("trade", KEY_T)
+	_bind_key("trade", KEY_Y)
+	_bind_key("chat", KEY_T)
+	_bind_key("voice", KEY_V)
+	_bind_key("free_cursor", KEY_ALT)
 	_bind_key("hotbar_1", KEY_1)
 	_bind_key("hotbar_2", KEY_2)
 	_bind_key("hotbar_3", KEY_3)
@@ -223,7 +231,6 @@ func _ready() -> void:
 	_bind_key("hotbar_6", KEY_6)
 	# Combat: LMB attack, R reload (inventory rotate still uses R while bag is open).
 	_bind_mouse("attack", MOUSE_BUTTON_LEFT)
-	_bind_key("attack", KEY_V) # fallback
 	_bind_key("reload", KEY_R)
 	_bind_key("build", KEY_B)
 	_bind_key("equip", KEY_G)
@@ -340,6 +347,8 @@ func load_client_settings() -> void:
 		port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
 	if not name_explicit:
 		display_name = str(cfg.get_value("client", "display_name", display_name))
+	model_id = str(cfg.get_value("client", "model_id", model_id))
+	skin_id = str(cfg.get_value("client", "skin_id", skin_id))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
 
@@ -350,6 +359,8 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "address", address)
 	cfg.set_value("client", "port", port)
 	cfg.set_value("client", "display_name", display_name)
+	cfg.set_value("client", "model_id", model_id)
+	cfg.set_value("client", "skin_id", skin_id)
 	cfg.set_value("identity", "character_id", character_id)
 	cfg.set_value("identity", "credential", credential)
 	cfg.save(settings_path())

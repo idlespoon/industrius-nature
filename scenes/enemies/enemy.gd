@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const CharacterVisual = preload("res://scenes/player/character_visual.gd")
+
 enum Kind { WILDLIFE, SCAVENGER }
 
 @export var kind := Kind.WILDLIFE
@@ -10,6 +12,7 @@ enum Kind { WILDLIFE, SCAVENGER }
 @export var aggro_range := 10.0
 @export var leash_range := 18.0
 @export var loot_table_id := "wildlife"
+@export var locomotion := 0
 
 var health: Health
 var state := "idle"
@@ -18,7 +21,8 @@ var _origin := Vector3.ZERO
 var _attack_cd := 0.0
 var _patrol_t := 0.0
 var _patrol_dir := Vector3.FORWARD
-var _mesh: MeshInstance3D
+var _anim: AnimationPlayer
+var _visual: Node3D
 
 
 func _ready() -> void:
@@ -36,15 +40,12 @@ func _ready() -> void:
 		health.setup(45.0, 0.0)
 		loot_table_id = "wildlife"
 	health.died.connect(_on_died)
-	_mesh = MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.7, 1.4, 0.7)
-	_mesh.mesh = box
-	_mesh.position.y = 0.7
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.2, 0.15) if kind == Kind.WILDLIFE else Color(0.25, 0.35, 0.45)
-	_mesh.material_override = mat
-	add_child(_mesh)
+	_visual = Node3D.new()
+	_visual.name = "Visual"
+	add_child(_visual)
+	var model_id := "feminine" if kind == Kind.WILDLIFE else "medium"
+	var skin_id := "zombie_f" if kind == Kind.WILDLIFE else "zombie"
+	_anim = CharacterVisual.rebuild(self, model_id, skin_id)
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
@@ -57,12 +58,16 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server() or not health.alive:
-		return
-	_attack_cd = maxf(0.0, _attack_cd - delta)
-	_update_ai(delta)
-	move_and_slide()
-	sync_enemy.rpc(global_position, state, health.current, health.alive)
+	if multiplayer.is_server() and health.alive:
+		_attack_cd = maxf(0.0, _attack_cd - delta)
+		_update_ai(delta)
+		move_and_slide()
+		var moving := Vector2(velocity.x, velocity.z).length() > 0.3
+		locomotion = 3 if state == "chase" else (1 if moving else 0)
+		if state == "attack":
+			locomotion = 0
+		sync_enemy.rpc(global_position, state, health.current, health.alive, locomotion, _visual.rotation.y if _visual else 0.0)
+	_animate()
 
 
 func _update_ai(delta: float) -> void:
@@ -94,12 +99,16 @@ func _update_ai(delta: float) -> void:
 			velocity = _patrol_dir * move_speed * 0.6
 			if global_position.distance_to(_origin) > 6.0:
 				_patrol_dir = (_origin - global_position).normalized()
+			_face(velocity)
 		"chase":
 			var to_t := (_target.global_position - global_position)
 			to_t.y = 0.0
 			velocity = to_t.normalized() * move_speed
+			_face(velocity)
 		"attack":
 			velocity = Vector3.ZERO
+			if _target:
+				_face(_target.global_position - global_position)
 			if _attack_cd <= 0.0 and _target:
 				_attack_cd = attack_cooldown
 				if _target.has_method("server_receive_damage"):
@@ -121,6 +130,7 @@ func server_receive_damage(amount: float, source_peer: int) -> void:
 func _on_died() -> void:
 	state = "dead"
 	velocity = Vector3.ZERO
+	locomotion = 0
 	AudioHooks.play("weapon_hit", global_position)
 	var table: LootTable = GameData.get_loot(loot_table_id)
 	if table:
@@ -128,11 +138,12 @@ func _on_died() -> void:
 		for drop in table.roll():
 			if spawner and spawner.has_method("spawn_item"):
 				spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5)))
-	# Award XP to nearest player.
 	var killer := _nearest_player()
 	if killer and killer.has_method("server_add_xp"):
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
-	sync_enemy.rpc(global_position, state, 0.0, false)
+	sync_enemy.rpc(global_position, state, 0.0, false, 0, 0.0)
+	if _anim and _anim.has_animation("death"):
+		_anim.play("death")
 	await get_tree().create_timer(1.0).timeout
 	queue_free()
 
@@ -152,12 +163,35 @@ func _nearest_player() -> Node3D:
 	return best
 
 
+func _face(direction: Vector3) -> void:
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length() < 0.05 or _visual == null:
+		return
+	_visual.rotation.y = atan2(flat.x, flat.z)
+
+
+func _animate() -> void:
+	if _anim == null:
+		return
+	if state == "dead":
+		CharacterVisual.play_locomotion(_anim, 0, "death")
+		return
+	if state == "attack":
+		CharacterVisual.play_locomotion(_anim, 0, "punch" if kind == Kind.WILDLIFE else "attack")
+		return
+	CharacterVisual.play_locomotion(_anim, locomotion)
+
+
 @rpc("authority", "reliable", "call_local")
-func sync_enemy(pos: Vector3, new_state: String, hp: float, is_alive: bool) -> void:
+func sync_enemy(pos: Vector3, new_state: String, hp: float, is_alive: bool, loco: int = 0, yaw: float = 0.0) -> void:
 	if not multiplayer.is_server():
 		global_position = pos
+		if _visual:
+			_visual.rotation.y = yaw
 	state = new_state
+	locomotion = loco
 	if health:
 		health.current = hp
 		health.alive = is_alive
 	visible = is_alive or state != "dead"
+	_animate()

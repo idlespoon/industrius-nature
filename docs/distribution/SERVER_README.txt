@@ -1,4 +1,4 @@
-Industrius Nature 0.0.8 dedicated server
+Industrius Nature 0.0.9a dedicated server
 
 This package runs the authoritative server. It does not need the game client window.
 

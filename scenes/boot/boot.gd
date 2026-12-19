@@ -6,6 +6,8 @@ var _status: Label
 var _address: LineEdit
 var _port: LineEdit
 var _name: LineEdit
+var _model: OptionButton
+var _skin: OptionButton
 var _connect: Button
 var _waiting := false
 
@@ -88,6 +90,23 @@ func _build_ui(show_form: bool) -> void:
 		_name = LineEdit.new()
 		_name.text = Session.display_name
 		box.add_child(_name)
+		box.add_child(_label("Character model"))
+		_model = OptionButton.new()
+		var catalog := load("res://game/character_catalog.gd")
+		for model_id in catalog.model_ids():
+			_model.add_item(str(catalog.MODEL_LABELS[model_id]))
+			_model.set_item_metadata(_model.item_count - 1, model_id)
+			if str(model_id) == Session.model_id:
+				_model.select(_model.item_count - 1)
+		box.add_child(_model)
+		box.add_child(_label("Character skin"))
+		_skin = OptionButton.new()
+		for skin_id in catalog.PLAYER_SKINS:
+			_skin.add_item(str(catalog.SKIN_LABELS[skin_id]))
+			_skin.set_item_metadata(_skin.item_count - 1, skin_id)
+			if str(skin_id) == Session.skin_id:
+				_skin.select(_skin.item_count - 1)
+		box.add_child(_skin)
 		_connect = Button.new()
 		_connect.text = "Connect"
 		_connect.pressed.connect(_on_connect_pressed)
@@ -150,6 +169,10 @@ func _on_connect_pressed() -> void:
 	Session.address = _address.text.strip_edges()
 	Session.port = int(_port.text.strip_edges())
 	Session.display_name = _name.text.strip_edges()
+	if _model:
+		Session.model_id = str(_model.get_item_metadata(_model.selected))
+	if _skin:
+		Session.skin_id = str(_skin.get_item_metadata(_skin.selected))
 	Session.playtest_join = true
 	Session.save_client_settings()
 	_status.text = "Connecting..."

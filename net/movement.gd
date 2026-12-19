@@ -1,11 +1,35 @@
 extends RefCounted
 
-const WALK_SPEED := 5.0
-const SPRINT_SPEED := 8.0
-const ACCEL := 24.0
-const JUMP_SPEED := 4.8
-const GRAVITY := 19.6
+const WALK_SPEED := 3.6
+const JOG_SPEED := 5.8
+const SPRINT_SPEED := 9.6
+const CROUCH_SPEED := 2.5
+const PRONE_SPEED := 1.3
+const CLIMB_SPEED := 3.6
+const ACCEL := 78.0
+const JUMP_SPEED := 6.6
+const JUMP_HOLD_SPEED := 10.4
+const JUMP_CUT := 2.6
+const GRAVITY := 22.0
 const MAX_DELTA := 0.05
+
+const GAIT_WALK := 0
+const GAIT_JOG := 1
+const GAIT_SPRINT := 2
+
+const STANCE_STAND := 0
+const STANCE_CROUCH := 1
+const STANCE_PRONE := 2
+
+const LOCO_IDLE := 0
+const LOCO_JOG := 1
+const LOCO_AIR := 2
+const LOCO_SPRINT := 3
+const LOCO_WALK := 4
+const LOCO_CROUCH := 5
+const LOCO_PRONE := 6
+const LOCO_CLIMB := 7
+
 
 static func allows_sender(sender_id: int, owner_peer_id: int) -> bool:
 	return sender_id > 1 and sender_id == owner_peer_id
@@ -27,13 +51,21 @@ static func step(
 	jump: bool,
 	sprint: bool,
 	grounded: bool,
-	delta: float
+	delta: float,
+	gait: int = GAIT_JOG,
+	stance: int = STANCE_STAND,
+	jump_held: bool = false,
+	climb: bool = false
 ) -> Dictionary:
 	var dt := 0.0 if not is_finite(delta) else clampf(delta, 0.0, MAX_DELTA)
 	var safe_yaw := 0.0 if not is_finite(yaw) else wrapf(yaw, -PI, PI)
 	var clamped := clamp_wish(wish.x, wish.y)
 	var direction := Basis(Vector3.UP, safe_yaw) * Vector3(clamped.x, 0.0, clamped.y)
-	var max_speed := SPRINT_SPEED if sprint else WALK_SPEED
+	var safe_gait := gait
+	if sprint:
+		safe_gait = GAIT_SPRINT
+	var safe_stance := clampi(stance, STANCE_STAND, STANCE_PRONE)
+	var max_speed := _speed_for(safe_gait, safe_stance)
 	var desired := direction * max_speed
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	if not horizontal.is_finite():
@@ -45,20 +77,55 @@ static func step(
 	var vertical := velocity.y
 	if not is_finite(vertical):
 		vertical = 0.0
-	if grounded:
-		vertical = JUMP_SPEED if jump else -1.0
+	var climbing := climb and safe_stance == STANCE_STAND
+	if climbing:
+		vertical = CLIMB_SPEED if jump or jump_held or clamped.y < -0.1 else 0.0
+		horizontal *= 0.35
+	elif grounded:
+		if jump and safe_stance == STANCE_STAND:
+			vertical = JUMP_SPEED
+		elif jump and safe_stance == STANCE_CROUCH:
+			vertical = JUMP_SPEED * 0.55
+		else:
+			vertical = -1.0
 	else:
+		if jump_held and vertical > 0.0 and vertical < JUMP_HOLD_SPEED and safe_stance == STANCE_STAND:
+			vertical = minf(JUMP_HOLD_SPEED, vertical + 22.0 * dt)
+		elif not jump_held and vertical > JUMP_CUT:
+			vertical = JUMP_CUT
 		vertical = maxf(vertical - GRAVITY * dt, -40.0)
 	var speed := Vector2(horizontal.x, horizontal.z).length()
-	var locomotion := 0
-	if not grounded:
-		locomotion = 2
-	elif speed > 0.3 and sprint:
-		locomotion = 3
+	var locomotion := LOCO_IDLE
+	if climbing:
+		locomotion = LOCO_CLIMB
+	elif not grounded:
+		locomotion = LOCO_AIR
+	elif safe_stance == STANCE_PRONE:
+		locomotion = LOCO_PRONE
+	elif safe_stance == STANCE_CROUCH:
+		locomotion = LOCO_CROUCH
+	elif speed > 0.3 and safe_gait == GAIT_SPRINT:
+		locomotion = LOCO_SPRINT
+	elif speed > 0.3 and safe_gait == GAIT_WALK:
+		locomotion = LOCO_WALK
 	elif speed > 0.3:
-		locomotion = 1
+		locomotion = LOCO_JOG
 	return {
 		"velocity": Vector3(horizontal.x, vertical, horizontal.z),
 		"yaw": safe_yaw,
 		"locomotion": locomotion,
+		"gait": safe_gait,
+		"stance": safe_stance,
 	}
+
+
+static func _speed_for(gait: int, stance: int) -> float:
+	if stance == STANCE_PRONE:
+		return PRONE_SPEED
+	if stance == STANCE_CROUCH:
+		return CROUCH_SPEED
+	if gait == GAIT_SPRINT:
+		return SPRINT_SPEED
+	if gait == GAIT_WALK:
+		return WALK_SPEED
+	return JOG_SPEED

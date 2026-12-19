@@ -125,6 +125,7 @@ func open_trade(data: Dictionary, local_peer: int) -> void:
 
 func refresh(data: Dictionary, local_peer: int) -> void:
 	_trade = data.duplicate(true)
+	_trade["local_peer"] = local_peer
 	_mode = "trade"
 	var peer_a := int(data.get("peer_a", 0))
 	var mine_items: Array = data.get("items_a", []) if local_peer == peer_a else data.get("items_b", [])
@@ -159,7 +160,12 @@ func close_trade() -> void:
 
 
 func _on_ready_pressed() -> void:
-	credits_changed.emit(maxi(0, int(_credits_edit.text)))
+	var amount := maxi(0, int(_credits_edit.text))
+	var peer_a := int(_trade.get("peer_a", 0))
+	var local_peer := int(_trade.get("local_peer", 0))
+	var current := int(_trade.get("credits_a", 0) if local_peer == peer_a else _trade.get("credits_b", 0))
+	if amount != current:
+		credits_changed.emit(amount)
 	ready_pressed.emit()
 
 

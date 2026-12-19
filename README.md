@@ -2,6 +2,8 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
+Build 0.0.9a improves character movement, combat presentation, social tools, and the test range. WASD jogs, Ctrl walks, Shift sprints, C crouches, Z prones, and holding Space against a wall climbs. Jump height rises while Space stays held. Esc opens the in-game menu, Alt frees the cursor, T opens chat, V is push-to-talk, and Y starts a trade. Peer numbers stay above each player. The Esc menu and the main menu both choose a character model and skin.
+
 Build 0.0.9 adds modular construction and the Industrial Outpost settlement project. Press B to enter construction mode, aim the preview, R rotates, the mouse wheel cycles pieces, 1-6 choose a category, left-click requests placement, and Esc leaves build mode. H repairs a focused structure, X dismantles it, P cycles permission, and L locks a door.
 
 Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
@@ -35,7 +37,7 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $godot --path $project -- --client --character bravo --dev-token dev-bravo --window-x 700 --window-y 40
 ```
 
-WASD moves, Shift sprints, Space jumps, E uses a station, crate, or the generator project, Tab opens or closes the inventory and also closes an open station, crate, or trade panel, T trades, LMB attacks, R reloads, 1-5 equip the hotbar, the mouse looks, and Esc closes an open panel before it releases the mouse.
+WASD jogs, Ctrl walks, Shift sprints, C crouches, Z prones, Space jumps and climbs, E uses a station, crate, or the generator project, Tab opens or closes the inventory and also closes an open station, crate, or trade panel, T chats, Y trades, V talks, LMB attacks, R reloads, 1-5 equip the hotbar, the mouse looks, Alt frees the cursor, and Esc closes an open panel before it opens the in-game menu.
 
 Manufacturing: open a station with E, move items by selecting a stack and clicking a destination cell, or Shift-click to quick-transfer. Start a recipe from the recipe list. The generator recipe needs level 2. Deliver one industrial generator to the generator project. `--ui-scale` accepts values from 0.75 to 1.5.
 
