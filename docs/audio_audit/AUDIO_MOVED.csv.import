@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b5df77c1py4jo"
+
+[deps]
+
+files=["res://docs/audio_audit/AUDIO_MOVED.to.translation", "res://docs/audio_audit/AUDIO_MOVED.class.translation", "res://docs/audio_audit/AUDIO_MOVED.id.translation", "res://docs/audio_audit/AUDIO_MOVED.pack.translation"]
+
+source_file="res://docs/audio_audit/AUDIO_MOVED.csv"
+dest_files=["res://docs/audio_audit/AUDIO_MOVED.to.translation", "res://docs/audio_audit/AUDIO_MOVED.class.translation", "res://docs/audio_audit/AUDIO_MOVED.id.translation", "res://docs/audio_audit/AUDIO_MOVED.pack.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

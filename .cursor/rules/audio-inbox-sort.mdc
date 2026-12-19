@@ -1,0 +1,17 @@
+---
+description: Sort new staged audio from assets/sounds|music inbox into assets/audio
+globs: assets/audio/**,assets/sounds/**,assets/music/**,tools/sort_audio_inbox.ps1
+alwaysApply: false
+---
+
+# Audio inbox maintenance
+
+When the user adds or mentions new audio under local staging (`assets/sounds/`, `assets/music/`, or `inbox/`):
+
+1. Run `tools/sort_audio_inbox.ps1` (use `-DryRun` first if the batch is large or licensing is unclear).
+2. Read `tools/sort_audio_last_run.txt` and resolve anything in `assets/sounds/inbox/_needs_review/`.
+3. For new **packs**, update `assets/audio/AUDIO_LICENSES.md`; do not assume CC0.
+4. Do not commit full ZIP/7z archives or the entire Sonniss GDC bundle — keep multi-GB sources local only.
+5. Prefer OGG in `assets/audio/`; keep WAV/MP3/FLAC masters in staging when possible.
+
+Do not implement AudioManager / playback in sorting commits unless the user asks for Build 0.0.3b.
