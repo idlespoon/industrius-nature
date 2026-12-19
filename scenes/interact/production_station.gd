@@ -34,6 +34,7 @@ func _ready() -> void:
 		_material = StandardMaterial3D.new()
 		_mesh.material_override = _material
 	_apply_visual()
+	_show_model()
 	if Production:
 		Production.register_station(self)
 
@@ -209,3 +210,17 @@ func _apply_visual() -> void:
 	if active:
 		color = color.lightened(0.25)
 	_material.albedo_color = color
+
+
+func _show_model() -> void:
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.hide_mesh(self)
+	var path := "res://art/props/survival/workbench.glb"
+	var target := Vector3(1.35, 1.05, 1.05)
+	if station_type == "furnace":
+		path = "res://art/props/factory/machine-window.glb"
+		target = Vector3(1.35, 1.45, 1.45)
+	elif station_type == "fabricator":
+		path = "res://art/props/factory/machine.glb"
+		target = Vector3(1.7, 1.45, 1.4)
+	WorldModels.show_fitted(self, path, target)

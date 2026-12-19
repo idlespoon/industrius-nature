@@ -19,6 +19,7 @@ func _ready() -> void:
 		_material = StandardMaterial3D.new()
 		_mesh.material_override = _material
 	_apply_visual()
+	_show_model()
 
 
 func configure(data: Dictionary) -> void:
@@ -104,3 +105,14 @@ func _apply_visual() -> void:
 		return
 	_material.albedo_color = def.color
 	prompt_text = "Pick up %s" % def.display_name
+	_show_model()
+
+
+func _show_model() -> void:
+	var def_id := str(item_data.get("def_id", ""))
+	if def_id.is_empty():
+		return
+	if _mesh:
+		_mesh.visible = false
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_prop(self, WorldModels.item_path(def_id), 0.48)

@@ -27,9 +27,9 @@ func _ready() -> void:
 	if shipping_visual:
 		_build_shipping_visual()
 	elif _mesh != null:
-		_material = StandardMaterial3D.new()
-		_material.albedo_color = Color(0.42, 0.3, 0.18)
-		_mesh.material_override = _material
+		_mesh.visible = false
+		var WorldModels = load("res://game/world_models.gd")
+		WorldModels.show_fitted(self, "res://art/props/survival/chest.glb", Vector3(1.05, 0.82, 0.78))
 
 
 func can_reach(from_position: Vector3) -> bool:
@@ -189,21 +189,10 @@ func _build_shipping_visual() -> void:
 	box.size = Vector3(6.1, 2.6, 2.5)
 	shape.shape = box
 	shape.position = Vector3(0.0, 1.3, 0.0)
-	_add_box("Hull", Vector3(0.0, 1.3, 0.0), Vector3(6.0, 2.5, 2.4), Color(0.7, 0.27, 0.11))
-	_add_box("Roof", Vector3(0.0, 2.6, 0.0), Vector3(6.15, 0.14, 2.55), Color(0.38, 0.14, 0.07))
-	_add_box("Base", Vector3(0.0, 0.08, 0.0), Vector3(6.2, 0.16, 2.55), Color(0.22, 0.12, 0.08))
-	_add_box("DoorLeft", Vector3(-1.45, 1.28, 1.22), Vector3(2.7, 2.15, 0.08), Color(0.55, 0.2, 0.1))
-	_add_box("DoorRight", Vector3(1.45, 1.28, 1.22), Vector3(2.7, 2.15, 0.08), Color(0.48, 0.17, 0.09))
-	_add_box("DoorBar", Vector3(0.0, 1.28, 1.28), Vector3(0.1, 2.15, 0.06), Color(0.18, 0.1, 0.07))
-	for i in 11:
-		var rib_x := -2.5 + float(i) * 0.5
-		_add_box("Rib", Vector3(rib_x, 1.3, -1.22), Vector3(0.08, 2.35, 0.06), Color(0.58, 0.22, 0.1))
-		_add_box("Rib", Vector3(rib_x, 1.3, 1.18), Vector3(0.08, 2.2, 0.05), Color(0.58, 0.22, 0.1))
-	for x in [-2.92, 2.92]:
-		for z in [-1.18, 1.18]:
-			_add_box("Post", Vector3(x, 1.32, z), Vector3(0.18, 2.64, 0.18), Color(0.24, 0.11, 0.07))
-			_add_box("Casting", Vector3(x, 2.52, z), Vector3(0.28, 0.18, 0.28), Color(0.16, 0.16, 0.17))
-			_add_box("Casting", Vector3(x, 0.14, z), Vector3(0.28, 0.18, 0.28), Color(0.16, 0.16, 0.17))
+	if _mesh:
+		_mesh.visible = false
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_fitted(self, "res://art/world/industrial/shipping-container-a.glb", Vector3(6.1, 2.6, 2.5), Vector3.ZERO, 90.0)
 	var label := Label3D.new()
 	label.name = "Label"
 	label.text = "SHIPPING"

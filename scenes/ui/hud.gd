@@ -12,7 +12,7 @@ func _ready() -> void:
 	layer = 15
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	box.position = Vector2(12, 70)
+	box.position = Vector2(12, 128)
 	add_child(box)
 	_hp = Label.new()
 	box.add_child(_hp)
@@ -24,7 +24,7 @@ func _ready() -> void:
 	box.add_child(_ammo)
 	_toast = Label.new()
 	_toast.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_toast.position = Vector2(12, 200)
+	_toast.position = Vector2(12, 230)
 	add_child(_toast)
 	_refresh(100, 100, 1, 0, 100, "", 0, 0)
 

@@ -478,7 +478,7 @@ func _build_solids() -> void:
 	add_child(solids)
 	var wall := _solid_box("LaneWall", LANE_WALL_AT, LANE_WALL_SIZE, Color(0.42, 0.3, 0.18))
 	_hide_box_mesh(wall)
-	_attach_model(wall, "res://art/world/building/wall.glb", 3.4)
+	_tile_lane_wall(wall)
 	solids.add_child(wall)
 	var crate_index := 0
 	for spec: Dictionary in _CRATES:
@@ -486,7 +486,8 @@ func _build_solids() -> void:
 		var crate := _solid_box("Crate%d" % crate_index, spec.at, spec.size, Color(0.5, 0.34, 0.16))
 		_hide_box_mesh(crate)
 		var crate_path := "res://art/props/survival/chest.glb" if crate_index == 2 else "res://art/props/survival/barrel.glb"
-		_attach_model(crate, crate_path, 1.2)
+		var WorldModels = load("res://game/world_models.gd")
+		WorldModels.show_fitted(crate, crate_path, spec.size, Vector3(0.0, -float(spec.at.y), 0.0))
 		solids.add_child(crate)
 
 
@@ -642,16 +643,17 @@ func _build_construction() -> void:
 	crate.prompt_text = "Open project stores"
 	crate.position = Vector3(2.2, 0.0, -3.4)
 	host.add_child(crate)
-	var pad := MeshInstance3D.new()
+	var pad := Node3D.new()
 	pad.name = "SettlementPad"
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(14.0, 0.04, 14.0)
-	pad.mesh = mesh
 	pad.position = Vector3(0.0, 0.02, -10.0)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.34, 0.38, 0.3)
-	pad.material_override = material
 	host.add_child(pad)
+	var floor_scene := load("res://art/world/building/floor.glb") as PackedScene
+	if floor_scene:
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				var tile := floor_scene.instantiate() as Node3D
+				tile.position = Vector3(float(x) * 2.0, 0.0, float(z) * 2.0)
+				pad.add_child(tile)
 
 
 func _build_production() -> void:
@@ -748,10 +750,18 @@ func _hide_box_mesh(body: StaticBody3D) -> void:
 			child.visible = false
 
 
-func _attach_model(body: StaticBody3D, path: String, model_scale: float) -> void:
-	var packed := load(path) as PackedScene
+func _tile_lane_wall(wall: StaticBody3D) -> void:
+	var packed := load("res://art/world/building/wall.glb") as PackedScene
 	if packed == null:
 		return
-	var visual := packed.instantiate() as Node3D
-	visual.scale = Vector3.ONE * model_scale
-	body.add_child(visual)
+	var WorldModels = load("res://game/world_models.gd")
+	var count := 6
+	var span := LANE_WALL_SIZE.x / float(count)
+	for i in count:
+		var segment := packed.instantiate() as Node3D
+		segment.name = "WallSeg%d" % i
+		segment.rotation_degrees.y = 270.0
+		wall.add_child(segment)
+		WorldModels.fit(segment, Vector3(span, LANE_WALL_SIZE.y, LANE_WALL_SIZE.z))
+		var x := -LANE_WALL_SIZE.x * 0.5 + span * (float(i) + 0.5)
+		WorldModels.ground(segment, Vector3(x, -LANE_WALL_AT.y, 0.0))

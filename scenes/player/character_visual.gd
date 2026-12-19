@@ -79,34 +79,19 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 	var visual := host.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
-	var existing := visual.get_node_or_null("HeldItem")
-	if existing:
-		existing.free()
+	_clear_held(host)
 	if def == null:
 		return
-	var hold := Node3D.new()
-	hold.name = "HeldItem"
-	var mesh := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = def.color
-	mesh.material_override = mat
-	if def.equip_slot == "firearm":
-		var box := BoxMesh.new()
-		box.size = Vector3(0.08, 0.12, 0.42 if def.range_m > 20.0 else 0.28)
-		mesh.mesh = box
-		mesh.position = Vector3(0.22, 1.05, -0.18)
-	elif def.equip_slot == "tool" or def.equip_slot == "melee":
-		var box := BoxMesh.new()
-		box.size = Vector3(0.08, 0.08, 0.7 if def.height >= 4 else 0.5)
-		mesh.mesh = box
-		mesh.rotation_degrees = Vector3(70, 0, 0)
-		mesh.position = Vector3(0.24, 0.95, -0.12)
-	else:
-		hold.free()
+	if def.equip_slot != "firearm" and def.equip_slot != "tool" and def.equip_slot != "melee":
 		return
-	hold.add_child(mesh)
+	var WorldModels = load("res://game/world_models.gd")
+	var packed := load(WorldModels.item_path(def.id)) as PackedScene
+	if packed == null:
+		return
+	var hold := packed.instantiate() as Node3D
+	hold.name = "HeldItem"
 	visual.add_child(hold)
-	_bind_held_to_hand(host, hold)
+	_bind_held_to_hand(host, hold, def.id)
 
 
 static func _apply_skin(model: Node, skin_id: String) -> void:
@@ -171,19 +156,202 @@ static func _set_if_present(node: Node, property: String, value: Variant) -> voi
 		node.set(property, value)
 
 
-static func _bind_held_to_hand(host: Node3D, hold: Node3D) -> void:
+static func _clear_held(host: Node3D) -> void:
+	for node in host.find_children("HeldItem", "", true, false):
+		node.free()
+	for node in host.find_children("HeldAttach", "BoneAttachment3D", true, false):
+		node.free()
+
+
+static func _bind_held_to_hand(host: Node3D, hold: Node3D, def_id: String) -> void:
 	var skeleton := host.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
 		return
 	var bone := skeleton.find_bone("RightHand")
 	if bone < 0:
 		return
+	if skeleton.has_method("force_update_all_bone_transforms"):
+		skeleton.force_update_all_bone_transforms()
 	var attach := BoneAttachment3D.new()
 	attach.name = "HeldAttach"
 	attach.bone_name = "RightHand"
 	skeleton.add_child(attach)
+	attach.transform = skeleton.get_bone_global_pose(bone)
 	hold.reparent(attach)
-	hold.position = Vector3(0.02, 0.08, 0.02)
+	hold.transform = Transform3D.IDENTITY
+	var points := _hold_points(hold)
+	if points.is_empty():
+		return
+	var WorldModels = load("res://game/world_models.gd")
+	var gun := def_id in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+	var grip_info := _grip_info(points, gun)
+	var grip: Vector3 = grip_info.grip
+	var tip: Vector3 = grip_info.tip
+	var model_forward := tip - grip
+	if model_forward.length() < 0.0001:
+		model_forward = Vector3.UP
+	model_forward = model_forward.normalized()
+	var model_length := float(grip_info.length)
+	if model_length < 0.0001:
+		model_length = 1.0
+	var world_scale: float = WorldModels.item_length(def_id) / model_length
+	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+	var finger := hand.basis.y.normalized()
+	var palm := hand.origin + finger * 0.038
+	var visual := host.get_node_or_null("Visual") as Node3D
+	var facing := Vector3.FORWARD
+	if visual:
+		facing = -visual.global_transform.basis.z.normalized()
+	var world_forward := finger
+	var world_up := facing
+	if gun:
+		world_forward = facing
+		world_up = Vector3.UP
+	world_up = world_up - world_forward * world_up.dot(world_forward)
+	if world_up.length() < 0.05:
+		world_up = hand.basis.x - world_forward * hand.basis.x.dot(world_forward)
+	world_up = world_up.normalized()
+	var world_side := world_up.cross(world_forward).normalized()
+	world_up = world_forward.cross(world_side).normalized()
+	var model_up := Vector3.UP
+	if absf(model_forward.dot(model_up)) > 0.92:
+		model_up = Vector3.RIGHT
+	if gun:
+		model_up = Vector3.UP
+		if absf(model_forward.dot(model_up)) > 0.92:
+			model_up = Vector3.RIGHT
+	var model_side := model_up.cross(model_forward).normalized()
+	model_up = model_forward.cross(model_side).normalized()
+	var model_basis := Basis(model_side, model_up, model_forward)
+	var world_basis := Basis(world_side, world_up, world_forward)
+	var rotation := world_basis * model_basis.inverse()
+	var basis := rotation.scaled(Vector3.ONE * world_scale)
+	var origin := palm - basis * grip
+	hold.global_transform = Transform3D(basis, origin)
+
+
+static func _hold_points(hold: Node3D) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var meshes: Array[Node] = hold.find_children("*", "MeshInstance3D", true, false)
+	if hold is MeshInstance3D:
+		meshes.append(hold)
+	for child in meshes:
+		var mesh := child as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		var xf := _xform_to_hold(hold, mesh)
+		for surface in mesh.mesh.get_surface_count():
+			var arrays := mesh.mesh.surface_get_arrays(surface)
+			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+				continue
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for vertex in verts:
+				points.append(xf * vertex)
+	return points
+
+
+static func _xform_to_hold(hold: Node3D, mesh: MeshInstance3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var node: Node = mesh
+	while node != null and node != hold:
+		if node is Node3D:
+			xf = (node as Node3D).transform * xf
+		node = node.get_parent()
+	return xf
+
+
+static func _grip_info(points: PackedVector3Array, gun: bool) -> Dictionary:
+	var lo := points[0]
+	var hi := points[0]
+	for point in points:
+		lo = lo.min(point)
+		hi = hi.max(point)
+	var size := hi - lo
+	var axis := 0
+	if size.y >= size.x and size.y >= size.z:
+		axis = 1
+	elif size.z >= size.x and size.z >= size.y:
+		axis = 2
+	var length := size[axis]
+	if gun:
+		var grip := Vector3.ZERO
+		var count := 0
+		var cut := lo.y + size.y * 0.34
+		for point in points:
+			if point.y <= cut:
+				grip += point
+				count += 1
+		if count == 0:
+			grip = (lo + hi) * 0.5
+		else:
+			grip /= float(count)
+		var low_end := grip
+		var high_end := grip
+		low_end[axis] = lo[axis]
+		high_end[axis] = hi[axis]
+		var tip := high_end if grip.distance_to(high_end) >= grip.distance_to(low_end) else low_end
+		return {"grip": grip, "tip": tip, "length": length}
+	var slices := 8
+	var best_slice := 0
+	var best_radius := -1.0
+	for slice in slices:
+		var a := lo[axis] + length * float(slice) / float(slices)
+		var b := lo[axis] + length * float(slice + 1) / float(slices)
+		var center := Vector3.ZERO
+		var count := 0
+		for point in points:
+			if point[axis] < a or point[axis] > b:
+				continue
+			center += point
+			count += 1
+		if count == 0:
+			continue
+		center /= float(count)
+		var radius := 0.0
+		for point in points:
+			if point[axis] < a or point[axis] > b:
+				continue
+			var delta := point - center
+			delta[axis] = 0.0
+			radius += delta.length()
+		radius /= float(count)
+		if radius > best_radius:
+			best_radius = radius
+			best_slice = slice
+	var handle_at_low := best_slice >= slices / 2
+	if best_slice <= 1 or best_slice >= slices - 2:
+		handle_at_low = best_slice >= slices / 2
+	else:
+		handle_at_low = best_slice < slices / 2
+	var handle_edge := lo[axis] if handle_at_low else hi[axis]
+	var inward := 1.0 if handle_at_low else -1.0
+	var band_a := handle_edge + inward * length * 0.06
+	var band_b := handle_edge + inward * length * 0.22
+	var grip := Vector3.ZERO
+	var tip := Vector3.ZERO
+	var grip_count := 0
+	var tip_count := 0
+	var tip_edge := hi[axis] if handle_at_low else lo[axis]
+	for point in points:
+		var along := point[axis]
+		var in_grip := along >= minf(band_a, band_b) and along <= maxf(band_a, band_b)
+		if in_grip:
+			grip += point
+			grip_count += 1
+		if absf(along - tip_edge) <= length * 0.16:
+			tip += point
+			tip_count += 1
+	if grip_count == 0:
+		grip = (lo + hi) * 0.5
+		grip[axis] = handle_edge + inward * length * 0.14
+	else:
+		grip /= float(grip_count)
+	if tip_count == 0:
+		tip = (lo + hi) * 0.5
+		tip[axis] = tip_edge
+	else:
+		tip /= float(tip_count)
+	return {"grip": grip, "tip": tip, "length": length}
 
 
 static func _build_animations(model: Node) -> AnimationPlayer:

@@ -49,6 +49,11 @@ func _test_movement() -> void:
 	_check(int(prone.locomotion) == Movement.LOCO_PRONE, "prone sets the prone state")
 	var held: Dictionary = Movement.step(Vector3(0, Movement.JUMP_SPEED, 0), Vector2.ZERO, 0.0, false, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true)
 	_check(held.velocity.y > Movement.JUMP_SPEED - Movement.GRAVITY * 0.05, "held jump adds height")
+	var held_vy := Movement.JUMP_SPEED
+	for _i in 40:
+		var held_step: Dictionary = Movement.step(Vector3(0, held_vy, 0), Vector2.ZERO, 0.0, false, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true)
+		held_vy = held_step.velocity.y
+	_check(held_vy < 0.0, "held jump stops rising")
 	var climbed: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, true, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true, true)
 	_check(int(climbed.locomotion) == Movement.LOCO_CLIMB, "climb sets the climb state")
 	var sprint: Dictionary = Movement.step(Vector3(40, 0, 0), Vector2.ZERO, 0.0, false, true, true, 0.05)

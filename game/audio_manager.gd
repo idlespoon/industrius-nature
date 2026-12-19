@@ -383,8 +383,7 @@ func _start_world_audio() -> void:
 		return
 	_started = true
 	set_music_period("morning")
-	# Soft global bed under spatial zones.
-	_play_ambience_event("ambience_hum")
+	# The looping compressor bed reads as a loud generator and stays off in game.
 	var timer := Timer.new()
 	timer.wait_time = 180.0
 	timer.autostart = true

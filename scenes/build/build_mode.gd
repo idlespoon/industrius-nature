@@ -126,10 +126,7 @@ func _update_preview() -> void:
 	_preview.global_position = last_position
 	_preview.rotation_degrees.y = yaw
 	var size: Vector3 = def.get("size", Vector3.ONE)
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	_preview.mesh = mesh
-	_material.albedo_color = Color(0.2, 0.85, 0.3, 0.45) if last_valid else Color(0.9, 0.2, 0.18, 0.45)
+	_show_preview_model(def_id, size)
 	_snap_mark.global_position = last_position + Vector3(0.0, size.y * 0.5 + 0.15, 0.0)
 	_snap_mark.visible = true
 	var costs := _cost_text(def)
@@ -210,6 +207,22 @@ func _build_preview() -> void:
 	_snap_mark.material_override = mark_mat
 	_snap_mark.visible = false
 	add_child(_snap_mark)
+
+
+func _show_preview_model(def_id: String, size: Vector3) -> void:
+	var WorldModels = load("res://game/world_models.gd")
+	var model: Node3D = WorldModels.show_fitted(_preview, WorldModels.piece_path(def_id), size, Vector3(0.0, -size.y * 0.5, 0.0), WorldModels.piece_yaw(def_id))
+	if model == null:
+		return
+	var tint := Color(0.2, 0.85, 0.3, 0.55) if last_valid else Color(0.9, 0.2, 0.18, 0.55)
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := child as MeshInstance3D
+		if mesh == null:
+			continue
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mesh.material_override = mat
 
 
 func _build_hud() -> void:

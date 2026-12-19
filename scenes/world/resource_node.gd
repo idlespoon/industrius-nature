@@ -137,29 +137,39 @@ func _respawn() -> void:
 
 func _spawn_model() -> void:
 	var path := "res://art/world/tree_default.glb"
-	var model_scale := 2.2
 	match resource_id:
 		"rock":
 			path = "res://art/world/rock_largeA.glb"
-			model_scale = 1.8
 		"iron_deposit", "copper_deposit":
-			path = "res://art/world/cliff_blockHalf_rock.glb"
-			model_scale = 1.6
+			path = "res://art/world/rock_largeA.glb"
 		"scrap_pile":
 			path = "res://art/props/survival/barrel.glb"
-			model_scale = 1.3
 		_:
 			path = "res://art/props/tree_default.glb" if ResourceLoader.exists("res://art/props/tree_default.glb") else path
-			model_scale = 2.2
 	var packed := load(path) as PackedScene
 	if packed == null:
 		if _mesh:
 			_mesh.visible = true
 		return
+	var WorldModels = load("res://game/world_models.gd")
+	var existing := get_node_or_null("Model")
+	if existing:
+		existing.free()
 	var model := packed.instantiate() as Node3D
 	model.name = "Model"
-	model.scale = Vector3.ONE * model_scale
 	add_child(model)
+	var box: AABB = WorldModels.parent_aabb(model)
+	var target_height := 3.8
+	match resource_id:
+		"rock":
+			target_height = 1.15
+		"iron_deposit", "copper_deposit":
+			target_height = 0.95
+		"scrap_pile":
+			target_height = 1.2
+	if box.size.y > 0.001:
+		model.scale *= target_height / box.size.y
+	WorldModels.ground(model)
 
 
 func _reset_from_def() -> void:

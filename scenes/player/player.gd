@@ -475,20 +475,24 @@ func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 16
 	var label := Label.new()
-	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	label.position = Vector2(12, 12)
+	label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	label.offset_left = 12
+	label.offset_top = 8
+	label.offset_right = -12
+	label.offset_bottom = 64
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump/climb  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  Peer %d" % owner_peer_id
 	_settlement_label = Label.new()
-	_settlement_label.position = Vector2(12, 76)
+	_settlement_label.position = Vector2(12, 106)
 	_settlement_label.text = "Outpost --"
 	layer.add_child(_settlement_label)
 	layer.add_child(label)
 	_net_label = Label.new()
-	_net_label.position = Vector2(12, 58)
+	_net_label.position = Vector2(12, 86)
 	_net_label.text = "Net --"
 	layer.add_child(_net_label)
 	_prompt = Label.new()
-	_prompt.position = Vector2(12, 40)
+	_prompt.position = Vector2(12, 66)
 	_prompt.visible = false
 	layer.add_child(_prompt)
 	add_child(layer)
@@ -1785,15 +1789,17 @@ func _build_body() -> void:
 	_nameplate.position = Vector3(0, 2.15, 0)
 	_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_nameplate.no_depth_test = true
-	_nameplate.font_size = 48
-	_nameplate.outline_size = 8
-	_nameplate.fixed_size = true
+	_nameplate.font_size = 28
+	_nameplate.outline_size = 6
+	_nameplate.pixel_size = 0.006
+	_nameplate.fixed_size = false
 	add_child(_nameplate)
 
 
 func _rebuild_visual() -> void:
 	_shown_model = model_id
 	_shown_skin = skin_id
+	_shown_held = ""
 	_anim = CharacterVisual.rebuild(self, model_id, skin_id)
 	_refresh_held_visual()
 

@@ -9,6 +9,7 @@ const CLIMB_SPEED := 3.6
 const ACCEL := 78.0
 const JUMP_SPEED := 6.6
 const JUMP_HOLD_SPEED := 10.4
+const JUMP_HOLD_ACCEL := 8.0
 const JUMP_CUT := 2.6
 const GRAVITY := 22.0
 const MAX_DELTA := 0.05
@@ -90,7 +91,7 @@ static func step(
 			vertical = -1.0
 	else:
 		if jump_held and vertical > 0.0 and vertical < JUMP_HOLD_SPEED and safe_stance == STANCE_STAND:
-			vertical = minf(JUMP_HOLD_SPEED, vertical + 22.0 * dt)
+			vertical = minf(JUMP_HOLD_SPEED, vertical + JUMP_HOLD_ACCEL * dt)
 		elif not jump_held and vertical > JUMP_CUT:
 			vertical = JUMP_CUT
 		vertical = maxf(vertical - GRAVITY * dt, -40.0)
