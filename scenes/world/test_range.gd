@@ -27,6 +27,9 @@ const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
 const SHIPPING_SCENE := preload("res://scenes/interact/shipping_container.tscn")
 const STATION_SCENE := preload("res://scenes/interact/production_station.tscn")
 const PROJECT_SCENE := preload("res://scenes/interact/generator_project.tscn")
+const SETTLEMENT_SCENE := preload("res://scenes/interact/settlement_project.tscn")
+const STORAGE_SCENE_BUILD := preload("res://scenes/interact/storage_container.tscn")
+const BUILDING_SPAWNER_SCRIPT := preload("res://net/building_spawner.gd")
 const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
 const SHIPPING_AT := Vector3(13.5, 0.0, 11.5)
 const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
@@ -74,6 +77,7 @@ func _ready() -> void:
 	_build_switch()
 	_build_storage()
 	_build_production()
+	_build_construction()
 	_build_resources()
 	_build_enemies()
 	$OverviewCamera.look_at(Vector3.ZERO)
@@ -131,13 +135,16 @@ func _process(delta: float) -> void:
 	if Session.mode != "server" or Session.report_path.is_empty() or _reported:
 		return
 	_elapsed += delta
-	if not Session.inv_probe and not Session.prod_probe and not Session.report_path.get_file().begins_with("server"):
+	if not Session.inv_probe and not Session.prod_probe and not Session.build_probe and not Session.report_path.get_file().begins_with("server"):
 		return
 	if Session.inv_probe:
 		_process_inv_probe()
 		return
 	if Session.prod_probe:
 		_process_prod_probe()
+		return
+	if Session.build_probe:
+		_process_build_probe()
 		return
 	var players: Dictionary = $Spawner.players
 	_max_present = maxi(_max_present, players.size())
@@ -517,6 +524,147 @@ func _build_storage() -> void:
 	add_child(shipping)
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		shipping.seed_catalog()
+
+
+func _process_build_probe() -> void:
+	var players: Dictionary = $Spawner.players
+	if _inv_phase == "wait_players":
+		if players.size() < 2:
+			if _elapsed > 12.0:
+				_finish_inv_probe(false, "build timeout players=%d" % players.size())
+			return
+		_inv_phase = "running"
+		_run_build_probe_steps(players)
+		return
+	if _inv_phase == "await_clients":
+		if _elapsed >= _inv_wait_until:
+			var project := get_node_or_null("Settlement/OutpostProject")
+			var buildings := get_tree().get_nodes_in_group("building").size()
+			if project == null or not bool(project.completed) or buildings < 12:
+				_finish_inv_probe(false, "build final buildings=%d complete=%s" % [buildings, str(project != null and project.completed)])
+				return
+			_finish_inv_probe(true, "players=2 buildings=%d settlement=1" % buildings)
+		return
+
+
+func _run_build_probe_steps(players: Dictionary) -> void:
+	var ids: Array = players.keys()
+	ids.sort()
+	var player_a: Node = players[int(ids[0])]
+	var player_b: Node = players[int(ids[1])]
+	player_a.global_position = Vector3(0.0, 0.15, -8.2)
+	player_b.global_position = Vector3(1.2, 0.15, -8.2)
+	_grant_build_kit(player_a)
+	_grant_build_kit(player_b)
+	var crate := get_node_or_null("Settlement/ProjectCrate")
+	if crate != null:
+		var plank_uid := _first_uid(player_b, "wood_plank")
+		if not plank_uid.is_empty():
+			player_b.server_transfer_to_container(crate, plank_uid, 0, 0)
+			Construction.note_storage_deposit(crate, player_b)
+	var plan := [
+		["wood_foundation", Vector3(0.0, 0.1, -10.0)],
+		["wood_foundation", Vector3(2.1, 0.1, -10.0)],
+		["wood_foundation", Vector3(0.0, 0.1, -12.1)],
+		["wood_foundation", Vector3(2.1, 0.1, -12.1)],
+		["doorway_frame", Vector3(0.0, 0.2, -8.8)],
+		["wood_wall", Vector3(2.0, 0.2, -8.8)],
+		["wood_wall", Vector3(-1.2, 0.2, -10.0)],
+		["wood_wall", Vector3(3.2, 0.2, -10.0)],
+		["wood_wall", Vector3(0.0, 0.2, -13.2)],
+		["wood_door", Vector3(0.0, 1.2, -9.0)],
+		["flat_roof", Vector3(0.0, 2.4, -9.0)],
+		["storage_crate", Vector3(0.0, 0.3, -10.0)],
+		["furnace_install", Vector3(2.0, 0.3, -10.0)],
+		["workbench_install", Vector3(0.0, 0.3, -12.0)],
+		["fabricator_install", Vector3(2.0, 0.3, -12.0)],
+	]
+	var step := 0
+	for entry in plan:
+		step += 1
+		var placer: Node = player_a if step % 2 == 1 else player_b
+		var aim: Vector3 = entry[1]
+		placer.global_position = Vector3(aim.x, 0.15, aim.z + 1.3)
+		var result: Dictionary = Construction.request_place_local(int(placer.owner_peer_id), str(entry[0]), aim, 0.0, "probe-%d" % step)
+		if not bool(result.get("ok", false)):
+			_finish_inv_probe(false, "place %s failed %s" % [str(entry[0]), str(result.get("reason", ""))])
+			return
+	var again: Dictionary = Construction.request_place_local(int(player_a.owner_peer_id), "wood_foundation", Vector3(0.0, 0.1, -10.0), 0.0, "probe-1")
+	if str(again.get("reason", "")) != "duplicate":
+		_finish_inv_probe(false, "duplicate place was accepted")
+		return
+	var door := _find_role("door")
+	if door == null:
+		_finish_inv_probe(false, "door missing")
+		return
+	player_a.global_position = door.global_position + Vector3(0.0, -1.0, 1.0)
+	var opened: Dictionary = Construction.toggle_door_local(int(player_a.owner_peer_id), str(door.entity_id))
+	if not bool(opened.get("ok", false)) or not bool(door.door_open):
+		_finish_inv_probe(false, "door did not open %s" % str(opened))
+		return
+	var project := get_node_or_null("Settlement/OutpostProject")
+	if project == null or not bool(project.completed):
+		_finish_inv_probe(false, "settlement did not complete")
+		return
+	var xp_before := int(player_a.xp)
+	project.reward_if_due(player_a)
+	if int(player_a.xp) != xp_before:
+		_finish_inv_probe(false, "settlement reward repeated")
+		return
+	_inv_wait_until = _elapsed + 2.0
+	_inv_phase = "await_clients"
+
+
+func _grant_build_kit(player: Node) -> void:
+	for entry in [
+		["wood_plank", 10], ["wood_plank", 10], ["wood_plank", 10], ["wood_plank", 10], ["wood_plank", 10],
+		["fastener", 20], ["stone_brick", 8], ["iron_plate", 4], ["machine_frame", 1],
+	]:
+		_give(player, str(entry[0]), int(entry[1]))
+
+
+func _find_role(role: String) -> Node:
+	for node in get_tree().get_nodes_in_group("building"):
+		if str(node.get("role")) == role:
+			return node
+	return null
+
+
+func _build_construction() -> void:
+	var buildings := Node3D.new()
+	buildings.name = "Buildings"
+	buildings.add_to_group("building_host")
+	add_child(buildings)
+	var spawner := Node.new()
+	spawner.name = "BuildingSpawner"
+	spawner.set_script(BUILDING_SPAWNER_SCRIPT)
+	var replicator := MultiplayerSpawner.new()
+	replicator.name = "MultiplayerSpawner"
+	spawner.add_child(replicator)
+	add_child(spawner)
+	var host := Node3D.new()
+	host.name = "Settlement"
+	add_child(host)
+	var project := SETTLEMENT_SCENE.instantiate()
+	project.name = "OutpostProject"
+	project.position = Vector3(0.0, 0.0, -3.4)
+	host.add_child(project)
+	var crate := STORAGE_SCENE_BUILD.instantiate()
+	crate.name = "ProjectCrate"
+	crate.entity_id = "outpost_stores"
+	crate.prompt_text = "Open project stores"
+	crate.position = Vector3(2.2, 0.0, -3.4)
+	host.add_child(crate)
+	var pad := MeshInstance3D.new()
+	pad.name = "SettlementPad"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(14.0, 0.04, 14.0)
+	pad.mesh = mesh
+	pad.position = Vector3(0.0, 0.02, -10.0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.34, 0.38, 0.3)
+	pad.material_override = material
+	host.add_child(pad)
 
 
 func _build_production() -> void:

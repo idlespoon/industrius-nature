@@ -158,6 +158,11 @@ func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
 	if player == null or not can_reach(player.global_position):
 		return
+	var host := get_parent()
+	if host != null and host.has_method("can_use") and not bool(host.can_use(str(player.get("character_id")))):
+		if player.has_method("client_inventory_feedback"):
+			player.client_inventory_feedback.rpc_id(peer_id, "permission")
+		return
 	_open_peers[peer_id] = true
 	sync_state.rpc_id(peer_id, snapshot_state())
 	if player.has_method("client_open_production"):

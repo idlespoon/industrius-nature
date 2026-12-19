@@ -337,6 +337,27 @@ func split_stack(uid: String, amount: int, x: int, y: int, new_uid: String = "")
 	return split
 
 
+func consume_def(def_id: String, quantity: int) -> bool:
+	if quantity <= 0:
+		return true
+	if count_def(def_id) < quantity:
+		return false
+	var left := quantity
+	var uids: Array = items.keys()
+	for uid in uids:
+		if left <= 0:
+			break
+		var item: ItemInstance = items[uid].item
+		if item.def_id != def_id:
+			continue
+		var take := mini(left, item.quantity)
+		item.quantity -= take
+		left -= take
+		if item.quantity <= 0:
+			remove(str(uid))
+	return left <= 0
+
+
 func count_def(def_id: String) -> int:
 	var total := 0
 	for uid in items.keys():

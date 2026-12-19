@@ -61,6 +61,10 @@ const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
 const HudScript = preload("res://scenes/ui/hud.gd")
 const ProductionPanelScript = preload("res://scenes/ui/production_panel.gd")
 const UiControllerScript = preload("res://scenes/ui/ui_controller.gd")
+const BuildModeScript = preload("res://scenes/build/build_mode.gd")
+var _build: Node
+var _build_seq := 0
+var _settlement_label: Label
 
 
 func is_local_owner() -> bool:
@@ -102,6 +106,7 @@ func _ready() -> void:
 		_setup_inventory_ui()
 		_setup_production_ui()
 		_setup_hud()
+		_setup_build_mode()
 		if not Session.ui_capture_dir.is_empty():
 			call_deferred("_start_ui_capture")
 
@@ -127,6 +132,8 @@ func _physics_process(delta: float) -> void:
 			_watch_probe()
 		elif Session.prod_watch:
 			_prod_watch_probe()
+		elif Session.build_watch:
+			_build_watch_probe()
 
 
 func _input(event: InputEvent) -> void:
@@ -157,20 +164,36 @@ func _process(_delta: float) -> void:
 		if _hint_layer:
 			_hint_layer.visible = not ui_open
 		_set_nameplates_visible(not ui_open)
-		if not ui_open and Input.is_action_just_pressed("interact"):
+		var building := _build != null and bool(_build.get("active"))
+		if not ui_open and Input.is_action_just_pressed("build"):
+			_build.toggle()
+			building = _build != null and bool(_build.get("active"))
+		if building and not ui_open:
+			if Input.is_action_just_pressed("reload"):
+				_build.rotate_piece()
+			if Input.is_action_just_pressed("attack"):
+				_build.request_place()
+			for i in 6:
+				if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
+					_build.select_category(i)
+		if not ui_open and not building and Input.is_action_just_pressed("interact"):
 			_try_interact()
 		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		if not ui_open and mouse_captured and Input.is_action_just_pressed("attack"):
+		if not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack"):
 			request_attack.rpc_id(1)
-		if not ui_open and Input.is_action_just_pressed("reload"):
+		if not ui_open and not building and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
-		if not ui_open and Input.is_action_just_pressed("equip"):
+		if not ui_open and not building and Input.is_action_just_pressed("equip"):
 			_equip_from_hotbar(0)
-		for i in 5:
-			if not ui_open and Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
-				_equip_from_hotbar(i)
+		if not ui_open and not building:
+			for i in 5:
+				if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
+					_equip_from_hotbar(i)
+		if not ui_open and not building:
+			_handle_structure_keys()
+		_refresh_settlement_label()
 	if _anim == null:
 		return
 	var clip := "idle"
@@ -383,7 +406,11 @@ func _add_hint() -> void:
 	var label := Label.new()
 	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	label.position = Vector2(12, 12)
-	label.text = "WASD move  LMB attack  R reload  1-5 equip  E use  Tab inventory  T trade  Esc close UI  Peer %d" % owner_peer_id
+	label.text = "WASD move  LMB attack  R reload  B build  1-5 equip  E use  Tab inventory  T trade  Esc close UI  Peer %d" % owner_peer_id
+	_settlement_label = Label.new()
+	_settlement_label.position = Vector2(12, 76)
+	_settlement_label.text = "Outpost --"
+	layer.add_child(_settlement_label)
 	layer.add_child(label)
 	_net_label = Label.new()
 	_net_label.position = Vector2(12, 58)
@@ -430,6 +457,8 @@ func _toggle_inventory() -> void:
 
 
 func handle_cancel() -> bool:
+	if _build != null and _build.cancel():
+		return true
 	if _ui == null:
 		return false
 	return _ui.handle_cancel()
@@ -470,6 +499,75 @@ func _setup_production_ui() -> void:
 	_ui.name = "UiController"
 	add_child(_ui)
 	_ui.setup(self, _inv_ui, _prod_ui, _trade_ui)
+
+
+func _setup_build_mode() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_build = BuildModeScript.new()
+	_build.name = "BuildMode"
+	add_child(_build)
+	_build.setup(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_local_owner() or _build == null or not bool(_build.get("active")):
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_build.cycle(-1)
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_build.cycle(1)
+			get_viewport().set_input_as_handled()
+
+
+func show_build_message(message: String) -> void:
+	if _hud != null and _hud.has_method("toast"):
+		_hud.toast(message)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_build_message(message: String) -> void:
+	show_build_message(message)
+
+
+func _handle_structure_keys() -> void:
+	if _focus == null or not _focus.is_in_group("building"):
+		return
+	var entity_id := str(_focus.get("entity_id"))
+	if entity_id.is_empty():
+		return
+	_build_seq += 1
+	var request_id := "struct-%d-%d" % [Time.get_ticks_msec(), _build_seq]
+	if Input.is_action_just_pressed("build_repair"):
+		Construction.request_repair.rpc_id(1, entity_id, request_id)
+	elif Input.is_action_just_pressed("build_dismantle"):
+		Construction.request_dismantle.rpc_id(1, entity_id, request_id)
+	elif Input.is_action_just_pressed("build_permission"):
+		Construction.request_cycle_permission.rpc_id(1, entity_id)
+	elif Input.is_action_just_pressed("build_lock"):
+		Construction.request_toggle_lock.rpc_id(1, entity_id)
+
+
+func _refresh_settlement_label() -> void:
+	if _settlement_label == null:
+		return
+	var project := get_tree().get_first_node_in_group("settlement_project")
+	if project == null or not project.has_method("status_line"):
+		_settlement_label.text = ""
+		return
+	_settlement_label.text = str(project.status_line(Construction.piece_records()))
+
+
+func _build_watch_probe() -> void:
+	var buildings := get_tree().get_nodes_in_group("building").size()
+	var project := get_tree().get_first_node_in_group("settlement_project")
+	var done := project != null and bool(project.get("completed"))
+	if buildings >= 12 and done:
+		_finish_probe("OK buildings=%d settlement=1" % buildings)
+		return
+	_fail_probe_after(20.0, "build watch buildings=%d settlement=%s" % [buildings, str(done)])
 
 
 func _setup_hud() -> void:

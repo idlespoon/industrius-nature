@@ -18,6 +18,8 @@ var watch := false
 var inv_probe := false
 var prod_probe := false
 var prod_watch := false
+var build_probe := false
+var build_watch := false
 var report_path := ""
 ## Dev-only identity (0.0.5). Not production authentication.
 var character_id := ""
@@ -31,6 +33,9 @@ var last_fail_reason := ""
 var client_profile := ""
 var protocol := BuildInfo.PROTOCOL
 var stay_connected := false
+var address_explicit := false
+var port_explicit := false
+var name_explicit := false
 var persist_dir := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
@@ -60,8 +65,13 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"inv_probe": false,
 		"prod_probe": false,
 		"prod_watch": false,
+		"build_probe": false,
+		"build_watch": false,
 		"address": DEFAULT_ADDRESS,
 		"port": DEFAULT_PORT,
+		"address_explicit": false,
+		"port_explicit": false,
+		"name_explicit": false,
 		"result": "",
 		"window_x": -1,
 		"window_y": -1,
@@ -99,6 +109,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.prod_probe = true
 			"--prod-watch":
 				parsed.prod_watch = true
+			"--build-probe":
+				parsed.build_probe = true
+			"--build-watch":
+				parsed.build_watch = true
 			"--ui-scale":
 				index += 1
 				if index >= args.size():
@@ -118,8 +132,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 					"--address":
 						if not value.strip_edges().is_empty():
 							parsed.address = value.strip_edges()
+							parsed.address_explicit = true
 					"--port":
 						parsed.port = clampi(int(value), 1, 65535)
+						parsed.port_explicit = true
 					"--result":
 						parsed.result = value
 					"--window-x":
@@ -136,6 +152,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 						parsed.autosave_sec = maxf(5.0, float(value))
 					"--name":
 						parsed.display_name = value.strip_edges()
+						parsed.name_explicit = true
 					"--profile":
 						parsed.profile = _clean_profile(value)
 					"--protocol":
@@ -145,9 +162,9 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
-	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.prod_watch) or bool(parsed.client):
+	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
 		return "client"
-	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.server) or headless:
+	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.build_probe) or bool(parsed.server) or headless:
 		return "server"
 	return "menu"
 
@@ -160,6 +177,8 @@ func apply(parsed: Dictionary) -> void:
 	inv_probe = bool(parsed.inv_probe)
 	prod_probe = bool(parsed.prod_probe)
 	prod_watch = bool(parsed.prod_watch)
+	build_probe = bool(parsed.build_probe)
+	build_watch = bool(parsed.build_watch)
 	report_path = str(parsed.result)
 	character_id = str(parsed.get("character", ""))
 	dev_token = str(parsed.get("dev_token", ""))
@@ -173,6 +192,9 @@ func apply(parsed: Dictionary) -> void:
 	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
+	address_explicit = bool(parsed.get("address_explicit", false))
+	port_explicit = bool(parsed.get("port_explicit", false))
+	name_explicit = bool(parsed.get("name_explicit", false))
 	var cli_name := str(parsed.get("display_name", "")).strip_edges()
 	if not cli_name.is_empty():
 		display_name = cli_name
@@ -198,12 +220,17 @@ func _ready() -> void:
 	_bind_key("hotbar_3", KEY_3)
 	_bind_key("hotbar_4", KEY_4)
 	_bind_key("hotbar_5", KEY_5)
+	_bind_key("hotbar_6", KEY_6)
 	# Combat: LMB attack, R reload (inventory rotate still uses R while bag is open).
 	_bind_mouse("attack", MOUSE_BUTTON_LEFT)
 	_bind_key("attack", KEY_V) # fallback
 	_bind_key("reload", KEY_R)
-	_bind_key("reload", KEY_B) # fallback
+	_bind_key("build", KEY_B)
 	_bind_key("equip", KEY_G)
+	_bind_key("build_repair", KEY_H)
+	_bind_key("build_dismantle", KEY_X)
+	_bind_key("build_permission", KEY_P)
+	_bind_key("build_lock", KEY_L)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -307,10 +334,12 @@ func load_client_settings() -> void:
 	if cfg.load(settings_path()) != OK:
 		return
 	var saved_address := str(cfg.get_value("client", "address", ""))
-	if not saved_address.is_empty():
+	if not address_explicit and not saved_address.is_empty():
 		address = saved_address
-	port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
-	display_name = str(cfg.get_value("client", "display_name", display_name))
+	if not port_explicit:
+		port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
+	if not name_explicit:
+		display_name = str(cfg.get_value("client", "display_name", display_name))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
 

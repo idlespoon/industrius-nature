@@ -5,6 +5,8 @@ export.cfg
 tests/results/
 dist/
 build/
+!scenes/build/
+!scenes/build/**
 # Local persistence sandboxes (keep out of git)
 data/persist/
 

@@ -74,13 +74,15 @@ func request_place(item_uid: String, x: int, y: int, from_player: bool) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	var player := _player_for(peer_id)
-	if player == null or not can_reach(player.global_position):
+	if player == null or not can_reach(player.global_position) or not _access_allowed(player):
 		return
 	if from_player:
 		if not player.has_method("server_transfer_to_container"):
 			return
 		if player.server_transfer_to_container(self, item_uid, x, y):
 			_broadcast_inventory()
+			if Construction:
+				Construction.note_storage_deposit(self, player)
 		elif player.has_method("client_inventory_feedback"):
 			player.client_inventory_feedback.rpc_id(peer_id, "full")
 	else:
@@ -97,7 +99,7 @@ func request_take(item_uid: String, x: int, y: int) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	var player := _player_for(peer_id)
-	if player == null or not can_reach(player.global_position):
+	if player == null or not can_reach(player.global_position) or not _access_allowed(player):
 		return
 	if not player.has_method("server_transfer_from_container"):
 		return
@@ -148,6 +150,10 @@ func seed_catalog() -> void:
 func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
 	if player == null or not can_reach(player.global_position):
+		return
+	if not _access_allowed(player):
+		if player.has_method("client_inventory_feedback"):
+			player.client_inventory_feedback.rpc_id(peer_id, "permission")
 		return
 	_open_peers[peer_id] = true
 	opened.emit(peer_id)
@@ -218,6 +224,13 @@ func _add_box(node_name: String, at: Vector3, size: Vector3, color: Color) -> vo
 	material.albedo_color = color
 	mesh.material_override = material
 	add_child(mesh)
+
+
+func _access_allowed(player: Node) -> bool:
+	var host := get_parent()
+	if host != null and host.has_method("can_use"):
+		return bool(host.can_use(str(player.get("character_id"))))
+	return true
 
 
 func _player_for(peer_id: int) -> Node:

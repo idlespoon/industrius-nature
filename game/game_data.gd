@@ -67,6 +67,8 @@ func _register_items() -> void:
 		{"id": "copper_coil", "display_name": "Copper Coil", "category": "component", "width": 2, "height": 2, "weight": 1.0, "max_stack": 5, "color": [0.75, 0.4, 0.18, 1], "icon_id": "item.copper_coil"},
 		{"id": "generator_housing", "display_name": "Generator Housing", "category": "component", "width": 4, "height": 3, "weight": 5.0, "max_stack": 1, "color": [0.4, 0.4, 0.36, 1], "icon_id": "item.generator_housing"},
 		{"id": "industrial_generator", "display_name": "Industrial Generator", "category": "component", "width": 5, "height": 4, "weight": 8.0, "max_stack": 1, "color": [0.25, 0.45, 0.55, 1], "icon_id": "item.industrial_generator"},
+		{"id": "concrete", "display_name": "Concrete", "category": "material", "width": 2, "height": 2, "weight": 1.6, "max_stack": 20, "color": [0.62, 0.62, 0.6, 1], "icon_id": "item.concrete"},
+		{"id": "steel_component", "display_name": "Steel Component", "category": "material", "width": 2, "height": 2, "weight": 1.1, "max_stack": 15, "color": [0.48, 0.52, 0.58, 1], "icon_id": "item.steel_component"},
 	]:
 		catalog.register_def(ItemDef.from_dict(data))
 

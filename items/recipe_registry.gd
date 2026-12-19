@@ -55,6 +55,8 @@ func _register_defaults() -> void:
 		{"id": "fab_copper_coil", "station_type": "fabricator", "tier": 2, "duration_sec": 7.0, "min_level": 1, "energy_cost": 0, "inputs": [{"def_id": "copper_wire", "qty": 4}, {"def_id": "iron_plate", "qty": 1}], "outputs": [{"def_id": "copper_coil", "qty": 1}]},
 		{"id": "fab_generator_housing", "station_type": "fabricator", "tier": 2, "duration_sec": 8.0, "min_level": 1, "energy_cost": 0, "inputs": [{"def_id": "machine_frame", "qty": 1}, {"def_id": "stone_brick", "qty": 4}], "outputs": [{"def_id": "generator_housing", "qty": 1}]},
 		{"id": "fab_industrial_generator", "station_type": "fabricator", "tier": 3, "duration_sec": 10.0, "min_level": 2, "energy_cost": 0, "inputs": [{"def_id": "generator_housing", "qty": 1}, {"def_id": "copper_coil", "qty": 1}, {"def_id": "circuit_board", "qty": 1}, {"def_id": "iron_gear", "qty": 2}], "outputs": [{"def_id": "industrial_generator", "qty": 1}]},
+		{"id": "furnace_concrete", "station_type": "furnace", "tier": 1, "duration_sec": 6.0, "min_level": 1, "energy_cost": 0, "inputs": [{"def_id": "stone", "qty": 2}, {"def_id": "stone_brick", "qty": 1}], "outputs": [{"def_id": "concrete", "qty": 2}]},
+		{"id": "bench_steel_component", "station_type": "workbench", "tier": 2, "duration_sec": 5.0, "min_level": 1, "energy_cost": 0, "inputs": [{"def_id": "iron_plate", "qty": 1}, {"def_id": "fastener", "qty": 2}], "outputs": [{"def_id": "steel_component", "qty": 1}]},
 	]:
 		_register(data)
 

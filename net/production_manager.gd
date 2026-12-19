@@ -327,6 +327,9 @@ func _authorized_player(station: Node, peer_id: int) -> Node:
 	var player: Node = station._player_for(peer_id)
 	if player == null or not station.can_reach(player.global_position):
 		return null
+	var host := station.get_parent()
+	if host != null and host.has_method("can_use") and not bool(host.can_use(str(player.get("character_id")))):
+		return null
 	return player
 
 

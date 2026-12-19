@@ -13,7 +13,7 @@ config_version=5
 config/name="Industrius Nature"
 config/description="Server-authoritative survival and industrial production prototype."
 run/main_scene="res://scenes/boot/boot.tscn"
-config/version="0.0.8"
+config/version="0.0.9"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -31,6 +31,8 @@ AudioManager="*res://game/audio_manager.gd"
 AudioHooks="*res://game/audio_hooks.gd"
 Persist="*res://net/persistence/persist_service.gd"
 IconRegistry="*res://game/icon_registry.gd"
+BuildingRegistry="*res://game/building_registry.gd"
+Construction="*res://net/construction.gd"
 
 [display]
 

@@ -61,6 +61,8 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 		"has_save": not blob.is_empty(),
 	})
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
+	if Construction:
+		Construction.sync_peer(peer_id)
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -176,6 +178,8 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 		"has_save": not blob.is_empty(),
 	})
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
+	if Construction:
+		Construction.sync_peer(peer_id)
 
 
 func _spawn(data: Variant) -> Node:

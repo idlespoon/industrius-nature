@@ -174,6 +174,8 @@ $gameMaps = @{
   'item.iron_ingot' = @{ cat = 'materials'; match = 'Icon_Bars_Silver_LP.png' }
   'item.copper_ingot' = @{ cat = 'materials'; match = 'Icon_Bars_Iron_LP.png' }
   'item.stone_brick' = @{ cat = 'materials'; match = 'Icon_Bricks_LP.png' }
+  'item.concrete' = @{ cat = 'materials'; match = 'Icon_Bricks_LP.png' }
+  'item.steel_component' = @{ cat = 'materials'; match = 'Icon_Superalloy_LP.png' }
   'item.iron_plate' = @{ cat = 'materials'; match = 'Icon_Superalloy_LP.png' }
   'item.copper_wire' = @{ cat = 'materials'; match = 'Icon_Conductive_Wire_LP.png' }
   'item.iron_gear' = @{ cat = 'materials'; match = 'Icon_Gear_Wheel_LP.png' }

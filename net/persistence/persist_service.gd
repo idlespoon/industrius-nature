@@ -296,6 +296,8 @@ func load_world_into_scene(scene_root: Node) -> void:
 	var state: Dictionary = _store.get_document("world", "state")
 	if state.is_empty():
 		return
+	if Construction:
+		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	# Storages
 	var storages: Dictionary = state.get("storages", {})
 	for node in scene_root.get_tree().get_nodes_in_group("storage_container"):
@@ -367,6 +369,12 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 					"y": (child as Node3D).global_position.y,
 					"z": (child as Node3D).global_position.z,
 				})
+	var buildings := []
+	if Construction:
+		buildings = Construction.snapshots()
+	var settlement := {}
+	if Construction:
+		settlement = Construction.capture_settlement()
 	return {
 		"schema_version": PersistStoreScript.SCHEMA_VERSION,
 		"updated_unix": Time.get_unix_time_from_system(),
@@ -375,6 +383,8 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"stations": stations,
 		"projects": projects,
 		"world_items": world_items,
+		"buildings": buildings,
+		"settlement": settlement,
 	}
 
 

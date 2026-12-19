@@ -12515,6 +12515,24 @@
                        "path":  "assets/ui/icons/materials/Icon_Bricks_LP.png"
                    },
                    {
+                       "id":  "item.concrete",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Bricks_LP.png"
+                   },
+                   {
+                       "id":  "item.steel_component",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "materials",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/materials/Icon_Superalloy_LP.png"
+                   },
+                   {
                        "original_filename":  "Icon_Generator_LP.png",
                        "id":  "item.industrial_generator",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
