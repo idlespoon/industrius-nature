@@ -1,69 +1,153 @@
 extends RefCounted
 
-## Playable Kenney bodies and skins copied into art/ for Godot import.
+## Quaternius Universal Base Characters used by normal gameplay.
+## Kenney bodies remain on disk only as development backups.
 
 const MODELS := {
-	"medium": "res://art/characters/character-medium.glb",
-	"small": "res://art/characters/character-small.glb",
-	"large": "res://art/characters/character-large.glb",
-	"feminine": "res://art/characters/character-feminine.glb",
+	"regular_male": "res://assets/quaternius_runtime/bodies/Regular_Male_FullBody.gltf",
+	"regular_female": "res://assets/quaternius_runtime/bodies/Regular_Female_FullBody.gltf",
+	"superhero_male": "res://assets/quaternius_runtime/bodies/Superhero_Male_FullBody.gltf",
+	"superhero_female": "res://assets/quaternius_runtime/bodies/Superhero_Female_FullBody.gltf",
+	"teen_male": "res://assets/quaternius_runtime/bodies/Teen_Male_FullBody.gltf",
+	"teen_female": "res://assets/quaternius_runtime/bodies/Teen_Female_FullBody.gltf",
 }
 
 const MODEL_LABELS := {
-	"medium": "Medium",
-	"small": "Small",
-	"large": "Large",
-	"feminine": "Feminine",
+	"regular_male": "Regular Male",
+	"regular_female": "Regular Female",
+	"superhero_male": "Superhero Male",
+	"superhero_female": "Superhero Female",
+	"teen_male": "Teen Male",
+	"teen_female": "Teen Female",
 }
 
-const SKINS := {
-	"adventurer": "res://art/skins/adventurer.png",
-	"skater": "res://art/skins/skater-masculine.png",
-	"skater_f": "res://art/skins/skater-feminine.png",
-	"criminal": "res://art/skins/criminal-masculine.png",
-	"cyborg": "res://art/skins/cyborg-feminine.png",
-	"survivor": "res://art/skins/survivor-male.png",
-	"survivor_f": "res://art/skins/survivor-female.png",
-	"zombie": "res://art/skins/zombie-masculine.png",
-	"zombie_f": "res://art/skins/zombie-feminine.png",
-	"zombie_a": "res://art/skins/zombie-a.png",
-	"zombie_c": "res://art/skins/zombie-c.png",
+const LEGACY_MODELS := {
+	"medium": "regular_male",
+	"small": "teen_male",
+	"large": "superhero_male",
+	"feminine": "regular_female",
 }
 
-const SKIN_LABELS := {
-	"adventurer": "Adventurer",
-	"skater": "Skater",
-	"skater_f": "Skater Feminine",
-	"criminal": "Criminal",
-	"cyborg": "Cyborg",
-	"survivor": "Survivor",
-	"survivor_f": "Survivor Feminine",
+const TONES := {
+	"dark": "Dark",
+	"light": "Light",
 }
 
-const PLAYER_SKINS: Array[String] = [
-	"adventurer", "skater", "skater_f", "criminal", "cyborg", "survivor", "survivor_f"
-]
+const TONE_TEXTURES := {
+	"regular_male": {"dark": "T_Regular_Male_Dark_BaseColor.png", "light": "T_Regular_Male_Light_BaseColor.png"},
+	"regular_female": {"dark": "T_Regular_Female_Dark_BaseColor.png", "light": "T_Regular_Female_Light_BaseColor.png"},
+	"superhero_male": {"dark": "T_Superhero_Male_Dark.png", "light": "T_Superhero_Male_Ligh.png"},
+	"superhero_female": {"dark": "T_Superhero_Female_Dark_BaseColor.png", "light": "T_Superhero_Female_Light_BaseColor.png"},
+	"teen_male": {"dark": "T_Teen_Male_Dark_BaseColor.png", "light": "T_Teen_Male_Light_BaseColor.png"},
+	"teen_female": {"dark": "T_Teen_Female_Dark_BaseColor.png", "light": "T_Teen_Female_Light_BaseColor.png"},
+}
+
+const HAIR := {
+	"none": "",
+	"male_simple_parted": "res://assets/quaternius_runtime/hair/Male/Hair_SimpleParted.gltf",
+	"male_buzzed": "res://assets/quaternius_runtime/hair/Male/Hair_Buzzed.gltf",
+	"male_slick_back": "res://assets/quaternius_runtime/hair/Male/Hair_SlickBack.gltf",
+	"male_mohawk": "res://assets/quaternius_runtime/hair/Male/Hair_Mohawk.gltf",
+	"male_dreads": "res://assets/quaternius_runtime/hair/Male/Hair_Dreads.gltf",
+	"male_ponytail": "res://assets/quaternius_runtime/hair/Male/Hair_Ponytail.gltf",
+	"male_balding": "res://assets/quaternius_runtime/hair/Male/Hair_Balding.gltf",
+	"female_bob": "res://assets/quaternius_runtime/hair/Female/Hair_Bob.gltf",
+	"female_buns": "res://assets/quaternius_runtime/hair/Female/Hair_Buns.gltf",
+	"female_long": "res://assets/quaternius_runtime/hair/Female/Hair_Long.gltf",
+	"female_ponytail": "res://assets/quaternius_runtime/hair/Female/Hair_Ponytail_2.gltf",
+	"female_buzzed": "res://assets/quaternius_runtime/hair/Female/Hair_BuzzedFemale.gltf",
+	"female_dreads": "res://assets/quaternius_runtime/hair/Female/Hair_LongDreads.gltf",
+	"teen_male_simple_parted": "res://assets/quaternius_runtime/hair/Male/Hair_SimpleParted_Teen.gltf",
+	"teen_male_buzzed": "res://assets/quaternius_runtime/hair/Male/Hair_Buzzed_Teen.gltf",
+	"teen_female_bob": "res://assets/quaternius_runtime/hair/Female/Hair_Bob_Teen.gltf",
+	"teen_female_long": "res://assets/quaternius_runtime/hair/Female/Hair_Long_Teen.gltf",
+}
+
+const HAIR_LABELS := {
+	"none": "None",
+	"male_simple_parted": "Simple Parted",
+	"male_buzzed": "Buzzed",
+	"male_slick_back": "Slick Back",
+	"male_mohawk": "Mohawk",
+	"male_dreads": "Dreads",
+	"male_ponytail": "Ponytail",
+	"male_balding": "Balding",
+	"female_bob": "Bob",
+	"female_buns": "Buns",
+	"female_long": "Long",
+	"female_ponytail": "Ponytail",
+	"female_buzzed": "Buzzed",
+	"female_dreads": "Long Dreads",
+	"teen_male_simple_parted": "Simple Parted",
+	"teen_male_buzzed": "Buzzed",
+	"teen_female_bob": "Bob",
+	"teen_female_long": "Long",
+}
+
+const UAL2_PATH := "res://assets/quaternius_runtime/ual2/UAL2.glb"
+const BODY_TEXTURE_DIR := "res://assets/quaternius_runtime/bodies/"
 
 
 static func model_ids() -> Array[String]:
-	return ["medium", "small", "large", "feminine"]
+	return ["regular_male", "regular_female", "superhero_male", "superhero_female", "teen_male", "teen_female"]
 
 
 static func sanitize_model(model_id: String) -> String:
-	return model_id if MODELS.has(model_id) else "medium"
+	if MODELS.has(model_id):
+		return model_id
+	if LEGACY_MODELS.has(model_id):
+		return str(LEGACY_MODELS[model_id])
+	return "regular_male"
+
+
+static func sanitize_tone(tone_id: String) -> String:
+	return tone_id if TONES.has(tone_id) else "dark"
 
 
 static func sanitize_skin(skin_id: String) -> String:
-	return skin_id if SKINS.has(skin_id) else "adventurer"
+	return sanitize_tone(skin_id)
+
+
+static func hair_ids_for(model_id: String) -> Array[String]:
+	var id := sanitize_model(model_id)
+	var ids: Array[String] = ["none"]
+	if id.begins_with("teen_male"):
+		ids.append_array(["teen_male_simple_parted", "teen_male_buzzed"])
+	elif id.begins_with("teen_female"):
+		ids.append_array(["teen_female_bob", "teen_female_long"])
+	elif id.ends_with("female"):
+		ids.append_array(["female_bob", "female_buns", "female_long", "female_ponytail", "female_buzzed", "female_dreads"])
+	else:
+		ids.append_array(["male_simple_parted", "male_buzzed", "male_slick_back", "male_mohawk", "male_dreads", "male_ponytail", "male_balding"])
+	return ids
+
+
+static func sanitize_hair(model_id: String, hair_id: String) -> String:
+	return hair_id if hair_id in hair_ids_for(model_id) else "none"
 
 
 static func model_path(model_id: String) -> String:
 	return str(MODELS[sanitize_model(model_id)])
 
 
+static func tone_texture_path(model_id: String, tone_id: String) -> String:
+	var model := sanitize_model(model_id)
+	var tone := sanitize_tone(tone_id)
+	return BODY_TEXTURE_DIR + str(TONE_TEXTURES[model][tone])
+
+
 static func skin_path(skin_id: String) -> String:
-	return str(SKINS[sanitize_skin(skin_id)])
+	return tone_texture_path("regular_male", skin_id)
+
+
+static func hair_path(hair_id: String) -> String:
+	return str(HAIR.get(hair_id, ""))
 
 
 static func default_skin_for_peer(peer_id: int) -> String:
-	return PLAYER_SKINS[absi(peer_id) % PLAYER_SKINS.size()]
+	return "light" if absi(peer_id) % 2 == 0 else "dark"
+
+
+static func default_hair_for_model(model_id: String) -> String:
+	var ids := hair_ids_for(model_id)
+	return ids[1] if ids.size() > 1 else "none"

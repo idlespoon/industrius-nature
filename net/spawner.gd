@@ -189,6 +189,10 @@ func _spawn(data: Variant) -> Node:
 	player.name = str(peer_id)
 	player.owner_peer_id = peer_id
 	player.character_id = character_id
+	if Persist and Persist.has_method("display_name_for_character"):
+		player.display_name = str(Persist.display_name_for_character(character_id))
+	else:
+		player.display_name = character_id
 	player.position = Vector3(float(data["x"]), float(data["y"]), float(data["z"]))
 	player.set_multiplayer_authority(1)
 	player._persist_has_save = bool(data.get("has_save", false))

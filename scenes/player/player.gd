@@ -7,8 +7,10 @@ const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
 const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 
 @export var locomotion := 0
-@export var model_id := "medium"
-@export var skin_id := "adventurer"
+@export var model_id := "regular_male"
+@export var skin_id := "dark"
+@export var hair_id := "none"
+@export var display_name := ""
 @export var stance := 0
 @export var held_def := ""
 
@@ -30,12 +32,18 @@ var _action_left := 0.0
 var _predicted := Vector3.ZERO
 var _shown_model := ""
 var _shown_skin := ""
+var _shown_hair := ""
 var _shown_held := ""
+var _shown_name := ""
 var _anim: AnimationPlayer
 var _seen_players := 0
 var _have_other_origin := false
 var _other_origin := Vector3.ZERO
 var _other_moved := 0.0
+var _other_model := ""
+var _other_hair := ""
+var _other_name := ""
+var _other_rig := 0
 var _phase := "observe"
 var _hold := 0.0
 var _self_from := Vector3.ZERO
@@ -131,13 +139,14 @@ func _ready() -> void:
 		_setup_hud()
 		_setup_build_mode()
 		_setup_social_ui()
-		if model_id == "medium" and skin_id == "adventurer":
+		if model_id == "regular_male" and skin_id == "dark" and hair_id == "none":
 			model_id = CharacterCatalog.sanitize_model(Session.model_id)
 			skin_id = CharacterCatalog.sanitize_skin(Session.skin_id if not Session.skin_id.is_empty() else CharacterCatalog.default_skin_for_peer(owner_peer_id))
-			request_appearance.rpc_id(1, model_id, skin_id)
+			hair_id = CharacterCatalog.sanitize_hair(model_id, Session.hair_id if not Session.hair_id.is_empty() else CharacterCatalog.default_hair_for_model(model_id))
+			request_appearance.rpc_id(1, model_id, skin_id, hair_id)
 		if not Session.ui_capture_dir.is_empty():
 			call_deferred("_start_ui_capture")
-	elif skin_id == "adventurer":
+	elif skin_id == "adventurer" or skin_id.is_empty():
 		skin_id = CharacterCatalog.default_skin_for_peer(owner_peer_id)
 		_rebuild_visual()
 
@@ -151,6 +160,7 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		if _health and _health.alive:
 			_climb = _detect_climb()
+			_stance = _resolved_stance(_stance)
 			var result: Dictionary = Movement.step(
 				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb
 			)
@@ -158,6 +168,7 @@ func _physics_process(delta: float) -> void:
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
+			_stance = stance
 			_apply_stance_shape()
 			move_and_slide()
 			$Visual.rotation.y = _yaw
@@ -245,14 +256,18 @@ func _process(_delta: float) -> void:
 		if not ui_open and not building:
 			_handle_structure_keys()
 		_refresh_settlement_label()
-	if _shown_model != model_id or _shown_skin != skin_id:
+	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
 		_rebuild_visual()
-	_stance = stance
+	if _shown_name != display_name:
+		_refresh_nameplate()
+	if not is_local_owner():
+		_stance = stance
 	_apply_stance_shape()
-	_refresh_held_visual()
 	if _anim == null:
+		_refresh_held_visual()
 		return
 	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip)
+	_refresh_held_visual()
 	if is_local_owner() and locomotion in [1, 3, 4]:
 		AudioHooks.play_footstep(locomotion == 3, global_position)
 
@@ -358,6 +373,10 @@ func _watch_probe() -> void:
 				_have_other_origin = true
 			_other_moved = maxf(_other_moved, other.global_position.distance_to(_other_origin))
 			_other_stopped_z = minf(_other_stopped_z, other.global_position.z)
+			_other_model = str(other.get("model_id"))
+			_other_hair = str(other.get("hair_id"))
+			_other_name = str(other.get("display_name"))
+			_other_rig = 1 if other.find_child("Skeleton3D", true, false) != null else 0
 		if _seen_players >= 2 and _other_moved > 0.8 and others.is_empty():
 			_phase = "solo"
 			_self_from = global_position
@@ -368,8 +387,8 @@ func _watch_probe() -> void:
 	var self_moved := global_position.distance_to(_self_from)
 	if self_moved > 1.0:
 		_finish_probe(
-			"OK seen=%d other_moved=%.2f remaining=%d self_moved=%.2f other_stopped_z=%.2f"
-			% [_seen_players, _other_moved, get_tree().get_nodes_in_group("player").size(), self_moved, _other_stopped_z]
+			"OK seen=%d other_moved=%.2f remaining=%d self_moved=%.2f other_stopped_z=%.2f model=%s hair=%s name=%s rig=%d other_model=%s other_hair=%s other_name=%s other_rig=%d"
+			% [_seen_players, _other_moved, get_tree().get_nodes_in_group("player").size(), self_moved, _other_stopped_z, model_id, hair_id, display_name, 1 if find_child("Skeleton3D", true, false) != null else 0, _other_model, _other_hair, _other_name, _other_rig]
 		)
 		return
 	_fail_probe_after(20.0, "watch solo seen=%d self_moved=%.2f" % [_seen_players, self_moved])
@@ -481,7 +500,7 @@ func _add_hint() -> void:
 	label.offset_right = -12
 	label.offset_bottom = 64
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump/climb  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  Peer %d" % owner_peer_id
+	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  %s" % (display_name if not display_name.is_empty() else "Peer %d" % owner_peer_id)
 	_settlement_label = Label.new()
 	_settlement_label.position = Vector2(12, 106)
 	_settlement_label.text = "Outpost --"
@@ -543,7 +562,7 @@ func handle_cancel() -> bool:
 	if _ui != null and _ui.handle_cancel():
 		return true
 	if _menu != null:
-		_menu.show_menu(model_id, skin_id)
+		_menu.show_menu(model_id, skin_id, hair_id)
 		return true
 	return false
 
@@ -819,7 +838,8 @@ func _melee_hit(def: ItemDef) -> void:
 		return
 	for node2 in get_tree().get_nodes_in_group("resource_node"):
 		if node2.has_method("_try_harvest") and node2.can_reach(global_position):
-			node2._try_harvest(owner_peer_id)
+			if node2._try_harvest(owner_peer_id):
+				_play_action(_gather_clip(node2))
 			return
 
 
@@ -1044,6 +1064,7 @@ func to_persist_blob() -> Dictionary:
 		"yaw": _yaw,
 		"model_id": model_id,
 		"skin_id": skin_id,
+		"hair_id": hair_id,
 	}
 
 
@@ -1073,6 +1094,7 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	_yaw = float(blob.get("yaw", _yaw))
 	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
 	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
+	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
 	_rebuild_visual()
 	if $Visual:
 		$Visual.rotation.y = _yaw
@@ -1780,12 +1802,15 @@ func _player_by_peer(peer_id: int) -> Node:
 
 
 func _build_body() -> void:
-	if skin_id == "adventurer" and owner_peer_id > 0:
+	if (skin_id == "adventurer" or skin_id.is_empty()) and owner_peer_id > 0:
 		skin_id = CharacterCatalog.default_skin_for_peer(owner_peer_id)
+	model_id = CharacterCatalog.sanitize_model(model_id)
+	skin_id = CharacterCatalog.sanitize_skin(skin_id)
+	hair_id = CharacterCatalog.sanitize_hair(model_id, hair_id)
 	_rebuild_visual()
 	_nameplate = Label3D.new()
 	_nameplate.name = "Nameplate"
-	_nameplate.text = str(owner_peer_id)
+	_refresh_nameplate()
 	_nameplate.position = Vector3(0, 2.15, 0)
 	_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_nameplate.no_depth_test = true
@@ -1799,9 +1824,17 @@ func _build_body() -> void:
 func _rebuild_visual() -> void:
 	_shown_model = model_id
 	_shown_skin = skin_id
+	_shown_hair = hair_id
 	_shown_held = ""
-	_anim = CharacterVisual.rebuild(self, model_id, skin_id)
+	_anim = CharacterVisual.rebuild(self, model_id, skin_id, hair_id)
 	_refresh_held_visual()
+
+
+func _refresh_nameplate() -> void:
+	if _nameplate == null:
+		return
+	_shown_name = display_name
+	_nameplate.text = display_name if not display_name.is_empty() else str(owner_peer_id)
 
 
 func _set_nameplates_visible(show_plates: bool) -> void:
@@ -1809,7 +1842,8 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
 			plate.visible = show_plates
-			plate.text = str(node.get("owner_peer_id"))
+			var shown := str(node.get("display_name"))
+			plate.text = shown if not shown.is_empty() else str(node.get("owner_peer_id"))
 
 
 func _start_ui_capture() -> void:
@@ -1855,6 +1889,8 @@ func _apply_stance_shape() -> void:
 
 
 func _detect_climb() -> bool:
+	if not Movement.CLIMB_ENABLED:
+		return false
 	if _stance != Movement.STANCE_STAND:
 		return false
 	if not _jump_held and _wish.y >= -0.15:
@@ -1876,6 +1912,7 @@ func _predict_local(delta: float) -> void:
 	if _health and not _health.alive:
 		return
 	_climb = _detect_climb()
+	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
 		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb
 	)
@@ -1884,6 +1921,7 @@ func _predict_local(delta: float) -> void:
 	move_and_slide()
 	$Visual.rotation.y = _yaw
 	locomotion = int(result.locomotion)
+	_apply_stance_shape()
 	_predicted = global_position
 
 
@@ -1899,16 +1937,51 @@ func _refresh_held_visual() -> void:
 	CharacterVisual.attach_held(self, def)
 
 
+func server_play_interact() -> void:
+	if multiplayer.is_server():
+		_play_action("interact")
+
+
 func _play_action(clip: String) -> void:
 	_action_clip = clip
-	_action_left = 0.45
+	_action_left = CharacterVisual.clip_length(_anim, clip)
 	sync_action.rpc(clip)
 
 
 @rpc("authority", "reliable", "call_local")
 func sync_action(clip: String) -> void:
 	_action_clip = clip
-	_action_left = 0.45
+	_action_left = CharacterVisual.clip_length(_anim, clip)
+
+
+func _gather_clip(node: Node) -> String:
+	var resource_id := str(node.get("resource_id"))
+	if resource_id in ["iron_deposit", "copper_deposit", "rock"]:
+		return "mine"
+	if resource_id == "tree" or resource_id.is_empty():
+		return "chop"
+	return "harvest"
+
+
+func _resolved_stance(wanted: int) -> int:
+	if wanted == Movement.STANCE_STAND and stance != Movement.STANCE_STAND and not _can_stand():
+		return stance
+	return wanted
+
+
+func _can_stand() -> bool:
+	var space := get_world_3d().direct_space_state if is_inside_tree() else null
+	if space == null:
+		return true
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.9, 0))
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	return space.intersect_shape(query, 1).is_empty()
 
 
 func _setup_social_ui() -> void:
@@ -1923,23 +1996,26 @@ func _setup_social_ui() -> void:
 	add_child(_menu)
 
 
-func _on_appearance_chosen(next_model: String, next_skin: String) -> void:
+func _on_appearance_chosen(next_model: String, next_skin: String, next_hair: String = "none") -> void:
 	model_id = CharacterCatalog.sanitize_model(next_model)
 	skin_id = CharacterCatalog.sanitize_skin(next_skin)
+	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
 	Session.model_id = model_id
 	Session.skin_id = skin_id
+	Session.hair_id = hair_id
 	Session.save_client_settings()
 	_rebuild_visual()
-	request_appearance.rpc_id(1, model_id, skin_id)
+	request_appearance.rpc_id(1, model_id, skin_id, hair_id)
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_appearance(next_model: String, next_skin: String) -> void:
+func request_appearance(next_model: String, next_skin: String, next_hair: String = "none") -> void:
 	if not multiplayer.is_server():
 		return
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
 	model_id = CharacterCatalog.sanitize_model(next_model)
 	skin_id = CharacterCatalog.sanitize_skin(next_skin)
+	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
 	_rebuild_visual()
 	_mark_persist_dirty()

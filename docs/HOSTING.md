@@ -1,6 +1,6 @@
-# Hosting Industrius Nature 0.0.8
+# Hosting Industrius Nature 0.1.0a.1
 
-The dedicated server is authoritative. Clients send input and requests. The server decides movement, inventory, combat, harvesting, crafting, production, currency, and saves.
+The dedicated server is authoritative. Clients send input and requests. The server decides movement, inventory, combat, harvesting, crafting, production, construction, currency, and saves. The current local playtest build is 0.1.0a.1, protocol 11. Client and server builds must use that same protocol.
 
 This playtest identity is interim. A display name is not authentication. The server issues a random character credential, stores only a hash, and the client keeps the credential in `user://`. Do not share credentials. Development tokens `dev-alpha` and `dev-bravo` are for local automated tests only and are not part of the release packages.
 
@@ -36,6 +36,6 @@ Keep the persistence directory private and backed up. Server logs go to the user
 ## Troubleshooting
 
 - Connection timed out: confirm the server printed `Server listening`, the port matches, and UDP 7777 is allowed.
-- Version rejected: client and server builds must use the same protocol.
+- Version rejected: client and server builds must use the same protocol. Build 0.1.0a.1 uses protocol 11.
 - Character already connected: disconnect the other session first.
 - Saved credential rejected: use New character only if you intend to abandon the old save.

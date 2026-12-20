@@ -23,6 +23,18 @@ assets/audio_quarantine/
 # Local Sonniss / large staging dumps
 assets/sounds/sonniss_gdc2026_inbox/
 
+# Untracked Quaternius Source pack. Keep it out of accidental staging until license review.
+assets/Modular SciFi MegaKit/
+
+# Local animation prototype sources. Raw UAL files stay outside the public repository.
+prototypes/animation/local_assets/
+
+# Purchased Quaternius packs and the local runtime copies. Keep raw sources out of Git.
+assets/Universal Animation Library 2/
+assets/Universal Base Characters/
+assets/quaternius_runtime/
+checkpoints/
+
 # Unity Asset Store icon pack (polyperfect) — source + curated PNGs stay local.
 # EULA allows embedding in a finished product, not redistributing raw asset libraries.
 assets/Low Poly Icon Pack/

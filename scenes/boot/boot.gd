@@ -8,6 +8,8 @@ var _port: LineEdit
 var _name: LineEdit
 var _model: OptionButton
 var _skin: OptionButton
+var _hair: OptionButton
+var _preview: SubViewportContainer
 var _connect: Button
 var _waiting := false
 
@@ -133,21 +135,36 @@ func _build_ui(show_form: bool) -> void:
 		for model_id in catalog.model_ids():
 			_model.add_item(str(catalog.MODEL_LABELS[model_id]))
 			_model.set_item_metadata(_model.item_count - 1, model_id)
-			if str(model_id) == Session.model_id:
+			if str(model_id) == catalog.sanitize_model(Session.model_id):
 				_model.select(_model.item_count - 1)
 		model_col.add_child(_model)
 		var skin_col := VBoxContainer.new()
 		skin_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		skin_col.add_theme_constant_override("separation", 4)
 		look.add_child(skin_col)
-		skin_col.add_child(_label("Character skin"))
+		skin_col.add_child(_label("Skin tone"))
 		_skin = OptionButton.new()
-		for skin_id in catalog.PLAYER_SKINS:
-			_skin.add_item(str(catalog.SKIN_LABELS[skin_id]))
-			_skin.set_item_metadata(_skin.item_count - 1, skin_id)
-			if str(skin_id) == Session.skin_id:
+		for tone_id in catalog.TONES:
+			_skin.add_item(str(catalog.TONES[tone_id]))
+			_skin.set_item_metadata(_skin.item_count - 1, tone_id)
+			if str(tone_id) == catalog.sanitize_skin(Session.skin_id):
 				_skin.select(_skin.item_count - 1)
 		skin_col.add_child(_skin)
+		var hair_col := VBoxContainer.new()
+		hair_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hair_col.add_theme_constant_override("separation", 4)
+		look.add_child(hair_col)
+		hair_col.add_child(_label("Hair"))
+		_hair = OptionButton.new()
+		hair_col.add_child(_hair)
+		_model.item_selected.connect(func(_index: int) -> void: _refresh_hair_and_preview())
+		_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+		_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+		_refresh_hair_and_preview()
+		var preview_script := load("res://scenes/player/character_preview.gd")
+		_preview = preview_script.new()
+		box.add_child(_preview)
+		call_deferred("_refresh_preview")
 		_connect = Button.new()
 		_connect.text = "Connect"
 		_connect.pressed.connect(_on_connect_pressed)
@@ -230,6 +247,8 @@ func _on_connect_pressed() -> void:
 		Session.model_id = str(_model.get_item_metadata(_model.selected))
 	if _skin:
 		Session.skin_id = str(_skin.get_item_metadata(_skin.selected))
+	if _hair and _hair.selected >= 0:
+		Session.hair_id = str(_hair.get_item_metadata(_hair.selected))
 	Session.playtest_join = true
 	Session.save_client_settings()
 	_status.text = "Connecting..."
@@ -263,6 +282,37 @@ func _on_connected() -> void:
 	if _status:
 		_status.text = "Connected. Joining..."
 	get_tree().call_deferred("change_scene_to_file", WORLD)
+
+
+func _refresh_hair_and_preview() -> void:
+	if _model == null or _hair == null:
+		return
+	var catalog := load("res://game/character_catalog.gd")
+	var model_id := str(_model.get_item_metadata(_model.selected))
+	var previous := Session.hair_id
+	if _hair.selected >= 0:
+		previous = str(_hair.get_item_metadata(_hair.selected))
+	_hair.clear()
+	for hair_id in catalog.hair_ids_for(model_id):
+		_hair.add_item(str(catalog.HAIR_LABELS[hair_id]))
+		_hair.set_item_metadata(_hair.item_count - 1, hair_id)
+		if str(hair_id) == previous:
+			_hair.select(_hair.item_count - 1)
+	if _hair.selected < 0 and _hair.item_count > 0:
+		_hair.select(0)
+	_refresh_preview()
+
+
+func _refresh_preview() -> void:
+	if _preview == null or not _preview.has_method("show_appearance"):
+		return
+	if _model == null or _skin == null or _hair == null or _hair.selected < 0:
+		return
+	_preview.show_appearance(
+		str(_model.get_item_metadata(_model.selected)),
+		str(_skin.get_item_metadata(_skin.selected)),
+		str(_hair.get_item_metadata(_hair.selected))
+	)
 
 
 func _on_failed(reason: String) -> void:

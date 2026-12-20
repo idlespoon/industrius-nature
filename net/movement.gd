@@ -30,6 +30,8 @@ const LOCO_WALK := 4
 const LOCO_CROUCH := 5
 const LOCO_PRONE := 6
 const LOCO_CLIMB := 7
+## Wall climbing stays in Movement.step, but players do not request it until a full traversal is tested.
+const CLIMB_ENABLED := false
 
 
 static func allows_sender(sender_id: int, owner_peer_id: int) -> bool:

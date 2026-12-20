@@ -156,6 +156,8 @@ func _open_for(peer_id: int) -> void:
 			player.client_inventory_feedback.rpc_id(peer_id, "permission")
 		return
 	_open_peers[peer_id] = true
+	if player.has_method("server_play_interact"):
+		player.server_play_interact()
 	opened.emit(peer_id)
 	player._open_container_path = get_path()
 	sync_inventory.rpc_id(peer_id, snapshot())

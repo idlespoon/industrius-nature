@@ -43,9 +43,11 @@ func _ready() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	var model_id := "feminine" if kind == Kind.WILDLIFE else "medium"
-	var skin_id := "zombie_f" if kind == Kind.WILDLIFE else "zombie"
-	_anim = CharacterVisual.rebuild(self, model_id, skin_id)
+	if kind == Kind.WILDLIFE:
+		CharacterVisual.rebuild_wildlife(self)
+		_anim = null
+	else:
+		_anim = CharacterVisual.rebuild(self, "regular_male", "dark", "none", "scavenger")
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
@@ -125,6 +127,8 @@ func server_receive_damage(amount: float, source_peer: int) -> void:
 	if not multiplayer.is_server() or not health.alive:
 		return
 	health.apply_damage(amount, source_peer)
+	if health.alive and _anim:
+		CharacterVisual.play_locomotion(_anim, locomotion, "hit")
 
 
 func _on_died() -> void:
@@ -142,8 +146,8 @@ func _on_died() -> void:
 	if killer and killer.has_method("server_add_xp"):
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
 	sync_enemy.rpc(global_position, state, 0.0, false, 0, 0.0)
-	if _anim and _anim.has_animation("death"):
-		_anim.play("death")
+	if _anim:
+		CharacterVisual.play_locomotion(_anim, 0, "hit")
 	await get_tree().create_timer(1.0).timeout
 	queue_free()
 
@@ -171,13 +175,13 @@ func _face(direction: Vector3) -> void:
 
 
 func _animate() -> void:
-	if _anim == null:
+	if kind == Kind.WILDLIFE or _anim == null:
 		return
 	if state == "dead":
-		CharacterVisual.play_locomotion(_anim, 0, "death")
+		CharacterVisual.play_locomotion(_anim, 0, "hit")
 		return
 	if state == "attack":
-		CharacterVisual.play_locomotion(_anim, 0, "punch" if kind == Kind.WILDLIFE else "attack")
+		CharacterVisual.play_locomotion(_anim, 0, "zombie_attack")
 		return
 	CharacterVisual.play_locomotion(_anim, locomotion)
 

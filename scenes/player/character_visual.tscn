@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cindustriuscharvis"]
+
+[ext_resource type="Script" path="res://scenes/player/character_visual_host.gd" id="1_host"]
+
+[node name="CharacterVisual" type="Node3D"]
+script = ExtResource("1_host")

@@ -25,8 +25,9 @@ var report_path := ""
 var character_id := ""
 var dev_token := ""
 var display_name := ""
-var model_id := "medium"
-var skin_id := ""
+var model_id := "regular_male"
+var skin_id := "dark"
+var hair_id := "none"
 var credential := ""
 var playtest_join := false
 var connect_deadline := 0.0
@@ -349,6 +350,7 @@ func load_client_settings() -> void:
 		display_name = str(cfg.get_value("client", "display_name", display_name))
 	model_id = str(cfg.get_value("client", "model_id", model_id))
 	skin_id = str(cfg.get_value("client", "skin_id", skin_id))
+	hair_id = str(cfg.get_value("client", "hair_id", hair_id))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
 
@@ -361,6 +363,7 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "display_name", display_name)
 	cfg.set_value("client", "model_id", model_id)
 	cfg.set_value("client", "skin_id", skin_id)
+	cfg.set_value("client", "hair_id", hair_id)
 	cfg.set_value("identity", "character_id", character_id)
 	cfg.set_value("identity", "credential", credential)
 	cfg.save(settings_path())

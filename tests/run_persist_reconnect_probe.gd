@@ -37,6 +37,9 @@ func _run() -> void:
 		"inventory": _bag_with("scrap_metal", 9),
 		"health": {"max_health": 120.0, "current": 80.0, "resistance": 0.0, "alive": true},
 		"position": {"x": 1.5, "y": 0.0, "z": -2.0},
+		"model_id": "regular_female",
+		"skin_id": "light",
+		"hair_id": "female_bob",
 	})
 	P._store.put_document("characters", "bravo", {
 		"character_id": "bravo", "level": 2, "xp": 55, "credits": 130,
@@ -73,6 +76,7 @@ func _run() -> void:
 	var alpha: Dictionary = P.load_character_blob("alpha")
 	var bravo: Dictionary = P.load_character_blob("bravo")
 	_check(int(alpha.get("level", 0)) == 3 and int(alpha.get("credits", 0)) == 240, "alpha progress restored")
+	_check(str(alpha.get("model_id", "")) == "regular_female" and str(alpha.get("hair_id", "")) == "female_bob" and str(alpha.get("skin_id", "")) == "light", "alpha appearance restored")
 	_check(int(bravo.get("xp", 0)) == 55 and int(bravo.get("credits", 0)) == 130, "bravo progress restored")
 	var inv := InventoryGrid.new()
 	inv.from_dict(alpha.get("inventory", {}))
