@@ -51,6 +51,8 @@ func _test_registry() -> void:
 	_check(AnimationRegistry.clip_name("locomotion.sprint") == "Sprint", "sprint maps to Sprint")
 	_check(AnimationRegistry.clip_name("stance.crouch_idle") == "Crouch_Idle", "crouch idle maps to Crouch_Idle")
 	_check(AnimationRegistry.clip_name("stance.prone_crawl") == "Crawl_Fwd", "prone crawl maps to Crawl_Fwd")
+	_check(AnimationRegistry.clip_name("stance.crouch_back") == "Crouch_Bwd", "crouch back maps to Crouch_Bwd")
+	_check(AnimationRegistry.clip_name("stance.prone_back") == "Crawl_Bwd", "prone back maps to Crawl_Bwd")
 	_check(AnimationRegistry.clip_name("combat.firearm_fire") == "Pistol_Shoot", "firearm fire maps to Pistol_Shoot")
 	_check(AnimationRegistry.clip_name("combat.reload") == "Pistol_Reload", "reload maps to Pistol_Reload")
 	_check(AnimationRegistry.clip_name("combat.death") == "Death01", "death maps to Death01")

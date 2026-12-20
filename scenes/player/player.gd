@@ -330,14 +330,15 @@ func _read_input(delta: float) -> Vector4:
 	_jump_latch = maxf(_jump_latch - delta, 0.0)
 	_jump_held = Input.is_action_pressed("jump")
 	_sprint = Input.is_action_pressed("sprint")
-	if Input.is_action_just_pressed("crouch"):
-		_stance = Movement.STANCE_STAND if _stance == Movement.STANCE_CROUCH else Movement.STANCE_CROUCH
 	var ui_blocking := _ui != null and bool(_ui.is_blocking())
-	if not ui_blocking and Input.is_action_just_pressed("prone"):
+	if not ui_blocking and Input.is_action_just_pressed("crouch"):
+		_stance = Movement.STANCE_STAND if _stance == Movement.STANCE_CROUCH else Movement.STANCE_CROUCH
+	elif not ui_blocking and Input.is_action_just_pressed("prone"):
 		_stance = Movement.STANCE_STAND if _stance == Movement.STANCE_PRONE else Movement.STANCE_PRONE
 	if _sprint:
 		_gait = Movement.GAIT_SPRINT
-		_stance = Movement.STANCE_STAND
+		if _can_fit_stance(Movement.STANCE_STAND):
+			_stance = Movement.STANCE_STAND
 	elif Input.is_action_pressed("walk"):
 		_gait = Movement.GAIT_WALK
 	else:
@@ -1343,7 +1344,7 @@ func _on_place_requested(inventory_id: String, uid: String, x: int, y: int, from
 			var container := get_node_or_null(_open_container_path)
 			if container:
 				if from_player:
-					inventory.transfer_to(container.inventory, uid, x, y)
+					inventory.transfer_at(container.inventory, uid, x, y)
 				else:
 					container.inventory.move_or_merge(uid, x, y)
 		if _inv_ui:
@@ -1989,21 +1990,39 @@ func _gather_clip(node: Node) -> String:
 
 
 func _resolved_stance(wanted: int) -> int:
-	if wanted == Movement.STANCE_STAND and stance != Movement.STANCE_STAND and not _can_stand():
-		return stance
+	var current := stance
+	if wanted == current:
+		return wanted
+	if _stance_height(wanted) > _stance_height(current) and not _can_fit_stance(wanted):
+		return current
 	return wanted
 
 
+func _stance_height(stance_id: int) -> float:
+	match stance_id:
+		Movement.STANCE_PRONE:
+			return 0.7
+		Movement.STANCE_CROUCH:
+			return 1.15
+		_:
+			return 1.8
+
+
 func _can_stand() -> bool:
+	return _can_fit_stance(Movement.STANCE_STAND)
+
+
+func _can_fit_stance(stance_id: int) -> bool:
 	var space := get_world_3d().direct_space_state if is_inside_tree() else null
 	if space == null:
 		return true
+	var height := _stance_height(stance_id)
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
-	capsule.height = 1.8
+	capsule.height = height
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = capsule
-	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.9, 0))
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, height * 0.5 + 0.06, 0.0))
 	query.collision_mask = 1
 	query.exclude = [get_rid()]
 	return space.intersect_shape(query, 1).is_empty()

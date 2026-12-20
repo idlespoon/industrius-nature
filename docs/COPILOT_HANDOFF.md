@@ -1,32 +1,47 @@
-# Industrius Nature — Copilot Handoff Report
+# Industrius Nature — Copilot Handoff
 
-**Date:** 2026-12-18  
-**Engine:** Godot 4.8 (Forward+)  
+**Date:** 2026-12-20  
+**Engine:** Godot 4.8 Forward Plus  
 **Repo:** https://github.com/idlespoon/industrius-nature  
-**Branch:** `master`  
-**HEAD before this build:** `5da2173` — inventory and production UI  
-**Current build:** 0.0.8 external multiplayer client distribution. Local and LAN export checks passed. A second computer on another network was not tested.
+**Branch:** `prototype/0.1.0a-animation`  
+**Current build:** 0.1.0a.R3, protocol 11  
+**Previous commit:** `aa220dc` — build-0.1.0a.1-r2  
+**Checkpoint before R3:** `checkpoint/pre-0.1.0a.R3`
 
-Use this document to advise on the next milestone. Keep recommendations server-authoritative.
+R3 repaired stance toggles, inventory presentation, stack merging, recipe cards, equipment holds, and NPC facing. It did not add Sky3D, day and night, classes, quests, or instanced locations. Wait for explicit approval before starting those.
 
 ## Current play loop
 
-Spawn with a development character token, gather, refine in the furnace, manufacture on the workbench and fabricator, transfer outputs, assemble an industrial generator, and deliver it to the shared generator project. Combat, inventory, trade, XP, audio, icons, and JSON persistence remain in place.
+A headless dedicated server simulates characters, inventory, combat, harvesting, manufacturing, construction, chat, voice relay, and saves. Clients send input and render the synchronized result. The session supports up to 8 peers.
 
-Tab opens the bag from gameplay and closes whichever inventory panel is active. Esc closes that panel before releasing the mouse. Inventory and station screens are floating windows, so the world stays visible around them. The inventory header shows carry weight, slot capacity, and credits. Selecting or hovering an item shows its name, category, quantity, weight, and size. Station interaction opens one grid interface: player bag, station input and output, recipe filter, missing ingredients, and queue. Narrow windows switch that station panel to Bag, Station, and Recipes tabs. Click, drag, and Shift-click move items. Compatible stacks merge before a new cell is allocated. Transfers stay server-authoritative and use request ids. The canvas reference stays 960x540 and scales to the window. `--ui-scale` adjusts `content_scale_factor`. Items have no carry-weight cap, so capacity is the 8x10 bag. Item footprints stay within 5x5 and follow each item's bulk, from 1x1 fasteners and charcoal, through 2x2 ores and 3x1 planks, up to a 4x3 generator housing and a 5x4 industrial generator. A shipping container at the east edge of the range holds one of every item on a 16x12 grid. Every catalog item, including charcoal, copper ingot, and the fabricator components, has a bound icon. Dragging an item previews its footprint on the cell under the cursor.
+The loop is join, gather, manufacture, deliver the industrial generator, and build the Industrial Outpost.
 
-## Architecture
+WASD jogs, Ctrl walks, Shift sprints, C toggles crouch, Z toggles prone, and Space jumps. Climbing stays disabled.
 
-Autoloads: Session, ServerConsoleLog, ItemCatalog, Economy, GameData, RecipeRegistry, Production, AudioManager, AudioHooks, Persist, IconRegistry.
+## What R3 changed
 
-Recipes live in `items/recipe_registry.gd`. Stations are `scenes/interact/production_station.gd`. `net/production_manager.gd` validates jobs, consumes inputs, and completes jobs from server timestamps. The generator project is `scenes/interact/generator_project.gd`.
+- Stance changes are edge-triggered toggles with clearance checks. Crouch and crawl use directional Universal Animation Library clips.
+- Inventory, storage, station, and drag icons share `scenes/ui/item_icon_renderer.gd`. Quantity is an `xN` overlay.
+- Compatible stacks merge on the server through `InventoryGrid.move_or_merge` and `transfer_at`.
+- Production recipes are icon cards fed by `RecipeRegistry`. Copper Wire still requires 1 copper ingot and outputs 3 wire.
+- Held items use Quaternius `hand_r` attachment profiles. The sword grip is the thicker handle end.
+- Scavengers face their movement direction. Wildlife uses the Kenney Prototype Kit dog model.
 
-Persistence still uses `JsonPersistStore`. Disconnect now commits the character and world in one transaction. World state includes station inventories, queues, job timestamps, and generator contributions.
+## Architecture to preserve
 
-## Not in this build
+The dedicated server owns movement, inventory, combat, harvesting, crafting, production, currency, construction, and persistence. Player nodes use multiplayer authority 1. Clients send input. The local owner predicts with `Movement.step`.
 
-Electrical grid, construction, vehicles, guilds, PvP, client prediction, production authentication, and SQLite. Items still have no durability field, so tooltips show damage, tool type, and equip slot when those values exist.
+Do not replicate bone transforms. Do not replace the movement stack with a third-party controller.
 
-## Suggested next milestone
+## Export
 
-Deepen the production loop with a powered station or a second objective. Combat collision layers and remote interpolation are still open, but they are separate from manufacturing. Items still have no durability or description fields.
+Validated Windows packages:
+
+- `dist/IndustriusNature_0.1.0a.R3_Client/IndustriusNature.exe`
+- `dist/IndustriusNature_0.1.0a.R3_Server/IndustriusNatureServer.exe`
+
+`/dist` is not committed. Details are in `docs/0_1_0A_R3_REPORT.md`.
+
+## Suggested next step
+
+Stop here. The next requested milestone may be day and night, but only after the owner approves this build.

@@ -171,7 +171,7 @@ func _face(direction: Vector3) -> void:
 	var flat := Vector3(direction.x, 0.0, direction.z)
 	if flat.length() < 0.05 or _visual == null:
 		return
-	_visual.rotation.y = atan2(flat.x, flat.z)
+	_visual.rotation.y = atan2(-flat.x, -flat.z)
 
 
 func _animate() -> void:

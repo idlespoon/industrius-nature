@@ -12723,14 +12723,14 @@
                        "path":  "assets/ui/icons/items/Icon_Barricade_Window_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Wood_LP.png",
+                       "original_filename":  "Icon_Wall_Wood_Horizontal_LP.png",
                        "id":  "item.wood_plank",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "resources",
+                       "category":  "buildings",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Wood_LP.png"
+                       "path":  "assets/ui/icons/buildings/Icon_Wall_Wood_Horizontal_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Scifi_Wind_Turbine_LP.png",

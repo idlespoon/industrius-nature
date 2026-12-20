@@ -36,7 +36,7 @@ func _capture() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	await get_tree().create_timer(0.3).timeout
 	await _capture_drag_preview(dir)
-	await _open_station()
+	await _open_station("Production/Furnace")
 	for size in sizes:
 		DisplayServer.window_set_size(size)
 		await get_tree().create_timer(0.4).timeout
@@ -48,6 +48,21 @@ func _capture() -> void:
 	DisplayServer.window_set_size(Vector2i(800, 520))
 	await get_tree().create_timer(0.4).timeout
 	await get_tree().process_frame
+	if _player._ui:
+		_player._ui.close_active()
+	await get_tree().process_frame
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await get_tree().create_timer(0.3).timeout
+	await _open_station("Production/Workbench")
+	await _save(dir.path_join("workbench_recipes.png"))
+	if _player._ui:
+		_player._ui.close_active()
+	await get_tree().process_frame
+	await _capture_storage(dir)
+	if _player._ui:
+		_player._ui.close_active()
+	await get_tree().process_frame
+	await _save(dir.path_join("equipped_weapon.png"))
 	if _player._prod_ui != null and _player._prod_ui.get("_tabs") != null:
 		var tabs: TabContainer = _player._prod_ui.get("_tabs") as TabContainer
 		if tabs != null and tabs.visible:
@@ -101,8 +116,8 @@ func _capture() -> void:
 	get_tree().quit()
 
 
-func _open_station() -> void:
-	var furnace := get_tree().current_scene.get_node_or_null("Production/Furnace")
+func _open_station(path: String = "Production/Furnace") -> void:
+	var furnace := get_tree().current_scene.get_node_or_null(path)
 	if furnace == null:
 		return
 	# Walk toward the furnace until the server accepts the station interaction.
@@ -144,6 +159,39 @@ func _open_station() -> void:
 		await get_tree().create_timer(0.4).timeout
 		furnace.request_deposit.rpc_id(1, scrap_uid, -1, -1, -1, "capture-deposit")
 		await get_tree().create_timer(0.3).timeout
+
+
+func _capture_storage(dir: String) -> void:
+	var crate := get_tree().current_scene.get_node_or_null("SupplyCrate")
+	if crate == null:
+		return
+	var last_pos: Vector3 = _player.global_position
+	var stuck_frames := 0
+	for _step in 240:
+		if crate.can_reach(_player.global_position):
+			break
+		var offset: Vector3 = crate.global_position - _player.global_position
+		var wish := Vector2(offset.x, offset.z)
+		if wish.length() > 0.01:
+			wish = wish.normalized()
+		if _player.global_position.distance_to(last_pos) < 0.01:
+			stuck_frames += 1
+		else:
+			stuck_frames = 0
+			last_pos = _player.global_position
+		if stuck_frames > 8:
+			wish = Vector2(-wish.y, wish.x)
+		_player.submit_input.rpc_id(1, wish.x, wish.y, false, true, 0.0)
+		await get_tree().physics_frame
+	_player.submit_input.rpc_id(1, 0.0, 0.0, false, false, 0.0)
+	for _attempt in 12:
+		if crate.has_method("request_interact"):
+			crate.request_interact.rpc_id(1)
+		await get_tree().create_timer(0.25).timeout
+		if _player._inv_ui != null and _player._inv_ui.visible:
+			break
+	await get_tree().process_frame
+	await _save(dir.path_join("storage_inventory.png"))
 
 
 func _capture_drag_preview(dir: String) -> void:

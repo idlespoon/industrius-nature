@@ -21,11 +21,18 @@ const CLIP_LAND := "Jump_Land"
 const CLIP_CROUCH_ENTER := "Crouch_Enter"
 const CLIP_CROUCH_IDLE := "Crouch_Idle"
 const CLIP_CROUCH_WALK := "Crouch_Fwd"
+const CLIP_CROUCH_BACK := "Crouch_Bwd"
+const CLIP_CROUCH_LEFT := "Crouch_Left"
+const CLIP_CROUCH_RIGHT := "Crouch_Right"
 const CLIP_CROUCH_EXIT := "Crouch_Exit"
 const CLIP_PRONE_ENTER := "Crawl_Enter"
 const CLIP_PRONE_IDLE := "Crawl_Idle"
 const CLIP_PRONE_CRAWL := "Crawl_Fwd"
+const CLIP_PRONE_BACK := "Crawl_Bwd"
+const CLIP_PRONE_LEFT := "Crawl_Left"
+const CLIP_PRONE_RIGHT := "Crawl_Right"
 const CLIP_PRONE_EXIT := "Crawl_Exit"
+const WILDLIFE_MODEL := "res://assets/wildlife_runtime/animal-dog.glb"
 const CLIP_CLIMB := "Climb_Up"
 const CLIP_FIREARM_IDLE := "Pistol_Idle"
 const CLIP_PUNCH := "Punch_Jab"
@@ -46,18 +53,18 @@ const CLIP_ZOMBIE_RUN := "Zombie_Run_Fwd"
 const CLIP_ZOMBIE_ATTACK := "Zombie_Scratch"
 
 const HOLD_OFFSETS := {
-	"basic_melee": {"position": Vector3(0.0, 0.01, 0.02)},
-	"combat_knife": {"position": Vector3(0.0, 0.01, 0.02)},
-	"iron_blade": {"position": Vector3(0.0, 0.01, 0.02)},
-	"basic_firearm": {"position": Vector3.ZERO},
-	"hunting_rifle": {"position": Vector3.ZERO},
-	"pump_shotgun": {"position": Vector3.ZERO},
-	"primitive_axe": {"position": Vector3(0.0, 0.0, 0.02)},
-	"iron_axe": {"position": Vector3(0.0, 0.0, 0.02)},
-	"steel_axe": {"position": Vector3(0.0, 0.0, 0.02)},
-	"primitive_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
-	"iron_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
-	"steel_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"basic_melee": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
+	"combat_knife": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
+	"iron_blade": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
+	"basic_firearm": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.01, 0.0, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"hunting_rifle": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.01, 0.0, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"pump_shotgun": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.01, 0.0, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"primitive_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"iron_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"steel_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"primitive_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"iron_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
 }
 
 
@@ -97,19 +104,53 @@ static func rebuild_wildlife(host: Node3D) -> void:
 		old.free()
 	var model := Node3D.new()
 	model.name = "Model"
-	var body := MeshInstance3D.new()
-	body.name = "WildlifeBody"
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.28
-	mesh.height = 0.9
-	body.mesh = mesh
-	body.position = Vector3(0, 0.45, 0)
-	body.rotation_degrees.x = 90.0
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.36, 0.28, 0.18)
-	body.material_override = material
-	model.add_child(body)
+	var packed := load(WILDLIFE_MODEL) as PackedScene if ResourceLoader.exists(WILDLIFE_MODEL) else null
+	if packed:
+		var body := packed.instantiate() as Node3D
+		body.name = "WildlifeBody"
+		body.scale = Vector3.ONE * 0.85
+		body.rotation.y = PI * 0.5
+		_ensure_wildlife_texture(body)
+		model.add_child(body)
+	else:
+		var body := MeshInstance3D.new()
+		body.name = "WildlifeBody"
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.28
+		mesh.height = 0.9
+		body.mesh = mesh
+		body.position = Vector3(0, 0.45, 0)
+		body.rotation_degrees.x = 90.0
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.36, 0.28, 0.18)
+		body.material_override = material
+		model.add_child(body)
 	visual.add_child(model)
+
+
+static func _ensure_wildlife_texture(body: Node) -> void:
+	var texture := load("res://assets/wildlife_runtime/Textures/colormap.png") as Texture2D
+	if texture == null:
+		return
+	var meshes: Array[Node] = body.find_children("*", "MeshInstance3D", true, false)
+	if body is MeshInstance3D:
+		meshes.append(body)
+	for node in meshes:
+		var mesh := node as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var active := mesh.get_active_material(surface)
+			if active is BaseMaterial3D and (active as BaseMaterial3D).albedo_texture != null:
+				continue
+			var material: BaseMaterial3D
+			if active is BaseMaterial3D:
+				material = (active as BaseMaterial3D).duplicate() as BaseMaterial3D
+			else:
+				material = StandardMaterial3D.new()
+			material.albedo_texture = texture
+			material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			mesh.set_surface_override_material(surface, material)
 
 
 static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: String = "") -> void:
@@ -286,7 +327,7 @@ static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 		return
 	var WorldModels = load("res://game/world_models.gd")
 	var gun := def_id in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
-	var grip_info := _grip_info(points, gun)
+	var grip_info := _grip_info(points, gun, def_id in ["basic_melee", "iron_blade", "combat_knife", "nail_bat"])
 	var grip: Vector3 = grip_info.grip
 	var tip: Vector3 = grip_info.tip
 	var model_forward := tip - grip
@@ -333,7 +374,12 @@ static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 		hold.rotate_object_local(Vector3.UP, deg_to_rad(extra.y))
 		hold.rotate_object_local(Vector3.BACK, deg_to_rad(extra.z))
 	if offset.has("position"):
-		hold.global_position += hold.global_transform.basis * offset.position
+		hold.position += offset.position
+	if offset.has("scale"):
+		hold.scale *= float(offset.scale)
+	var attach := hold.get_parent() as Node3D
+	if attach:
+		hold.transform = attach.global_transform.affine_inverse() * hold.global_transform
 
 
 static func _build_animations(model: Node, role: String) -> AnimationPlayer:
@@ -444,10 +490,10 @@ static func _build_tree(role: String, library: AnimationLibrary) -> AnimationNod
 	_add_clip_state(machine, library, "Death", CLIP_DEATH)
 	if role != "scavenger":
 		_add_clip_state(machine, library, "FirearmIdle", CLIP_FIREARM_IDLE)
-		_add_blend_state(machine, library, "Crouch", CLIP_CROUCH_IDLE, CLIP_CROUCH_WALK)
+		_add_stance_blend(machine, library, "Crouch", CLIP_CROUCH_IDLE, CLIP_CROUCH_WALK, CLIP_CROUCH_BACK, CLIP_CROUCH_LEFT, CLIP_CROUCH_RIGHT)
 		_add_clip_state(machine, library, "CrouchEnter", CLIP_CROUCH_ENTER)
 		_add_clip_state(machine, library, "CrouchExit", CLIP_CROUCH_EXIT)
-		_add_blend_state(machine, library, "Crawl", CLIP_PRONE_IDLE, CLIP_PRONE_CRAWL)
+		_add_stance_blend(machine, library, "Crawl", CLIP_PRONE_IDLE, CLIP_PRONE_CRAWL, CLIP_PRONE_BACK, CLIP_PRONE_LEFT, CLIP_PRONE_RIGHT)
 		_add_clip_state(machine, library, "CrawlEnter", CLIP_PRONE_ENTER)
 		_add_clip_state(machine, library, "CrawlExit", CLIP_PRONE_EXIT)
 		_add_clip_state(machine, library, "Climb", CLIP_CLIMB)
@@ -481,17 +527,17 @@ static func _add_clip_state(machine: AnimationNodeStateMachine, library: Animati
 		machine.add_node(state, _clip_node(clip_name))
 
 
-static func _add_blend_state(machine: AnimationNodeStateMachine, library: AnimationLibrary, state: String, idle_clip: String, move_clip: String) -> void:
+static func _add_stance_blend(machine: AnimationNodeStateMachine, library: AnimationLibrary, state: String, idle_clip: String, forward_clip: String, back_clip: String, left_clip: String, right_clip: String) -> void:
 	if not library.has_animation(idle_clip):
 		return
-	var blend := AnimationNodeBlendSpace1D.new()
-	blend.min_space = 0.0
-	blend.max_space = 1.0
-	blend.add_blend_point(_clip_node(idle_clip), 0.0, -1, "idle")
-	if library.has_animation(move_clip):
-		blend.add_blend_point(_clip_node(move_clip), 1.0, -1, "move")
-	else:
-		blend.add_blend_point(_clip_node(idle_clip), 1.0, -1, "move")
+	var blend := AnimationNodeBlendSpace2D.new()
+	blend.min_space = Vector2(-1.0, -1.0)
+	blend.max_space = Vector2(1.0, 1.0)
+	blend.add_blend_point(_clip_node(idle_clip), Vector2.ZERO, -1, "idle")
+	blend.add_blend_point(_clip_node(forward_clip if library.has_animation(forward_clip) else idle_clip), Vector2(0.0, 1.0), -1, "forward")
+	blend.add_blend_point(_clip_node(back_clip if library.has_animation(back_clip) else forward_clip), Vector2(0.0, -1.0), -1, "back")
+	blend.add_blend_point(_clip_node(left_clip if library.has_animation(left_clip) else forward_clip), Vector2(-1.0, 0.0), -1, "left")
+	blend.add_blend_point(_clip_node(right_clip if library.has_animation(right_clip) else forward_clip), Vector2(1.0, 0.0), -1, "right")
 	machine.add_node(state, blend)
 
 
@@ -584,7 +630,11 @@ static func _player_state(anim: AnimationPlayer, tree: AnimationTree, _playback:
 	if locomotion == 5:
 		if current in ["CrouchEnter", "Crouch"]:
 			return current
+		if current in ["Crawl", "CrawlEnter", "CrawlExit"] and _has_state(tree, "Crouch"):
+			return "Crouch"
 		return "CrouchEnter" if _has_state(tree, "CrouchEnter") else "Crouch"
+	if current in ["Crouch", "CrouchEnter"] and locomotion == 6 and _has_state(tree, "Crawl"):
+		return "Crawl"
 	if current in ["Crouch", "CrouchEnter"] and _has_state(tree, "CrouchExit"):
 		return "CrouchExit"
 	if current == "CrouchExit" and locomotion in [0, 1, 3, 4]:
@@ -592,7 +642,11 @@ static func _player_state(anim: AnimationPlayer, tree: AnimationTree, _playback:
 	if locomotion == 6:
 		if current in ["CrawlEnter", "Crawl"]:
 			return current
+		if current in ["Crouch", "CrouchEnter", "CrouchExit"] and _has_state(tree, "Crawl"):
+			return "Crawl"
 		return "CrawlEnter" if _has_state(tree, "CrawlEnter") else "Crawl"
+	if current in ["Crawl", "CrawlEnter"] and locomotion == 5 and _has_state(tree, "Crouch"):
+		return "Crouch"
 	if current in ["Crawl", "CrawlEnter"] and _has_state(tree, "CrawlExit"):
 		return "CrawlExit"
 	if current == "CrawlExit" and locomotion in [0, 1, 3, 4]:
@@ -635,10 +689,11 @@ static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: 
 		_:
 			stand = 0.0
 	tree.set("parameters/Locomotion/Locomotion/blend_position", stand)
+	var stance_blend := _host_stance_blend(anim, tree)
 	if _has_state(tree, "Crouch"):
-		tree.set("parameters/Locomotion/Crouch/blend_position", 1.0 if _host_moving(anim) else 0.0)
+		tree.set("parameters/Locomotion/Crouch/blend_position", stance_blend)
 	if _has_state(tree, "Crawl"):
-		tree.set("parameters/Locomotion/Crawl/blend_position", 1.0 if _host_moving(anim) else 0.0)
+		tree.set("parameters/Locomotion/Crawl/blend_position", stance_blend)
 
 
 static func _has_state(tree: AnimationTree, state: String) -> bool:
@@ -667,10 +722,28 @@ static func _fire_action(tree: AnimationTree, action: String) -> void:
 
 
 static func _host_moving(anim: AnimationPlayer) -> bool:
+	return _host_stance_blend(anim, _tree(anim)).length() > 0.2
+
+
+static func _host_stance_blend(anim: AnimationPlayer, tree: AnimationTree) -> Vector2:
 	var body := _host_body(anim)
 	if body == null:
-		return false
-	return Vector2(body.velocity.x, body.velocity.z).length() > 0.3
+		return Vector2.ZERO
+	var planar := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	if planar.length() < 0.15 and tree != null:
+		var previous: Vector3 = tree.get_meta("last_pos", body.global_position)
+		planar = body.global_position - previous
+		planar.y = 0.0
+		if tree != null:
+			tree.set_meta("last_pos", body.global_position)
+	elif tree != null:
+		tree.set_meta("last_pos", body.global_position)
+	if planar.length() < 0.02:
+		return Vector2.ZERO
+	var visual := body.get_node_or_null("Visual") as Node3D
+	var basis := visual.global_transform.basis if visual else body.global_transform.basis
+	var local := basis.inverse() * planar.normalized()
+	return Vector2(clampf(local.x, -1.0, 1.0), clampf(-local.z, -1.0, 1.0))
 
 
 static func _host_body(anim: AnimationPlayer) -> CharacterBody3D:
@@ -736,7 +809,7 @@ static func _hold_points(hold: Node3D) -> PackedVector3Array:
 	return points
 
 
-static func _grip_info(points: PackedVector3Array, gun: bool) -> Dictionary:
+static func _grip_info(points: PackedVector3Array, gun: bool, prefer_thick_grip: bool = false) -> Dictionary:
 	var lo := points[0]
 	var hi := points[0]
 	for point in points:
@@ -767,11 +840,15 @@ static func _grip_info(points: PackedVector3Array, gun: bool) -> Dictionary:
 		high_end[axis] = hi[axis]
 		var tip := high_end if grip.distance_to(high_end) >= grip.distance_to(low_end) else low_end
 		return {"grip": grip, "tip": tip, "length": length}
+	var grip_edge := lo[axis]
+	var tip_edge := hi[axis]
+	if prefer_thick_grip and _end_thickness(points, axis, hi[axis], length, 0.08) > _end_thickness(points, axis, lo[axis], length, 0.08):
+		grip_edge = hi[axis]
+		tip_edge = lo[axis]
 	var grip := Vector3.ZERO
 	var count := 0
-	var edge := lo[axis]
 	for point in points:
-		if absf(point[axis] - edge) <= length * 0.2:
+		if absf(point[axis] - grip_edge) <= length * 0.2:
 			grip += point
 			count += 1
 	if count == 0:
@@ -779,5 +856,22 @@ static func _grip_info(points: PackedVector3Array, gun: bool) -> Dictionary:
 	else:
 		grip /= float(count)
 	var tip := grip
-	tip[axis] = hi[axis] if absf(grip[axis] - lo[axis]) <= absf(grip[axis] - hi[axis]) else lo[axis]
+	tip[axis] = tip_edge
 	return {"grip": grip, "tip": tip, "length": length}
+
+
+static func _end_thickness(points: PackedVector3Array, axis: int, edge: float, length: float, window: float = 0.2) -> float:
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
+	var found := false
+	for point in points:
+		if absf(point[axis] - edge) > length * window:
+			continue
+		lo = lo.min(point)
+		hi = hi.max(point)
+		found = true
+	if not found:
+		return 0.0
+	var size := hi - lo
+	size[axis] = 0.0
+	return size.length()
