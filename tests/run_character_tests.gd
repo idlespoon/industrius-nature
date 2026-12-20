@@ -2,6 +2,7 @@ extends SceneTree
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
+const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
 
 var _failures := 0
@@ -13,6 +14,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_catalog()
+	_test_registry()
 	await _test_visual_load()
 	_test_appearance_persistence()
 	await _test_animation_states()
@@ -36,10 +38,28 @@ func _test_catalog() -> void:
 	_check(CharacterCatalog.hair_ids_for("regular_female").has("female_bob"), "female hair list includes an installed style")
 	_check(not CharacterCatalog.hair_ids_for("regular_male").has("female_bob"), "male hair list excludes female styles")
 	_check(ResourceLoader.exists(CharacterCatalog.model_path("regular_male")), "regular male body is installed")
+	_check(ResourceLoader.exists(CharacterCatalog.UAL1_PATH), "UAL1 runtime library is installed")
 	_check(ResourceLoader.exists(CharacterCatalog.UAL2_PATH), "UAL2 runtime library is installed")
 	_check(not Movement.CLIMB_ENABLED, "climbing stays disabled")
 	_check(InputMap.has_action("crouch"), "crouch input is bound")
 	_check(InputMap.has_action("prone"), "prone input is bound")
+
+
+func _test_registry() -> void:
+	_check(AnimationRegistry.has_id("locomotion.idle"), "registry has locomotion.idle")
+	_check(AnimationRegistry.clip_name("locomotion.jog") == "Jog_Fwd", "jog maps to Jog_Fwd")
+	_check(AnimationRegistry.clip_name("locomotion.sprint") == "Sprint", "sprint maps to Sprint")
+	_check(AnimationRegistry.clip_name("stance.crouch_idle") == "Crouch_Idle", "crouch idle maps to Crouch_Idle")
+	_check(AnimationRegistry.clip_name("stance.prone_crawl") == "Crawl_Fwd", "prone crawl maps to Crawl_Fwd")
+	_check(AnimationRegistry.clip_name("combat.firearm_fire") == "Pistol_Shoot", "firearm fire maps to Pistol_Shoot")
+	_check(AnimationRegistry.clip_name("combat.reload") == "Pistol_Reload", "reload maps to Pistol_Reload")
+	_check(AnimationRegistry.clip_name("combat.death") == "Death01", "death maps to Death01")
+	_check(AnimationRegistry.source_id("interaction.mine") == "ual2", "mining keeps UAL2 provenance")
+	_check(AnimationRegistry.source_id("locomotion.idle") == "ual1", "idle keeps UAL1 provenance")
+	_check(not AnimationRegistry.clip_name("locomotion.jog").is_empty(), "registry does not invent an empty jog clip")
+	for anim_id in AnimationRegistry.ids():
+		_check(not AnimationRegistry.clip_name(anim_id).is_empty(), "registry id %s has a clip" % anim_id)
+		_check(ResourceLoader.exists(AnimationRegistry.source_path(anim_id)), "registry id %s source exists" % anim_id)
 
 
 func _test_visual_load() -> void:
@@ -55,8 +75,25 @@ func _test_visual_load() -> void:
 	var skeleton := host.find_child("Skeleton3D", true, false) as Skeleton3D
 	_check(skeleton != null and skeleton.get_bone_count() == 65, "universal skeleton has 65 bones")
 	_check(host.find_child("Hair", true, false) != null, "selected hair attaches")
-	_check(anim != null and anim.has_animation("Walk_Fwd"), "walk clip is on the character")
+	_check(anim != null and anim.has_animation("Walk"), "walk clip is on the character")
+	_check(anim != null and anim.has_animation("Jog_Fwd"), "jog clip is on the character")
+	_check(anim != null and anim.has_animation("Sprint"), "sprint clip is on the character")
+	_check(anim != null and anim.has_animation("Crouch_Idle"), "crouch idle clip is on the character")
+	_check(anim != null and anim.has_animation("Crawl_Fwd"), "crawl clip is on the character")
+	_check(anim != null and anim.has_animation("Death01"), "death clip is on the character")
+	_check(anim != null and anim.has_animation("Pistol_Shoot"), "firearm fire clip is on the character")
 	_check(anim != null and not anim.has_animation("Jog"), "missing jog clip is not invented")
+	_check(anim != null and anim.get_animation_list().size() < 80, "unused library clips stay out of the character")
+	if anim != null and anim.has_animation("Walk"):
+		var walk := anim.get_animation("Walk")
+		var compatible := walk.get_track_count() > 0
+		for track in walk.get_track_count():
+			var path := str(walk.track_get_path(track))
+			if path.get_slice(":", 1).is_empty():
+				compatible = false
+			if skeleton and skeleton.find_bone(path.get_slice(":", 1)) < 0:
+				compatible = false
+		_check(compatible, "walk tracks target the character skeleton")
 	host.free()
 	await process_frame
 
@@ -87,18 +124,53 @@ func _test_animation_states() -> void:
 	var anim := player.get_node_or_null("Visual/Model/AnimationPlayer") as AnimationPlayer
 	var tree := player.get_node_or_null("Visual/Model/LocomotionTree") as AnimationTree
 	_check(tree != null and tree.active, "animation tree stays active")
-	CharacterVisual.play_locomotion(anim, Movement.LOCO_WALK)
 	var playback := tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback
-	_check(await _wait_state(playback, ["Locomotion"]), "walk uses the locomotion state, current=%s" % (playback.get_current_node() if playback else "none"))
-	CharacterVisual.play_locomotion(anim, Movement.LOCO_AIR)
-	_check(await _wait_state(playback, ["Fall"]), "airborne state uses the available fall clip")
-	CharacterVisual.play_locomotion(anim, Movement.LOCO_PRONE)
-	_check(await _wait_state(playback, ["ProneEnter", "ProneHold"]), "prone uses the lay transition, current=%s" % playback.get_current_node())
+	_check(await _wait_driven(anim, playback, Movement.LOCO_WALK, ["Locomotion"]), "walk uses the locomotion state, current=%s" % (playback.get_current_node() if playback else "none"))
+	_check(await _wait_driven(anim, playback, Movement.LOCO_JOG, ["Locomotion"]), "jog uses the locomotion state, current=%s" % (playback.get_current_node() if playback else "none"))
+	_check(await _wait_driven(anim, playback, Movement.LOCO_SPRINT, ["Locomotion"]), "sprint uses the locomotion state, current=%s" % (playback.get_current_node() if playback else "none"))
+	_check(await _wait_driven(anim, playback, Movement.LOCO_AIR, ["JumpStart", "Fall"]), "airborne state uses the jump or fall clip")
+	_check(await _wait_driven(anim, playback, Movement.LOCO_CROUCH, ["CrouchEnter", "Crouch"]), "crouch uses the crouch transition, current=%s" % playback.get_current_node())
+	_check(await _wait_driven(anim, playback, Movement.LOCO_IDLE, ["CrouchExit", "Locomotion", "Land"]), "standing leaves crouch, current=%s" % playback.get_current_node())
+	_check(await _wait_driven(anim, playback, Movement.LOCO_PRONE, ["CrawlEnter", "Crawl"]), "prone uses the crawl transition, current=%s" % playback.get_current_node())
+	_check(await _wait_driven(anim, playback, Movement.LOCO_IDLE, ["CrawlExit", "Locomotion", "Land"]), "standing leaves prone, current=%s" % playback.get_current_node())
 	CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE, "attack")
 	await process_frame
 	_check(tree.active, "combat action leaves the animation tree active")
+	CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE, "shoot")
+	await process_frame
+	_check(tree.active, "firearm action leaves the animation tree active")
+	CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE, "reload")
+	await process_frame
+	_check(tree.active, "reload leaves the animation tree active")
 	var missing := CharacterVisual.missing_clips()
-	_check(missing.has("Jog") and missing.has("Crouch") and missing.has("Death"), "missing required clips are reported")
+	_check(missing.has("Hang"), "remaining missing clips are reported")
+	_check(not missing.has("Jog") and not missing.has("Crouch") and not missing.has("Death"), "UAL1 clips are no longer reported missing")
+	var skeleton := player.find_child("Skeleton3D", true, false) as Skeleton3D
+	await _wait_driven(anim, playback, Movement.LOCO_IDLE, ["Locomotion"])
+	for _i in 8:
+		CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE)
+		await process_frame
+	skeleton.force_update_all_bone_transforms()
+	var idle_hips := skeleton.get_bone_global_pose(skeleton.find_bone("pelvis")).origin.y
+	await _wait_driven(anim, playback, Movement.LOCO_CROUCH, ["Crouch"])
+	for _j in 20:
+		CharacterVisual.play_locomotion(anim, Movement.LOCO_CROUCH)
+		await process_frame
+	skeleton.force_update_all_bone_transforms()
+	var crouch_hips := skeleton.get_bone_global_pose(skeleton.find_bone("pelvis")).origin.y
+	_check(crouch_hips < idle_hips - 0.12, "crouch animation lowers the hips")
+	await _wait_driven(anim, playback, Movement.LOCO_PRONE, ["Crawl"])
+	for _k in 20:
+		CharacterVisual.play_locomotion(anim, Movement.LOCO_PRONE)
+		await process_frame
+	skeleton.force_update_all_bone_transforms()
+	var prone_hips := skeleton.get_bone_global_pose(skeleton.find_bone("pelvis")).origin.y
+	_check(prone_hips < crouch_hips - 0.08, "prone animation lowers the hips below crouch")
+	player._health.alive = false
+	CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE)
+	_check(await _wait_driven_dead(anim, playback), "death uses the death state, current=%s" % playback.get_current_node())
+	player._health.alive = true
+	_check(await _wait_driven(anim, playback, Movement.LOCO_IDLE, ["Locomotion"]), "respawn leaves the death state")
 	player.free()
 
 
@@ -125,6 +197,10 @@ func _test_stance_and_climb() -> void:
 	player._wish = Vector2(0, -1)
 	player._jump_held = true
 	_check(not player._detect_climb(), "disabled climbing does not start a climb")
+	player._stance = Movement.STANCE_CROUCH
+	player.stance = Movement.STANCE_CROUCH
+	player._apply_stance_shape()
+	_check(is_equal_approx(capsule.height, 1.15), "returning to crouch still lowers the capsule")
 	world.free()
 	await process_frame
 
@@ -156,6 +232,8 @@ func _test_npc_visuals() -> void:
 	root.add_child(scavenger)
 	await process_frame
 	_check(scavenger.find_child("Skeleton3D", true, false) != null, "scavenger uses a humanoid skeleton")
+	var scav_anim := scavenger.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_check(scav_anim != null and scav_anim.has_animation("Zombie_Idle") and scav_anim.has_animation("Death01"), "scavenger loads idle and death clips")
 	scavenger.free()
 	var wildlife := CharacterBody3D.new()
 	wildlife.set_script(load("res://scenes/enemies/enemy.gd"))
@@ -194,11 +272,23 @@ func _test_npc_pursuit() -> void:
 	await process_frame
 
 
-func _wait_state(playback: AnimationNodeStateMachinePlayback, allowed: Array) -> bool:
+func _wait_driven_dead(anim: AnimationPlayer, playback: AnimationNodeStateMachinePlayback) -> bool:
 	if playback == null:
 		return false
-	for _i in 30:
-		if playback.get_current_node() in allowed and playback.get_fading_from_node().is_empty():
+	for _i in 60:
+		CharacterVisual.play_locomotion(anim, Movement.LOCO_IDLE)
+		if playback.get_current_node() == "Death":
+			return true
+		await process_frame
+	return playback.get_current_node() == "Death"
+
+
+func _wait_driven(anim: AnimationPlayer, playback: AnimationNodeStateMachinePlayback, locomotion: int, allowed: Array) -> bool:
+	if playback == null:
+		return false
+	for _i in 150:
+		CharacterVisual.play_locomotion(anim, locomotion)
+		if playback.get_current_node() in allowed:
 			return true
 		await process_frame
 	return playback.get_current_node() in allowed

@@ -84,6 +84,7 @@ const HAIR_LABELS := {
 	"teen_female_long": "Long",
 }
 
+const UAL1_PATH := "res://assets/quaternius_runtime/ual1/UAL1.glb"
 const UAL2_PATH := "res://assets/quaternius_runtime/ual2/UAL2.glb"
 const BODY_TEXTURE_DIR := "res://assets/quaternius_runtime/bodies/"
 

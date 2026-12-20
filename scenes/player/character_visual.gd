@@ -3,6 +3,7 @@ extends RefCounted
 ## Presentation only. Gameplay authority stays on the CharacterBody3D.
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
+const AnimationRegistry = preload("res://game/animation_registry.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_LEFT_HAND := "hand_l"
@@ -10,47 +11,53 @@ const BONE_BACK := "spine_03"
 const BONE_HIP := "pelvis"
 const BONE_HEAD := "Head"
 
-const CLIP_IDLE := "Idle_No"
-const CLIP_WALK := "Walk_Fwd"
-const CLIP_JUMP := "NinjaJump_Start"
-const CLIP_FALL := "LiftAir_Fall_Air"
-const CLIP_PRONE_ENTER := "IdleToLay"
-const CLIP_PRONE_EXIT := "LayToIdle"
-const CLIP_PRONE_HOLD := "ProneHold"
-const CLIP_PUNCH := "Melee_Hook"
+const CLIP_IDLE := "Idle"
+const CLIP_WALK := "Walk"
+const CLIP_JOG := "Jog_Fwd"
+const CLIP_SPRINT := "Sprint"
+const CLIP_JUMP := "Jump_Start"
+const CLIP_FALL := "Jump"
+const CLIP_LAND := "Jump_Land"
+const CLIP_CROUCH_ENTER := "Crouch_Enter"
+const CLIP_CROUCH_IDLE := "Crouch_Idle"
+const CLIP_CROUCH_WALK := "Crouch_Fwd"
+const CLIP_CROUCH_EXIT := "Crouch_Exit"
+const CLIP_PRONE_ENTER := "Crawl_Enter"
+const CLIP_PRONE_IDLE := "Crawl_Idle"
+const CLIP_PRONE_CRAWL := "Crawl_Fwd"
+const CLIP_PRONE_EXIT := "Crawl_Exit"
+const CLIP_CLIMB := "Climb_Up"
+const CLIP_FIREARM_IDLE := "Pistol_Idle"
+const CLIP_PUNCH := "Punch_Jab"
 const CLIP_MELEE := "Sword_Regular_A"
+const CLIP_MELEE_RECOVER := "Sword_Regular_A_Rec"
+const CLIP_SHOOT := "Pistol_Shoot"
+const CLIP_RELOAD := "Pistol_Reload"
 const CLIP_MINE := "Mining"
 const CLIP_CHOP := "TreeChopping"
 const CLIP_HARVEST := "Farm_Harvest"
-const CLIP_INTERACT := "Chest_Open"
-const CLIP_HIT := "Hit_Knockback"
+const CLIP_CRAFT := "Fixing_Kneeling"
+const CLIP_INTERACT := "Interact"
+const CLIP_HIT := "Hit_Chest"
+const CLIP_DEATH := "Death01"
 const CLIP_ZOMBIE_IDLE := "Zombie_Idle"
 const CLIP_ZOMBIE_WALK := "Zombie_Walk_Fwd"
 const CLIP_ZOMBIE_RUN := "Zombie_Run_Fwd"
 const CLIP_ZOMBIE_ATTACK := "Zombie_Scratch"
 
-## Clips this milestone asked for that the installed UAL2 edition does not contain.
-const MISSING_CLIPS := [
-	"Idle",
-	"Jog",
-	"Sprint",
-	"Jump",
-	"Fall",
-	"Crouch",
-	"CrouchMove",
-	"Prone",
-	"Crawl",
-	"Death",
-	"Shoot",
-]
-
 const HOLD_OFFSETS := {
-	"basic_melee": {"position": Vector3.ZERO},
+	"basic_melee": {"position": Vector3(0.0, 0.01, 0.02)},
+	"combat_knife": {"position": Vector3(0.0, 0.01, 0.02)},
+	"iron_blade": {"position": Vector3(0.0, 0.01, 0.02)},
 	"basic_firearm": {"position": Vector3.ZERO},
 	"hunting_rifle": {"position": Vector3.ZERO},
 	"pump_shotgun": {"position": Vector3.ZERO},
-	"primitive_axe": {"position": Vector3.ZERO},
-	"primitive_pickaxe": {"position": Vector3.ZERO},
+	"primitive_axe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"iron_axe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"steel_axe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"primitive_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"iron_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
+	"steel_pickaxe": {"position": Vector3(0.0, 0.0, 0.02)},
 }
 
 
@@ -112,8 +119,18 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	if tree == null:
 		return
 	tree.active = true
-	if not action.is_empty():
+	if anim.is_playing():
+		anim.stop()
+	var host := _host_body(anim)
+	if action == "death" or _host_dead(host):
+		_drive_death(tree)
+		return
+	var last_action := str(tree.get_meta("last_action", ""))
+	if action.is_empty() and last_action == "attack":
+		_fire_action(tree, "recover")
+	elif not action.is_empty():
 		_fire_action(tree, action)
+	tree.set_meta("last_action", action)
 	_drive_locomotion(anim, tree, locomotion)
 
 
@@ -130,16 +147,26 @@ static func action_clip(action: String) -> String:
 			return CLIP_PUNCH
 		"attack":
 			return CLIP_MELEE
+		"recover":
+			return CLIP_MELEE_RECOVER
+		"shoot":
+			return CLIP_SHOOT
+		"reload":
+			return CLIP_RELOAD
 		"mine":
 			return CLIP_MINE
 		"chop":
 			return CLIP_CHOP
 		"harvest":
 			return CLIP_HARVEST
+		"craft":
+			return CLIP_CRAFT
 		"interact":
 			return CLIP_INTERACT
 		"hit":
 			return CLIP_HIT
+		"death":
+			return CLIP_DEATH
 		"zombie_attack":
 			return CLIP_ZOMBIE_ATTACK
 		_:
@@ -166,7 +193,11 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 
 
 static func missing_clips() -> PackedStringArray:
-	return PackedStringArray(MISSING_CLIPS)
+	return AnimationRegistry.missing_clips()
+
+
+static func registry_clip(anim_id: String) -> String:
+	return AnimationRegistry.clip_name(anim_id)
 
 
 static func _apply_tone(model: Node, model_id: String, tone_id: String) -> void:
@@ -315,36 +346,54 @@ static func _build_animations(model: Node, role: String) -> AnimationPlayer:
 		return player
 	player.add_animation_library("", library)
 	_attach_tree(model, player, role, library)
-	var idle := CLIP_ZOMBIE_IDLE if role == "scavenger" else CLIP_IDLE
-	if player.has_animation(idle):
-		player.play(idle)
-		player.advance(0.0)
+	var tree := model.get_node_or_null("LocomotionTree") as AnimationTree
+	if tree:
+		tree.active = true
+		var playback := tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback
+		if playback:
+			playback.start("Locomotion")
+		tree.advance(0.0)
 	return player
 
 
-static func _load_ual_library(model: Node, player: AnimationPlayer) -> AnimationLibrary:
-	var packed := load(CharacterCatalog.UAL2_PATH) as PackedScene
-	if packed == null:
-		push_error("UAL2 failed to load")
-		return null
-	var donor := packed.instantiate()
-	var source := _find_player(donor)
-	if source == null:
-		donor.free()
-		return null
+static func _load_ual_library(model: Node, _player: AnimationPlayer) -> AnimationLibrary:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	var skeleton_path := "Skeleton3D"
 	if skeleton:
 		skeleton_path = str(model.get_path_to(skeleton))
 	var library := AnimationLibrary.new()
-	for clip_name in source.get_animation_list():
-		var animation := source.get_animation(clip_name).duplicate()
-		_retarget_tracks(animation, skeleton_path)
-		library.add_animation(clip_name, animation)
-	if library.has_animation(CLIP_PRONE_ENTER):
-		library.add_animation(CLIP_PRONE_HOLD, _hold_pose(library.get_animation(CLIP_PRONE_ENTER)))
-	donor.free()
+	var loaded_any := false
+	for source_id in [AnimationRegistry.UAL1, AnimationRegistry.UAL2]:
+		var path := str(AnimationRegistry.PATHS[source_id])
+		var packed := load(path) as PackedScene
+		if packed == null:
+			push_error("%s failed to load" % source_id)
+			continue
+		var donor := packed.instantiate()
+		var source := _find_player(donor)
+		if source == null:
+			donor.free()
+			continue
+		for clip_name in AnimationRegistry.clips_for_source(source_id):
+			if library.has_animation(clip_name) or not source.has_animation(clip_name):
+				continue
+			var animation := source.get_animation(clip_name).duplicate()
+			_retarget_tracks(animation, skeleton_path)
+			_apply_loop_flag(animation, clip_name)
+			library.add_animation(clip_name, animation)
+			loaded_any = true
+		donor.free()
+	if not loaded_any:
+		return null
 	return library
+
+
+static func _apply_loop_flag(animation: Animation, clip_name: String) -> void:
+	for anim_id in AnimationRegistry.ids():
+		if AnimationRegistry.clip_name(anim_id) != clip_name:
+			continue
+		animation.loop_mode = Animation.LOOP_LINEAR if AnimationRegistry.should_loop(anim_id) else Animation.LOOP_NONE
+		return
 
 
 static func _retarget_tracks(animation: Animation, skeleton_path: String) -> void:
@@ -356,33 +405,6 @@ static func _retarget_tracks(animation: Animation, skeleton_path: String) -> voi
 		animation.track_set_path(track, NodePath("%s:%s" % [skeleton_path, bone]))
 		if bone == "root" and animation.track_get_type(track) == Animation.TYPE_POSITION_3D:
 			animation.track_set_enabled(track, false)
-
-
-static func _hold_pose(source: Animation) -> Animation:
-	var hold := Animation.new()
-	hold.length = 0.2
-	hold.loop_mode = Animation.LOOP_LINEAR
-	var sample_time := maxf(source.length - 0.001, 0.0)
-	for track in source.get_track_count():
-		var kind := source.track_get_type(track)
-		var index := hold.add_track(kind)
-		hold.track_set_path(index, source.track_get_path(track))
-		if source.track_get_key_count(track) <= 0:
-			continue
-		match kind:
-			Animation.TYPE_POSITION_3D:
-				var position := source.position_track_interpolate(track, sample_time)
-				hold.position_track_insert_key(index, 0.0, position)
-				hold.position_track_insert_key(index, hold.length, position)
-			Animation.TYPE_ROTATION_3D:
-				var rotation := source.rotation_track_interpolate(track, sample_time)
-				hold.rotation_track_insert_key(index, 0.0, rotation)
-				hold.rotation_track_insert_key(index, hold.length, rotation)
-			Animation.TYPE_SCALE_3D:
-				var scale := source.scale_track_interpolate(track, sample_time)
-				hold.scale_track_insert_key(index, 0.0, scale)
-				hold.scale_track_insert_key(index, hold.length, scale)
-	return hold
 
 
 static func _attach_tree(model: Node, player: AnimationPlayer, role: String, library: AnimationLibrary) -> void:
@@ -399,39 +421,52 @@ static func _build_tree(role: String, library: AnimationLibrary) -> AnimationNod
 	var machine := AnimationNodeStateMachine.new()
 	var idle := CLIP_ZOMBIE_IDLE if role == "scavenger" else CLIP_IDLE
 	var walk := CLIP_ZOMBIE_WALK if role == "scavenger" else CLIP_WALK
-	var run := CLIP_ZOMBIE_RUN if role == "scavenger" else CLIP_WALK
+	var run := CLIP_ZOMBIE_RUN if role == "scavenger" else CLIP_JOG
 	var locomotion := AnimationNodeBlendSpace1D.new()
 	locomotion.min_space = 0.0
 	locomotion.max_space = 1.0
 	locomotion.add_blend_point(_clip_node(idle), 0.0, -1, "idle")
-	locomotion.add_blend_point(_clip_node(walk), 0.45, -1, "walk")
-	locomotion.add_blend_point(_clip_node(run), 1.0, -1, "move")
+	if role == "scavenger":
+		locomotion.add_blend_point(_clip_node(walk), 0.45, -1, "walk")
+		locomotion.add_blend_point(_clip_node(run), 1.0, -1, "move")
+	else:
+		locomotion.add_blend_point(_clip_node(walk), 0.33, -1, "walk")
+		if library.has_animation(CLIP_JOG):
+			locomotion.add_blend_point(_clip_node(CLIP_JOG), 0.66, -1, "jog")
+		if library.has_animation(CLIP_SPRINT):
+			locomotion.add_blend_point(_clip_node(CLIP_SPRINT), 1.0, -1, "sprint")
+		else:
+			locomotion.add_blend_point(_clip_node(walk), 1.0, -1, "move")
 	machine.add_node("Locomotion", locomotion)
-	if library.has_animation(CLIP_JUMP):
-		machine.add_node("Jump", _clip_node(CLIP_JUMP))
-		machine.add_transition("Locomotion", "Jump", _transition())
-		machine.add_transition("Jump", "Locomotion", _transition())
-	if library.has_animation(CLIP_FALL):
-		machine.add_node("Fall", _clip_node(CLIP_FALL))
-		machine.add_transition("Locomotion", "Fall", _transition())
-		machine.add_transition("Fall", "Locomotion", _transition())
-		if library.has_animation(CLIP_JUMP):
-			machine.add_transition("Jump", "Fall", _transition())
-			machine.add_transition("Fall", "Jump", _transition())
-	if role != "scavenger" and library.has_animation(CLIP_PRONE_ENTER) and library.has_animation(CLIP_PRONE_HOLD):
-		machine.add_node("ProneEnter", _clip_node(CLIP_PRONE_ENTER))
-		machine.add_node("ProneHold", _clip_node(CLIP_PRONE_HOLD))
-		for from_state in ["Locomotion", "Jump", "Fall"]:
-			if machine.has_node(from_state):
-				machine.add_transition(from_state, "ProneEnter", _transition())
-		machine.add_transition("ProneEnter", "ProneHold", _transition(true))
-		for to_state in ["Locomotion", "Jump", "Fall"]:
-			if machine.has_node(to_state):
-				machine.add_transition("ProneHold", to_state, _transition())
-				machine.add_transition("ProneEnter", to_state, _transition())
+	_add_clip_state(machine, library, "JumpStart", CLIP_JUMP)
+	_add_clip_state(machine, library, "Fall", CLIP_FALL)
+	_add_clip_state(machine, library, "Land", CLIP_LAND)
+	_add_clip_state(machine, library, "Death", CLIP_DEATH)
+	if role != "scavenger":
+		_add_clip_state(machine, library, "FirearmIdle", CLIP_FIREARM_IDLE)
+		_add_blend_state(machine, library, "Crouch", CLIP_CROUCH_IDLE, CLIP_CROUCH_WALK)
+		_add_clip_state(machine, library, "CrouchEnter", CLIP_CROUCH_ENTER)
+		_add_clip_state(machine, library, "CrouchExit", CLIP_CROUCH_EXIT)
+		_add_blend_state(machine, library, "Crawl", CLIP_PRONE_IDLE, CLIP_PRONE_CRAWL)
+		_add_clip_state(machine, library, "CrawlEnter", CLIP_PRONE_ENTER)
+		_add_clip_state(machine, library, "CrawlExit", CLIP_PRONE_EXIT)
+		_add_clip_state(machine, library, "Climb", CLIP_CLIMB)
+	_connect_states(machine)
+	if machine.has_node("JumpStart") and machine.has_node("Fall"):
+		machine.add_transition("JumpStart", "Fall", _transition(true))
+	if machine.has_node("Land"):
+		machine.add_transition("Land", "Locomotion", _transition(true))
+	if machine.has_node("CrouchEnter") and machine.has_node("Crouch"):
+		machine.add_transition("CrouchEnter", "Crouch", _transition(true))
+	if machine.has_node("CrouchExit"):
+		machine.add_transition("CrouchExit", "Locomotion", _transition(true))
+	if machine.has_node("CrawlEnter") and machine.has_node("Crawl"):
+		machine.add_transition("CrawlEnter", "Crawl", _transition(true))
+	if machine.has_node("CrawlExit"):
+		machine.add_transition("CrawlExit", "Locomotion", _transition(true))
 	var shot := AnimationNodeOneShot.new()
 	shot.fadein_time = 0.08
-	shot.fadeout_time = 0.1
+	shot.fadeout_time = 0.12
 	blend.add_node("Locomotion", machine)
 	blend.add_node("Action", _clip_node(CLIP_PUNCH if role != "scavenger" else CLIP_ZOMBIE_ATTACK))
 	blend.add_node("OneShot", shot)
@@ -439,6 +474,47 @@ static func _build_tree(role: String, library: AnimationLibrary) -> AnimationNod
 	blend.connect_node("OneShot", 1, "Action")
 	blend.connect_node("output", 0, "OneShot")
 	return blend
+
+
+static func _add_clip_state(machine: AnimationNodeStateMachine, library: AnimationLibrary, state: String, clip_name: String) -> void:
+	if library.has_animation(clip_name):
+		machine.add_node(state, _clip_node(clip_name))
+
+
+static func _add_blend_state(machine: AnimationNodeStateMachine, library: AnimationLibrary, state: String, idle_clip: String, move_clip: String) -> void:
+	if not library.has_animation(idle_clip):
+		return
+	var blend := AnimationNodeBlendSpace1D.new()
+	blend.min_space = 0.0
+	blend.max_space = 1.0
+	blend.add_blend_point(_clip_node(idle_clip), 0.0, -1, "idle")
+	if library.has_animation(move_clip):
+		blend.add_blend_point(_clip_node(move_clip), 1.0, -1, "move")
+	else:
+		blend.add_blend_point(_clip_node(idle_clip), 1.0, -1, "move")
+	machine.add_node(state, blend)
+
+
+static func _connect_states(machine: AnimationNodeStateMachine) -> void:
+	var states: PackedStringArray = []
+	for state in ["Locomotion", "FirearmIdle", "JumpStart", "Fall", "Land", "CrouchEnter", "Crouch", "CrouchExit", "CrawlEnter", "Crawl", "CrawlExit", "Climb", "Death"]:
+		if machine.has_node(state):
+			states.append(state)
+	var auto_pairs := {
+		"JumpStart>Fall": true,
+		"Land>Locomotion": true,
+		"CrouchEnter>Crouch": true,
+		"CrouchExit>Locomotion": true,
+		"CrawlEnter>Crawl": true,
+		"CrawlExit>Locomotion": true,
+	}
+	for from_state in states:
+		for to_state in states:
+			if from_state == to_state:
+				continue
+			if auto_pairs.has("%s>%s" % [from_state, to_state]):
+				continue
+			machine.add_transition(from_state, to_state, _transition())
 
 
 static func _clip_node(clip_name: String) -> AnimationNodeAnimation:
@@ -463,6 +539,14 @@ static func _tree(anim: AnimationPlayer) -> AnimationTree:
 	return model.get_node_or_null("LocomotionTree") as AnimationTree
 
 
+static func _drive_death(tree: AnimationTree) -> void:
+	var playback := tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback
+	if playback == null:
+		return
+	if playback.get_current_node() != "Death" and _has_state(tree, "Death"):
+		playback.travel("Death")
+
+
 static func _drive_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomotion: int) -> void:
 	var playback := tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback
 	if playback == null:
@@ -470,31 +554,91 @@ static func _drive_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomo
 	var role := "player"
 	if anim.get_parent() and anim.get_parent().has_meta("role"):
 		role = str(anim.get_parent().get_meta("role"))
+	var current := str(playback.get_current_node())
+	var previous := int(tree.get_meta("prev_loco", locomotion))
+	tree.set_meta("prev_loco", locomotion)
 	var state := "Locomotion"
-	if role != "scavenger":
-		match locomotion:
-			2:
-				state = "Fall"
-			6:
-				state = "ProneEnter" if playback.get_current_node() != "ProneHold" else "ProneHold"
-			_:
-				state = "Locomotion"
-	if state == "ProneEnter" and playback.get_current_node() == "ProneHold":
-		state = "ProneHold"
-	if playback.get_current_node() != state and _has_state(tree, state):
-		playback.travel(state)
-	if state == "Locomotion":
+	if role == "scavenger":
+		state = "Fall" if locomotion == 2 and _has_state(tree, "Fall") else "Locomotion"
+	else:
+		state = _player_state(anim, tree, playback, locomotion, previous, current)
+	if current != state and _has_state(tree, state):
+		if not _holding_transition(current, state):
+			playback.travel(state)
+	_set_blends(anim, tree, locomotion, role)
+
+
+static func _player_state(anim: AnimationPlayer, tree: AnimationTree, _playback: AnimationNodeStateMachinePlayback, locomotion: int, previous: int, current: String) -> String:
+	if locomotion == 2:
+		if current == "JumpStart":
+			return "JumpStart"
+		if current != "Fall" and _has_state(tree, "JumpStart"):
+			return "JumpStart"
+		return "Fall" if _has_state(tree, "Fall") else "Locomotion"
+	if previous == 2 and locomotion != 2 and _has_state(tree, "Land") and current != "Land":
+		return "Land"
+	if current == "Land" and locomotion in [0, 1, 3, 4]:
+		return "Land"
+	if locomotion == 7 and _has_state(tree, "Climb"):
+		return "Climb"
+	if locomotion == 5:
+		if current in ["CrouchEnter", "Crouch"]:
+			return current
+		return "CrouchEnter" if _has_state(tree, "CrouchEnter") else "Crouch"
+	if current in ["Crouch", "CrouchEnter"] and _has_state(tree, "CrouchExit"):
+		return "CrouchExit"
+	if current == "CrouchExit" and locomotion in [0, 1, 3, 4]:
+		return "CrouchExit"
+	if locomotion == 6:
+		if current in ["CrawlEnter", "Crawl"]:
+			return current
+		return "CrawlEnter" if _has_state(tree, "CrawlEnter") else "Crawl"
+	if current in ["Crawl", "CrawlEnter"] and _has_state(tree, "CrawlExit"):
+		return "CrawlExit"
+	if current == "CrawlExit" and locomotion in [0, 1, 3, 4]:
+		return "CrawlExit"
+	if locomotion == 0 and _holding_firearm(anim) and _has_state(tree, "FirearmIdle"):
+		return "FirearmIdle"
+	return "Locomotion"
+
+
+static func _holding_transition(current: String, wanted: String) -> bool:
+	if current == wanted:
+		return true
+	if current == "JumpStart" and wanted == "Fall":
+		return false
+	if current in ["Land", "CrouchEnter", "CrouchExit", "CrawlEnter", "CrawlExit"] and wanted == current:
+		return true
+	return false
+
+
+static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, role: String) -> void:
+	if role == "scavenger":
 		var blend := 0.0
 		match locomotion:
-			4, 7:
+			4:
 				blend = 0.45
-			1, 3, 5, 6:
-				blend = 1.0 if locomotion != 5 and locomotion != 6 else 0.45
+			1, 3:
+				blend = 1.0
 			_:
 				blend = 0.0
-		if locomotion == 5:
-			blend = 0.45 if _host_moving(anim) else 0.0
 		tree.set("parameters/Locomotion/Locomotion/blend_position", blend)
+		return
+	var stand := 0.0
+	match locomotion:
+		4:
+			stand = 0.33
+		1:
+			stand = 0.66
+		3:
+			stand = 1.0
+		_:
+			stand = 0.0
+	tree.set("parameters/Locomotion/Locomotion/blend_position", stand)
+	if _has_state(tree, "Crouch"):
+		tree.set("parameters/Locomotion/Crouch/blend_position", 1.0 if _host_moving(anim) else 0.0)
+	if _has_state(tree, "Crawl"):
+		tree.set("parameters/Locomotion/Crawl/blend_position", 1.0 if _host_moving(anim) else 0.0)
 
 
 static func _has_state(tree: AnimationTree, state: String) -> bool:
@@ -523,13 +667,38 @@ static func _fire_action(tree: AnimationTree, action: String) -> void:
 
 
 static func _host_moving(anim: AnimationPlayer) -> bool:
+	var body := _host_body(anim)
+	if body == null:
+		return false
+	return Vector2(body.velocity.x, body.velocity.z).length() > 0.3
+
+
+static func _host_body(anim: AnimationPlayer) -> CharacterBody3D:
 	var node: Node = anim
 	while node:
 		if node is CharacterBody3D:
-			var body := node as CharacterBody3D
-			return Vector2(body.velocity.x, body.velocity.z).length() > 0.3
+			return node as CharacterBody3D
 		node = node.get_parent()
+	return null
+
+
+static func _host_dead(host: CharacterBody3D) -> bool:
+	if host == null:
+		return false
+	if host.has_method("is_alive"):
+		return not host.is_alive()
+	var health = host.get("health")
+	if health != null and health.get("alive") != null:
+		return not bool(health.alive)
 	return false
+
+
+static func _holding_firearm(anim: AnimationPlayer) -> bool:
+	var host := _host_body(anim)
+	if host == null:
+		return false
+	var held := str(host.get("held_def"))
+	return held in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
 
 
 static func _find_player(node: Node) -> AnimationPlayer:

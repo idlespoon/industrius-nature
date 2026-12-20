@@ -1,0 +1,14 @@
+Universal Animation Library
+Creator: Quaternius
+Source: local copy placed under assets/Universal Animation Library
+Acquisition date on this machine: 2026-12-20
+License text included with the pack:
+
+CC0 1.0 Universal (CC0 1.0)
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Models by @Quaternius
+
+Repository note:
+The pack license is CC0. A separate Quaternius site notice reviewed before this build restricts redistributing the raw asset files. The raw pack and the local runtime copies stay out of the public Git repository. Exported playtest builds may embed the runtime animations needed to run the game. They must not include the Blender sources, FBX sources, or the original pack folders.

@@ -15,6 +15,8 @@ var address := DEFAULT_ADDRESS
 var port := DEFAULT_PORT
 var drive := false
 var watch := false
+var stance_drive := false
+var stance_watch := false
 var inv_probe := false
 var prod_probe := false
 var prod_watch := false
@@ -65,6 +67,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"client": false,
 		"drive": false,
 		"watch": false,
+		"stance_drive": false,
+		"stance_watch": false,
 		"inv_probe": false,
 		"prod_probe": false,
 		"prod_watch": false,
@@ -106,6 +110,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.drive = true
 			"--watch":
 				parsed.watch = true
+			"--stance-drive":
+				parsed.stance_drive = true
+			"--stance-watch":
+				parsed.stance_watch = true
 			"--inv-probe":
 				parsed.inv_probe = true
 			"--prod-probe":
@@ -165,7 +173,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
-	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
+	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.stance_drive) or bool(parsed.stance_watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
 		return "client"
 	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.build_probe) or bool(parsed.server) or headless:
 		return "server"
@@ -177,6 +185,8 @@ func apply(parsed: Dictionary) -> void:
 	port = int(parsed.port)
 	drive = bool(parsed.drive)
 	watch = bool(parsed.watch)
+	stance_drive = bool(parsed.stance_drive)
+	stance_watch = bool(parsed.stance_watch)
 	inv_probe = bool(parsed.inv_probe)
 	prod_probe = bool(parsed.prod_probe)
 	prod_watch = bool(parsed.prod_watch)

@@ -147,8 +147,8 @@ func _on_died() -> void:
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
 	sync_enemy.rpc(global_position, state, 0.0, false, 0, 0.0)
 	if _anim:
-		CharacterVisual.play_locomotion(_anim, 0, "hit")
-	await get_tree().create_timer(1.0).timeout
+		CharacterVisual.play_locomotion(_anim, 0, "death")
+	await get_tree().create_timer(1.2).timeout
 	queue_free()
 
 
@@ -178,7 +178,7 @@ func _animate() -> void:
 	if kind == Kind.WILDLIFE or _anim == null:
 		return
 	if state == "dead":
-		CharacterVisual.play_locomotion(_anim, 0, "hit")
+		CharacterVisual.play_locomotion(_anim, 0, "death")
 		return
 	if state == "attack":
 		CharacterVisual.play_locomotion(_anim, 0, "zombie_attack")

@@ -30,6 +30,7 @@ assets/Modular SciFi MegaKit/
 prototypes/animation/local_assets/
 
 # Purchased Quaternius packs and the local runtime copies. Keep raw sources out of Git.
+assets/Universal Animation Library/
 assets/Universal Animation Library 2/
 assets/Universal Base Characters/
 assets/quaternius_runtime/

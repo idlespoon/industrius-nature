@@ -8,7 +8,7 @@ Build 0.0.9 adds modular construction and the Industrial Outpost settlement proj
 
 Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.0a.1, protocol 11. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
 
-Build 0.1.0a.1 replaces the Kenney player bodies with Quaternius Universal Base Characters and plays Universal Animation Library 2 clips that the installed edition actually contains. Jog and sprint still move at their own speeds, but this animation edition has no jog or sprint clip. Crouch lowers the body physically and has no crouch clip. Prone uses the lay-down transition. Climbing is disabled. Details are in `docs/0_1_0A_1_CHARACTER_MIGRATION_REPORT.md`. Raw Quaternius files stay out of Git.
+Build 0.1.0a.1 Revision 2 uses Quaternius Universal Base Characters with Universal Animation Library and Universal Animation Library 2. Walk, jog, sprint, crouch, prone, and crawl use clips from those libraries. Climbing stays disabled until a full ledge sequence is tested. Details are in `docs/0_1_0A_1_R2_ANIMATION_REPORT.md`. Raw Quaternius files stay out of Git.
 
 Build 0.0.7a keeps that manufacturing loop and presents inventory and stations as compact floating windows. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. The inventory window shows carry weight, slot capacity, credits, and selected-item details. Station screens show the player bag, station input and output, recipe requirements, and the production queue together. Narrow windows switch the station panel to Bag, Station, and Recipes tabs.
 
@@ -52,6 +52,7 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $console --headless --path $project --script res://tests/run_tests.gd
 & $console --headless --path $project --script res://tests/run_character_tests.gd
 & $console --headless --path $project --script res://tests/run_character_net_probe.gd
+& $console --headless --path $project --script res://tests/run_stance_net_probe.gd
 & $console --headless --path $project --script res://tests/run_inventory_acceptance.gd
 & $console --headless --path $project --script res://tests/run_survival_tests.gd
 & $console --headless --path $project --script res://tests/run_persist_tests.gd

@@ -112,17 +112,20 @@ func _test_player_scene() -> void:
 	if animation is AnimationPlayer:
 		var clips := animation as AnimationPlayer
 		_check(
-			clips.has_animation("Idle_No") and clips.has_animation("Walk_Fwd"),
-			"available UAL2 idle and walk clips exist"
+			clips.has_animation("Idle") and clips.has_animation("Walk") and clips.has_animation("Jog_Fwd") and clips.has_animation("Sprint"),
+			"available UAL1 idle, walk, jog, and sprint clips exist"
 		)
 		var skeleton := player.find_child("Skeleton3D", true, false) as Skeleton3D
 		var foot := skeleton.find_bone("foot_l")
-		clips.play("Walk_Fwd")
+		clips.play("Walk")
 		clips.seek(0.0, true)
 		var pose_start := skeleton.get_bone_pose_rotation(foot)
 		clips.seek(0.3, true)
 		var pose_mid := skeleton.get_bone_pose_rotation(foot)
 		_check(pose_start.angle_to(pose_mid) > 0.01, "walk clip moves the skeleton")
+		var tree := player.get_node_or_null("Visual/Model/LocomotionTree") as AnimationTree
+		if tree:
+			tree.active = true
 	player.free()
 
 

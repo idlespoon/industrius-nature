@@ -181,6 +181,8 @@ func _physics_process(delta: float) -> void:
 			_drive_probe()
 		elif Session.watch:
 			_watch_probe()
+		elif Session.stance_watch:
+			_stance_watch_probe()
 		elif Session.prod_watch:
 			_prod_watch_probe()
 		elif Session.build_watch:
@@ -260,7 +262,7 @@ func _process(_delta: float) -> void:
 		_rebuild_visual()
 	if _shown_name != display_name:
 		_refresh_nameplate()
-	if not is_local_owner():
+	if not multiplayer.is_server() and not is_local_owner():
 		_stance = stance
 	_apply_stance_shape()
 	if _anim == null:
@@ -316,8 +318,12 @@ func _sample_yaw() -> float:
 func _read_input(delta: float) -> Vector4:
 	if Session.drive or (Session.watch and _phase == "solo"):
 		return Vector4(0.0, -1.0, 0.0, 0.0)
-	if Session.watch:
+	if Session.watch or Session.stance_watch:
 		return Vector4.ZERO
+	if Session.stance_drive:
+		_stance = Movement.STANCE_PRONE if _elapsed > 2.0 else Movement.STANCE_CROUCH
+		_gait = Movement.GAIT_WALK
+		return Vector4(0.35, 0.0, 0.0, 0.0)
 	if Input.is_action_just_pressed("jump"):
 		_jump_latch = 0.12
 	var jump := _jump_latch > 0.0
@@ -357,6 +363,23 @@ func _drive_probe() -> void:
 		_finish_probe("OK seen=%d moved=%.2f stopped_z=%.2f" % [_seen_players, moved, _stopped_z])
 		return
 	_fail_probe_after(15.0, "drive seen=%d moved=%.2f" % [_seen_players, moved])
+
+
+func _stance_watch_probe() -> void:
+	var others: Array[Node] = []
+	for node in get_tree().get_nodes_in_group("player"):
+		if node != self and is_instance_valid(node) and node.is_inside_tree():
+			others.append(node)
+	if others.is_empty():
+		_fail_probe_after(12.0, "stance watch waiting for the other player")
+		return
+	var other := others[0]
+	var other_stance := int(other.get("stance"))
+	var other_loco := int(other.get("locomotion"))
+	if other_stance == Movement.STANCE_PRONE and other_loco == Movement.LOCO_PRONE:
+		_finish_probe("OK stance=%d locomotion=%d" % [other_stance, other_loco])
+		return
+	_fail_probe_after(14.0, "stance watch stance=%d locomotion=%d" % [other_stance, other_loco])
 
 
 func _watch_probe() -> void:
@@ -775,6 +798,7 @@ func request_reload() -> void:
 	if not _autoload_magazine():
 		return
 	AudioHooks.play_ui("reload")
+	_play_action("reload")
 	_push_inventory()
 	_push_stats()
 
@@ -984,6 +1008,7 @@ func receive_stats(data: Dictionary) -> void:
 	if _health:
 		_health.current = float(data.get("hp", _health.current))
 		_health.max_health = float(data.get("max_hp", _health.max_health))
+		_health.alive = _health.current > 0.0
 	_refresh_hud_from(data)
 
 
