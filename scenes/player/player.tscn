@@ -35,6 +35,12 @@ properties/7/replication_mode = 1
 properties/8/path = NodePath(".:display_name")
 properties/8/spawn = true
 properties/8/replication_mode = 1
+properties/9/path = NodePath(".:harvest_left")
+properties/9/spawn = true
+properties/9/replication_mode = 1
+properties/10/path = NodePath(".:harvest_total")
+properties/10/spawn = true
+properties/10/replication_mode = 1
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2

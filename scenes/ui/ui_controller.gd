@@ -50,6 +50,7 @@ func open_inventory() -> void:
 func open_storage(container_path: NodePath) -> void:
 	_close_panels()
 	state = State.STORAGE
+	# Closing the previous panel clears the client path. Restore it before the storage view opens.
 	if player:
 		player._open_container_path = container_path
 	var container := player.get_node_or_null(container_path) if player else null
@@ -62,9 +63,12 @@ func open_storage(container_path: NodePath) -> void:
 
 
 func open_production(path: NodePath, project: bool) -> void:
+	var previous_container: NodePath = player._open_container_path if player else NodePath()
 	_close_panels()
 	state = State.PRODUCTION
 	if player:
+		if player.has_method("release_container_session"):
+			player.release_container_session(previous_container)
 		player._open_production_path = path
 		player._open_container_path = NodePath()
 	if production_panel and player:
@@ -94,10 +98,14 @@ func open_trade() -> void:
 
 func close_active() -> void:
 	var was_trade := state == State.TRADE
+	var container_path: NodePath = player._open_container_path if player else NodePath()
 	_close_panels()
 	state = State.GAMEPLAY
 	if player:
-		player._open_container_path = NodePath()
+		if player.has_method("release_container_session"):
+			player.release_container_session(container_path)
+		else:
+			player._open_container_path = NodePath()
 		player._open_production_path = NodePath()
 		if was_trade and player.has_method("_on_trade_cancel_pressed"):
 			player._on_trade_cancel_pressed()

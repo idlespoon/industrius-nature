@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const CharacterPreviewScript = preload("res://scenes/player/character_preview.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 signal closed
 signal appearance_chosen(model_id: String, skin_id: String, hair_id: String)
@@ -14,6 +15,9 @@ var _preview: SubViewportContainer
 var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _root: Control
+var _pages: Dictionary = {}
+var _tab_buttons: Dictionary = {}
+var _active_tab := "Character"
 
 
 func _ready() -> void:
@@ -26,7 +30,7 @@ func _ready() -> void:
 	add_child(_root)
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.03, 0.04, 0.45)
+	dim.color = Color(0.02, 0.03, 0.04, 0.55)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
 	var center := CenterContainer.new()
@@ -35,6 +39,7 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size = Vector2(320, 240)
 	_panel.clip_contents = true
+	_panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	center.add_child(_panel)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 16)
@@ -42,23 +47,104 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_top", 12)
 	margin.add_theme_constant_override("margin_bottom", 12)
 	_panel.add_child(margin)
+	var shell := VBoxContainer.new()
+	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shell.add_theme_constant_override("separation", 8)
+	margin.add_child(shell)
+	var title := Label.new()
+	title.text = "Menu"
+	UiTheme.apply_label(title, 20, UiTheme.ACCENT)
+	shell.add_child(title)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	shell.add_child(tabs)
+	for tab_name in ["Character", "Graphics", "Audio", "Gameplay", "Controls"]:
+		var button := Button.new()
+		button.text = tab_name
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiTheme.apply_button(button)
+		button.pressed.connect(_show_tab.bind(tab_name))
+		tabs.add_child(button)
+		_tab_buttons[tab_name] = button
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.custom_minimum_size = Vector2(0, 0)
-	margin.add_child(_scroll)
-	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 8)
-	_scroll.add_child(box)
-	var title := Label.new()
-	title.text = "In-game menu"
-	box.add_child(title)
-	var hint := Label.new()
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = "Esc closes this menu. Alt frees the cursor. Nameplates show the character name."
-	box.add_child(hint)
+	shell.add_child(_scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pages.add_theme_constant_override("separation", 8)
+	_scroll.add_child(pages)
+	_pages["Character"] = _build_character_page()
+	_pages["Graphics"] = _build_graphics_page()
+	_pages["Audio"] = _build_audio_page()
+	_pages["Gameplay"] = _build_gameplay_page()
+	_pages["Controls"] = _build_controls_page()
+	for page in _pages.values():
+		pages.add_child(page)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	shell.add_child(footer)
+	var resume := Button.new()
+	resume.text = "Resume"
+	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_button(resume)
+	resume.pressed.connect(close)
+	footer.add_child(resume)
+	var quit := Button.new()
+	quit.text = "Quit"
+	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_button(quit)
+	quit.pressed.connect(func() -> void: get_tree().quit())
+	footer.add_child(quit)
+	_show_tab("Character")
+	_fit_panel()
+	get_viewport().size_changed.connect(_fit_panel)
+
+
+func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
+	_select(_model, CharacterCatalog.sanitize_model(model_id))
+	_select(_skin, CharacterCatalog.sanitize_skin(skin_id))
+	_refresh_hair()
+	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
+	_refresh_preview()
+	_sync_settings_controls()
+	_fit_panel()
+	open = true
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close() -> void:
+	open = false
+	visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	closed.emit()
+
+
+func panel_rect() -> Rect2:
+	if _panel == null:
+		return Rect2()
+	return _panel.get_global_rect()
+
+
+func _fit_panel() -> void:
+	if _panel == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var width := clampf(view.x - 32.0, 280.0, minf(720.0, maxf(280.0, view.x - 16.0)))
+	var height := clampf(view.y - 32.0, 220.0, minf(640.0, maxf(220.0, view.y - 16.0)))
+	_panel.custom_minimum_size = Vector2(width, height)
+	_panel.custom_maximum_size = Vector2(width, height)
+	_panel.size = Vector2(width, height)
+	if _preview:
+		var preview_height := 96.0 if view.y < 640.0 else 150.0
+		_preview.custom_minimum_size = Vector2(140.0, preview_height)
+
+
+func _build_character_page() -> VBoxContainer:
+	var box := _page()
 	box.add_child(_label("Character model"))
 	_model = OptionButton.new()
 	_model.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -85,57 +171,205 @@ func _ready() -> void:
 	box.add_child(_preview)
 	var apply := Button.new()
 	apply.text = "Apply appearance"
+	UiTheme.apply_button(apply)
 	apply.pressed.connect(_apply)
 	box.add_child(apply)
-	var resume := Button.new()
-	resume.text = "Resume"
-	resume.pressed.connect(close)
-	box.add_child(resume)
-	var quit := Button.new()
-	quit.text = "Quit"
-	quit.pressed.connect(func() -> void: get_tree().quit())
-	box.add_child(quit)
-	_fit_panel()
-	get_viewport().size_changed.connect(_fit_panel)
+	return box
 
 
-func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
-	_select(_model, CharacterCatalog.sanitize_model(model_id))
-	_select(_skin, CharacterCatalog.sanitize_skin(skin_id))
-	_refresh_hair()
-	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
-	_refresh_preview()
-	_fit_panel()
-	open = true
-	visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _build_graphics_page() -> VBoxContainer:
+	var box := _page()
+	var fullscreen := CheckButton.new()
+	fullscreen.name = "Fullscreen"
+	fullscreen.text = "Fullscreen"
+	fullscreen.toggled.connect(func(on: bool) -> void:
+		var session := _session()
+		if session == null:
+			return
+		session.fullscreen = on
+		session.apply_display_settings()
+		session.save_client_settings()
+	)
+	box.add_child(fullscreen)
+	var vsync := CheckButton.new()
+	vsync.name = "Vsync"
+	vsync.text = "VSync"
+	vsync.toggled.connect(func(on: bool) -> void:
+		var session := _session()
+		if session == null:
+			return
+		session.vsync = on
+		session.apply_display_settings()
+		session.save_client_settings()
+	)
+	box.add_child(vsync)
+	box.add_child(_label("Interface scale"))
+	var scale := HSlider.new()
+	scale.name = "UiScale"
+	scale.min_value = 0.75
+	scale.max_value = 1.5
+	scale.step = 0.05
+	scale.value_changed.connect(func(value: float) -> void:
+		var session := _session()
+		if session == null:
+			return
+		session.ui_scale = clampf(value, 0.75, 1.5)
+		session.apply_display_settings()
+		session.save_client_settings()
+	)
+	box.add_child(scale)
+	return box
 
 
-func close() -> void:
-	open = false
-	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	closed.emit()
+func _build_audio_page() -> VBoxContainer:
+	var box := _page()
+	box.add_child(_volume_slider("Sound effects", "Sfx", func(value: float) -> void:
+		var session := _session()
+		if session:
+			session.sfx_volume = value
+		_apply_audio()
+	))
+	box.add_child(_volume_slider("Music", "Music", func(value: float) -> void:
+		var session := _session()
+		if session:
+			session.music_volume = value
+		_apply_audio()
+	))
+	box.add_child(_volume_slider("Ambience", "Ambience", func(value: float) -> void:
+		var session := _session()
+		if session:
+			session.ambience_volume = value
+		_apply_audio()
+	))
+	return box
 
 
-func panel_rect() -> Rect2:
-	if _panel == null:
-		return Rect2()
-	return _panel.get_global_rect()
+func _build_gameplay_page() -> VBoxContainer:
+	var box := _page()
+	box.add_child(_label("Mouse sensitivity"))
+	var sensitivity := HSlider.new()
+	sensitivity.name = "Sensitivity"
+	sensitivity.min_value = 0.4
+	sensitivity.max_value = 2.0
+	sensitivity.step = 0.05
+	sensitivity.value_changed.connect(func(value: float) -> void:
+		var session := _session()
+		if session == null:
+			return
+		session.mouse_sensitivity = value
+		session.save_client_settings()
+	)
+	box.add_child(sensitivity)
+	var note := Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.text = "Harvesting with a pickaxe or axe locks movement until the progress bar finishes. Esc opens this menu. Alt frees the cursor."
+	UiTheme.apply_label(note, 12, UiTheme.MUTED)
+	box.add_child(note)
+	return box
 
 
-func _fit_panel() -> void:
-	if _panel == null:
+func _build_controls_page() -> VBoxContainer:
+	var box := _page()
+	var lines := [
+		"W A S D  Move",
+		"Ctrl  Walk",
+		"Shift  Sprint",
+		"C  Crouch",
+		"Z  Prone, or sort while the inventory is open",
+		"Space  Jump",
+		"E  Interact",
+		"LMB  Attack or harvest",
+		"R  Reload, or rotate a selected inventory item",
+		"Tab  Inventory",
+		"X  Split selected stack",
+		"Q  Drop one selected item",
+		"Shift+Q  Drop the selected stack",
+		"F  Transfer selected item while a container is open",
+		"Shift+LMB  Transfer while a container is open",
+		"Right-click  Place one from the held stack",
+		"Shift+Right-click  Split by quantity",
+		"1-5  Hotbar",
+		"G  Equip hotbar slot",
+		"B  Build",
+		"T  Chat",
+		"V  Voice",
+		"Y  Trade",
+		"Alt  Free cursor",
+		"Esc  Menu",
+		"F3  Debug overlay",
+	]
+	for line in lines:
+		var label := Label.new()
+		label.text = line
+		UiTheme.apply_label(label, 13)
+		box.add_child(label)
+	return box
+
+
+func _page() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	return box
+
+
+func _volume_slider(caption: String, node_name: String, callback: Callable) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_child(_label(caption))
+	var slider := HSlider.new()
+	slider.name = node_name
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.01
+	slider.value_changed.connect(callback)
+	box.add_child(slider)
+	return box
+
+
+func _show_tab(tab_name: String) -> void:
+	_active_tab = tab_name
+	for key in _pages.keys():
+		(_pages[key] as Control).visible = key == tab_name
+	if _scroll:
+		_scroll.scroll_vertical = 0
+
+
+func _session() -> Node:
+	return get_node_or_null("/root/Session")
+
+
+func _sync_settings_controls() -> void:
+	var session := _session()
+	if session == null:
 		return
-	var view := get_viewport().get_visible_rect().size
-	var width := clampf(view.x - 32.0, 240.0, minf(520.0, maxf(240.0, view.x - 16.0)))
-	var height := clampf(view.y - 32.0, 180.0, minf(560.0, maxf(180.0, view.y - 16.0)))
-	_panel.custom_minimum_size = Vector2(width, height)
-	_panel.custom_maximum_size = Vector2(width, height)
-	_panel.size = Vector2(width, height)
-	if _preview:
-		var preview_height := 96.0 if view.y < 640.0 else 160.0
-		_preview.custom_minimum_size = Vector2(120.0, preview_height)
+	_set_check("Graphics", "Fullscreen", bool(session.fullscreen))
+	_set_check("Graphics", "Vsync", bool(session.vsync))
+	_set_slider("Graphics", "UiScale", float(session.ui_scale))
+	_set_slider("Audio", "Sfx", float(session.sfx_volume))
+	_set_slider("Audio", "Music", float(session.music_volume))
+	_set_slider("Audio", "Ambience", float(session.ambience_volume))
+	_set_slider("Gameplay", "Sensitivity", float(session.mouse_sensitivity))
+
+
+func _set_check(page: String, node_name: String, value: bool) -> void:
+	var node := (_pages[page] as Node).find_child(node_name, true, false) as CheckButton
+	if node:
+		node.set_pressed_no_signal(value)
+
+
+func _set_slider(page: String, node_name: String, value: float) -> void:
+	var node := (_pages[page] as Node).find_child(node_name, true, false) as HSlider
+	if node:
+		node.set_value_no_signal(value)
+
+
+func _apply_audio() -> void:
+	var session := _session()
+	var audio := get_node_or_null("/root/AudioManager")
+	if session != null and audio != null and audio.has_method("apply_volumes"):
+		audio.apply_volumes(float(session.sfx_volume), float(session.music_volume), float(session.ambience_volume))
+	if session != null:
+		session.save_client_settings()
 
 
 func _apply() -> void:
@@ -183,4 +417,5 @@ func _select(button: OptionButton, value: String) -> void:
 func _label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
+	UiTheme.apply_label(label, 13)
 	return label

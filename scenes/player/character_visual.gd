@@ -109,7 +109,13 @@ static func rebuild_wildlife(host: Node3D) -> void:
 		var body := packed.instantiate() as Node3D
 		body.name = "WildlifeBody"
 		body.scale = Vector3.ONE * 0.85
-		body.rotation.y = PI * 0.5
+		# The dog mesh faces -X. Rotate it so the head points along Godot forward, -Z.
+		body.rotation.y = -PI * 0.5
+		var wildlife_anim := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if wildlife_anim:
+			for clip_name in ["walk", "run", "up"]:
+				if wildlife_anim.has_animation(clip_name):
+					wildlife_anim.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
 		_ensure_wildlife_texture(body)
 		model.add_child(body)
 	else:
@@ -153,7 +159,7 @@ static func _ensure_wildlife_texture(body: Node) -> void:
 			mesh.set_surface_override_material(surface, material)
 
 
-static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: String = "") -> void:
+static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: String = "", loop_action: bool = false) -> void:
 	if anim == null:
 		return
 	var tree := _tree(anim)
@@ -170,7 +176,9 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	if action.is_empty() and last_action == "attack":
 		_fire_action(tree, "recover")
 	elif not action.is_empty():
-		_fire_action(tree, action)
+		_fire_action(tree, action, loop_action)
+	else:
+		tree.set_meta("fired_action", "")
 	tree.set_meta("last_action", action)
 	_drive_locomotion(anim, tree, locomotion)
 
@@ -748,7 +756,7 @@ static func _has_state(tree: AnimationTree, state: String) -> bool:
 	return locomotion != null and locomotion.has_node(state)
 
 
-static func _fire_action(tree: AnimationTree, action: String) -> void:
+static func _fire_action(tree: AnimationTree, action: String, loop_action: bool = false) -> void:
 	var clip := action_clip(action)
 	if clip.is_empty():
 		return
@@ -760,9 +768,14 @@ static func _fire_action(tree: AnimationTree, action: String) -> void:
 		return
 	if action_node.animation != clip:
 		action_node.animation = clip
-	var current := str(tree.get("parameters/OneShot/current_state"))
-	if current == "0" or tree.get("parameters/OneShot/active") == false:
-		tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	var active := bool(tree.get("parameters/OneShot/active"))
+	var fired := str(tree.get_meta("fired_action", ""))
+	if active and fired == action:
+		return
+	if not loop_action and fired == action:
+		return
+	tree.set_meta("fired_action", action)
+	tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 static func _host_moving(anim: AnimationPlayer) -> bool:

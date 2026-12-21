@@ -170,7 +170,14 @@ func _open_for(peer_id: int) -> void:
 	player._open_container_path = get_path()
 	sync_inventory.rpc_id(peer_id, snapshot())
 	if player.has_method("client_open_container"):
-		player.client_open_container.rpc_id(peer_id, get_path())
+		if peer_id == multiplayer.get_unique_id():
+			player.client_open_container(get_path())
+		else:
+			player.client_open_container.rpc_id(peer_id, get_path())
+
+
+func close_for(peer_id: int) -> void:
+	_open_peers.erase(peer_id)
 
 
 func _broadcast_inventory() -> void:

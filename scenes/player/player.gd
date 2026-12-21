@@ -13,6 +13,10 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 @export var display_name := ""
 @export var stance := 0
 @export var held_def := ""
+@export var harvest_left := 0.0
+@export var harvest_total := 0.0
+
+const HARVEST_SECONDS := 2.4
 
 var owner_peer_id := 0
 var character_id := ""
@@ -163,9 +167,19 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = maxf(0.0, _action_left - delta)
 	_stance_message_left = maxf(0.0, _stance_message_left - delta)
-	if multiplayer.is_server():
+	if harvest_left > 0.0:
+		harvest_left = maxf(0.0, harvest_left - delta)
+		_wish = Vector2.ZERO
+		_jump = false
+		if harvest_left <= 0.0 and multiplayer.is_server():
+			_finish_pending_action()
+			_action_clip = ""
+			_action_left = 0.0
+			harvest_total = 0.0
+			sync_action.rpc("")
+	if multiplayer.is_server() and harvest_left <= 0.0:
 		_interrupt_ordinary_action()
-	if _action_left <= 0.0:
+	if harvest_left <= 0.0 and _action_left <= 0.0:
 		if multiplayer.is_server() and not _action_clip.is_empty():
 			_finish_pending_action()
 		_action_clip = ""
@@ -258,12 +272,12 @@ func _process(_delta: float) -> void:
 			for i in 6:
 				if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
 					_build.select_category(i)
-		if not ui_open and not building and Input.is_action_just_pressed("interact"):
+		if harvest_left <= 0.0 and not ui_open and not building and Input.is_action_just_pressed("interact"):
 			_try_interact()
 		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		if not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack"):
+		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack"):
 			request_attack.rpc_id(1)
 		if not ui_open and not building and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
@@ -287,7 +301,13 @@ func _process(_delta: float) -> void:
 	if _anim == null:
 		_refresh_held_visual()
 		return
-	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip)
+	var looping := harvest_left > 0.0 and _action_clip in ["chop", "mine", "harvest"]
+	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, looping)
+	if is_local_owner() and _hud and _hud.has_method("set_harvest_progress"):
+		var progress := 0.0
+		if harvest_total > 0.0 and harvest_left > 0.0:
+			progress = 1.0 - harvest_left / harvest_total
+		_hud.set_harvest_progress(progress, harvest_left > 0.0)
 	_refresh_held_visual()
 	CharacterVisual.align_held(self)
 	if is_local_owner() and locomotion in [1, 3, 4]:
@@ -305,6 +325,9 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 		return
 	_last_input_msec = now
 	_wish = Movement.clamp_wish(wish_x, wish_y)
+	if harvest_left > 0.0:
+		_wish = Vector2.ZERO
+		jump = false
 	_sprint = sprint
 	_gait = clampi(gait, Movement.GAIT_WALK, Movement.GAIT_SPRINT)
 	_stance = clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE)
@@ -316,6 +339,10 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 
 func _send_local_input(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or ui_capture_active:
+		return
+	if harvest_left > 0.0:
+		_wish = Vector2.ZERO
+		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
 		return
 	if _chat != null and bool(_chat.get("open")):
 		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
@@ -604,13 +631,13 @@ func _setup_inventory_ui() -> void:
 	_inv_ui.take_requested.connect(_on_take_requested)
 	_inv_ui.rotate_requested.connect(_on_rotate_requested)
 	_inv_ui.drop_requested.connect(_on_drop_requested)
+	_inv_ui.closed.connect(_on_inventory_closed)
 	_inv_ui.split_requested.connect(_on_split_requested)
 	_inv_ui.split_place_requested.connect(_on_split_place_requested)
 	_inv_ui.split_amount_requested.connect(_on_split_amount_requested)
 	_inv_ui.sort_requested.connect(_on_sort_requested)
 	_inv_ui.transfer_requested.connect(_on_transfer_requested)
 	_inv_ui.hotbar_bind_requested.connect(_on_hotbar_bind_requested)
-	_inv_ui.closed.connect(func() -> void: _open_container_path = NodePath())
 	_trade_ui = TradePanelScript.new()
 	_trade_ui.name = "TradeUI"
 	add_child(_trade_ui)
@@ -825,7 +852,7 @@ func _on_player_died() -> void:
 func request_attack() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
-	if not is_alive() or _attack_cd > 0.0:
+	if not is_alive() or _attack_cd > 0.0 or harvest_left > 0.0:
 		return
 	var def := _equipped_def()
 	if def == null or def.damage <= 0.0:
@@ -947,12 +974,18 @@ func _try_tool_harvest(def: ItemDef) -> void:
 
 
 func _begin_harvest(node: Node) -> void:
+	if harvest_left > 0.0:
+		return
 	var reason := str(node.harvest_block_reason(owner_peer_id)) if node.has_method("harvest_block_reason") else ""
 	if not reason.is_empty():
 		_reject_harvest(reason)
 		return
 	_pending_harvest = node
+	harvest_total = HARVEST_SECONDS
+	harvest_left = HARVEST_SECONDS
+	_wish = Vector2.ZERO
 	_play_action(_gather_clip(node))
+	_action_left = HARVEST_SECONDS
 	AudioHooks.play("harvest", global_position)
 
 
@@ -989,7 +1022,9 @@ func _finish_pending_action() -> void:
 
 
 func _interrupt_ordinary_action() -> void:
-	if _action_clip not in ["chop", "mine", "harvest", "interact"]:
+	if harvest_left > 0.0:
+		return
+	if _action_clip != "interact":
 		return
 	if _wish.length() < 0.2:
 		return
@@ -1391,6 +1426,9 @@ func _transfer_with_fallback(source: InventoryGrid, dest: InventoryGrid, item_ui
 
 
 func _feedback(reason: String) -> void:
+	if is_local_owner():
+		client_inventory_feedback(reason)
+		return
 	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
 		client_inventory_feedback.rpc_id(owner_peer_id, reason)
 
@@ -1451,12 +1489,20 @@ func request_rotate_item(uid: String) -> void:
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_drop_item(uid: String) -> void:
+func request_drop_item(uid: String, quantity: int = -1) -> void:
 	if not multiplayer.is_server():
 		return
 	if multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
-	var item := inventory.remove(uid)
+	var held := inventory.get_item(uid)
+	if held == null:
+		return
+	var item: ItemInstance = null
+	if quantity > 0 and quantity < held.quantity:
+		held.quantity -= quantity
+		item = ItemInstance.make(Items.catalog().next_uid("drop"), held.def_id, quantity, held.rotated)
+	else:
+		item = inventory.remove(uid)
 	if item == null:
 		return
 	_push_inventory()
@@ -1529,14 +1575,18 @@ func _on_rotate_requested(inventory_id: String, uid: String) -> void:
 		container.request_rotate.rpc_id(1, uid)
 
 
-func _on_drop_requested(uid: String) -> void:
+func _on_drop_requested(uid: String, quantity: int = -1) -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
-		inventory.remove(uid)
+		var held := inventory.get_item(uid)
+		if held != null and quantity > 0 and quantity < held.quantity:
+			held.quantity -= quantity
+		else:
+			inventory.remove(uid)
 		if _inv_ui:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
 		return
-	request_drop_item.rpc_id(1, uid)
+	request_drop_item.rpc_id(1, uid, quantity)
 
 
 func _on_split_requested(uid: String) -> void:
@@ -1581,11 +1631,54 @@ func _on_transfer_requested(uid: String) -> void:
 	if _trading:
 		_toggle_trade_offer(uid)
 		return
+	if not _container_session_open():
+		client_inventory_feedback("Open a container to transfer.")
+		return
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		_local_quick_transfer(uid)
 		return
 	request_quick_transfer.rpc_id(1, uid)
+
+
+func _container_session_open() -> bool:
+	if _open_container_path.is_empty():
+		return false
+	if _ui != null and int(_ui.get("state")) != 3:
+		return false
+	return get_node_or_null(_open_container_path) != null
+
+
+func _on_inventory_closed() -> void:
+	# Panel close also happens while storage is being opened. Keep the server session until the UI actually leaves storage.
+	_open_container_path = NodePath()
+
+
+func release_container_session(container_path: NodePath = NodePath()) -> void:
+	var path := container_path if not container_path.is_empty() else _open_container_path
+	_open_container_path = NodePath()
+	if path.is_empty():
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer or multiplayer.is_server():
+		_server_close_container(path)
+		return
+	request_close_container.rpc_id(1, path)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_close_container(container_path: NodePath) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	_server_close_container(container_path)
+
+
+func _server_close_container(container_path: NodePath) -> void:
+	if str(_open_container_path) == str(container_path) or _open_container_path.is_empty():
+		_open_container_path = NodePath()
+	var container := get_node_or_null(container_path)
+	if container != null and container.has_method("close_for"):
+		container.close_for(owner_peer_id)
 
 
 func _on_hotbar_bind_requested(slot: int, uid: String) -> void:
@@ -1729,9 +1822,11 @@ func request_quick_transfer(uid: String) -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
 	if _open_container_path.is_empty():
+		_feedback("Open a container to transfer.")
 		return
 	var container := get_node_or_null(_open_container_path)
 	if container == null:
+		_feedback("Open a container to transfer.")
 		return
 	if inventory.get_item(uid) != null:
 		if _transfer_with_fallback(inventory, container.inventory, uid, -1, -1):
@@ -1781,10 +1876,12 @@ func _local_split(uid: String) -> void:
 
 
 func _local_quick_transfer(uid: String) -> void:
-	if _open_container_path.is_empty():
+	if not _container_session_open():
+		client_inventory_feedback("Open a container to transfer.")
 		return
 	var container := get_node_or_null(_open_container_path)
 	if container == null:
+		client_inventory_feedback("Open a container to transfer.")
 		return
 	if inventory.get_item(uid) != null:
 		_transfer_with_fallback(inventory, container.inventory, uid, -1, -1)
@@ -2190,6 +2287,8 @@ func _predict_local(delta: float) -> void:
 		return
 	if _health and not _health.alive:
 		return
+	if harvest_left > 0.0:
+		_wish = Vector2.ZERO
 	_climb = _detect_climb()
 	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
@@ -2262,7 +2361,13 @@ func _play_action(clip: String) -> void:
 @rpc("authority", "reliable", "call_local")
 func sync_action(clip: String) -> void:
 	_action_clip = clip
-	_action_left = CharacterVisual.clip_length(_anim, clip)
+	if clip.is_empty():
+		_action_left = 0.0
+		return
+	if clip in ["chop", "mine", "harvest"] and harvest_total > 0.0:
+		_action_left = harvest_left
+	else:
+		_action_left = CharacterVisual.clip_length(_anim, clip)
 
 
 func _gather_clip(node: Node) -> String:

@@ -10,7 +10,7 @@ Build 0.0.8 adds a Windows client package and a connection menu for invited exte
 
 Build 0.1.0a.R3 keeps the Quaternius character pipeline and repairs stance toggles, inventory icons, stack merging, recipe cards, equipment holds, and NPC facing. C toggles crouch and Z toggles prone. Climbing stays disabled. Details are in `docs/0_1_0A_R3_REPORT.md`.
 
-Build 0.1.0a.R4 stabilizes crouch exit, movement acceleration, ramp and doorway collision, the Esc menu, character names, stack splitting, equipment holds, harvest feedback, and action interruption. Details are in `docs/0_1_0A_R4_REPORT.md`. Raw Quaternius files stay out of Git.
+Build 0.1.0a.R4 stabilizes crouch exit, movement acceleration, ramp and doorway collision, the Esc menu, character names, stack splitting, equipment holds, harvest feedback, and action interruption. A playtest follow-up locks harvesting to a timed progress bar, keeps inventory transfers inside an open container, and shows inventory and menu controls. Details are in `docs/0_1_0A_R4_REPORT.md`. Raw Quaternius files stay out of Git.
 
 Build 0.0.7a keeps that manufacturing loop and presents inventory and stations as compact floating windows. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. The inventory window shows carry weight, slot capacity, credits, and selected-item details. Station screens show the player bag, station input and output, recipe requirements, and the production queue together. Narrow windows switch the station panel to Bag, Station, and Recipes tabs.
 

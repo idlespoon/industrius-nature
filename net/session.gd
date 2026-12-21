@@ -45,6 +45,12 @@ var name_explicit := false
 var persist_dir := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
+var fullscreen := false
+var vsync := true
+var sfx_volume := 0.5
+var music_volume := 0.2
+var ambience_volume := 0.13
+var mouse_sensitivity := 1.0
 var ui_capture_dir := ""
 var last_claim_ok := false
 var last_claim_reason := ""
@@ -389,6 +395,17 @@ func load_client_settings() -> void:
 	hair_id = str(cfg.get_value("client", "hair_id", hair_id))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
+	ui_scale = clampf(float(cfg.get_value("client", "ui_scale", ui_scale)), 0.75, 1.5)
+	fullscreen = bool(cfg.get_value("client", "fullscreen", fullscreen))
+	vsync = bool(cfg.get_value("client", "vsync", vsync))
+	sfx_volume = clampf(float(cfg.get_value("client", "sfx_volume", sfx_volume)), 0.0, 1.0)
+	music_volume = clampf(float(cfg.get_value("client", "music_volume", music_volume)), 0.0, 1.0)
+	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
+	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
+	apply_display_settings()
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("apply_volumes"):
+		audio.apply_volumes(sfx_volume, music_volume, ambience_volume)
 
 
 func save_client_settings() -> void:
@@ -402,7 +419,24 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "hair_id", hair_id)
 	cfg.set_value("identity", "character_id", character_id)
 	cfg.set_value("identity", "credential", credential)
+	cfg.set_value("client", "ui_scale", ui_scale)
+	cfg.set_value("client", "fullscreen", fullscreen)
+	cfg.set_value("client", "vsync", vsync)
+	cfg.set_value("client", "sfx_volume", sfx_volume)
+	cfg.set_value("client", "music_volume", music_volume)
+	cfg.set_value("client", "ambience_volume", ambience_volume)
+	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
 	cfg.save(settings_path())
+
+
+func apply_display_settings() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.root.content_scale_factor = ui_scale
 
 
 func clear_local_identity() -> void:

@@ -45,7 +45,7 @@ func _ready() -> void:
 	add_child(_visual)
 	if kind == Kind.WILDLIFE:
 		CharacterVisual.rebuild_wildlife(self)
-		_anim = null
+		_anim = _visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	else:
 		_anim = CharacterVisual.rebuild(self, "regular_male", "dark", "none", "scavenger")
 	var shape := CollisionShape3D.new()
@@ -175,7 +175,21 @@ func _face(direction: Vector3) -> void:
 
 
 func _animate() -> void:
-	if kind == Kind.WILDLIFE or _anim == null:
+	if _anim == null:
+		return
+	if kind == Kind.WILDLIFE:
+		var moving := locomotion == 1 or locomotion == 3
+		var clip := "run" if locomotion == 3 else "walk"
+		if state == "dead":
+			_anim.stop()
+		elif moving and _anim.has_animation(clip):
+			if _anim.current_animation != clip:
+				_anim.play(clip)
+		elif _anim.has_animation("up"):
+			if _anim.current_animation != "up":
+				_anim.play("up")
+		elif _anim.is_playing():
+			_anim.stop()
 		return
 	if state == "dead":
 		CharacterVisual.play_locomotion(_anim, 0, "death")

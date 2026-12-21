@@ -3,7 +3,7 @@ extends CanvasLayer
 signal place_requested(inventory_id: String, uid: String, x: int, y: int, from_player: bool)
 signal take_requested(inventory_id: String, uid: String, x: int, y: int)
 signal rotate_requested(inventory_id: String, uid: String)
-signal drop_requested(uid: String)
+signal drop_requested(uid: String, quantity: int)
 signal split_requested(uid: String)
 signal split_place_requested(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool)
 signal split_amount_requested(inventory_id: String, uid: String, quantity: int)
@@ -33,6 +33,8 @@ var _weight_label: Label
 var _credits_label: Label
 var _details: Label
 var _help: Button
+var _controls_label: Label
+var _action_row: HBoxContainer
 var _hotbar_label: Label
 var _status_label: Label
 var _player_view: Control
@@ -147,8 +149,8 @@ func _fit_root(root: Control) -> void:
 		return
 	var storage_open := _container_grid != null
 	var wide_storage := storage_open and _container_grid.width > 8
-	var screen := Vector2(1280, 820) if wide_storage else (Vector2(980, 780) if storage_open else Vector2(750, 780))
-	var floor_size := Vector2(720, 480) if wide_storage else (Vector2(560, 460) if storage_open else Vector2(360, 420))
+	var screen := Vector2(1280, 860) if wide_storage else (Vector2(980, 820) if storage_open else Vector2(780, 820))
+	var floor_size := Vector2(720, 520) if wide_storage else (Vector2(560, 500) if storage_open else Vector2(420, 480))
 	var size := UiTheme.place_window(window, view, screen, floor_size, 0.28 if trade_mode else 0.46)
 	_size_grids(size)
 
@@ -187,7 +189,7 @@ func _build() -> void:
 	header.add_child(_credits_label)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "Tab or Esc closes.\nDrag an item to preview and drop it on a cell.\nClick to select, then click a cell to place or merge.\nShift-click quick-transfers.\nR rotate. Q drop. X split. Z sort.\n1-5 binds the selected item to the hotbar."
+	_help.tooltip_text = "Tab or Esc closes.\nClick to select. Shift-click transfers only while a container is open.\nR rotate. X split. Q drop one. Shift+Q drop stack. F transfer. Z sort. 1-5 hotbar."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -199,6 +201,20 @@ func _build() -> void:
 	_status_label.visible = false
 	UiTheme.apply_label(_status_label, 12, UiTheme.ACCENT)
 	box.add_child(_status_label)
+	_controls_label = Label.new()
+	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_controls_label.text = "R rotate   X split   Q drop one   Shift+Q drop stack   F transfer   Z sort   Shift-click transfer   1-5 hotbar"
+	UiTheme.apply_label(_controls_label, 11, UiTheme.MUTED)
+	box.add_child(_controls_label)
+	_action_row = HBoxContainer.new()
+	_action_row.add_theme_constant_override("separation", 6)
+	box.add_child(_action_row)
+	_action_row.add_child(_action_button("Rotate", _rotate_selected))
+	_action_row.add_child(_action_button("Split", _split_selected))
+	_action_row.add_child(_action_button("Drop one", _drop_selected.bind(1)))
+	_action_row.add_child(_action_button("Drop stack", _drop_selected.bind(-1)))
+	_action_row.add_child(_action_button("Transfer", _transfer_selected))
+	_action_row.add_child(_action_button("Sort", func() -> void: sort_requested.emit()))
 	_row = HBoxContainer.new()
 	_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -228,7 +244,7 @@ func _size_grids(window_size: Vector2) -> void:
 		return
 	var columns := 2 if _container_view != null and _container_view.visible else 1
 	var width := maxf(160.0, (window_size.x - 148.0) / float(columns))
-	var height := maxf(120.0, window_size.y - 92.0)
+	var height := maxf(120.0, window_size.y - 148.0)
 	for wrap in [_player_view, _container_view]:
 		if wrap == null:
 			continue
@@ -521,41 +537,95 @@ func _clear_hold() -> void:
 	_held_rotated = false
 
 
+func _action_button(text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	UiTheme.apply_button(button)
+	button.pressed.connect(callback)
+	return button
+
+
+func _selected_uid() -> String:
+	if not _held_uid.is_empty():
+		return _held_uid
+	return _hover_uid
+
+
+func _selected_from_player() -> bool:
+	if not _held_uid.is_empty():
+		return _held_from_player
+	return _hover_from_player
+
+
+func _rotate_selected() -> void:
+	var uid := _selected_uid()
+	if uid.is_empty():
+		show_feedback("Select an item to rotate.")
+		return
+	var inv_id := player_inventory_id if _selected_from_player() else container_inventory_id
+	rotate_requested.emit(inv_id, uid)
+
+
+func _split_selected() -> void:
+	var uid := _selected_uid()
+	if uid.is_empty() or not _selected_from_player():
+		show_feedback("Select a bag stack to split.")
+		return
+	var inventory_id := player_inventory_id
+	if _player_grid:
+		_open_split_dialog(inventory_id, uid, _player_grid)
+
+
+func _drop_selected(quantity: int) -> void:
+	var uid := _selected_uid()
+	if uid.is_empty() or not _selected_from_player():
+		show_feedback("Select a bag item to drop.")
+		return
+	drop_requested.emit(uid, quantity)
+	if _held_uid == uid:
+		_clear_hold()
+
+
+func _transfer_selected() -> void:
+	var uid := _selected_uid()
+	if uid.is_empty():
+		show_feedback("Select an item to transfer.")
+		return
+	transfer_requested.emit(uid)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("inventory_rotate") and not _held_uid.is_empty():
-		var inv_id := player_inventory_id if _held_from_player else container_inventory_id
-		rotate_requested.emit(inv_id, _held_uid)
-		_held_rotated = not _held_rotated
+	var uid := _selected_uid()
+	if event.is_action_pressed("inventory_rotate") and not uid.is_empty():
+		_rotate_selected()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("inventory_drop") and not _held_uid.is_empty() and _held_from_player:
-		drop_requested.emit(_held_uid)
-		_clear_hold()
+	elif event.is_action_pressed("inventory_drop") and not uid.is_empty():
+		var drop_all := event is InputEventKey and (event as InputEventKey).shift_pressed
+		_drop_selected(-1 if drop_all else 1)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("inventory_split") and not _held_uid.is_empty() and _held_from_player:
-		split_requested.emit(_held_uid)
-		_clear_hold()
+	elif event.is_action_pressed("inventory_split") and not uid.is_empty():
+		_split_selected()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("inventory_transfer") and not _held_uid.is_empty():
-		transfer_requested.emit(_held_uid)
-		_clear_hold()
+	elif event.is_action_pressed("inventory_transfer") and not uid.is_empty():
+		_transfer_selected()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("inventory_sort"):
 		sort_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("hotbar_1"):
-		hotbar_bind_requested.emit(0, _held_uid)
+		hotbar_bind_requested.emit(0, uid)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("hotbar_2"):
-		hotbar_bind_requested.emit(1, _held_uid)
+		hotbar_bind_requested.emit(1, uid)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("hotbar_3"):
-		hotbar_bind_requested.emit(2, _held_uid)
+		hotbar_bind_requested.emit(2, uid)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("hotbar_4"):
-		hotbar_bind_requested.emit(3, _held_uid)
+		hotbar_bind_requested.emit(3, uid)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("hotbar_5"):
-		hotbar_bind_requested.emit(4, _held_uid)
+		hotbar_bind_requested.emit(4, uid)
 		get_viewport().set_input_as_handled()

@@ -278,17 +278,64 @@ func _test_harvest_and_interrupt() -> void:
 	_check(str(rock.call("harvest_block_reason", 2)) == "Out of Range", "distant resources are out of range")
 	player.set("_action_clip", "chop")
 	player.set("_action_left", 1.0)
+	player.set("harvest_left", 1.0)
+	player.set("harvest_total", 2.4)
 	player.set("_pending_harvest", rock)
 	player.set("_wish", Vector2(0, -1))
 	player.call("_interrupt_ordinary_action")
-	_check(str(player.get("_action_clip")).is_empty(), "movement interrupts a gather clip")
-	_check(player.get("_pending_harvest") == null, "interrupted gathering grants no pending reward")
+	_check(str(player.get("_action_clip")) == "chop", "harvest stays locked while the timer is running")
+	_check(player.get("_pending_harvest") == rock, "locked harvesting keeps the pending reward")
+	player.set("harvest_left", 0.0)
+	player.set("harvest_total", 0.0)
+	player.set("_action_clip", "interact")
+	player.set("_action_left", 0.4)
+	player.set("_pending_harvest", null)
+	player.set("_wish", Vector2(0, -1))
+	player.call("_interrupt_ordinary_action")
+	_check(str(player.get("_action_clip")).is_empty(), "movement still interrupts a container interaction")
 	player.set("_action_clip", "attack")
 	player.set("_action_left", 0.4)
 	player.call("_interrupt_ordinary_action")
 	_check(str(player.get("_action_clip")) == "attack", "combat clips stay outside ordinary movement interruption")
+	var bag_count := int(player.inventory.count_def("wood")) if player.get("inventory") != null else 0
+	if player.get("inventory") != null:
+		player.inventory.add_or_stack(Items.catalog().make_instance("wood", 4))
+		var wood_uid := ""
+		for uid in player.inventory.items.keys():
+			var item: ItemInstance = player.inventory.items[uid].item
+			if item.def_id == "wood":
+				wood_uid = str(uid)
+				break
+		player.set("_open_container_path", NodePath())
+		player.call("_local_quick_transfer", wood_uid)
+		_check(player.inventory.count_def("wood") == bag_count + 4, "shift transfer without an open container keeps the stack")
+		player.call("_on_drop_requested", wood_uid, 1)
+		_check(player.inventory.count_def("wood") == bag_count + 3, "drop one removes a single item from the stack")
+	await _test_wildlife_facing()
 	world.free()
 	await process_frame
+
+
+func _test_wildlife_facing() -> void:
+	var host := Node3D.new()
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	host.add_child(visual)
+	root.add_child(host)
+	CharacterVisual.rebuild_wildlife(host)
+	await process_frame
+	var body := host.find_child("WildlifeBody", true, false) as Node3D
+	_check(body != null, "wildlife model loads")
+	if body:
+		var head := body.find_child("head", true, false) as Node3D
+		var tail := body.find_child("tail", true, false) as Node3D
+		if head == null or tail == null:
+			var meshes := body.find_children("*", "MeshInstance3D", true, false)
+			_check(not meshes.is_empty(), "wildlife body has a mesh")
+		else:
+			_check(head.global_position.z < tail.global_position.z, "dog head points along Godot forward")
+		_check(is_equal_approx(body.rotation.y, -PI * 0.5), "dog mesh is rotated from -X onto -Z")
+	host.free()
 
 
 func _test_equipment_follow() -> void:

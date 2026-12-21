@@ -36,7 +36,7 @@ These were recorded in `docs/0_1_0A_R4_DEFECTS.md` before gameplay edits.
 - Right-click while holding a stack places one item. Shift plus right-click opens a quantity dialog. X split is unchanged. The server validates quantity, destination, stack limits, and duplicate request ids.
 - Firearm, blade, axe, and pickaxe holds are rebuilt from the right-hand bone every frame. Each item has an attachment profile with bone, position, rotation, scale, and an optional secondary hand name.
 - Harvest checks tool, resource, range, and availability before the clip starts. A rejected harvest plays no gather clip, spends no resource durability, and awards nothing. The client may show the reason immediately. The server remains authoritative.
-- Movement interrupts chop, mine, harvest, and container interaction. Interrupted actions grant no pending reward. Attack, shoot, reload, and punch are not cancelled by movement.
+- Pickaxe and axe harvesting now runs as a timed action. The gather clip loops, a progress bar is shown, and movement stays locked until the timer finishes. Container interaction can still be cancelled by moving. Attack, shoot, reload, and punch are not cancelled by movement.
 - F9 free craft and free build require `--dev-cheats`, development authentication, a non-template process, and a loopback sender. The mode is off by default. Placement, collision, ownership, and persistence still run. Release client builds ignore the flag.
 
 ## Remaining defects
@@ -148,7 +148,7 @@ Inspected holds:
 - `docs/0_1_0a_r4/primitive_axe.png`
 - `docs/0_1_0a_r4/primitive_pickaxe.png`
 
-The axe and pickaxe handles meet the right hand. The blade handle meets the right hand. The firearm stays with the hand and still overlaps the shorts. Invalid harvest does not start a gather clip. Movement clears a gather clip and drops the pending reward. Combat clips stay active when movement starts.
+The axe and pickaxe handles meet the right hand. The blade handle meets the right hand. The firearm stays with the hand and still overlaps the shorts. Invalid harvest does not start a gather clip. A started harvest keeps its clip and pending reward while the timer runs. Combat clips stay active when movement starts.
 
 ## Inventory splitting results
 
@@ -223,6 +223,18 @@ Play and export captures used for this report are under `docs/0_1_0a_r4/`.
 - The movement probe can fail if the remaining client quits before the server records the remaining walk. The passing rerun is the result recorded above.
 - Debug builds still print Godot audio import errors for non-PCM WAV files.
 - Protocol 12 clients cannot join a protocol 11 server.
+
+## Playtest follow-up
+
+A later pass on the same build identity fixed the issues found in the first R4 playtest.
+
+- Harvest no longer restarts its clip every frame. A valid pickaxe or axe harvest lasts 2.4 seconds, loops the gather clip, shows a progress bar, and ignores movement until it completes.
+- The dog mesh faces -X. It is rotated so the head points along Godot forward, and walk and run clips play while the animal moves.
+- Shift-click no longer sends a stack to the last container after that container was closed. The server session ends when storage closes. A shift-click with no open container leaves the stack in the bag and shows a message.
+- Inventory controls are listed on the panel. Rotate, split, drop one, drop stack, transfer, and sort work from the selected or hovered item. Q drops one. Shift+Q drops the stack.
+- The Esc menu now has Character, Graphics, Audio, Gameplay, and Controls sections. Resume and Quit stay in the footer.
+
+`tests/run_r4_tests.gd` passed after these changes, including harvest lock, drop-one, closed-container transfer, dog facing, and menu bounds. The local regression scripts passed. The movement probe failed once with both clients gone, then passed on rerun.
 
 ## Recommended next steps
 

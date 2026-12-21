@@ -51,6 +51,7 @@ func _place_window(parsed: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	Engine.max_fps = 60
+	Session.apply_display_settings()
 	get_window().content_scale_factor = Session.ui_scale
 	if int(parsed.window_x) < 0 or int(parsed.window_y) < 0:
 		return
