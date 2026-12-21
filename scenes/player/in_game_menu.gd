@@ -11,30 +11,57 @@ var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
 var _preview: SubViewportContainer
+var _panel: PanelContainer
+var _scroll: ScrollContainer
+var _root: Control
 
 
 func _ready() -> void:
 	layer = 30
 	visible = false
-	var panel := Panel.new()
-	panel.position = Vector2(220, 40)
-	panel.size = Vector2(520, 500)
-	add_child(panel)
+	_root = Control.new()
+	_root.name = "Root"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.04, 0.45)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(320, 240)
+	_panel.clip_contents = true
+	center.add_child(_panel)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	_panel.add_child(margin)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(0, 0)
+	margin.add_child(_scroll)
 	var box := VBoxContainer.new()
-	box.position = Vector2(240, 56)
-	box.custom_minimum_size = Vector2(480, 0)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 8)
-	add_child(box)
+	_scroll.add_child(box)
 	var title := Label.new()
 	title.text = "In-game menu"
 	box.add_child(title)
 	var hint := Label.new()
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(480, 0)
 	hint.text = "Esc closes this menu. Alt frees the cursor. Nameplates show the character name."
 	box.add_child(hint)
 	box.add_child(_label("Character model"))
 	_model = OptionButton.new()
+	_model.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for model_id in CharacterCatalog.model_ids():
 		_model.add_item(str(CharacterCatalog.MODEL_LABELS[model_id]))
 		_model.set_item_metadata(_model.item_count - 1, model_id)
@@ -42,6 +69,7 @@ func _ready() -> void:
 	box.add_child(_model)
 	box.add_child(_label("Skin tone"))
 	_skin = OptionButton.new()
+	_skin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for tone_id in CharacterCatalog.TONES:
 		_skin.add_item(str(CharacterCatalog.TONES[tone_id]))
 		_skin.set_item_metadata(_skin.item_count - 1, tone_id)
@@ -49,9 +77,11 @@ func _ready() -> void:
 	box.add_child(_skin)
 	box.add_child(_label("Hair"))
 	_hair = OptionButton.new()
+	_hair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	box.add_child(_hair)
 	_preview = CharacterPreviewScript.new()
+	_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(_preview)
 	var apply := Button.new()
 	apply.text = "Apply appearance"
@@ -65,6 +95,8 @@ func _ready() -> void:
 	quit.text = "Quit"
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	box.add_child(quit)
+	_fit_panel()
+	get_viewport().size_changed.connect(_fit_panel)
 
 
 func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
@@ -73,6 +105,7 @@ func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> v
 	_refresh_hair()
 	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
 	_refresh_preview()
+	_fit_panel()
 	open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -83,6 +116,26 @@ func close() -> void:
 	visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
+
+
+func panel_rect() -> Rect2:
+	if _panel == null:
+		return Rect2()
+	return _panel.get_global_rect()
+
+
+func _fit_panel() -> void:
+	if _panel == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var width := clampf(view.x - 32.0, 240.0, minf(520.0, maxf(240.0, view.x - 16.0)))
+	var height := clampf(view.y - 32.0, 180.0, minf(560.0, maxf(180.0, view.y - 16.0)))
+	_panel.custom_minimum_size = Vector2(width, height)
+	_panel.custom_maximum_size = Vector2(width, height)
+	_panel.size = Vector2(width, height)
+	if _preview:
+		var preview_height := 96.0 if view.y < 640.0 else 160.0
+		_preview.custom_minimum_size = Vector2(120.0, preview_height)
 
 
 func _apply() -> void:

@@ -85,10 +85,14 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		return _fail("skill")
 	if int(recipe.get("energy_cost", 0)) > 0:
 		return _fail("energy")
-	if not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
-		return _fail("ingredients")
-	if not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
-		return _fail("ingredients")
+	var free_craft := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
+	if not free_craft:
+		if not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
+			return _fail("ingredients")
+		if not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
+			return _fail("ingredients")
+	elif free_craft:
+		print("Development free craft peer %d recipe %s" % [peer_id, recipe_id])
 	_job_seq += 1
 	var job := {
 		"job_id": "job_%s_%d" % [str(station.entity_id), _job_seq],

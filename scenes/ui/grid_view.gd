@@ -3,6 +3,7 @@ extends Control
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
 signal cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt: bool)
+signal cell_right_pressed(x: int, y: int, uid: String, shift: bool)
 signal cell_released(x: int, y: int, uid: String)
 signal cell_hovered(x: int, y: int, uid: String)
 
@@ -86,7 +87,7 @@ func _gui_input(event: InputEvent) -> void:
 		var cell := _cell_at(event.position)
 		if cell.x < 0:
 			return
-		cell_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), false, true, false)
+		cell_right_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), event.shift_pressed)
 		accept_event()
 
 

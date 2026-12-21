@@ -54,4 +54,14 @@ func _on_submit(text: String) -> void:
 
 
 func _on_chat(peer_id: int, text: String) -> void:
-	_log.append_text("Peer %d: %s\n" % [peer_id, text])
+	_log.append_text("%s: %s\n" % [_display_name(peer_id), text])
+
+
+func _display_name(peer_id: int) -> String:
+	for node in get_tree().get_nodes_in_group("player"):
+		if int(node.get("owner_peer_id")) != peer_id:
+			continue
+		var shown := str(node.get("display_name")).strip_edges()
+		if not shown.is_empty():
+			return shown
+	return "Player"

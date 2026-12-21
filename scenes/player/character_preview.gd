@@ -7,7 +7,7 @@ var _host: Node3D
 
 func _ready() -> void:
 	stretch = true
-	custom_minimum_size = Vector2(180, 220)
+	custom_minimum_size = Vector2(140, 160)
 	var viewport := SubViewport.new()
 	viewport.name = "PreviewViewport"
 	viewport.size = Vector2i(180, 220)
@@ -23,8 +23,8 @@ func _ready() -> void:
 	viewport.add_child(_host)
 	var camera := Camera3D.new()
 	camera.position = Vector3(0, 1.15, 2.6)
-	camera.look_at(Vector3(0, 0.95, 0))
 	viewport.add_child(camera)
+	camera.look_at(Vector3(0, 0.95, 0))
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, 30, 0)
 	viewport.add_child(light)

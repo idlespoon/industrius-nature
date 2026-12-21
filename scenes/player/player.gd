@@ -25,6 +25,7 @@ var _sprint := false
 var _jump_held := false
 var _gait := Movement.GAIT_JOG
 var _stance := Movement.STANCE_STAND
+var _applied_stance := Movement.STANCE_STAND
 var _climb := false
 var _jump_latch := 0.0
 var _action_clip := ""
@@ -94,6 +95,11 @@ var _settlement_label: Label
 var _chat: CanvasLayer
 var _menu: CanvasLayer
 var _nameplate: Label3D
+var _stance_message_left := 0.0
+var _debug_overlay := false
+var _pending_harvest: Node
+var _pending_container: Node
+var dev_cheat := false
 
 
 func is_local_owner() -> bool:
@@ -103,6 +109,7 @@ func is_local_owner() -> bool:
 func _ready() -> void:
 	add_to_group("player")
 	floor_snap_length = 0.2
+	floor_max_angle = deg_to_rad(45.0)
 	_self_from = global_position
 	_respawn_at = global_position
 	if character_id.is_empty():
@@ -155,7 +162,12 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = maxf(0.0, _action_left - delta)
+	_stance_message_left = maxf(0.0, _stance_message_left - delta)
+	if multiplayer.is_server():
+		_interrupt_ordinary_action()
 	if _action_left <= 0.0:
+		if multiplayer.is_server() and not _action_clip.is_empty():
+			_finish_pending_action()
 		_action_clip = ""
 	if multiplayer.is_server():
 		if _health and _health.alive:
@@ -169,6 +181,7 @@ func _physics_process(delta: float) -> void:
 			_jump = false
 			stance = int(result.stance)
 			_stance = stance
+			_applied_stance = stance
 			_apply_stance_shape()
 			move_and_slide()
 			$Visual.rotation.y = _yaw
@@ -224,6 +237,11 @@ func _process(_delta: float) -> void:
 		if not ui_open and _chat != null and Input.is_action_just_pressed("chat"):
 			_chat.toggle()
 			ui_open = true
+		if Input.is_action_just_pressed("dev_cheat") and not OS.has_feature("template"):
+			request_dev_cheat.rpc_id(1)
+		if Input.is_action_just_pressed("debug_overlay"):
+			_debug_overlay = not _debug_overlay
+			_apply_debug_overlay()
 		if not chatting and not menu_open and Input.is_action_just_pressed("free_cursor"):
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 		if Social:
@@ -264,12 +282,14 @@ func _process(_delta: float) -> void:
 		_refresh_nameplate()
 	if not multiplayer.is_server() and not is_local_owner():
 		_stance = stance
+		_applied_stance = stance
 	_apply_stance_shape()
 	if _anim == null:
 		_refresh_held_visual()
 		return
 	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip)
 	_refresh_held_visual()
+	CharacterVisual.align_held(self)
 	if is_local_owner() and locomotion in [1, 3, 4]:
 		AudioHooks.play_footstep(locomotion == 3, global_position)
 
@@ -304,6 +324,8 @@ func _send_local_input(delta: float) -> void:
 		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
 		return
 	var sample := _read_input(delta)
+	_wish = Movement.clamp_wish(sample.x, sample.y)
+	_jump = sample.z > 0.5
 	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait, _stance, _jump_held)
 
 
@@ -332,13 +354,13 @@ func _read_input(delta: float) -> Vector4:
 	_sprint = Input.is_action_pressed("sprint")
 	var ui_blocking := _ui != null and bool(_ui.is_blocking())
 	if not ui_blocking and Input.is_action_just_pressed("crouch"):
-		_stance = Movement.STANCE_STAND if _stance == Movement.STANCE_CROUCH else Movement.STANCE_CROUCH
+		_request_stance(Movement.STANCE_STAND if _stance == Movement.STANCE_CROUCH else Movement.STANCE_CROUCH)
 	elif not ui_blocking and Input.is_action_just_pressed("prone"):
-		_stance = Movement.STANCE_STAND if _stance == Movement.STANCE_PRONE else Movement.STANCE_PRONE
+		_request_stance(Movement.STANCE_STAND if _stance == Movement.STANCE_PRONE else Movement.STANCE_PRONE)
 	if _sprint:
 		_gait = Movement.GAIT_SPRINT
-		if _can_fit_stance(Movement.STANCE_STAND):
-			_stance = Movement.STANCE_STAND
+		if _stance != Movement.STANCE_STAND:
+			_request_stance(Movement.STANCE_STAND)
 	elif Input.is_action_pressed("walk"):
 		_gait = Movement.GAIT_WALK
 	else:
@@ -452,6 +474,8 @@ func _update_focus() -> void:
 	_focus = _ray_interactable()
 	if _prompt == null:
 		return
+	if _stance_message_left > 0.0:
+		return
 	if _focus != null and _focus.can_reach(global_position):
 		_prompt.text = "[E] %s" % str(_focus.get("prompt_text"))
 		_prompt.visible = true
@@ -461,9 +485,21 @@ func _update_focus() -> void:
 
 
 func _try_interact() -> void:
-	if _focus == null or not _focus.can_reach(global_position):
+	if _focus == null:
 		return
-	AudioHooks.play_ui("interact")
+	if not _focus.can_reach(global_position):
+		_show_stance_message("Out of Range")
+		AudioHooks.play_ui("ui_error")
+		return
+	if _focus.has_method("harvest_block_reason"):
+		var reason := str(_focus.harvest_block_reason(owner_peer_id))
+		if not reason.is_empty():
+			_show_stance_message(reason)
+			AudioHooks.play_ui("ui_error")
+		else:
+			AudioHooks.play_ui("interact")
+	else:
+		AudioHooks.play_ui("interact")
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		_focus.apply_interact_for_test(maxi(owner_peer_id, 2), global_position)
@@ -512,6 +548,18 @@ func _refresh_net_label() -> void:
 		_net_label.text = "FPS %d  RTT %.0f ms  loss %.1f%%" % [fps, rtt, loss]
 
 
+func _apply_debug_overlay() -> void:
+	if _hint_layer == null:
+		return
+	var hint := _hint_layer.get_node_or_null("DebugHint") as Label
+	if hint:
+		hint.visible = _debug_overlay
+	if _net_label:
+		_net_label.visible = _debug_overlay
+	if _settlement_label:
+		_settlement_label.visible = _debug_overlay
+
+
 func _add_hint() -> void:
 	if not is_local_owner() or DisplayServer.get_name() == "headless":
 		return
@@ -524,15 +572,19 @@ func _add_hint() -> void:
 	label.offset_right = -12
 	label.offset_bottom = 64
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  %s" % (display_name if not display_name.is_empty() else "Peer %d" % owner_peer_id)
+	label.name = "DebugHint"
+	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  F3 debug  %s" % (display_name if not display_name.is_empty() else "Player")
 	_settlement_label = Label.new()
 	_settlement_label.position = Vector2(12, 106)
 	_settlement_label.text = "Outpost --"
+	_settlement_label.visible = false
+	label.visible = false
 	layer.add_child(_settlement_label)
 	layer.add_child(label)
 	_net_label = Label.new()
 	_net_label.position = Vector2(12, 86)
 	_net_label.text = "Net --"
+	_net_label.visible = false
 	layer.add_child(_net_label)
 	_prompt = Label.new()
 	_prompt.position = Vector2(12, 66)
@@ -553,6 +605,8 @@ func _setup_inventory_ui() -> void:
 	_inv_ui.rotate_requested.connect(_on_rotate_requested)
 	_inv_ui.drop_requested.connect(_on_drop_requested)
 	_inv_ui.split_requested.connect(_on_split_requested)
+	_inv_ui.split_place_requested.connect(_on_split_place_requested)
+	_inv_ui.split_amount_requested.connect(_on_split_amount_requested)
 	_inv_ui.sort_requested.connect(_on_sort_requested)
 	_inv_ui.transfer_requested.connect(_on_transfer_requested)
 	_inv_ui.hotbar_bind_requested.connect(_on_hotbar_bind_requested)
@@ -777,8 +831,12 @@ func request_attack() -> void:
 	if def == null or def.damage <= 0.0:
 		return
 	_attack_cd = def.attack_cooldown
-	_play_action("shoot" if def.equip_slot == "firearm" else ("attack" if def.equip_slot == "melee" else "punch"))
-	AudioHooks.play("weapon_melee" if def.equip_slot != "firearm" else "weapon_attack", global_position)
+	if def.equip_slot == "firearm":
+		_play_action("shoot")
+		AudioHooks.play("weapon_attack", global_position)
+	elif def.equip_slot != "tool":
+		_play_action("attack" if def.equip_slot == "melee" else "punch")
+		AudioHooks.play("weapon_melee", global_position)
 	if def.equip_slot == "firearm":
 		if magazine <= 0:
 			# Empty click — cue reload instead of silently failing.
@@ -788,6 +846,9 @@ func request_attack() -> void:
 		magazine -= 1
 		_hitscan(def)
 		_push_stats()
+		return
+	if def.equip_slot == "tool":
+		_try_tool_harvest(def)
 		return
 	_melee_hit(def)
 
@@ -862,10 +923,81 @@ func _melee_hit(def: ItemDef) -> void:
 		AudioHooks.play("weapon_hit", best.global_position)
 		return
 	for node2 in get_tree().get_nodes_in_group("resource_node"):
-		if node2.has_method("_try_harvest") and node2.can_reach(global_position):
-			if node2._try_harvest(owner_peer_id):
-				_play_action(_gather_clip(node2))
+		if node2.has_method("can_reach") and node2.can_reach(global_position):
+			_begin_harvest(node2)
 			return
+
+
+func _try_tool_harvest(def: ItemDef) -> void:
+	var best: Node = null
+	var best_dist := def.range_m + 1.2
+	for node in get_tree().get_nodes_in_group("resource_node"):
+		if not node.has_method("can_reach") or not node.can_reach(global_position):
+			continue
+		var dist := global_position.distance_to((node as Node3D).global_position)
+		if dist < best_dist:
+			best_dist = dist
+			best = node
+	if best == null:
+		_play_action("punch")
+		AudioHooks.play("weapon_melee", global_position)
+		_melee_hit(def)
+		return
+	_begin_harvest(best)
+
+
+func _begin_harvest(node: Node) -> void:
+	var reason := str(node.harvest_block_reason(owner_peer_id)) if node.has_method("harvest_block_reason") else ""
+	if not reason.is_empty():
+		_reject_harvest(reason)
+		return
+	_pending_harvest = node
+	_play_action(_gather_clip(node))
+	AudioHooks.play("harvest", global_position)
+
+
+func _reject_harvest(reason: String) -> void:
+	AudioHooks.play_ui("ui_error")
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		client_harvest_message.rpc_id(owner_peer_id, reason)
+	elif _prompt:
+		_prompt.text = reason
+		_prompt.visible = true
+		_stance_message_left = 1.6
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_harvest_message(message: String) -> void:
+	if _prompt == null:
+		return
+	_prompt.text = message
+	_prompt.visible = true
+	_stance_message_left = 1.6
+
+
+func _finish_pending_action() -> void:
+	if _pending_harvest != null and is_instance_valid(_pending_harvest):
+		var node := _pending_harvest
+		_pending_harvest = null
+		if node.has_method("_try_harvest"):
+			node._try_harvest(owner_peer_id)
+	if _pending_container != null and is_instance_valid(_pending_container):
+		var container := _pending_container
+		_pending_container = null
+		if container.has_method("finish_open_for"):
+			container.finish_open_for(owner_peer_id)
+
+
+func _interrupt_ordinary_action() -> void:
+	if _action_clip not in ["chop", "mine", "harvest", "interact"]:
+		return
+	if _wish.length() < 0.2:
+		return
+	_pending_harvest = null
+	_pending_container = null
+	_action_clip = ""
+	_action_left = 0.0
+	sync_action.rpc("")
 
 
 func _hitscan(def: ItemDef) -> void:
@@ -1222,10 +1354,10 @@ func server_try_pickup_item(item_data: Dictionary) -> bool:
 	return true
 
 
-func server_transfer_to_container(container: Node, item_uid: String, x: int, y: int) -> bool:
+func server_transfer_to_container(container: Node, item_uid: String, x: int, y: int, quantity: int = -1) -> bool:
 	if not multiplayer.is_server() or container == null:
 		return false
-	if _transfer_with_fallback(inventory, container.inventory, item_uid, x, y):
+	if _transfer_with_fallback(inventory, container.inventory, item_uid, x, y, quantity):
 		_push_inventory()
 		_mark_persist_dirty()
 		_mark_world_dirty()
@@ -1233,10 +1365,10 @@ func server_transfer_to_container(container: Node, item_uid: String, x: int, y: 
 	return false
 
 
-func server_transfer_from_container(container: Node, item_uid: String, x: int, y: int) -> bool:
+func server_transfer_from_container(container: Node, item_uid: String, x: int, y: int, quantity: int = -1) -> bool:
 	if not multiplayer.is_server() or container == null:
 		return false
-	if _transfer_with_fallback(container.inventory, inventory, item_uid, x, y):
+	if _transfer_with_fallback(container.inventory, inventory, item_uid, x, y, quantity):
 		_push_inventory()
 		_mark_persist_dirty()
 		_mark_world_dirty()
@@ -1415,6 +1547,26 @@ func _on_split_requested(uid: String) -> void:
 	request_split_item.rpc_id(1, uid)
 
 
+func _on_split_place_requested(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_local_split_place(inventory_id, uid, x, y, quantity, from_player)
+		return
+	request_split_place.rpc_id(1, inventory_id, uid, x, y, quantity, from_player, _next_tx())
+
+
+func _on_split_amount_requested(inventory_id: String, uid: String, quantity: int) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		_local_split_amount(inventory_id, uid, quantity)
+		return
+	request_split_amount.rpc_id(1, inventory_id, uid, quantity, _next_tx())
+
+
+func _next_tx() -> String:
+	return "%d-%d" % [Time.get_ticks_msec(), randi()]
+
+
 func _on_sort_requested() -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
@@ -1461,6 +1613,107 @@ func request_split_item(uid: String) -> void:
 		return
 	if inventory.split_stack(uid, amount, spot.x, spot.y, probe.uid) != null:
 		_push_inventory()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_split_place(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool, request_id: String = "") -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not _accept_tx(request_id):
+		return
+	if not _apply_split_place(inventory_id, uid, x, y, quantity, from_player):
+		_feedback("blocked")
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_split_amount(inventory_id: String, uid: String, quantity: int, request_id: String = "") -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not _accept_tx(request_id):
+		return
+	if not _apply_split_amount(inventory_id, uid, quantity):
+		_feedback("split failed")
+
+
+func _local_split_place(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool) -> void:
+	_apply_split_place(inventory_id, uid, x, y, quantity, from_player)
+	if _inv_ui:
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+		var container := get_node_or_null(_open_container_path)
+		if container:
+			_inv_ui.apply_container_snapshot(container.inventory.to_dict())
+
+
+func _local_split_amount(inventory_id: String, uid: String, quantity: int) -> void:
+	_apply_split_amount(inventory_id, uid, quantity)
+	if _inv_ui:
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+
+
+func _bag_for(inventory_id: String) -> InventoryGrid:
+	if inventory_id == inventory.inventory_id:
+		return inventory
+	var container := get_node_or_null(_open_container_path)
+	if container and str(container.inventory.inventory_id) == inventory_id:
+		return container.inventory
+	return null
+
+
+func _apply_split_place(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool) -> bool:
+	if quantity < 1:
+		return false
+	var dest := _bag_for(inventory_id)
+	if dest == null:
+		return false
+	var source := inventory if from_player else _bag_for(container_inventory_id())
+	if source == null or source.get_item(uid) == null:
+		return false
+	var moved := 0
+	if source == dest:
+		var result: Dictionary = dest.move_or_merge(uid, x, y, quantity)
+		moved = int(result.get("moved", 0))
+		if not bool(result.get("ok", false)):
+			return false
+	else:
+		var result_x: Dictionary = source.transfer_at(dest, uid, x, y, quantity)
+		moved = int(result_x.get("moved", 0))
+		if moved <= 0:
+			return false
+	_push_inventory()
+	_mark_persist_dirty()
+	var container := get_node_or_null(_open_container_path)
+	if container and container.has_method("_broadcast_inventory"):
+		container._broadcast_inventory()
+		_mark_world_dirty()
+	return moved > 0
+
+
+func container_inventory_id() -> String:
+	var container := get_node_or_null(_open_container_path)
+	if container == null:
+		return ""
+	return str(container.inventory.inventory_id)
+
+
+func _apply_split_amount(inventory_id: String, uid: String, quantity: int) -> bool:
+	var bag := _bag_for(inventory_id)
+	if bag == null:
+		return false
+	var item := bag.get_item(uid)
+	if item == null or quantity < 1 or quantity >= item.quantity:
+		return false
+	var probe: ItemInstance = Items.catalog().make_instance(item.def_id, quantity, item.rotated)
+	var spot := bag.find_fit(probe)
+	if spot.x < 0:
+		return false
+	if bag.split_stack(uid, quantity, spot.x, spot.y, probe.uid) == null:
+		return false
+	_push_inventory()
+	_mark_persist_dirty()
+	var container := get_node_or_null(_open_container_path)
+	if container and bag == container.inventory and container.has_method("_broadcast_inventory"):
+		container._broadcast_inventory()
+	return true
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -1860,7 +2113,7 @@ func _refresh_nameplate() -> void:
 	if _nameplate == null:
 		return
 	_shown_name = display_name
-	_nameplate.text = display_name if not display_name.is_empty() else str(owner_peer_id)
+	_nameplate.text = display_name if not display_name.is_empty() else "Player"
 
 
 func _set_nameplates_visible(show_plates: bool) -> void:
@@ -1869,7 +2122,7 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 		if plate:
 			plate.visible = show_plates
 			var shown := str(node.get("display_name"))
-			plate.text = shown if not shown.is_empty() else str(node.get("owner_peer_id"))
+			plate.text = shown if not shown.is_empty() else "Player"
 
 
 func _start_ui_capture() -> void:
@@ -1947,6 +2200,7 @@ func _predict_local(delta: float) -> void:
 	move_and_slide()
 	$Visual.rotation.y = _yaw
 	locomotion = int(result.locomotion)
+	_applied_stance = _stance
 	_apply_stance_shape()
 	_predicted = global_position
 
@@ -1961,6 +2215,37 @@ func _refresh_held_visual() -> void:
 	_shown_held = current
 	var def: ItemDef = Items.catalog().get_def(current) if not current.is_empty() else null
 	CharacterVisual.attach_held(self, def)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_dev_cheat() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not Session.cheat_sender_allowed(owner_peer_id):
+		print("Development cheat rejected for peer %d" % owner_peer_id)
+		return
+	dev_cheat = not dev_cheat
+	print("Development cheat %s for peer %d character %s" % ["enabled" if dev_cheat else "disabled", owner_peer_id, character_id])
+	client_harvest_message.rpc_id(owner_peer_id, "Development cheat %s" % ("on" if dev_cheat else "off"))
+
+
+func server_dev_cheat_active() -> bool:
+	return dev_cheat and Session.dev_cheats and Session.allow_dev_auth and not OS.has_feature("template")
+
+
+func server_begin_harvest(node: Node) -> void:
+	if not multiplayer.is_server() or node == null:
+		return
+	_begin_harvest(node)
+
+
+func server_begin_container_interact(container: Node) -> void:
+	if not multiplayer.is_server() or container == null:
+		return
+	if not container.has_method("can_reach") or not container.can_reach(global_position):
+		return
+	_pending_container = container
+	_play_action("interact")
 
 
 func server_play_interact() -> void:
@@ -1989,11 +2274,42 @@ func _gather_clip(node: Node) -> String:
 	return "harvest"
 
 
+func _request_stance(wanted: int) -> void:
+	var next := clampi(wanted, Movement.STANCE_STAND, Movement.STANCE_PRONE)
+	if _stance_height(next) > _stance_height(_stance) and not _can_fit_stance(next):
+		_note_blocked_stance(next)
+		return
+	_stance = next
+
+
+func _note_blocked_stance(wanted: int) -> void:
+	var message := "Not enough room to stand"
+	if wanted == Movement.STANCE_CROUCH:
+		message = "Not enough room to crouch"
+	_show_stance_message(message)
+	if multiplayer.is_server() and owner_peer_id > 1:
+		client_stance_message.rpc_id(owner_peer_id, message)
+
+
+func _show_stance_message(message: String) -> void:
+	if _prompt == null:
+		return
+	_prompt.text = message
+	_prompt.visible = true
+	_stance_message_left = 1.6
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_stance_message(message: String) -> void:
+	_show_stance_message(message)
+
+
 func _resolved_stance(wanted: int) -> int:
-	var current := stance
+	var current := _applied_stance
 	if wanted == current:
 		return wanted
 	if _stance_height(wanted) > _stance_height(current) and not _can_fit_stance(wanted):
+		_note_blocked_stance(wanted)
 		return current
 	return wanted
 
@@ -2016,13 +2332,20 @@ func _can_fit_stance(stance_id: int) -> bool:
 	var space := get_world_3d().direct_space_state if is_inside_tree() else null
 	if space == null:
 		return true
-	var height := _stance_height(stance_id)
+	var target := _stance_height(stance_id)
+	var current := _stance_height(_applied_stance)
+	if target <= current + 0.01:
+		return true
+	# Test only the volume above the current stance. The floor is already occupied
+	# and must not reject a stand that has clear headroom.
+	var bottom := maxf(current - 0.08, 0.2)
+	var probe_height := maxf(target - bottom, 0.7)
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.35
-	capsule.height = height
+	capsule.radius = 0.32
+	capsule.height = probe_height
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = capsule
-	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, height * 0.5 + 0.06, 0.0))
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, bottom + probe_height * 0.5, 0.0))
 	query.collision_mask = 1
 	query.exclude = [get_rid()]
 	return space.intersect_shape(query, 1).is_empty()

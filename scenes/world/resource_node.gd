@@ -68,7 +68,12 @@ func focus_point() -> Vector3:
 func request_interact() -> void:
 	if not multiplayer.is_server():
 		return
-	_try_harvest(multiplayer.get_remote_sender_id())
+	var sender := multiplayer.get_remote_sender_id()
+	var player := _player_for(sender)
+	if player != null and player.has_method("server_begin_harvest"):
+		player.server_begin_harvest(self)
+		return
+	_try_harvest(sender)
 
 
 func apply_interact_for_test(peer_id: int, from_position: Vector3) -> bool:
@@ -77,18 +82,35 @@ func apply_interact_for_test(peer_id: int, from_position: Vector3) -> bool:
 	return _try_harvest(peer_id)
 
 
-func _try_harvest(peer_id: int) -> bool:
-	if depleted or _busy:
-		return false
+func harvest_block_reason(peer_id: int) -> String:
+	if depleted:
+		return "Resource Depleted"
+	if _busy:
+		return "Resource Depleted"
 	var player := _player_for(peer_id)
-	if player == null or not can_reach(player.global_position):
-		return false
+	if player == null:
+		return "Out of Range"
+	if not can_reach(player.global_position):
+		return "Out of Range"
 	var def: ResourceDef = GameData.get_resource(resource_id)
 	if def == null:
-		return false
+		return "Wrong Tool"
 	if not def.required_tool.is_empty():
-		if not player.has_method("equipped_tool_type") or str(player.equipped_tool_type()) != def.required_tool:
-			return false
+		var tool := str(player.equipped_tool_type()) if player.has_method("equipped_tool_type") else ""
+		if tool != def.required_tool:
+			if def.required_tool == "pickaxe":
+				return "Requires Pickaxe"
+			if def.required_tool == "axe":
+				return "Requires Axe"
+			return "Wrong Tool"
+	return ""
+
+
+func _try_harvest(peer_id: int) -> bool:
+	if not harvest_block_reason(peer_id).is_empty():
+		return false
+	var player := _player_for(peer_id)
+	var def: ResourceDef = GameData.get_resource(resource_id)
 	_busy = true
 	durability = maxf(0.0, durability - def.hit_damage)
 	AudioHooks.play("harvest", global_position)

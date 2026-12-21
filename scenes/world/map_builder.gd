@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds the expanded 4x test range while leaving the probe lane clear.
 
 const WORLD_LAYER := 1
+const CollisionShapes = preload("res://game/collision_shapes.gd")
 
 
 static func dress(world: Node3D) -> void:
@@ -30,6 +31,31 @@ static func solid_model(node_name: String, path: String, at: Vector3, box_size: 
 	shape.shape = box
 	shape.position = Vector3(0.0, box_size.y * 0.5, 0.0)
 	body.add_child(shape)
+	var WorldModels = load("res://game/world_models.gd")
+	var yaw := 90.0 if box_size.x > box_size.z and path.contains("wall") else 0.0
+	WorldModels.show_fitted(body, path, box_size, Vector3.ZERO, yaw)
+	return body
+
+
+static func slope_model(node_name: String, path: String, at: Vector3, box_size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = WORLD_LAYER
+	body.collision_mask = 0
+	body.position = at
+	CollisionShapes.add_wedge(body, box_size, 0.0)
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_fitted(body, path, box_size, Vector3.ZERO, 0.0)
+	return body
+
+
+static func doorway_model(node_name: String, path: String, at: Vector3, box_size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = WORLD_LAYER
+	body.collision_mask = 0
+	body.position = at
+	CollisionShapes.add_doorway(body, box_size, 0.0)
 	var WorldModels = load("res://game/world_models.gd")
 	var yaw := 90.0 if box_size.x > box_size.z and path.contains("wall") else 0.0
 	WorldModels.show_fitted(body, path, box_size, Vector3.ZERO, yaw)
@@ -133,7 +159,7 @@ static func _hills(host: Node3D) -> void:
 		i += 1
 		var hill := solid_model("Hill%d" % i, "res://art/world/cliff_block_rock.glb", at, Vector3(4.0, 2.2, 4.0), 4.0)
 		host.add_child(hill)
-		var slope := solid_model("Slope%d" % i, "res://art/world/cliff_blockSlope_rock.glb", at + Vector3(3.2, 0, 0), Vector3(3.2, 1.4, 3.2), 3.4)
+		var slope := slope_model("Slope%d" % i, "res://art/world/cliff_blockSlope_rock.glb", at + Vector3(3.2, 0, 0), Vector3(3.2, 1.4, 3.2))
 		host.add_child(slope)
 
 
@@ -143,7 +169,7 @@ static func _cabin(host: Node3D) -> void:
 	_tile_surface(host.get_node("CabinFloor"), "res://art/world/building/floor.glb", Vector3(8.0, 0.2, 8.0), 2.0, 2.0)
 	host.add_child(solid_model("CabinWallN", "res://art/world/building/wall.glb", origin + Vector3(0, 0, -4), Vector3(8.0, 3.0, 0.3), 4.0))
 	_tile_wall(host.get_node("CabinWallN"), "res://art/world/building/wall.glb", Vector3(8.0, 3.0, 0.3))
-	host.add_child(solid_model("CabinDoorL", "res://art/world/building/wall-doorway-square.glb", origin + Vector3(-2.6, 0, 4), Vector3(2.6, 3.0, 0.3), 4.0))
+	host.add_child(doorway_model("CabinDoorL", "res://art/world/building/wall-doorway-square.glb", origin + Vector3(-2.6, 0, 4), Vector3(2.6, 3.0, 0.3)))
 	host.add_child(solid_model("CabinDoorR", "res://art/world/building/wall.glb", origin + Vector3(2.6, 0, 4), Vector3(2.6, 3.0, 0.3), 4.0))
 	host.add_child(solid_model("CabinWallW", "res://art/world/building/wall.glb", origin + Vector3(-4, 0, 0), Vector3(0.3, 3.0, 8.0), 4.0))
 	_tile_wall(host.get_node("CabinWallW"), "res://art/world/building/wall.glb", Vector3(0.3, 3.0, 8.0))
@@ -151,7 +177,7 @@ static func _cabin(host: Node3D) -> void:
 	_tile_wall(host.get_node("CabinWallE"), "res://art/world/building/wall.glb", Vector3(0.3, 3.0, 8.0))
 	host.add_child(solid_model("CabinRoof", "res://art/world/building/roof-flat-center.glb", origin + Vector3(0, 3.0, 0), Vector3(8.2, 0.25, 8.2), 4.0))
 	_tile_surface(host.get_node("CabinRoof"), "res://art/world/building/roof-flat-center.glb", Vector3(8.2, 0.25, 8.2), 2.0, 2.0)
-	host.add_child(solid_model("CabinStairs", "res://art/world/building/stairs-open.glb", origin + Vector3(2.4, 0, 1.2), Vector3(1.6, 1.6, 2.4), 3.2))
+	host.add_child(slope_model("CabinStairs", "res://art/world/building/stairs-open.glb", origin + Vector3(2.4, 0, 1.2), Vector3(1.6, 1.6, 2.4)))
 
 
 static func _factory(host: Node3D) -> void:
@@ -160,7 +186,7 @@ static func _factory(host: Node3D) -> void:
 	_tile_surface(host.get_node("FactoryFloor"), "res://art/world/building/floor.glb", Vector3(10.0, 0.2, 8.0), 2.0, 2.0)
 	host.add_child(solid_model("FactoryWallN", "res://art/world/factory/structure-wall.glb", origin + Vector3(0, 0, -4), Vector3(10.0, 3.2, 0.35), 4.0))
 	_tile_wall(host.get_node("FactoryWallN"), "res://art/world/factory/structure-wall.glb", Vector3(10.0, 3.2, 0.35))
-	host.add_child(solid_model("FactoryDoorL", "res://art/world/factory/structure-doorway.glb", origin + Vector3(-3.2, 0, 4), Vector3(3.2, 3.2, 0.35), 4.0))
+	host.add_child(doorway_model("FactoryDoorL", "res://art/world/factory/structure-doorway.glb", origin + Vector3(-3.2, 0, 4), Vector3(3.2, 3.2, 0.35)))
 	host.add_child(solid_model("FactoryDoorR", "res://art/world/factory/structure-wall.glb", origin + Vector3(3.2, 0, 4), Vector3(3.2, 3.2, 0.35), 4.0))
 	host.add_child(solid_model("FactoryWallW", "res://art/world/factory/structure-wall.glb", origin + Vector3(-5, 0, 0), Vector3(0.35, 3.2, 8.0), 4.0))
 	_tile_wall(host.get_node("FactoryWallW"), "res://art/world/factory/structure-wall.glb", Vector3(0.35, 3.2, 8.0))

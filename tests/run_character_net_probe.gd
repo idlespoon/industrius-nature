@@ -43,7 +43,9 @@ func _run() -> void:
 		errors.append("appearance models: %s" % watch_text)
 	if not watch_text.contains("rig=1") or not watch_text.contains("other_rig=1"):
 		errors.append("appearance rigs: %s" % watch_text)
-	if not watch_text.contains("name=peer_") or not watch_text.contains("other_name=peer_"):
+	if watch_text.contains("name=peer_") or watch_text.contains("other_name=peer_"):
+		errors.append("character names expose peer ids: %s" % watch_text)
+	if not watch_text.contains(" name=") or not watch_text.contains(" other_name="):
 		errors.append("character names: %s" % watch_text)
 	_finish("OK" if errors.is_empty() else "FAIL " + " | ".join(errors), [server_pid, drive_pid, watch_pid])
 

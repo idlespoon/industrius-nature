@@ -58,6 +58,14 @@ func request_interact() -> void:
 	if not multiplayer.is_server():
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
+	var player := _player_for(peer_id)
+	if player != null and player.has_method("server_begin_container_interact"):
+		player.server_begin_container_interact(self)
+		return
+	_open_for(peer_id)
+
+
+func finish_open_for(peer_id: int) -> void:
 	_open_for(peer_id)
 
 

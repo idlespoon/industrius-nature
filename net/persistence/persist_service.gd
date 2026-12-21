@@ -105,7 +105,13 @@ func display_name_for_character(character_id: String) -> String:
 		return character_id
 	var account: Dictionary = _store.get_document("accounts", fingerprint)
 	var saved := str(account.get("display_name", "")).strip_edges()
-	return saved if not saved.is_empty() else character_id
+	if saved.begins_with("peer_"):
+		saved = ""
+	if not saved.is_empty():
+		return saved
+	if character_id.begins_with("peer_"):
+		return ""
+	return character_id
 
 
 func peer_of_character(character_id: String) -> int:

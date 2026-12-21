@@ -39,13 +39,13 @@ func _process(delta: float) -> void:
 func _refresh(hp: float, max_hp: float, level: int, xp: int, need: int, equip_name: String, ammo: int, mag: int) -> void:
 	_hp.text = "HP %d / %d" % [int(hp), int(max_hp)]
 	_xp.text = "Lv %d   XP %d / %d" % [level, xp, need]
-	_equip.text = "Equipped: %s   [1 blade  2 gun  3 axe  4 pick]" % (equip_name if not equip_name.is_empty() else "none")
+	_equip.text = "Equipped: %s" % (equip_name if not equip_name.is_empty() else "none")
 	if mag > 0:
-		_ammo.text = "Ammo %d / %d   (R reload · LMB fire)" % [ammo, mag]
+		_ammo.text = "Ammo %d / %d" % [ammo, mag]
 		_ammo.visible = true
 	else:
-		_ammo.text = "LMB attack · 1-5 equip · R reload"
-		_ammo.visible = true
+		_ammo.text = ""
+		_ammo.visible = false
 
 
 func apply(stats: Dictionary) -> void:

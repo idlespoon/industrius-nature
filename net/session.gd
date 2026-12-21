@@ -34,6 +34,7 @@ var credential := ""
 var playtest_join := false
 var connect_deadline := 0.0
 var allow_dev_auth := false
+var dev_cheats := false
 var last_fail_reason := ""
 var client_profile := ""
 var protocol := BuildInfo.PROTOCOL
@@ -91,6 +92,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"display_name": "",
 		"profile": "",
 		"allow_dev_auth": false,
+		"dev_cheats": false,
 		"protocol": BuildInfo.PROTOCOL,
 		"stay": false,
 	}
@@ -102,6 +104,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.server = true
 			"--allow-dev-auth":
 				parsed.allow_dev_auth = true
+			"--dev-cheats":
+				parsed.dev_cheats = true
 			"--stay":
 				parsed.stay = true
 			"--client":
@@ -203,6 +207,7 @@ func apply(parsed: Dictionary) -> void:
 	ui_capture_dir = str(parsed.get("ui_capture", ""))
 	client_profile = _clean_profile(str(parsed.get("profile", "")))
 	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
+	dev_cheats = cheats_allowed_for(bool(parsed.get("dev_cheats", false)), allow_dev_auth, OS.has_feature("template"))
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
 	address_explicit = bool(parsed.get("address_explicit", false))
@@ -249,6 +254,8 @@ func _ready() -> void:
 	_bind_key("build_dismantle", KEY_X)
 	_bind_key("build_permission", KEY_P)
 	_bind_key("build_lock", KEY_L)
+	_bind_key("debug_overlay", KEY_F3)
+	_bind_key("dev_cheat", KEY_F9)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -293,6 +300,25 @@ static func validate_address(value: String) -> String:
 	if host.contains(" ") or host.contains("/") or host.contains("\\"):
 		return "Server address cannot contain spaces or paths."
 	return ""
+
+
+static func cheats_allowed_for(dev_flag: bool, allow_auth: bool, template_build: bool) -> bool:
+	return dev_flag and allow_auth and not template_build
+
+
+func cheat_sender_allowed(peer_id: int) -> bool:
+	if not dev_cheats or OS.has_feature("template"):
+		return false
+	if peer_id <= 1:
+		return false
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return false
+	var packet := enet.get_peer(peer_id)
+	if packet == null:
+		return false
+	var remote := str(packet.get_remote_address())
+	return remote == "127.0.0.1" or remote == "::1" or remote.begins_with("127.")
 
 
 static func validate_display_name(value: String) -> String:

@@ -5,6 +5,8 @@ signal take_requested(inventory_id: String, uid: String, x: int, y: int)
 signal rotate_requested(inventory_id: String, uid: String)
 signal drop_requested(uid: String)
 signal split_requested(uid: String)
+signal split_place_requested(inventory_id: String, uid: String, x: int, y: int, quantity: int, from_player: bool)
+signal split_amount_requested(inventory_id: String, uid: String, quantity: int)
 signal sort_requested()
 signal transfer_requested(uid: String)
 signal hotbar_bind_requested(slot: int, uid: String)
@@ -40,6 +42,11 @@ var _row: HBoxContainer
 var _hover_uid := ""
 var _hover_from_player := true
 var trade_mode := false
+var _split_dialog: ConfirmationDialog
+var _split_spin: SpinBox
+var _split_uid := ""
+var _split_inventory_id := ""
+var _split_error: Label
 
 
 func _ready() -> void:
@@ -250,6 +257,7 @@ func _make_grid(label_text: String) -> Control:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.custom_minimum_size = Vector2(160, 100)
 	view.cell_pressed.connect(_on_cell_pressed.bind(wrap))
+	view.cell_right_pressed.connect(_on_cell_right_pressed.bind(wrap))
 	view.cell_released.connect(_on_cell_released.bind(wrap))
 	view.cell_hovered.connect(_on_cell_hovered.bind(wrap))
 	wrap.add_child(view)
@@ -360,6 +368,71 @@ func _grid_for(wrap: Control) -> InventoryGrid:
 	if wrap == _player_view:
 		return _player_grid
 	return _container_grid
+
+
+func _on_cell_right_pressed(x: int, y: int, uid: String, shift: bool, wrap: Control) -> void:
+	var grid := _grid_for(wrap)
+	if grid == null:
+		return
+	var inventory_id := player_inventory_id if wrap == _player_view else container_inventory_id
+	if shift and not uid.is_empty():
+		_open_split_dialog(inventory_id, uid, grid)
+		return
+	if _held_uid.is_empty():
+		return
+	split_place_requested.emit(inventory_id, _held_uid, x, y, 1, _held_from_player)
+	var held := _item_for_held()
+	if held == null or held.quantity <= 1:
+		_clear_hold()
+	_refresh()
+
+
+func _open_split_dialog(inventory_id: String, uid: String, grid: InventoryGrid) -> void:
+	var item := grid.get_item(uid)
+	if item == null or item.quantity < 2:
+		show_feedback("That stack cannot be split.")
+		return
+	_ensure_split_dialog()
+	_split_uid = uid
+	_split_inventory_id = inventory_id
+	_split_spin.min_value = 1
+	_split_spin.max_value = item.quantity - 1
+	_split_spin.value = 1
+	_split_error.text = ""
+	_split_dialog.popup_centered()
+
+
+func _ensure_split_dialog() -> void:
+	if _split_dialog != null:
+		return
+	_split_dialog = ConfirmationDialog.new()
+	_split_dialog.title = "Split stack"
+	_split_dialog.ok_button_text = "Confirm"
+	_split_dialog.cancel_button_text = "Cancel"
+	var box := VBoxContainer.new()
+	var label := Label.new()
+	label.text = "Quantity"
+	box.add_child(label)
+	_split_spin = SpinBox.new()
+	_split_spin.min_value = 1
+	_split_spin.step = 1
+	_split_spin.rounded = true
+	box.add_child(_split_spin)
+	_split_error = Label.new()
+	_split_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_split_error)
+	_split_dialog.add_child(box)
+	_split_dialog.confirmed.connect(_confirm_split_dialog)
+	add_child(_split_dialog)
+
+
+func _confirm_split_dialog() -> void:
+	var quantity := int(_split_spin.value)
+	if quantity < 1 or quantity > int(_split_spin.max_value):
+		_split_error.text = "Choose a quantity from 1 to %d." % int(_split_spin.max_value)
+		_split_dialog.popup_centered()
+		return
+	split_amount_requested.emit(_split_inventory_id, _split_uid, quantity)
 
 
 func _on_cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt: bool, wrap: Control) -> void:

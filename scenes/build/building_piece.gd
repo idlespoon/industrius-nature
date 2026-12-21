@@ -188,6 +188,8 @@ func _ensure_visual() -> void:
 	_mesh.visible = false
 	if role == "doorway":
 		_build_doorway(size, color)
+	elif role == "stairs":
+		_build_stairs(size)
 	elif role != "storage" and role != "station":
 		_show_piece_model(size)
 	prompt_text = _prompt()
@@ -197,6 +199,18 @@ func _show_piece_model(size: Vector3) -> void:
 	var WorldModels = load("res://game/world_models.gd")
 	var yaw: float = WorldModels.piece_yaw(def_id) + (90.0 if role == "door" and door_open else 0.0)
 	var model: Node3D = WorldModels.show_fitted(self, WorldModels.piece_path(def_id), size, Vector3(0.0, -size.y * 0.5, 0.0), yaw)
+
+
+func _build_stairs(size: Vector3) -> void:
+	if _shape:
+		_shape.disabled = true
+	var CollisionShapes = load("res://game/collision_shapes.gd")
+	var existing := _body.get_node_or_null("Ramp")
+	if existing:
+		existing.free()
+	var ramp: CollisionShape3D = CollisionShapes.add_wedge(_body, size, -size.y * 0.5)
+	ramp.name = "Ramp"
+	_show_piece_model(size)
 
 
 func _build_doorway(size: Vector3, color: Color) -> void:

@@ -6,7 +6,12 @@ const SPRINT_SPEED := 9.6
 const CROUCH_SPEED := 2.5
 const PRONE_SPEED := 1.3
 const CLIMB_SPEED := 3.6
-const ACCEL := 78.0
+const GROUND_ACCEL := 32.0
+const GROUND_DECEL := 42.0
+const AIR_ACCEL := 12.0
+const TURN_ACCEL := 48.0
+## Ground acceleration from rest. Existing movement tests read this step size.
+const ACCEL := GROUND_ACCEL
 const JUMP_SPEED := 6.6
 const JUMP_HOLD_SPEED := 10.4
 const JUMP_HOLD_ACCEL := 8.0
@@ -73,7 +78,7 @@ static func step(
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	if not horizontal.is_finite():
 		horizontal = Vector3.ZERO
-	horizontal = horizontal.move_toward(desired, ACCEL * dt)
+	horizontal = horizontal.move_toward(desired, _accel_rate(horizontal, desired, grounded) * dt)
 	var horizontal_length := Vector2(horizontal.x, horizontal.z).length()
 	if horizontal_length > max_speed:
 		horizontal *= max_speed / horizontal_length
@@ -120,6 +125,18 @@ static func step(
 		"gait": safe_gait,
 		"stance": safe_stance,
 	}
+
+
+static func _accel_rate(horizontal: Vector3, desired: Vector3, grounded: bool) -> float:
+	if not grounded:
+		return AIR_ACCEL
+	if desired.length() < 0.05:
+		return GROUND_DECEL
+	if horizontal.length() > 0.35 and desired.length() > 0.05:
+		var align := horizontal.normalized().dot(desired.normalized())
+		if align < 0.55:
+			return TURN_ACCEL
+	return GROUND_ACCEL
 
 
 static func _speed_for(gait: int, stance: int) -> float:

@@ -193,6 +193,7 @@ func _test_stance_clearance() -> void:
 	await physics_frame
 	player.stance = Movement.STANCE_CROUCH
 	player.set("_stance", Movement.STANCE_CROUCH)
+	player.set("_applied_stance", Movement.STANCE_CROUCH)
 	_check(bool(player.call("_can_fit_stance", Movement.STANCE_STAND)), "open ground allows standing")
 	var ceiling := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -208,12 +209,14 @@ func _test_stance_clearance() -> void:
 	_check(int(player.call("_resolved_stance", Movement.STANCE_STAND)) == Movement.STANCE_CROUCH, "blocked stand keeps the crouch stance")
 	player.stance = Movement.STANCE_PRONE
 	player.set("_stance", Movement.STANCE_PRONE)
+	player.set("_applied_stance", Movement.STANCE_PRONE)
 	player.call("_apply_stance_shape")
 	ceiling.position = player.global_position + Vector3(0, 1.0, 0)
 	await physics_frame
 	await physics_frame
 	player.stance = Movement.STANCE_PRONE
 	player.set("_stance", Movement.STANCE_PRONE)
+	player.set("_applied_stance", Movement.STANCE_PRONE)
 	_check(not bool(player.call("_can_fit_stance", Movement.STANCE_CROUCH)), "a lower ceiling rejects crouching from prone")
 	_check(int(player.call("_resolved_stance", Movement.STANCE_CROUCH)) == Movement.STANCE_PRONE, "blocked crouch keeps the prone stance")
 	world.free()
