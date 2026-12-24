@@ -7,6 +7,8 @@ const SILENT_MIN_MSEC := 20000
 const SILENT_MAX_MSEC := 30000
 ## A player who comes back after a crash takes over a connection that has been silent this long.
 const TAKEOVER_MSEC := 2500
+## A client that hears nothing from the server for this long goes back to the menu.
+const SERVER_QUIET_SEC := 15.0
 const KEEPALIVE_SEC := 0.25
 
 var players := {}
@@ -15,6 +17,8 @@ var _cursor := 0
 var _pending_claim := {}
 var _join_msec := {}
 var _heard_msec := {}
+## Counts timer ticks, so time a frozen client could not listen does not count. Negative before the first one.
+var _quiet_sec := -1.0
 
 
 func _ready() -> void:
@@ -265,7 +269,14 @@ func _spawn(data: Variant) -> Node:
 ## ENet only notices silence when it resends an unanswered reliable packet, and it resends less and
 ## less often. Regular small ones keep that check on time, because position updates are unreliable.
 func _send_keepalive() -> void:
-	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+	if not multiplayer.has_multiplayer_peer():
+		return
+	if not multiplayer.is_server():
+		if _quiet_sec >= 0.0:
+			_quiet_sec += KEEPALIVE_SEC
+			if _quiet_sec > SERVER_QUIET_SEC:
+				_quiet_sec = -1.0
+				Session.lose_connection("The server stopped answering.")
 		return
 	var connected := multiplayer.get_peers()
 	for peer_id: int in players:
@@ -275,6 +286,7 @@ func _send_keepalive() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func keepalive() -> void:
+	_quiet_sec = 0.0
 	still_here.rpc_id(1)
 
 
@@ -294,7 +306,8 @@ func _take_over_silent(claim: Dictionary) -> bool:
 	print("Peer %d went silent. Its player is back." % old_peer)
 	_on_peer_disconnected(old_peer)
 	if multiplayer.get_peers().has(old_peer):
-		multiplayer.multiplayer_peer.disconnect_peer(old_peer, true)
+		# The multiplayer object, not the raw peer: otherwise the old peer stays on its list for good.
+		(multiplayer as SceneMultiplayer).disconnect_peer(old_peer)
 	return true
 
 

@@ -705,10 +705,14 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
+	lose_connection("The server closed the connection.")
+
+
+func lose_connection(reason: String) -> void:
 	if mode == "server":
 		return
 	write_report("FAIL server disconnected")
-	last_fail_reason = "The server closed the connection."
+	last_fail_reason = reason
 	client_failed.emit(last_fail_reason)
 	if not report_path.is_empty():
 		get_tree().quit(1)

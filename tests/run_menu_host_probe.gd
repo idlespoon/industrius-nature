@@ -66,6 +66,7 @@ func _test_lost_host() -> void:
 	var view := root.get_visible_rect()
 	for control: Control in [status, current_scene._host, current_scene._connect]:
 		_check(view.encloses(control.get_global_rect()), "%s is in view without scrolling" % control.get_class())
+	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the mouse pointer is free in the menu")
 	await create_timer(1.0).timeout
 	if OS.get_cmdline_user_args().size() > 0:
 		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0])

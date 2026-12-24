@@ -36,6 +36,8 @@ func _ready() -> void:
 	if Session.mode == "server":
 		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
+	# A lost game can end while it still holds the mouse.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if Session.mode == "menu":
 		Session.load_client_settings()
 	elif Session.mode == "client":
