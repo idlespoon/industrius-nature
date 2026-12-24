@@ -99,6 +99,9 @@ const UPPER_ACTIONS := ["shoot", "reload", "hit", "punch", "interact"]
 const UPPER_WHEN_MOVING := ["attack", "recover"]
 const LOWER_BONES := ["root", "pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "ball_leaf_l", "thigh_r", "calf_r", "foot_r", "ball_r", "ball_leaf_r"]
 const GRIP_FINGERS := ["index_0", "middle_0", "ring_0", "pinky_0", "thumb_0"]
+const SOLE_BONES := ["foot_l", "ball_l", "foot_r", "ball_r"]
+const BODY_BONES := ["calf_l", "calf_r", "thigh_l", "thigh_r", "pelvis", "spine_01", "spine_02", "spine_03", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
+const SOLE_CLEARANCE := 0.002
 const CLIP_GRIP_TOOL := "GripTool"
 const CLIP_GRIP_GUN := "GripGun"
 
@@ -214,6 +217,7 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	_drive_action(anim, tree, host, action, loop_action, motion.length() > 0.5)
 	_drive_grip(tree, delta)
 	_drive_locomotion(anim, tree, locomotion, motion, delta)
+	_rest_soles(tree, host, locomotion, motion.length(), delta)
 
 
 static func clip_length(anim: AnimationPlayer, action: String) -> float:
@@ -1102,47 +1106,105 @@ static func _end_thickness(points: PackedVector3Array, axis: int, edge: float, l
 	return size.length()
 
 
-## Place Visual so the lowest mesh point sits on the host origin plane.
+## Puts the posed soles on the host origin plane at once. After that, play_locomotion keeps them there.
 ## Does not change CharacterBody collision. Returns the applied local Visual.y.
-static func align_soles(host: Node3D, clearance: float = 0.002) -> float:
+static func align_soles(host: Node3D) -> float:
 	var visual := host.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return 0.0
-	visual.position.y = 0.0
-	var model := visual.get_node_or_null("Model")
-	if model == null:
-		return 0.0
-	var min_y := INF
-	var found := false
-	for mesh in _mesh_instances(model):
-		var inst := mesh as MeshInstance3D
-		if inst == null or not inst.visible or inst.mesh == null:
-			continue
-		var aabb: AABB = inst.global_transform * inst.get_aabb()
-		min_y = minf(min_y, aabb.position.y)
-		found = true
-	if not found or not is_finite(min_y):
+	var tree := visual.find_child("LocomotionTree", true, false) as AnimationTree
+	if tree == null or tree.has_meta("lows") or not tree.is_inside_tree():
 		return visual.position.y
-	var target := host.global_position.y + clearance
-	visual.position.y += target - min_y
+	tree.advance(0.0)
+	var low := _lowest_point(visual, SOLE_BONES)
+	if is_finite(low):
+		tree.set_meta("lows", [])
+		visual.position.y = SOLE_CLEARANCE - low
 	return visual.position.y
+
+
+## Clips and bodies hold the feet at different heights. The lowest point of the last step is the ground contact,
+## so the airborne part of a stride does not pull the character down.
+static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: int, speed: float, delta: float) -> void:
+	if host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB]:
+		return
+	if not tree.has_meta("lows"):
+		align_soles(host)
+		return
+	var visual := host.get_node("Visual") as Node3D
+	var low := _lowest_point(visual, SOLE_BONES + BODY_BONES if locomotion == Movement.LOCO_PRONE else SOLE_BONES)
+	var step := 0.1
+	if speed > 0.3:
+		step = 0.8 if locomotion in [Movement.LOCO_CROUCH, Movement.LOCO_PRONE] else 0.55 / _sample(GAIT_CADENCE, float(tree.get_meta("gait", 0.0)))
+	var lows: Array = tree.get_meta("lows")
+	lows.push_front(low)
+	lows.resize(mini(lows.size(), maxi(1, ceili(step / delta))))
+	visual.position.y = lerpf(visual.position.y, SOLE_CLEARANCE - float(lows.min()), 1.0 - exp(-BLEND_RATE * delta))
 
 
 static func mesh_min_y(host: Node3D) -> float:
 	var visual := host.get_node_or_null("Visual") as Node3D
-	if visual == null:
+	return visual.global_position.y + _lowest_point(visual, SOLE_BONES + BODY_BONES) if visual else INF
+
+
+## Lowest posed skin point of the given bones, relative to Visual.
+static func _lowest_point(visual: Node3D, bones: Array) -> float:
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
 		return INF
-	var model := visual.get_node_or_null("Model")
-	if model == null:
-		return INF
-	var min_y := INF
-	for mesh in _mesh_instances(model):
-		var inst := mesh as MeshInstance3D
-		if inst == null or inst.mesh == null:
+	var points := _skin_points(visual.get_node("Model"), skeleton)
+	var to_visual := visual.global_transform.affine_inverse() * skeleton.global_transform
+	var low := INF
+	for bone: String in bones:
+		if points.has(bone):
+			var pose := to_visual * skeleton.get_bone_global_pose(skeleton.find_bone(bone))
+			for point: Vector3 in points[bone]:
+				low = minf(low, (pose * point).y)
+	return low
+
+
+static var _skin_cache := {}
+
+
+## The outermost skin points of each bone, in bone space. Read from the mesh once per body.
+static func _skin_points(model: Node, skeleton: Skeleton3D) -> Dictionary:
+	var key := str(model.get_meta("model_id", ""))
+	if _skin_cache.has(key):
+		return _skin_cache[key]
+	var best := {}
+	for inst: MeshInstance3D in _mesh_instances(model):
+		if inst.mesh == null or inst.skin == null:
 			continue
-		var aabb: AABB = inst.global_transform * inst.get_aabb()
-		min_y = minf(min_y, aabb.position.y)
-	return min_y
+		var names: Array[String] = []
+		for bind in inst.skin.get_bind_count():
+			var index := inst.skin.get_bind_bone(bind)
+			names.append(skeleton.get_bone_name(index) if index >= 0 else str(inst.skin.get_bind_name(bind)))
+		for surface in inst.mesh.get_surface_count():
+			var arrays := inst.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var influences := int(arrays[Mesh.ARRAY_BONES].size() / float(vertices.size()))
+			for i in vertices.size():
+				var top := i * influences
+				for k in range(top, top + influences):
+					if arrays[Mesh.ARRAY_WEIGHTS][k] > arrays[Mesh.ARRAY_WEIGHTS][top]:
+						top = k
+				var bind: int = arrays[Mesh.ARRAY_BONES][top]
+				var bone := names[bind]
+				var sole := bone in SOLE_BONES
+				if not sole and not bone in BODY_BONES:
+					continue
+				var point: Vector3 = inst.skin.get_bind_pose(bind) * vertices[i]
+				for x in [-1, 0, 1]:
+					for z in [-1, 0, 1]:
+						var reach := vertices[i].dot(Vector3(x * 0.5, -1.0 if sole else 0.0, z))
+						var id := [bone, x, z]
+						if not best.has(id) or reach > best[id][0]:
+							best[id] = [reach, point]
+	var out := {}
+	for id in best:
+		out.get_or_add(id[0], []).append(best[id][1])
+	_skin_cache[key] = out
+	return out
 
 
 static func _mesh_instances(node: Node) -> Array:
