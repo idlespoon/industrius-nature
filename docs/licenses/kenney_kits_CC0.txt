@@ -1,0 +1,4 @@
+3D models in art/world and art/props from these Kenney kits (www.kenney.nl):
+City Kit Industrial, Factory Kit, Car Kit, Survival Kit, Furniture Kit, Nature Kit, Building Kit
+
+License: Creative Commons Zero, CC0 - http://creativecommons.org/publicdomain/zero/1.0/
