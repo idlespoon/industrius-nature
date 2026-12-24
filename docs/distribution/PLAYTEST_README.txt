@@ -1,4 +1,4 @@
-Industrius Nature 0.1.1b.R3 playtest (Windows 10 or 11, 64-bit)
+Industrius Nature 0.1.1b.R4 playtest (Windows 10 or 11, 64-bit)
 
 START
 1. Right-click the zip, choose Extract All, and open the extracted folder. Do not start the game from inside the zip.
@@ -11,15 +11,17 @@ If Windows asks about network access, you can cancel when playing alone.
 Your progress is saved, and the game closes its background server a few seconds after you leave.
 
 JOIN A FRIEND
-Ask your friend for their address. Type it in "Server address", leave the port at 7777, and press Connect.
+Ask your friend for their address. Type it in "Server address", leave the port at 7777, and press
+"Connect to the address above".
 Both of you need this same build.
 
 LET A FRIEND JOIN YOU
 1. Press "Play on this PC" and allow network access when Windows asks.
+   If your network is set to Public in Windows, tick Public networks too, or friends cannot connect.
 2. On the same home network, your friend uses your PC's local address (run ipconfig, "IPv4 Address").
 3. Over the internet, your router has to forward UDP port 7777 to your PC, and your friend uses your public address.
    A private network app such as Tailscale works too, without changing the router.
-Friends can play as long as you are in the game.
+The game keeps running until the last player leaves, so your PC has to stay on while friends play.
 
 CONTROLS
 WASD move, Shift sprint, Ctrl walk, Space jump, C crouch, Z prone. The mouse looks and Alt frees the cursor.

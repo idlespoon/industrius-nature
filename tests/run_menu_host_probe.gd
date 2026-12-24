@@ -18,8 +18,12 @@ func _run() -> void:
 	var first := await _play("first game")
 	await _wait(func() -> bool: return _session.udp_port_free(PORT), 25.0)
 	_check(_session.udp_port_free(PORT), "the server closes after the last player leaves")
+	if first.is_empty():
+		quit(1)
+		return
 	var second := await _play("second game")
 	_check(not first.is_empty() and first == second, "the same character comes back")
+	await _test_lost_host()
 	_session.address = "example.invalid"
 	_session._load_identity()
 	_check(_session.credential.is_empty(), "another server does not get this server's credential")
@@ -29,7 +33,7 @@ func _run() -> void:
 
 
 ## Returns the character the player was given.
-func _play(label: String) -> String:
+func _play(label: String, leave := true) -> String:
 	change_scene_to_file("res://scenes/boot/boot.tscn")
 	await _wait(func() -> bool: return current_scene != null and current_scene.get("_host") != null, 10.0)
 	_session.world_scene = "res://scenes/world/outpost.tscn"
@@ -46,8 +50,25 @@ func _play(label: String) -> String:
 		await physics_frame
 	_check(player.global_position.y > -1.0, "%s: standing on the ground at %s" % [label, player.global_position])
 	var character: String = _session.character_id
-	_session.cancel_connection()
+	if leave:
+		_session.cancel_connection()
 	return character
+
+
+func _test_lost_host() -> void:
+	await _wait(func() -> bool: return _session.udp_port_free(PORT), 25.0)
+	await _play("third game", false)
+	_session._peer.get_peer(1).peer_disconnect_now()
+	_session._on_server_disconnected()
+	await _wait(func() -> bool: return current_scene != null and current_scene.get("_status") != null, 10.0)
+	var status: Label = current_scene._status
+	_check(status.text.contains("closed the connection"), "a lost game explains itself")
+	var view := root.get_visible_rect()
+	for control: Control in [status, current_scene._host, current_scene._connect]:
+		_check(view.encloses(control.get_global_rect()), "%s is in view without scrolling" % control.get_class())
+	await create_timer(1.0).timeout
+	if OS.get_cmdline_user_args().size() > 0:
+		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0])
 
 
 func _wait(ready: Callable, seconds: float) -> void:

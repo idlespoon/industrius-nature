@@ -2,6 +2,7 @@ extends Node
 
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
 ## Packaged builds have no launcher to pick a world, so client and server both use this one.
+const LOOK_WIDTH := 360.0
 const PACKAGED_WORLD := "res://scenes/world/outpost.tscn"
 
 var _status: Label
@@ -17,6 +18,7 @@ var _connect: Button
 var _host: Button
 var _host_deadline := 0.0
 var _waiting := false
+var _columns: BoxContainer
 
 
 func _world_path() -> String:
@@ -93,19 +95,28 @@ func _build_ui(show_form: bool) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	center.add_child(scroll)
+	_columns = BoxContainer.new()
+	_columns.add_theme_constant_override("separation", 24)
+	scroll.add_child(_columns)
 	_fit_login_scroll(scroll)
 	call_deferred("_fit_login_scroll", scroll)
 	get_viewport().size_changed.connect(_fit_login_scroll.bind(scroll))
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(420, 0)
 	box.add_theme_constant_override("separation", 4)
-	scroll.add_child(box)
+	_columns.add_child(box)
 	var title := Label.new()
 	title.text = "Industrius Nature"
 	box.add_child(title)
 	var version := Label.new()
 	version.text = "Build %s" % BuildInfo.VERSION
 	box.add_child(version)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(420, 0)
+	_status.text = "Not connected." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
+	_status.add_theme_color_override("font_color", Color(0.95, 0.78, 0.36))
+	box.add_child(_status)
 	if show_form:
 		var hint := Label.new()
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -151,9 +162,13 @@ func _build_ui(show_form: bool) -> void:
 		if _tag.text.is_empty() and str(saved_identity.get("discriminator", "")).length() == 4:
 			_tag.text = str(saved_identity.get("discriminator", ""))
 		tag_col.add_child(_tag)
+		var side := VBoxContainer.new()
+		side.custom_minimum_size = Vector2(LOOK_WIDTH, 0)
+		side.add_theme_constant_override("separation", 4)
+		_columns.add_child(side)
 		var look := HBoxContainer.new()
 		look.add_theme_constant_override("separation", 8)
-		box.add_child(look)
+		side.add_child(look)
 		var model_col := VBoxContainer.new()
 		model_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		model_col.add_theme_constant_override("separation", 4)
@@ -192,7 +207,9 @@ func _build_ui(show_form: bool) -> void:
 		_refresh_hair_and_preview()
 		var preview_script := load("res://scenes/player/character_preview.gd")
 		_preview = preview_script.new()
-		box.add_child(_preview)
+		_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_preview.custom_minimum_size.y = 260
+		side.add_child(_preview)
 		call_deferred("_refresh_preview")
 		_host = Button.new()
 		_host.text = "Play on this PC"
@@ -217,11 +234,6 @@ func _build_ui(show_form: bool) -> void:
 		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		quit.pressed.connect(func() -> void: get_tree().quit())
 		actions.add_child(quit)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(420, 0)
-	_status.text = "Not connected." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
-	box.add_child(_status)
 
 
 func _fit_login_scroll(scroll: ScrollContainer) -> void:
@@ -230,7 +242,9 @@ func _fit_login_scroll(scroll: ScrollContainer) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if view.x < 64.0 or view.y < 64.0:
 		return
-	var width := minf(460.0, maxf(320.0, view.x - 32.0))
+	var wide := 420.0 + LOOK_WIDTH + 64.0
+	_columns.vertical = view.x < wide
+	var width := minf(460.0 if _columns.get_child_count() < 2 or _columns.vertical else wide, maxf(320.0, view.x - 32.0))
 	var height := minf(view.y - 24.0, maxf(240.0, view.y - 24.0))
 	scroll.custom_minimum_size = Vector2(width, height)
 

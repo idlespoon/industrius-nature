@@ -715,6 +715,11 @@ func _on_server_disconnected() -> void:
 	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
 		remember_window()
 		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+		if _peer != null:
+			_peer.close()
+			_peer = null
+		# The same state as at startup. A closed peer would report an error every frame.
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
 func _bind_key(action: String, keycode: Key) -> void:

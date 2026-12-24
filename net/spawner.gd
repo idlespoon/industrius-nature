@@ -2,9 +2,11 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 
-## A crashed client is dropped after roughly four to seven silent seconds, so its player can rejoin.
-const SILENT_MIN_MSEC := 4000
-const SILENT_MAX_MSEC := 5000
+## A slow computer can freeze for several seconds while it loads, so silence alone drops a client late.
+const SILENT_MIN_MSEC := 20000
+const SILENT_MAX_MSEC := 30000
+## A player who comes back after a crash takes over a connection that has been silent this long.
+const TAKEOVER_MSEC := 2500
 const KEEPALIVE_SEC := 0.25
 
 var players := {}
@@ -12,6 +14,7 @@ var _cursor := 0
 ## peer_id -> pending claim {character_id, token} when claim arrives before spawn or vice versa
 var _pending_claim := {}
 var _join_msec := {}
+var _heard_msec := {}
 
 
 func _ready() -> void:
@@ -46,6 +49,8 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 	if token.is_empty():
 		token = "dev-token-%d" % peer_id
 	var claim: Dictionary = Persist.claim_for_peer_local(peer_id, cid, token)
+	if _take_over_silent(claim):
+		claim = Persist.claim_for_peer_local(peer_id, cid, token)
 	if not bool(claim.get("ok", false)):
 		print("Spawn refused peer %d: %s" % [peer_id, claim.get("reason", "?")])
 		spawn_rejected.rpc_id(peer_id, str(claim.get("reason", "claim_failed")))
@@ -109,6 +114,8 @@ func request_join(protocol: int, display_name: String, credential: String, discr
 		join_rejected.rpc_id(peer_id, credential_problem)
 		return
 	var claim: Dictionary = Persist.claim_playtest(peer_id, username, credential, tag)
+	if _take_over_silent(claim):
+		claim = Persist.claim_playtest(peer_id, username, credential, tag)
 	if not bool(claim.get("ok", false)):
 		print("Join refused peer %d: %s" % [peer_id, claim.get("reason", "?")])
 		join_rejected.rpc_id(peer_id, _join_reason(str(claim.get("reason", "claim_failed"))))
@@ -250,6 +257,7 @@ func _spawn(data: Variant) -> Node:
 	player.set_multiplayer_authority(1)
 	player._persist_has_save = bool(data.get("has_save", false))
 	players[peer_id] = player
+	_heard_msec[peer_id] = Time.get_ticks_msec()
 	_limit_silence(peer_id)
 	return player
 
@@ -267,7 +275,27 @@ func _send_keepalive() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func keepalive() -> void:
-	pass
+	still_here.rpc_id(1)
+
+
+@rpc("any_peer", "unreliable", "call_remote")
+func still_here() -> void:
+	if multiplayer.is_server():
+		_heard_msec[multiplayer.get_remote_sender_id()] = Time.get_ticks_msec()
+
+
+## Frees a character whose own player is asking for it back while the old connection says nothing.
+func _take_over_silent(claim: Dictionary) -> bool:
+	if str(claim.get("reason", "")) != "character_online" or not bool(claim.get("owner", false)):
+		return false
+	var old_peer := Persist.peer_of_character(str(claim.get("character_id", "")))
+	if not players.has(old_peer) or Time.get_ticks_msec() - int(_heard_msec.get(old_peer, 0)) < TAKEOVER_MSEC:
+		return false
+	print("Peer %d went silent. Its player is back." % old_peer)
+	_on_peer_disconnected(old_peer)
+	if multiplayer.get_peers().has(old_peer):
+		multiplayer.multiplayer_peer.disconnect_peer(old_peer, true)
+	return true
 
 
 ## Applied after the world has loaded, because loading can block a client for longer.
@@ -281,6 +309,7 @@ func _limit_silence(peer_id: int) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_heard_msec.erase(peer_id)
 	if not players.has(peer_id):
 		Persist.release_peer(peer_id)
 		return

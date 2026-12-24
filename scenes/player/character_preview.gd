@@ -17,6 +17,8 @@ func _ready() -> void:
 	add_child(viewport)
 	_host = Node3D.new()
 	_host.name = "PreviewHost"
+	# Characters face away from this camera by default.
+	_host.rotation.y = PI
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	_host.add_child(visual)

@@ -1,6 +1,6 @@
 # Security notes for build 0.1.0a.1
 
-These notes began with build 0.0.8 and still apply to the current local playtest build, 0.1.1b.R3, protocol 15. The file name is unchanged so existing links keep working.
+These notes began with build 0.0.8 and still apply to the current local playtest build, 0.1.1b.R4, protocol 16. The file name is unchanged so existing links keep working.
 
 The dedicated server remains authoritative for movement, inventory, combat, harvesting, crafting, production, construction, currency, and persistence. Client RPCs are checked for server context and, where the action belongs to a player, for the sending peer. The PRE-0.1.0a animation prototype does not change that authority.
 
@@ -16,7 +16,7 @@ This 0.1.0c.R3 playtest server accepts F9, which toggles free build and free cra
 
 ## Version check
 
-The client sends a protocol number during join. Build 0.1.1b.R3 uses protocol 15. A mismatch is rejected and logged with the protocol numbers only.
+The client sends a protocol number during join. Build 0.1.1b.R4 uses protocol 16. A mismatch is rejected and logged with the protocol numbers only.
 
 ## Limits
 
