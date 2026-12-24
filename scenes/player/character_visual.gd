@@ -4,6 +4,7 @@ extends RefCounted
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
+const Movement = preload("res://net/movement.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -53,20 +54,53 @@ const CLIP_ZOMBIE_WALK := "Zombie_Walk_Fwd"
 const CLIP_ZOMBIE_RUN := "Zombie_Run_Fwd"
 const CLIP_ZOMBIE_ATTACK := "Zombie_Scratch"
 
+## The closed fist in hand_r space. The clips share one fist, so these hold for every animation.
+## The fingers wrap around FIST. A handle runs along FIST_AXIS, out past the thumb.
+const FIST := Vector3(-0.032, 0.09, 0.006)
+const FIST_AXIS := Vector3(-0.005, 0.2565, 0.9665)
+const KNUCKLES := Vector3(0.0, 0.9665, -0.2565)
+## hand_r space directions that point level and forward while the pistol idle clip plays.
+const BARREL := Vector3(0.0, 0.9716, -0.2366)
+const BARREL_UP := Vector3(0.0, 0.2366, 0.9716)
+
+## Optional fine tuning per item, in hand_r space: position in meters, rotation around the fist.
 const HOLD_OFFSETS := {
-	"basic_melee": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
-	"combat_knife": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
-	"iron_blade": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.02, 0.01), "rotation_degrees": Vector3(0.0, 0.0, 8.0), "scale": 1.0},
-	"basic_firearm": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.0, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0, "outward": 0.025, "drop": 0.02, "secondary_hand": "hand_l"},
-	"hunting_rifle": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.0, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0, "outward": 0.015, "drop": 0.0, "secondary_hand": "hand_l"},
-	"pump_shotgun": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.0, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0, "outward": 0.015, "drop": 0.0, "secondary_hand": "hand_l"},
-	"primitive_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
-	"iron_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
-	"steel_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
-	"primitive_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
-	"iron_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
-	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3(0.0, 0.01, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 1.0},
+	"basic_melee": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"combat_knife": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"iron_blade": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"basic_firearm": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0, "secondary_hand": "hand_l"},
+	"hunting_rifle": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0, "secondary_hand": "hand_l"},
+	"pump_shotgun": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0, "secondary_hand": "hand_l"},
+	"primitive_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"iron_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"steel_axe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"primitive_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"iron_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
+	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
 }
+const FIREARMS := ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+const BLADES := ["basic_melee", "iron_blade", "combat_knife", "nail_bat", "hunting_bow"]
+
+const FADE := 0.2
+## Seconds of a one-time stance or landing clip that play before a moving character may leave it.
+const MOVING_EXIT := 0.2
+## Shorter drops, such as steps and bumps, keep the running animation.
+const AIR_CALLS := 6
+const BLEND_RATE := 12.0
+const GRIP_RATE := 14.0
+## Ground speed at which each gait clip plays at its own pace, and its step cycles per second.
+const GAIT_SPEED := [0.0, 1.05, 6.0, 9.4]
+const GAIT_CADENCE := [0.4, 0.75, 1.07, 1.5]
+const SCAVENGER_CADENCE := [0.4, 0.75, 1.36]
+const ACTION_SLOTS := ["A", "B"]
+const LOOPED_ACTIONS := ["chop", "mine", "harvest"]
+## These play on the arms and chest, so the legs keep walking.
+const UPPER_ACTIONS := ["shoot", "reload", "hit", "punch", "interact"]
+const UPPER_WHEN_MOVING := ["attack", "recover"]
+const LOWER_BONES := ["root", "pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "ball_leaf_l", "thigh_r", "calf_r", "foot_r", "ball_r", "ball_leaf_r"]
+const GRIP_FINGERS := ["index_0", "middle_0", "ring_0", "pinky_0", "thumb_0"]
+const CLIP_GRIP_TOOL := "GripTool"
+const CLIP_GRIP_GUN := "GripGun"
 
 
 static func rebuild(host: Node3D, model_id: String, skin_id: String, hair_id: String = "none", role: String = "player") -> AnimationPlayer:
@@ -166,24 +200,20 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	var tree := _tree(anim)
 	if tree == null:
 		return
-	tree.active = true
+	if not tree.active:
+		tree.active = true
 	if anim.is_playing():
 		anim.stop()
 	var host := _host_body(anim)
 	if action == "death" or _host_dead(host):
+		_end_action(tree)
 		_drive_death(tree)
 		return
-	var last_action := str(tree.get_meta("last_action", ""))
-	if action.is_empty() and last_action == "attack":
-		_fire_action(tree, "recover")
-	elif not action.is_empty():
-		_fire_action(tree, action, loop_action)
-	else:
-		if last_action in ["chop", "mine", "harvest", "interact", "craft"] and bool(tree.get("parameters/OneShot/active")):
-			tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
-		tree.set_meta("fired_action", "")
-	tree.set_meta("last_action", action)
-	_drive_locomotion(anim, tree, locomotion)
+	var delta := _step_seconds(anim)
+	var motion := _planar_motion(host, tree, delta)
+	_drive_action(anim, tree, host, action, loop_action, motion.length() > 0.5)
+	_drive_grip(tree, delta)
+	_drive_locomotion(anim, tree, locomotion, motion, delta)
 
 
 static func clip_length(anim: AnimationPlayer, action: String) -> float:
@@ -227,6 +257,9 @@ static func action_clip(action: String) -> String:
 
 static func attach_held(host: Node3D, def: ItemDef) -> void:
 	_clear_held(host)
+	var tree := host.find_child("LocomotionTree", true, false) as AnimationTree
+	if tree:
+		tree.set_meta("held_id", "")
 	if def == null:
 		return
 	if def.equip_slot != "firearm" and def.equip_slot != "tool" and def.equip_slot != "melee":
@@ -242,17 +275,17 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 	hold.name = "HeldItem"
 	hold.set_meta("held_id", def.id)
 	attach.add_child(hold)
-	_place_held(host, hold, def.id)
+	_place_held(hold, def.id)
+	if tree:
+		tree.set_meta("held_id", def.id)
 
 
 static func align_held(host: Node3D) -> void:
+	# The item is a fixed child of the hand bone, so it only needs placing once.
 	var hold := host.find_child("HeldItem", true, false) as Node3D
-	if hold == null:
+	if hold == null or bool(hold.get_meta("placed", false)):
 		return
-	var def_id := str(hold.get_meta("held_id", ""))
-	if def_id.is_empty():
-		return
-	_place_held(host, hold, def_id)
+	_place_held(hold, str(hold.get_meta("held_id", "")))
 
 
 static func missing_clips() -> PackedStringArray:
@@ -334,31 +367,6 @@ static func _clear_held(host: Node3D) -> void:
 		node.free()
 
 
-static func _place_from_profile(hold: Node3D, def_id: String, points: PackedVector3Array, profile: Dictionary) -> void:
-	var WorldModels = load("res://game/world_models.gd")
-	var gun := def_id in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
-	var blade := def_id in ["basic_melee", "iron_blade", "combat_knife", "nail_bat"]
-	var grip_info := _grip_info(points, gun, blade)
-	var grip: Vector3 = grip_info.grip
-	var tip: Vector3 = grip_info.tip
-	var length := float(grip_info.length)
-	if length < 0.0001:
-		length = 1.0
-	var scale_factor: float = WorldModels.item_length(def_id) / length * float(profile.get("scale", 1.0))
-	var axis := (tip - grip)
-	if axis.length() < 0.0001:
-		axis = Vector3.UP
-	axis = axis.normalized()
-	# hand_r local Y runs toward the fingers. Align the handle with that axis, then apply the profile turn.
-	var align := Quaternion(axis, Vector3.UP)
-	var extra: Vector3 = profile.get("rotation_degrees", Vector3.ZERO)
-	var turned := Basis.from_euler(Vector3(deg_to_rad(extra.x), deg_to_rad(extra.y), deg_to_rad(extra.z)))
-	var basis := turned * Basis(align)
-	basis = basis.scaled(Vector3.ONE * scale_factor)
-	var offset: Vector3 = profile.get("position", Vector3.ZERO)
-	hold.transform = Transform3D(basis, offset - basis * grip)
-
-
 static func attachment_profile(def_id: String) -> Dictionary:
 	return HOLD_OFFSETS.get(def_id, {})
 
@@ -379,100 +387,69 @@ static func arm_axis(skeleton: Skeleton3D) -> Vector3:
 	return axis.normalized()
 
 
-static func hold_axis_from_arm(arm: Vector3, hint: Vector3) -> Vector3:
-	var offset := hint - arm * hint.dot(arm)
-	if offset.length() < 0.05:
-		offset = Vector3.UP - arm * Vector3.UP.dot(arm)
-	if offset.length() < 0.05:
-		offset = arm.cross(Vector3.RIGHT)
-	if offset.length() < 0.001:
-		return Vector3.UP
-	return offset.normalized()
-
-
-static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
-	var skeleton := host.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null:
-		return
-	var bone := skeleton.find_bone(BONE_RIGHT_HAND)
-	if bone < 0:
-		return
-	if skeleton.has_method("force_update_all_bone_transforms"):
-		skeleton.force_update_all_bone_transforms()
+## Seats the handle in the closed fist once. The result is a constant transform under hand_r.
+static func _place_held(hold: Node3D, def_id: String) -> void:
 	hold.transform = Transform3D.IDENTITY
 	var points := _hold_points(hold)
 	if points.is_empty():
 		return
-	var profile: Dictionary = HOLD_OFFSETS.get(def_id, {})
-	if bool(profile.get("use_profile", false)):
-		_place_from_profile(hold, def_id, points, profile)
-		return
 	var WorldModels = load("res://game/world_models.gd")
-	var gun := def_id in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
-	var tool := def_id.contains("axe") or def_id.contains("pickaxe")
-	var grip_info := _grip_info(points, gun, def_id in ["basic_melee", "iron_blade", "combat_knife", "nail_bat"], tool)
-	var tip: Vector3 = grip_info.tip
-	var grip: Vector3 = grip_info.grip
-	var model_forward := tip - grip
+	var gun := def_id in FIREARMS
+	var info := _grip_info(points, gun, def_id in BLADES, def_id.contains("axe"))
+	var grip: Vector3 = info.grip
+	var along: Vector3 = info.tip - grip
+	var length := float(info.length)
+	if along.length() < 0.0001 or length < 0.0001:
+		return
+	var from: Basis
+	var to: Basis
 	if gun:
-		var handle: Dictionary = _gun_handle(points, grip_info)
-		grip = handle.grip
-	if model_forward.length() < 0.0001:
-		model_forward = Vector3.UP
-	model_forward = model_forward.normalized()
-	var model_length := float(grip_info.length)
-	if model_length < 0.0001:
-		model_length = 1.0
-	var world_scale: float = WorldModels.item_length(def_id) / model_length
-	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
-	var finger := hand.basis.y.normalized()
-	# Seat the grip in the fist. The wrist bone sits behind the palm, so a short step along the fingers lands in the hand.
-	var palm := hand.origin + finger * 0.02
-	var visual := host.get_node_or_null("Visual") as Node3D
-	var facing := Vector3.FORWARD
-	if visual:
-		facing = -visual.global_transform.basis.z.normalized()
-	if gun:
-		# Seat the grip in the palm. The pistol idle hand stays open, so the grip sits in the palm rather than ahead of the fingers.
-		var inward := hand.basis.x.normalized()
-		palm = hand.origin + finger * 0.012 - inward * 0.028
-	var arm := arm_axis(skeleton)
-	var hint := Vector3.UP
-	var head_bone := skeleton.find_bone(BONE_HEAD)
-	if head_bone >= 0:
-		hint = (skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin) - hand.origin
-	if gun:
-		hint = facing
-	var world_forward := hold_axis_from_arm(arm, hint)
-	# A pistol-idle forearm already points forward. The leftover perpendicular of facing aims the barrel at the ground, so firearms keep the character's forward aim.
-	if gun and facing.length() > 0.001:
-		world_forward = facing.normalized()
-	var world_up := Vector3.UP - world_forward * Vector3.UP.dot(world_forward)
-	if world_up.length() < 0.05:
-		world_up = arm - world_forward * arm.dot(world_forward)
-	if world_up.length() < 0.05:
-		world_up = hand.basis.x - world_forward * hand.basis.x.dot(world_forward)
-	world_up = world_up.normalized()
-	var world_side := world_up.cross(world_forward).normalized()
-	world_up = world_forward.cross(world_side).normalized()
-	var model_up := Vector3.UP
-	if absf(model_forward.dot(model_up)) > 0.92:
-		model_up = Vector3.RIGHT
-	var model_side := model_up.cross(model_forward).normalized()
-	model_up = model_forward.cross(model_side).normalized()
-	var model_basis := Basis(model_side, model_up, model_forward)
-	var world_basis := Basis(world_side, world_up, world_forward)
-	var rotation := world_basis * model_basis.inverse()
-	var basis := rotation.scaled(Vector3.ONE * world_scale)
-	var origin := palm - basis * grip
-	hold.global_transform = Transform3D(basis, origin)
-	if profile.has("scale"):
-		hold.scale *= float(profile.scale)
-		var scaled_grip := hold.global_transform * grip
-		hold.global_position += palm - scaled_grip
-	var attach := hold.get_parent() as Node3D
-	if attach:
-		hold.transform = attach.global_transform.affine_inverse() * hold.global_transform
+		# The barrel runs along the model, not from the low handle up to the muzzle.
+		along.y = 0.0
+		from = _frame(along, Vector3.UP)
+		to = _frame(BARREL, BARREL_UP)
+	else:
+		from = _frame(along, _edge_direction(points, info))
+		to = _frame(FIST_AXIS, KNUCKLES)
+	var profile := attachment_profile(def_id)
+	var turn: Vector3 = profile.get("rotation_degrees", Vector3.ZERO)
+	var size: float = WorldModels.item_length(def_id) / length * float(profile.get("scale", 1.0))
+	var basis := Basis.from_euler(turn * (PI / 180.0)) * to * from.inverse()
+	basis = basis.scaled(Vector3.ONE * size)
+	var seat: Vector3 = FIST + (profile.get("position", Vector3.ZERO) as Vector3)
+	hold.transform = Transform3D(basis, seat - basis * grip)
+	hold.set_meta("placed", true)
+
+
+static func _frame(forward: Vector3, up_hint: Vector3) -> Basis:
+	var z := forward.normalized()
+	var hint := up_hint
+	if hint.cross(z).length() < 0.05:
+		hint = Vector3.RIGHT if absf(z.x) < 0.9 else Vector3.UP
+	var x := hint.cross(z).normalized()
+	return Basis(x, z.cross(x), z)
+
+
+## The side of the tool that does the work: the heavier side of the head, or the wide side of a blade.
+static func _edge_direction(points: PackedVector3Array, info: Dictionary) -> Vector3:
+	var grip: Vector3 = info.grip
+	var axis: Vector3 = (info.tip - grip).normalized()
+	var length := float(info.length)
+	var lo := Vector3.ZERO
+	var hi := Vector3.ZERO
+	for point in points:
+		var offset := point - grip
+		var height := offset.dot(axis)
+		if height < length * 0.4:
+			continue
+		offset -= axis * height
+		lo = lo.min(offset)
+		hi = hi.max(offset)
+	var size := hi - lo
+	var wide := size.max_axis_index()
+	var edge := Vector3.ZERO
+	edge[wide] = 1.0 if hi[wide] >= -lo[wide] else -1.0
+	return edge
 
 
 static func _build_animations(model: Node, role: String) -> AnimationPlayer:
@@ -524,7 +501,37 @@ static func _load_ual_library(model: Node, _player: AnimationPlayer) -> Animatio
 		donor.free()
 	if not loaded_any:
 		return null
+	_add_grip_pose(library, CLIP_GRIP_TOOL, CLIP_MELEE)
+	_add_grip_pose(library, CLIP_GRIP_GUN, CLIP_FIREARM_IDLE)
 	return library
+
+
+## Copies the closed right-hand fingers from a clip, for clips that leave the hand open.
+static func _add_grip_pose(library: AnimationLibrary, pose_name: String, from_clip: String) -> void:
+	if not library.has_animation(from_clip):
+		return
+	var source := library.get_animation(from_clip)
+	var pose := Animation.new()
+	pose.length = 1.0
+	pose.loop_mode = Animation.LOOP_LINEAR
+	for track in source.get_track_count():
+		if source.track_get_type(track) != Animation.TYPE_ROTATION_3D or source.track_get_key_count(track) == 0:
+			continue
+		if not _is_grip_finger(str(source.track_get_path(track)).get_slice(":", 1)):
+			continue
+		var copy := pose.add_track(Animation.TYPE_ROTATION_3D)
+		pose.track_set_path(copy, source.track_get_path(track))
+		pose.rotation_track_insert_key(copy, 0.0, source.track_get_key_value(track, 0))
+	library.add_animation(pose_name, pose)
+
+
+static func _is_grip_finger(bone: String) -> bool:
+	if not bone.ends_with("_r"):
+		return false
+	for prefix in GRIP_FINGERS:
+		if bone.begins_with(prefix):
+			return true
+	return false
 
 
 static func _apply_loop_flag(animation: Animation, clip_name: String) -> void:
@@ -551,31 +558,40 @@ static func _attach_tree(model: Node, player: AnimationPlayer, role: String, lib
 	tree.name = "LocomotionTree"
 	model.add_child(tree)
 	tree.anim_player = tree.get_path_to(player)
-	tree.tree_root = _build_tree(role, library)
+	tree.tree_root = _build_tree(role, library, _bone_paths(model))
 	tree.active = true
 
 
-static func _build_tree(role: String, library: AnimationLibrary) -> AnimationNodeBlendTree:
+static func _bone_paths(model: Node) -> Dictionary:
+	var out := {}
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return out
+	var base := str(model.get_path_to(skeleton))
+	for bone in skeleton.get_bone_count():
+		var bone_name := skeleton.get_bone_name(bone)
+		out[bone_name] = NodePath("%s:%s" % [base, bone_name])
+	return out
+
+
+static func _build_tree(role: String, library: AnimationLibrary, bones: Dictionary) -> AnimationNodeBlendTree:
 	var blend := AnimationNodeBlendTree.new()
 	var machine := AnimationNodeStateMachine.new()
-	var idle := CLIP_ZOMBIE_IDLE if role == "scavenger" else CLIP_IDLE
-	var walk := CLIP_ZOMBIE_WALK if role == "scavenger" else CLIP_WALK
-	var run := CLIP_ZOMBIE_RUN if role == "scavenger" else CLIP_JOG
-	var locomotion := AnimationNodeBlendSpace1D.new()
-	locomotion.min_space = 0.0
-	locomotion.max_space = 1.0
-	locomotion.add_blend_point(_clip_node(idle), 0.0, -1, "idle")
-	if role == "scavenger":
-		locomotion.add_blend_point(_clip_node(walk), 0.45, -1, "walk")
-		locomotion.add_blend_point(_clip_node(run), 1.0, -1, "move")
-	else:
-		locomotion.add_blend_point(_clip_node(walk), 0.33, -1, "walk")
-		if library.has_animation(CLIP_JOG):
-			locomotion.add_blend_point(_clip_node(CLIP_JOG), 0.66, -1, "jog")
-		if library.has_animation(CLIP_SPRINT):
-			locomotion.add_blend_point(_clip_node(CLIP_SPRINT), 1.0, -1, "sprint")
-		else:
-			locomotion.add_blend_point(_clip_node(walk), 1.0, -1, "move")
+	# Every gait is stretched to one shared cycle, so the feet stay in step while gaits blend.
+	# The Pace node then plays that cycle at the right speed.
+	var gaits := [CLIP_ZOMBIE_IDLE, CLIP_ZOMBIE_WALK, CLIP_ZOMBIE_RUN] if role == "scavenger" else [CLIP_IDLE, CLIP_WALK, CLIP_JOG, CLIP_SPRINT]
+	var gait := AnimationNodeBlendSpace1D.new()
+	gait.min_space = 0.0
+	gait.max_space = float(gaits.size() - 1)
+	gait.sync = true
+	for index in gaits.size():
+		var clip: String = gaits[index] if library.has_animation(gaits[index]) else gaits[1]
+		gait.add_blend_point(_cycle_node(clip), float(index), -1, str(index))
+	var locomotion := AnimationNodeBlendTree.new()
+	locomotion.add_node("Gait", gait)
+	locomotion.add_node("Pace", AnimationNodeTimeScale.new())
+	locomotion.connect_node("Pace", 0, "Gait")
+	locomotion.connect_node("output", 0, "Pace")
 	machine.add_node("Locomotion", locomotion)
 	_add_clip_state(machine, library, "JumpStart", CLIP_JUMP)
 	_add_clip_state(machine, library, "Fall", CLIP_FALL)
@@ -591,27 +607,32 @@ static func _build_tree(role: String, library: AnimationLibrary) -> AnimationNod
 		_add_clip_state(machine, library, "CrawlExit", CLIP_PRONE_EXIT)
 		_add_clip_state(machine, library, "Climb", CLIP_CLIMB)
 	_connect_states(machine)
-	if machine.has_node("JumpStart") and machine.has_node("Fall"):
-		machine.add_transition("JumpStart", "Fall", _transition(true))
-	if machine.has_node("Land"):
-		machine.add_transition("Land", "Locomotion", _transition(true))
-	if machine.has_node("CrouchEnter") and machine.has_node("Crouch"):
-		machine.add_transition("CrouchEnter", "Crouch", _transition(true))
-	if machine.has_node("CrouchExit"):
-		machine.add_transition("CrouchExit", "Locomotion", _transition(true))
-	if machine.has_node("CrawlEnter") and machine.has_node("Crawl"):
-		machine.add_transition("CrawlEnter", "Crawl", _transition(true))
-	if machine.has_node("CrawlExit"):
-		machine.add_transition("CrawlExit", "Locomotion", _transition(true))
-	var shot := AnimationNodeOneShot.new()
-	shot.fadein_time = 0.08
-	shot.fadeout_time = 0.12
 	blend.add_node("Locomotion", machine)
-	blend.add_node("Action", _clip_node(CLIP_PUNCH if role != "scavenger" else CLIP_ZOMBIE_ATTACK))
-	blend.add_node("OneShot", shot)
-	blend.connect_node("OneShot", 0, "Locomotion")
-	blend.connect_node("OneShot", 1, "Action")
-	blend.connect_node("output", 0, "OneShot")
+	var below := "Locomotion"
+	var first := CLIP_ZOMBIE_ATTACK if role == "scavenger" else CLIP_PUNCH
+	# Two slots, so that a new action fades in over the one before it.
+	for slot in ACTION_SLOTS:
+		var shot := AnimationNodeOneShot.new()
+		shot.fadein_time = 0.1
+		shot.fadeout_time = FADE
+		for bone_name in bones:
+			if not bone_name in LOWER_BONES:
+				shot.set_filter_path(bones[bone_name], true)
+		blend.add_node("Action" + slot, _clip_node(first))
+		blend.add_node("Shot" + slot, shot)
+		blend.connect_node("Shot" + slot, 0, below)
+		blend.connect_node("Shot" + slot, 1, "Action" + slot)
+		below = "Shot" + slot
+	var grip := AnimationNodeBlend2.new()
+	grip.filter_enabled = true
+	for bone_name in bones:
+		if _is_grip_finger(bone_name):
+			grip.set_filter_path(bones[bone_name], true)
+	blend.add_node("GripPose", _clip_node(CLIP_GRIP_TOOL))
+	blend.add_node("Grip", grip)
+	blend.connect_node("Grip", 0, below)
+	blend.connect_node("Grip", 1, "GripPose")
+	blend.connect_node("output", 0, "Grip")
 	return blend
 
 
@@ -626,6 +647,7 @@ static func _add_stance_blend(machine: AnimationNodeStateMachine, library: Anima
 	var blend := AnimationNodeBlendSpace2D.new()
 	blend.min_space = Vector2(-1.0, -1.0)
 	blend.max_space = Vector2(1.0, 1.0)
+	blend.sync = true
 	blend.add_blend_point(_clip_node(idle_clip), Vector2.ZERO, -1, "idle")
 	blend.add_blend_point(_clip_node(forward_clip if library.has_animation(forward_clip) else idle_clip), Vector2(0.0, 1.0), -1, "forward")
 	blend.add_blend_point(_clip_node(back_clip if library.has_animation(back_clip) else forward_clip), Vector2(0.0, -1.0), -1, "back")
@@ -639,19 +661,9 @@ static func _connect_states(machine: AnimationNodeStateMachine) -> void:
 	for state in ["Locomotion", "FirearmIdle", "JumpStart", "Fall", "Land", "CrouchEnter", "Crouch", "CrouchExit", "CrawlEnter", "Crawl", "CrawlExit", "Climb", "Death"]:
 		if machine.has_node(state):
 			states.append(state)
-	var auto_pairs := {
-		"JumpStart>Fall": true,
-		"Land>Locomotion": true,
-		"CrouchEnter>Crouch": true,
-		"CrouchExit>Locomotion": true,
-		"CrawlEnter>Crawl": true,
-		"CrawlExit>Locomotion": true,
-	}
 	for from_state in states:
 		for to_state in states:
 			if from_state == to_state:
-				continue
-			if auto_pairs.has("%s>%s" % [from_state, to_state]):
 				continue
 			machine.add_transition(from_state, to_state, _transition())
 
@@ -662,12 +674,19 @@ static func _clip_node(clip_name: String) -> AnimationNodeAnimation:
 	return node
 
 
-static func _transition(at_end: bool = false) -> AnimationNodeStateMachineTransition:
+static func _cycle_node(clip_name: String) -> AnimationNodeAnimation:
+	var node := _clip_node(clip_name)
+	node.use_custom_timeline = true
+	node.timeline_length = 1.0
+	node.stretch_time_scale = true
+	node.loop_mode = Animation.LOOP_LINEAR
+	return node
+
+
+static func _transition() -> AnimationNodeStateMachineTransition:
 	var transition := AnimationNodeStateMachineTransition.new()
-	transition.xfade_time = 0.12
+	transition.xfade_time = FADE
 	transition.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE
-	if at_end:
-		transition.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
 	return transition
 
 
@@ -686,7 +705,7 @@ static func _drive_death(tree: AnimationTree) -> void:
 		playback.travel("Death")
 
 
-static func _drive_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomotion: int) -> void:
+static func _drive_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, motion: Vector3, delta: float) -> void:
 	var playback := tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback
 	if playback == null:
 		return
@@ -694,91 +713,95 @@ static func _drive_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomo
 	if anim.get_parent() and anim.get_parent().has_meta("role"):
 		role = str(anim.get_parent().get_meta("role"))
 	var current := str(playback.get_current_node())
-	var previous := int(tree.get_meta("prev_loco", locomotion))
-	tree.set_meta("prev_loco", locomotion)
+	var loco := _settled_locomotion(anim, tree, locomotion, current)
 	var state := "Locomotion"
 	if role == "scavenger":
-		state = "Fall" if locomotion == 2 and _has_state(tree, "Fall") else "Locomotion"
+		state = "Fall" if loco == Movement.LOCO_AIR and _has_state(tree, "Fall") else "Locomotion"
 	else:
-		state = _player_state(anim, tree, playback, locomotion, previous, current)
+		state = _player_state(anim, tree, playback, loco, motion.length() > 0.5, current)
 	if current != state and _has_state(tree, state):
-		if not _holding_transition(current, state):
-			playback.travel(state)
-	_set_blends(anim, tree, locomotion, role)
+		playback.travel(state)
+	_set_blends(anim, tree, loco, role, motion, delta)
 
 
-static func _player_state(anim: AnimationPlayer, tree: AnimationTree, _playback: AnimationNodeStateMachinePlayback, locomotion: int, previous: int, current: String) -> String:
-	if locomotion == 2:
-		if current == "JumpStart":
-			return "JumpStart"
-		if current != "Fall" and _has_state(tree, "JumpStart"):
-			return "JumpStart"
-		return "Fall" if _has_state(tree, "Fall") else "Locomotion"
-	if previous == 2 and locomotion != 2 and _has_state(tree, "Land") and current != "Land":
-		return "Land"
-	if current == "Land" and locomotion in [0, 1, 3, 4]:
-		return "Land"
-	if locomotion == 7 and _has_state(tree, "Climb"):
-		return "Climb"
-	if locomotion == 5:
-		if current in ["CrouchEnter", "Crouch"]:
-			return current
-		if current in ["Crawl", "CrawlEnter", "CrawlExit"] and _has_state(tree, "Crouch"):
-			return "Crouch"
-		return "CrouchEnter" if _has_state(tree, "CrouchEnter") else "Crouch"
-	if current in ["Crouch", "CrouchEnter"] and locomotion == 6 and _has_state(tree, "Crawl"):
-		return "Crawl"
-	if current in ["Crouch", "CrouchEnter"] and _has_state(tree, "CrouchExit"):
-		return "CrouchExit"
-	if current == "CrouchExit" and locomotion in [0, 1, 3, 4]:
-		return "CrouchExit"
-	if locomotion == 6:
-		if current in ["CrawlEnter", "Crawl"]:
-			return current
-		if current in ["Crouch", "CrouchEnter", "CrouchExit"] and _has_state(tree, "Crawl"):
-			return "Crawl"
-		return "CrawlEnter" if _has_state(tree, "CrawlEnter") else "Crawl"
-	if current in ["Crawl", "CrawlEnter"] and locomotion == 5 and _has_state(tree, "Crouch"):
-		return "Crouch"
-	if current in ["Crawl", "CrawlEnter"] and _has_state(tree, "CrawlExit"):
-		return "CrawlExit"
-	if current == "CrawlExit" and locomotion in [0, 1, 3, 4]:
-		return "CrawlExit"
-	if locomotion == 0 and _holding_firearm(anim) and _has_state(tree, "FirearmIdle"):
+## Ignores the short airborne moments that steps, bumps and slopes cause.
+static func _settled_locomotion(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, current: String) -> int:
+	if locomotion != Movement.LOCO_AIR:
+		tree.set_meta("air_calls", 0)
+		tree.set_meta("ground_loco", locomotion)
+		return locomotion
+	var calls := int(tree.get_meta("air_calls", 0)) + 1
+	tree.set_meta("air_calls", calls)
+	var body := _host_body(anim)
+	var jumped := body != null and body.velocity.y > 2.0
+	if jumped or calls > AIR_CALLS or current in ["JumpStart", "Fall"]:
+		return locomotion
+	return int(tree.get_meta("ground_loco", locomotion))
+
+
+static func _player_state(anim: AnimationPlayer, tree: AnimationTree, playback: AnimationNodeStateMachinePlayback, locomotion: int, moving: bool, current: String) -> String:
+	var played := playback.get_current_play_position()
+	var finished := played >= playback.get_current_length() - FADE
+	# One-time clips play out when standing still, and give way early to movement.
+	var leave := finished or (moving and played >= MOVING_EXIT)
+	match locomotion:
+		Movement.LOCO_AIR:
+			if current == "JumpStart":
+				return "Fall" if finished else "JumpStart"
+			return "Fall" if current == "Fall" or not _has_state(tree, "JumpStart") else "JumpStart"
+		Movement.LOCO_CLIMB:
+			return "Climb"
+		Movement.LOCO_CROUCH:
+			if current == "Crouch" or current.begins_with("Crawl"):
+				return "Crouch"
+			return "Crouch" if current == "CrouchEnter" and leave else "CrouchEnter"
+		Movement.LOCO_PRONE:
+			if current == "Crawl" or current.begins_with("Crouch"):
+				return "Crawl"
+			return "Crawl" if current == "CrawlEnter" and leave else "CrawlEnter"
+	match current:
+		"JumpStart", "Fall":
+			return "Land"
+		"Crouch", "CrouchEnter":
+			return "CrouchExit"
+		"Crawl", "CrawlEnter":
+			return "CrawlExit"
+		"Land", "CrouchExit", "CrawlExit":
+			if not leave:
+				return current
+	if locomotion == Movement.LOCO_IDLE and _holding_firearm(anim) and _has_state(tree, "FirearmIdle"):
 		return "FirearmIdle"
 	return "Locomotion"
 
 
-static func _holding_transition(current: String, wanted: String) -> bool:
-	if current == wanted:
-		return true
-	if current == "JumpStart" and wanted == "Fall":
-		return false
-	if current in ["Land", "CrouchEnter", "CrouchExit", "CrawlEnter", "CrawlExit"] and wanted == current:
-		return true
-	return false
-
-
-static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, role: String) -> void:
+static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, role: String, motion: Vector3, delta: float) -> void:
+	var weight := 1.0 - exp(-BLEND_RATE * delta)
+	var target := 0.0
+	var cadence: Array = GAIT_CADENCE
 	if role == "scavenger":
-		var blend := 0.0
-		match locomotion:
-			4:
-				blend = 0.45
-			1, 3:
-				blend = 1.0
-			_:
-				blend = 0.0
-		tree.set("parameters/Locomotion/Locomotion/blend_position", blend)
+		cadence = SCAVENGER_CADENCE
+		if locomotion == Movement.LOCO_WALK:
+			target = 1.0
+		elif locomotion in [Movement.LOCO_JOG, Movement.LOCO_SPRINT]:
+			target = 2.0
+	else:
+		target = _gait_for_speed(_gait_speed(locomotion, motion.length()))
+	var gait := lerpf(float(tree.get_meta("gait", target)), target, weight)
+	if absf(gait - target) < 0.005:
+		gait = target
+	tree.set_meta("gait", gait)
+	tree.set("parameters/Locomotion/Locomotion/Gait/blend_position", gait)
+	tree.set("parameters/Locomotion/Locomotion/Pace/scale", _sample(cadence, gait))
+	if role == "scavenger":
 		return
-	var stand := _stand_blend_from_speed(anim, locomotion)
-	tree.set("parameters/Locomotion/Locomotion/blend_position", stand)
-	_scale_locomotion(anim, locomotion, stand)
-	var stance_blend := _host_stance_blend(anim, tree)
-	if _has_state(tree, "Crouch"):
-		tree.set("parameters/Locomotion/Crouch/blend_position", stance_blend)
-	if _has_state(tree, "Crawl"):
-		tree.set("parameters/Locomotion/Crawl/blend_position", stance_blend)
+	var stance: Vector2 = tree.get_meta("stance_blend", Vector2.ZERO)
+	stance = stance.lerp(_stance_direction(anim, motion), weight)
+	if stance.length() < 0.005:
+		stance = Vector2.ZERO
+	tree.set_meta("stance_blend", stance)
+	for state in ["Crouch", "Crawl"]:
+		if _has_state(tree, state):
+			tree.set("parameters/Locomotion/%s/blend_position" % state, stance)
 
 
 static func _has_state(tree: AnimationTree, state: String) -> bool:
@@ -789,106 +812,132 @@ static func _has_state(tree: AnimationTree, state: String) -> bool:
 	return locomotion != null and locomotion.has_node(state)
 
 
-static func _fire_action(tree: AnimationTree, action: String, loop_action: bool = false) -> void:
+static func _drive_action(anim: AnimationPlayer, tree: AnimationTree, host: CharacterBody3D, action: String, loop_action: bool, moving: bool) -> void:
+	var last := str(tree.get_meta("last_action", ""))
+	# A repeated shot or swing keeps the same action name, but the host restarts its timer.
+	var left := 0.0
+	if host != null and host.get("_action_left") != null:
+		left = float(host.get("_action_left"))
+	var restarted := left > float(tree.get_meta("action_left", 0.0)) + 0.05
+	tree.set_meta("action_left", left)
+	tree.set_meta("last_action", action)
+	if action.is_empty():
+		if last == "attack":
+			_fire_action(tree, "recover", false, moving)
+		elif last in LOOPED_ACTIONS or last in ["interact", "craft"]:
+			_end_action(tree)
+		return
+	if action != last or (restarted and not action in LOOPED_ACTIONS):
+		_fire_action(tree, action, loop_action, moving)
+	elif loop_action:
+		var node := _action_node(tree, str(tree.get_meta("slot", "A")))
+		if node:
+			node.loop_mode = Animation.LOOP_LINEAR
+
+
+static func _fire_action(tree: AnimationTree, action: String, loop_action: bool, moving: bool) -> void:
 	var clip := action_clip(action)
-	if clip.is_empty():
+	var player := tree.get_node_or_null(tree.anim_player) as AnimationPlayer
+	if clip.is_empty() or player == null or not player.has_animation(clip):
 		return
+	var old := str(tree.get_meta("slot", "B"))
+	var slot := "A" if old == "B" else "B"
+	var node := _action_node(tree, slot)
+	var shot := (tree.tree_root as AnimationNodeBlendTree).get_node("Shot" + slot) as AnimationNodeOneShot
+	node.animation = clip
+	node.use_custom_timeline = true
+	node.stretch_time_scale = false
+	node.timeline_length = player.get_animation(clip).length
+	node.loop_mode = Animation.LOOP_LINEAR if loop_action else Animation.LOOP_NONE
+	shot.filter_enabled = action in UPPER_ACTIONS or (moving and action in UPPER_WHEN_MOVING)
+	tree.set("parameters/Shot%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_fade_slot(tree, old)
+	tree.set_meta("slot", slot)
+
+
+static func _end_action(tree: AnimationTree) -> void:
+	for slot in ACTION_SLOTS:
+		_fade_slot(tree, slot)
+
+
+static func _fade_slot(tree: AnimationTree, slot: String) -> void:
+	if bool(tree.get("parameters/Shot%s/active" % slot)):
+		tree.set("parameters/Shot%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+static func _action_node(tree: AnimationTree, slot: String) -> AnimationNodeAnimation:
 	var blend := tree.tree_root as AnimationNodeBlendTree
-	if blend == null:
-		return
-	var action_node := blend.get_node("Action") as AnimationNodeAnimation
-	if action_node == null:
-		return
-	if action_node.animation != clip:
-		action_node.animation = clip
-	var active := bool(tree.get("parameters/OneShot/active"))
-	var fired := str(tree.get_meta("fired_action", ""))
-	if active and fired == action:
-		return
-	if not loop_action and fired == action:
-		return
-	tree.set_meta("fired_action", action)
-	tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	return blend.get_node("Action" + slot) as AnimationNodeAnimation if blend else null
 
 
-static func _host_moving(anim: AnimationPlayer) -> bool:
-	return _host_stance_blend(anim, _tree(anim)).length() > 0.2
+## Closes the right hand around whatever it holds.
+static func _drive_grip(tree: AnimationTree, delta: float) -> void:
+	var held := str(tree.get_meta("held_id", ""))
+	if not held.is_empty():
+		var pose := (tree.tree_root as AnimationNodeBlendTree).get_node("GripPose") as AnimationNodeAnimation
+		var clip := CLIP_GRIP_GUN if held in FIREARMS else CLIP_GRIP_TOOL
+		if pose.animation != clip:
+			pose.animation = clip
+	var amount := move_toward(float(tree.get_meta("grip", 0.0)), 0.0 if held.is_empty() else 1.0, GRIP_RATE * delta)
+	tree.set_meta("grip", amount)
+	tree.set("parameters/Grip/blend_amount", amount)
 
 
-static func _planar_speed(anim: AnimationPlayer) -> float:
-	var body := _host_body(anim)
-	if body == null:
+static func _step_seconds(node: Node) -> float:
+	if not node.is_inside_tree():
 		return 0.0
-	var planar := Vector3(body.velocity.x, 0.0, body.velocity.z)
-	if planar.length() >= 0.15:
-		return planar.length()
-	var tree := _tree(anim)
-	if tree == null:
-		return planar.length()
-	var previous: Vector3 = tree.get_meta("last_pos", body.global_position)
-	var delta := body.global_position - previous
-	delta.y = 0.0
-	return delta.length() / maxf(body.get_physics_process_delta_time(), 0.001)
+	return node.get_physics_process_delta_time() if Engine.is_in_physics_frame() else node.get_process_delta_time()
 
 
-static func _stand_blend_from_speed(anim: AnimationPlayer, locomotion: int) -> float:
-	if locomotion == 0 or locomotion == 2:
+## Ground velocity. Remote characters have no velocity here, so theirs comes from how far they moved.
+static func _planar_motion(body: CharacterBody3D, tree: AnimationTree, delta: float) -> Vector3:
+	if body == null or not body.is_inside_tree():
+		return Vector3.ZERO
+	var last: Vector3 = tree.get_meta("last_pos", body.global_position)
+	tree.set_meta("last_pos", body.global_position)
+	var motion := body.velocity
+	motion.y = 0.0
+	if motion.length() < 0.15 and delta > 0.0:
+		motion = (body.global_position - last) / delta
+		motion.y = 0.0
+	# A teleport is not running.
+	return motion if motion.length() < 20.0 else Vector3.ZERO
+
+
+static func _gait_speed(locomotion: int, speed: float) -> float:
+	if not locomotion in [Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_SPRINT]:
 		return 0.0
-	var speed := _planar_speed(anim)
-	if speed < 0.2:
-		match locomotion:
-			4:
-				return 0.33
-			1:
-				return 0.66
-			3:
-				return 1.0
-			_:
-				return 0.0
-	if speed <= 3.6:
-		return clampf(speed / 3.6, 0.0, 1.0) * 0.33
-	if speed <= 5.8:
-		return 0.33 + (speed - 3.6) / 2.2 * 0.33
-	return clampf(0.66 + (speed - 5.8) / 3.8 * 0.34, 0.66, 1.0)
+	if speed >= 0.2:
+		return speed
+	match locomotion:
+		Movement.LOCO_WALK:
+			return Movement.WALK_SPEED
+		Movement.LOCO_JOG:
+			return Movement.JOG_SPEED
+	return Movement.SPRINT_SPEED
 
 
-static func _scale_locomotion(anim: AnimationPlayer, locomotion: int, blend: float) -> void:
-	if anim == null:
-		return
-	if locomotion in [0, 2] or blend <= 0.01:
-		anim.speed_scale = 1.0
-		return
-	var speed := _planar_speed(anim)
-	var reference := 5.8
-	if locomotion == 4:
-		reference = 3.6
-	elif locomotion == 3:
-		reference = 9.6
-	elif locomotion == 5:
-		reference = 2.5
-	elif locomotion == 6:
-		reference = 1.3
-	anim.speed_scale = clampf(speed / reference, 0.45, 1.2) if speed > 0.15 else 1.0
+## Turns a ground speed into a position between the idle, walk, jog and sprint clips.
+static func _gait_for_speed(speed: float) -> float:
+	for index in range(1, GAIT_SPEED.size()):
+		if speed <= GAIT_SPEED[index]:
+			return float(index) - 1.0 + (speed - GAIT_SPEED[index - 1]) / (GAIT_SPEED[index] - GAIT_SPEED[index - 1])
+	return float(GAIT_SPEED.size() - 1)
 
 
-static func _host_stance_blend(anim: AnimationPlayer, tree: AnimationTree) -> Vector2:
+static func _sample(values: Array, at: float) -> float:
+	var low := clampi(int(at), 0, values.size() - 1)
+	var high := mini(low + 1, values.size() - 1)
+	return lerpf(values[low], values[high], at - float(low))
+
+
+static func _stance_direction(anim: AnimationPlayer, motion: Vector3) -> Vector2:
 	var body := _host_body(anim)
-	if body == null:
-		return Vector2.ZERO
-	var planar := Vector3(body.velocity.x, 0.0, body.velocity.z)
-	if planar.length() < 0.15 and tree != null:
-		var previous: Vector3 = tree.get_meta("last_pos", body.global_position)
-		planar = body.global_position - previous
-		planar.y = 0.0
-		if tree != null:
-			tree.set_meta("last_pos", body.global_position)
-	elif tree != null:
-		tree.set_meta("last_pos", body.global_position)
-	if planar.length() < 0.02:
+	if body == null or motion.length() < 0.15:
 		return Vector2.ZERO
 	var visual := body.get_node_or_null("Visual") as Node3D
 	var basis := visual.global_transform.basis if visual else body.global_transform.basis
-	var local := basis.inverse() * planar.normalized()
+	var local := basis.inverse() * motion.normalized()
 	return Vector2(clampf(local.x, -1.0, 1.0), clampf(-local.z, -1.0, 1.0))
 
 
@@ -917,7 +966,7 @@ static func _holding_firearm(anim: AnimationPlayer) -> bool:
 	if host == null:
 		return false
 	var held := str(host.get("held_def"))
-	return held in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+	return held in FIREARMS
 
 
 static func _find_player(node: Node) -> AnimationPlayer:
@@ -967,8 +1016,8 @@ static func _gun_ends(points: PackedVector3Array, lo: Vector3, hi: Vector3, axis
 		elif point[axis] >= hi[axis] - length * 0.28:
 			high_max = maxf(high_max, point.y)
 			high_min = minf(high_min, point.y)
-	# The rear sight is the taller end. The muzzle is the other end.
-	var muzzle_at_high := high_max <= low_max
+	# These models carry one raised sight above the muzzle. The slanted handle is at the other end.
+	var muzzle_at_high := high_max >= low_max
 	if absf(high_max - low_max) < 0.004:
 		muzzle_at_high = (high_max - high_min) <= (low_max - low_min)
 	var rear_lo := lo[axis] if muzzle_at_high else hi[axis] - length * 0.42

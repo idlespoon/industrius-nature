@@ -322,9 +322,10 @@ func _make_icon() -> TextureRect:
 
 
 func _icon_for(def: ItemDef) -> Texture2D:
-	if def == null or IconRegistry == null:
+	var icons := get_node_or_null("/root/IconRegistry")
+	if def == null or icons == null:
 		return null
-	return ItemIconRenderer.display_texture(IconRegistry.texture_for_item(def))
+	return ItemIconRenderer.display_texture(icons.texture_for_item(def))
 
 
 func _size_grids(window_size: Vector2) -> void:
