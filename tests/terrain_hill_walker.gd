@@ -1,0 +1,103 @@
+extends SceneTree
+
+## Client used by run_terrain_hill_walk.gd. Joins like a normal client, then either walks the trail
+## with real movement input ("walk") or stands at spawn and records the walker ("watch").
+## Launch: --script res://tests/terrain_hill_walker.gd -- --client ... --result FILE, with
+## TERRAIN_HILL_ROLE and TERRAIN_HILL_REPORT set in the environment.
+
+const ROUTE: Array[Vector2] = [
+	Vector2(0, 24), Vector2(-2, 18), Vector2(-5, 11), Vector2(-7, 6), Vector2(-9, -1), Vector2(-9, -8),
+	Vector2(-8, -15), Vector2(-5, -22), Vector2(-1, -28), Vector2(5, -33), Vector2(11, -35),
+	Vector2(17, -35), Vector2(22, -32), Vector2(25, -28), Vector2(24.5, -23), Vector2(23, -20),
+]
+const TIME_LIMIT := 60.0
+
+var _role := OS.get_environment("TERRAIN_HILL_ROLE")
+var _report := OS.get_environment("TERRAIN_HILL_REPORT")
+var _leg := 0
+var _elapsed := 0.0
+var _seen := false
+var _last := Vector3.ZERO
+var _out := {"samples": 0, "min_gap": INF, "max_gap": -INF, "max_step": 0.0, "arrived": false, "peers": 0}
+
+
+func _initialize() -> void:
+	call_deferred("change_scene_to_file", "res://scenes/boot/boot.tscn")
+
+
+func _physics_process(delta: float) -> bool:
+	var world := current_scene
+	if world == null or world.get_node_or_null("Terrain3D") == null or world.get_node_or_null("Players") == null:
+		return false
+	var target := _find_player(world.get_node("Players"), _role == "walk")
+	if target == null:
+		return false
+	_out.peers = maxi(_out.peers, world.get_node("Players").get_child_count())
+	_elapsed += delta
+	if _elapsed < 1.5:
+		_last = target.global_position
+		return false
+	_measure(target)
+	if _role == "walk":
+		_steer(target)
+	if _elapsed > TIME_LIMIT and not _out.has("timeout"):
+		_out.timeout = true
+		_write()
+	return false
+
+
+func _find_player(players: Node, own: bool) -> CharacterBody3D:
+	for player in players.get_children():
+		if player.has_method("is_local_owner") and player.is_local_owner() == own:
+			return player
+	return null
+
+
+func _measure(target: CharacterBody3D) -> void:
+	var at := target.global_position
+	var gap := at.y - _ground_under(target)
+	_out.samples += 1
+	_out.min_gap = minf(_out.min_gap, gap)
+	if gap > _out.max_gap:
+		_out.max_gap = gap
+		_out.max_gap_at = "%.1f, %.1f" % [at.x, at.z]
+	_out.max_step = maxf(_out.max_step, at.distance_to(_last))
+	_last = at
+	_out.x = at.x
+	_out.y = at.y
+	_out.z = at.z
+	if _out.samples % 30 == 0:
+		_write()
+
+
+## Height of the solid ground straight below. Tries a nudged ray too, as one on a mesh edge can slip through.
+func _ground_under(target: CharacterBody3D) -> float:
+	for nudge in [Vector3.ZERO, Vector3(0.004, 0, 0.007)]:
+		var from: Vector3 = target.global_position + Vector3.UP * 1.5 + nudge
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0, 1, [target.get_rid()])
+		var hit := root.world_3d.direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			return hit.position.y
+	return -INF
+
+
+func _steer(player: CharacterBody3D) -> void:
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	if _leg < ROUTE.size() and here.distance_to(ROUTE[_leg]) < 1.2:
+		_leg += 1
+	if _leg >= ROUTE.size():
+		Input.action_release("move_forward")
+		if not _out.arrived:
+			_out.arrived = true
+			_out.seconds = _elapsed - 1.5
+			_write()
+		return
+	var way := ROUTE[_leg] - here
+	player.get_node("CameraRig").rotation.y = atan2(-way.x, -way.y)
+	Input.action_press("move_forward")
+
+
+func _write() -> void:
+	_out.leg = _leg
+	var file := FileAccess.open(_report, FileAccess.WRITE)
+	file.store_string(JSON.stringify(_out))

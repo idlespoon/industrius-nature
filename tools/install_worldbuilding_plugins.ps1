@@ -32,6 +32,8 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $cacheDir = Join-Path $projectRoot $manifest.cache_dir
 $addonsRoot = Join-Path $projectRoot $manifest.addons_root
 New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+# Keeps Godot from scanning the unpacked copies, which would register Terrain3D a second time and fail.
+New-Item -ItemType File -Force -Path (Join-Path $cacheDir ".gdignore") | Out-Null
 New-Item -ItemType Directory -Force -Path $addonsRoot | Out-Null
 
 $licenseRoot = Join-Path $projectRoot "docs\licenses\worldbuilding_plugins"

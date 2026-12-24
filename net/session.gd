@@ -441,6 +441,8 @@ static func _normalize_world_scene(value: String) -> String:
 			return "res://scenes/world/industrial_frontier.tscn"
 		"movement", "movement_stability":
 			return "res://scenes/development/movement_stability.tscn"
+		"hill", "terrain_hill", "terrain-hill":
+			return "res://scenes/development/terrain_hill.tscn"
 	if path.begins_with("res://") and path.ends_with(".tscn"):
 		return path
 	if path.ends_with(".tscn"):
