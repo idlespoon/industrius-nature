@@ -1,6 +1,6 @@
 # Abandoned research facility
 
-A test valley with one large building. The main lab is finished; the reception, control room and service area are a first layout.
+A test valley with one large building: reception, main lab, control room and service area. The locker in the control room and the workbench in the service area can be used.
 
 - **Play:** start the server and the clients with `--world facility`.
 - **Edit the building:** open `scenes/world/facility/research_facility.tscn`. Each room is a node made of 4 m kit pieces that can be moved or swapped. `Shell` is the concrete outside.

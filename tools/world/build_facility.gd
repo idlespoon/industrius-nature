@@ -217,7 +217,7 @@ func _build_room(building: Node3D, label: String) -> Node3D:
 	probe.blend_distance = 0.3
 	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	probe.ambient_color = Color(0.62, 0.72, 0.74)
-	probe.ambient_color_energy = 0.42
+	probe.ambient_color_energy = 0.52
 	room.add_child(probe)
 	return room
 
@@ -336,44 +336,209 @@ func _dress_lab(lab: Node3D) -> void:
 
 ## Grass that has seeded itself where the roof lets rain and light in.
 func _overgrow(lab: Node3D) -> void:
+	_grass_patch(lab, [[Vector3(-2.9, 0, -1.7), Vector2(2.6, 1.8), 48], [Vector3(5.2, 0, -3.3), Vector2(1.6, 0.9), 16]])
+
+
+## Patches are [middle, reach, number of short tufts]. Joined into one mesh, because MultiMesh contents
+## are lost when saving without a display.
+func _grass_patch(room: Node3D, patches: Array) -> void:
 	for kind in ["short", "tall"]:
 		var tuft := (load(world_dir + "/grass_%s.scn" % kind) as PackedScene).instantiate() as MeshInstance3D
-		# Joined into one mesh, because MultiMesh contents are lost when saving without a display.
 		var joined := SurfaceTool.new()
-		for patch in [[Vector2(-2.9, -1.7), Vector2(2.6, 1.8), 48], [Vector2(5.2, -3.3), Vector2(1.6, 0.9), 16]]:
+		for patch: Array in patches:
 			for _i in (patch[2] if kind == "short" else patch[2] / 3):
-				var out: Vector2 = patch[0] + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * patch[1]
+				var out: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * patch[1]
 				var turn := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.3))
-				joined.append_from(tuft.mesh, 0, Transform3D(turn, Vector3(out.x, 0, out.y)))
+				joined.append_from(tuft.mesh, 0, Transform3D(turn, patch[0] + Vector3(out.x, 0, out.y)))
 		joined.set_material(tuft.mesh.surface_get_material(0))
 		tuft.free()
 		var instance := MeshInstance3D.new()
 		instance.name = "Grass" + kind.capitalize()
 		instance.mesh = joined.commit()
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		lab.add_child(instance)
+		room.add_child(instance)
 
 
-## First layout only: enough to read what each room was for.
+# Furniture is assembled from boxes, in building coordinates.
+
+func _chair(make: Maker, at: Vector3, yaw: float, fallen := false) -> void:
+	var stand := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at)
+	if fallen:
+		stand = stand * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.27, 0.4))
+	make.box(Vector3(0, 0.47, 0), Vector3(0.5, 0.09, 0.5), "seat_worn", true, stand)
+	make.box(Vector3(0, 0.82, -0.23), Vector3(0.46, 0.55, 0.07), "seat_worn", true, stand)
+	make.box(Vector3(0, 0.24, 0), Vector3(0.07, 0.4, 0.07), "steel_worn", false, stand)
+	make.box(Vector3(0, 0.04, 0), Vector3(0.5, 0.05, 0.08), "steel_worn", false, stand)
+	make.box(Vector3(0, 0.04, 0), Vector3(0.08, 0.05, 0.5), "steel_worn", false, stand)
+
+
+## Desk monitor facing +Z before turning. A lit one shows text.
+func _monitor(make: Maker, at: Vector3, yaw: float, text := "") -> void:
+	var stand := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at)
+	make.box(Vector3(0, 0.02, 0), Vector3(0.3, 0.04, 0.2), "steel_worn", false, stand)
+	make.box(Vector3(0, 0.14, -0.02), Vector3(0.05, 0.22, 0.05), "steel_worn", false, stand)
+	make.box(Vector3(0, 0.42, 0), Vector3(0.74, 0.46, 0.06), "steel_worn", false, stand)
+	make.box(Vector3(0, 0.42, 0.032), Vector3(0.68, 0.4, 0.01), "steel" if text == "" else "screen_on", false, stand)
+	if text != "":
+		_text(make.node, text, stand * Transform3D(Basis.IDENTITY, Vector3(-0.31, 0.42, 0.04)), 0.0011, Color(0.4, 1.0, 0.6), false)
+
+
+func _text(parent: Node3D, text: String, at: Transform3D, pixel: float, color: Color, shaded := true) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 48
+	label.outline_size = 0
+	label.pixel_size = pixel
+	label.modulate = color
+	label.shaded = shaded
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.transform = at
+	parent.add_child(label)
+	label.name = "Text_%d" % label.get_index()
+
+
+func _papers(make: Maker, middle: Vector2, reach: float, count: int) -> void:
+	for i in count:
+		var out := middle + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * reach
+		make.box(Vector3.ZERO, Vector3(0.21, 0.004, 0.29), "paper", false, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(out.x, 0.006 + i * 0.0004, out.y)))
+
+
 func _dress_others(reception: Node3D, control: Node3D, service: Node3D) -> void:
+	_dress_reception(reception)
+	_dress_control(control)
+	_dress_service(service)
+
+
+func _dress_reception(room: Node3D) -> void:
 	var white := Color(0.82, 0.93, 1.0)
-	_kit(reception, "Prop_Light_Wide", Vector3(0, 4.95, 8.8), 90)
-	_light(reception, Vector3(0, 4.2, 8.8), white, 1.2, 8.0)
-	_kit(reception, "Prop_Computer", Vector3(-3.2, 0, 6.6), 40)
-	_kit(reception, "Prop_Crate3", Vector3(4.6, 0.5, 11.2), 15)
-	_kit(reception, "Prop_AccessPoint", Vector3(2.5, 0, 5.1), -90)
-	_kit(reception, "Decal_Authorized", Vector3(-3.6, 2.4, 4.86), 0, Vector3(90, 0, 0), false)
-	_kit(control, "Prop_Light_Wide", Vector3(14.8, 4.95, 0), 0)
-	_light(control, Vector3(14.8, 4.2, 0), white, 1.1, 7.0)
-	for z in [1.0, 2.0, 3.0]:
-		_kit(control, "Prop_Computer", Vector3(11.7, 0, z), 90)
-	_kit(control, "Prop_Chest", Vector3(17.6, 0, 2.6), -90)
-	_kit(service, "Prop_Fan_Big", Vector3(-14.8, 0, -9.4), 0)
-	_kit(service, "Column_Pipes", Vector3(-17.4, 0, -6.0), 0)
-	_kit(service, "Prop_Barrel_Large", Vector3(-12.0, 0, -0.9), 0)
-	_kit(service, "Prop_Barrel_Large", Vector3(-12.7, 0, -1.3), 40)
-	_kit(service, "Prop_Light_Floor", Vector3(-17.4, 0, -11.0), 40)
-	_light(service, Vector3(-16.6, 0.9, -10.2), Color(1.0, 0.3, 0.16), 2.0, 9.0)
+	var make := Maker.new("ReceptionFittings")
+	# L-shaped counter facing the way in.
+	make.box(Vector3(-3.0, 0.52, 8.6), Vector3(0.6, 1.04, 3.4), "panel_worn")
+	make.box(Vector3(-3.0, 1.09, 8.6), Vector3(0.84, 0.07, 3.6), "steel_worn")
+	make.box(Vector3(-2.69, 0.52, 8.6), Vector3(0.03, 0.14, 3.4), "seat_worn", false)
+	make.box(Vector3(-4.35, 0.4, 7.2), Vector3(2.1, 0.8, 0.6), "panel_worn")
+	make.box(Vector3(-4.35, 0.83, 7.2), Vector3(2.2, 0.06, 0.72), "steel_worn")
+	_monitor(make, Vector3(-4.2, 0.86, 7.15), 8.0, "VISITORS TODAY  0\nLAST ENTRY  DAY 41\nLOCKDOWN  LIFTED")
+	_monitor(make, Vector3(-3.05, 1.13, 9.6), -80.0)
+	_chair(make, Vector3(-4.3, 0, 8.3), 170.0)
+	# Waiting area: one row still stands, the other was thrown over.
+	for spec in [[Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(5.3, 0, 8.0)), 0], [Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(3.1, 0.3, 10.4)), 1]]:
+		make.box(Vector3(0, 0.42, 0), Vector3(2.3, 0.1, 0.52), "seat_worn", true, spec[0])
+		make.box(Vector3(0, 0.76, -0.24), Vector3(2.3, 0.5, 0.08), "seat_worn", true, spec[0])
+		for x in [-0.95, 0.95]:
+			make.box(Vector3(x, 0.2, 0), Vector3(0.08, 0.4, 0.46), "steel_worn", false, spec[0])
+	make.box(Vector3(4.95, 0.26, 5.75), Vector3(0.8, 0.52, 0.8), "panel_worn")
+	make.box(Vector3(4.95, 0.525, 5.75), Vector3(0.7, 0.02, 0.7), "steel_worn", false)
+	# Ceiling panel that has dropped on one side.
+	make.box(Vector3.ZERO, Vector3(1.9, 0.06, 1.9), "panel_worn", false, Transform3D(Basis(Vector3.BACK, 0.75), Vector3(3.7, 4.35, 7.4)))
+	_papers(make, Vector2(-1.5, 9.4), 1.9, 16)
+	make.sign_board("<  SERVICE     LABORATORY     CONTROL  >", Transform3D(Basis.IDENTITY, Vector3(0, 4.45, 5.25)), 6.6, 0.5)
+	make.box(Vector3(-2.4, 4.85, 5.25), Vector3(0.05, 0.4, 0.05), "steel_worn", false)
+	make.box(Vector3(2.4, 4.85, 5.25), Vector3(0.05, 0.4, 0.05), "steel_worn", false)
+	room.add_child(_save(make.finish(), BUILDING + "reception_fittings.scn").instantiate())
+	_grass_patch(room, [[Vector3(4.95, 0.5, 5.75), Vector2(0.28, 0.28), 8]])
+	_kit(room, "Prop_Light_Wide", Vector3(0, 4.95, 9.4), 90)
+	_light(room, Vector3(0, 4.2, 9.4), white, 1.5, 8.5)
+	_light(room, Vector3(-4.2, 1.5, 7.7), Color(0.35, 1.0, 0.6), 0.5, 2.6)
+	_kit(room, "Decal_Logo", Vector3(-5.96, 3.3, 8.8), 90, Vector3(90, 0, 0), false).scale = Vector3.ONE * 1.1
+	_kit(room, "Decal_Authorized", Vector3(3.6, 2.4, 4.86), 0, Vector3(90, 0, 0), false)
+	_kit(room, "Prop_AccessPoint", Vector3(2.5, 0, 5.1), -90)
+	for spec in [[Vector3(4.9, 0.5, 11.7), 6.0], [Vector3(3.8, 0.5, 12.0), -8.0], [Vector3(4.8, 1.5, 11.75), 24.0]]:
+		_kit(room, "Prop_Crate1", spec[0], spec[1])
+	_kit(room, "Prop_Barrel_Small", Vector3(-5.1, 0, 11.9), 30)
+	_kit(room, "Prop_Cable", Vector3(3.4, 0.02, 7.2), 150, Vector3.ZERO, false)
+
+
+func _dress_control(room: Node3D) -> void:
+	var make := Maker.new("ControlFittings")
+	# Desk under the window that looks into the lab.
+	make.box(Vector3(11.5, 0.38, 2.0), Vector3(0.7, 0.76, 3.6), "panel_worn")
+	make.box(Vector3(11.6, 0.79, 2.0), Vector3(1.0, 0.06, 3.8), "steel_worn")
+	_monitor(make, Vector3(11.45, 0.82, 0.9), 78.0, "TANK 1   STABLE\nTANK 2   LOW\nTANK 3   EMPTY\nTANK 4   STABLE\nTANK 5   NO SIGNAL")
+	_monitor(make, Vector3(11.45, 0.82, 2.0), 90.0)
+	_monitor(make, Vector3(11.45, 0.82, 3.1), 102.0, "ROOF SENSOR\n\n  FAULT")
+	for z in [0.9, 2.0, 3.1]:
+		make.box(Vector3(11.9, 0.835, z), Vector3(0.18, 0.02, 0.46), "steel", false)
+	_chair(make, Vector3(12.7, 0, 1.0), -80.0)
+	_chair(make, Vector3(12.9, 0, 2.9), 30.0, true)
+	# Computer racks along the back wall. The last one still blinks, one door hangs open.
+	for i in 5:
+		var z := -3.1 + i * 0.95
+		make.box(Vector3(18.2, 1.1, z), Vector3(0.9, 2.2, 0.86), "steel_worn")
+		make.box(Vector3(17.735, 1.1, z), Vector3(0.03, 2.06, 0.74), "steel", false)
+		for shelf in 7:
+			make.box(Vector3(17.715, 0.26 + shelf * 0.28, z), Vector3(0.02, 0.2, 0.66), "steel_worn", false)
+			if i in [0, 3] or shelf == 2 and i == 4:
+				for dot in 3:
+					make.box(Vector3(17.7, 0.3 + shelf * 0.28, z - 0.26 + dot * 0.07), Vector3(0.012, 0.025, 0.025), "led", false)
+	make.box(Vector3.ZERO, Vector3(0.03, 2.06, 0.74), "steel_worn", false, Transform3D(Basis(Vector3.UP, 0.9), Vector3(17.4, 1.1, -1.45)))
+	# Planning table with a lit top.
+	make.box(Vector3(15.3, 0.42, 1.9), Vector3(1.9, 0.84, 1.1), "panel_worn")
+	make.box(Vector3(15.3, 0.88, 1.9), Vector3(2.2, 0.08, 1.4), "steel_worn")
+	make.box(Vector3(15.3, 0.925, 1.9), Vector3(1.8, 0.01, 1.0), "screen_on", false)
+	# Floor plan of the station on the table, drawn from the real rooms.
+	for spec: Dictionary in ROOMS.values():
+		var size := Vector2(spec.cells) * CELL * 0.04
+		var corner: Vector2 = spec.from * 0.04 + Vector2(15.3, 1.9)
+		for line in [Rect2(0, 0, size.x, 0), Rect2(0, size.y, size.x, 0), Rect2(0, 0, 0, size.y), Rect2(size.x, 0, 0, size.y)]:
+			var middle: Vector2 = corner + line.position + line.size * 0.5
+			make.box(Vector3(middle.x, 0.932, middle.y), Vector3(line.size.x + 0.012, 0.006, line.size.y + 0.012), "led", false)
+	# Notes left on the wall board.
+	make.box(Vector3(14.8, 2.0, -3.9), Vector3(2.6, 1.3, 0.05), "paper", false)
+	make.box(Vector3(14.8, 1.33, -3.87), Vector3(2.7, 0.05, 0.12), "steel_worn", false)
+	_text(make.node, "DAY 41\nTANK 3 IS EMPTY.\nWE DID NOT EMPTY IT.", Transform3D(Basis.IDENTITY, Vector3(13.7, 2.05, -3.865)), 0.0042, Color(0.1, 0.1, 0.12))
+	_papers(make, Vector2(14.2, 0.2), 1.6, 12)
+	room.add_child(_save(make.finish(), BUILDING + "control_fittings.scn").instantiate())
+	_kit(room, "Prop_Light_Wide", Vector3(14.8, 4.95, 0), 0)
+	_light(room, Vector3(14.8, 4.2, 0), Color(0.82, 0.93, 1.0), 1.3, 7.5)
+	_light(room, Vector3(15.3, 1.6, 1.9), Color(0.35, 1.0, 0.6), 0.9, 3.4)
+	_light(room, Vector3(12.0, 1.5, 1.6), Color(0.35, 1.0, 0.6), 0.5, 2.6)
+	_kit(room, "Prop_Vent_Small", Vector3(17.2, 0, 3.0), 90, Vector3.ZERO, false)
+	_kit(room, "Prop_Cable", Vector3(16.9, 0.02, -1.0), 10, Vector3.ZERO, false)
+	_kit(room, "Prop_Crate1", Vector3(18.1, 0.5, 2.0), 4)
+
+
+func _dress_service(room: Node3D) -> void:
+	var make := Maker.new("ServiceFittings")
+	# Backup generator behind a rail, with its exhaust going out through the roof.
+	make.box(Vector3(-15.0, 0.12, -9.7), Vector3(4.4, 0.24, 2.4), "concrete_worn")
+	make.box(Vector3(-15.0, 1.05, -9.7), Vector3(3.8, 1.6, 1.7), "panel_worn")
+	make.box(Vector3(-15.0, 1.9, -9.7), Vector3(3.9, 0.12, 1.8), "steel_worn")
+	make.box(Vector3(-15.0, 0.5, -8.84), Vector3(3.8, 0.16, 0.04), "seat_worn", false)
+	for i in 7:
+		make.box(Vector3(-16.4 + i * 0.17, 1.2, -8.84), Vector3(0.07, 0.8, 0.05), "steel_worn", false)
+	make.box(Vector3(-13.9, 1.25, -8.83), Vector3(0.8, 0.7, 0.06), "steel_worn", false)
+	make.box(Vector3(-14.1, 1.4, -8.79), Vector3(0.12, 0.12, 0.03), "led", false)
+	# Shelves on the lab side.
+	for z in [-11.5, -9.0]:
+		for x in [-11.65, -11.05]:
+			make.box(Vector3(x, 1.1, z), Vector3(0.06, 2.2, 0.06), "steel_worn")
+	for y in [0.3, 1.0, 1.7]:
+		make.box(Vector3(-11.35, y, -10.25), Vector3(0.7, 0.05, 2.6), "steel_worn")
+	# Water that comes in from the roof.
+	for spec in [[Vector3(-17.0, 0.012, -7.0), Vector3(1.9, 0.004, 1.3), 0.3], [Vector3(-16.3, 0.014, -6.4), Vector3(1.2, 0.004, 1.1), 0.9]]:
+		make.box(Vector3.ZERO, spec[1], "puddle", false, Transform3D(Basis(Vector3.UP, spec[2]), spec[0]))
+	_papers(make, Vector2(-13.4, -1.8), 0.9, 5)
+	room.add_child(_save(make.finish(), BUILDING + "service_fittings.scn").instantiate())
+	_kit(room, "Prop_Pipe_Thick_Straight", Vector3(-16.4, 3.9, -9.9), 0, Vector3(90, 0, 0))
+	_kit(room, "Prop_Fan_Big", Vector3(-13.6, 2.95, -11.75), 0, Vector3(90, 0, 0)).scale = Vector3.ONE * 0.75
+	_kit(room, "Prop_Rail_4", Vector3(-12.95, 0, -7.7), 90)
+	for y in [2.7, 3.5]:
+		_kit(room, "Prop_Pipe_Thick_Straight", Vector3(-18.3, y, -10.0), 0)
+		_kit(room, "Prop_Pipe_Thick_Straight", Vector3(-18.3, y, -6.0), 0)
+	for x in [-16.8, -12.8]:
+		_kit(room, "Prop_Pipe_Medium_Straight", Vector3(x, 4.7, -4.4), 90)
+		_kit(room, "Prop_Pipe_Medium_Straight", Vector3(x, 4.7, -4.0), 90)
+	for spec in [["Prop_Barrel_Small", Vector3(-11.35, 0.33, -11.0), 0.0], ["Prop_Barrel_Small", Vector3(-11.35, 0.33, -10.4), 70.0], ["Prop_Barrel_Small", Vector3(-11.35, 1.03, -9.5), 20.0], ["Prop_Barrel_Large", Vector3(-12.0, 0, -0.9), 0.0], ["Prop_Barrel_Large", Vector3(-12.7, 0, -1.3), 40.0], ["Prop_Barrel_Large", Vector3(-11.7, 0, -1.7), 90.0], ["Prop_Crate3", Vector3(-18.0, 0.5, -11.2), 12.0]]:
+		_kit(room, spec[0], spec[1], spec[2])
+	_kit(room, "Prop_ItemHolder", Vector3(-11.35, 1.03, -10.7), -90, Vector3.ZERO, false)
+	_kit(room, "Decal_Warning", Vector3(-15.0, 1.6, -8.78), 0, Vector3(90, 0, 0), false).scale = Vector3.ONE * 0.6
+	_kit(room, "Decal_Arrows", Vector3(-15.4, 0.02, -2.0), 180, Vector3.ZERO, false).scale = Vector3.ONE * 1.5
+	_kit(room, "Prop_Cable", Vector3(-13.8, 0.02, -6.6), 60, Vector3.ZERO, false)
+	_kit(room, "Prop_Light_Floor", Vector3(-17.6, 0, -8.4), 60)
+	_light(room, Vector3(-17.0, 0.9, -8.0), Color(1.0, 0.3, 0.16), 2.0, 8.0)
+	_kit(room, "Prop_Light_Wide", Vector3(-15.0, 4.95, -2.4), 0)
+	_light(room, Vector3(-15.0, 4.2, -2.4), Color(1.0, 0.86, 0.66), 1.4, 7.0)
 
 
 # --- world -------------------------------------------------------------------------------------
@@ -425,3 +590,16 @@ func _build_scene_nodes() -> void:
 func _place_props() -> void:
 	_place_trees(64)
 	_place_landmarks()
+	# Interactive objects run code as soon as they are in the tree, so take the scene out first.
+	root.remove_child(_root)
+	for spec in [
+		["storage_container", "ResearchLocker", Vector3(16.4, 0, -3.35), 0.0, {"entity_id": "research_locker", "prompt_text": "Open research locker", "model_path": KIT + "Prop_Chest.gltf"}],
+		["production_station", "ServiceWorkbench", Vector3(-15.0, 0, -0.75), 180.0, {"entity_id": "service_workbench", "station_type": "workbench", "prompt_text": "Workbench"}],
+	]:
+		var node := (load("res://scenes/interact/%s.tscn" % spec[0]) as PackedScene).instantiate() as Node3D
+		node.name = spec[1]
+		node.position = SITE + spec[2]
+		node.rotation_degrees.y = spec[3]
+		for key: String in spec[4]:
+			node.set(key, spec[4][key])
+		_own(node, _root)

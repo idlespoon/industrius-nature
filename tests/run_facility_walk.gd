@@ -9,7 +9,7 @@ func _initialize() -> void:
 	port = "7844"
 	world_name = "facility"
 	scene_path = "res://scenes/world/facility.tscn"
-	standing = ["Trees", "Facility"]
+	standing = ["Trees", "Facility", "ResearchLocker", "ServiceWorkbench"]
 	checked = Rect2i(-54, -184, 110, 112)
 	end_height = -0.05
 	super()

@@ -55,6 +55,26 @@ func _initialize() -> void:
 	concrete.set_shader_parameter("dust", Color(0.2, 0.2, 0.15))
 	concrete.set_shader_parameter("grime", 0.95)
 	ResourceSaver.save(concrete, "res://world/materials/concrete_worn.tres")
+	# Plain painted surfaces for furniture, on the same shader.
+	for spec in [["panel_worn", Color(0.6, 0.6, 0.56), 0.6], ["steel_worn", Color(0.24, 0.25, 0.27), 0.5], ["paper", Color(0.72, 0.7, 0.62), 0.5], ["seat_worn", Color(0.34, 0.09, 0.07), 0.7]]:
+		var paint := ShaderMaterial.new()
+		paint.shader = load(KIT + "kit_worn.gdshader")
+		paint.set_shader_parameter("stain_noise", load(DIR + "stains.tres"))
+		paint.set_shader_parameter("tint", spec[1])
+		paint.set_shader_parameter("grime", spec[2])
+		ResourceSaver.save(paint, "res://world/materials/%s.tres" % spec[0])
+	for spec in [["screen_on", Color(0.02, 0.09, 0.06), Color(0.05, 0.3, 0.17)], ["led", Color(0.02, 0.05, 0.02), Color(0.2, 1.0, 0.4)]]:
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = spec[1]
+		glow.roughness = 0.2
+		glow.emission_enabled = true
+		glow.emission = spec[2]
+		ResourceSaver.save(glow, "res://world/materials/%s.tres" % spec[0])
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.03, 0.04, 0.04, 0.72)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.04
+	ResourceSaver.save(water, "res://world/materials/puddle.tres")
 	for label: String in DECALS:
 		_save(_decal(DECALS[label]), label)
 	var screen := _decal(Color(0.03, 0.04, 0.04))
