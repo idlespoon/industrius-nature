@@ -13,6 +13,8 @@ var standing: Array[String] = ["Trees", "Rocks", "Summit"]
 ## Ground covered by the grid of rays.
 var checked := Rect2i(-58, -58, 118, 118)
 var end_height := 8.0
+## Seconds the walk may take.
+var patience := 80
 
 var _pids: Array[int] = []
 var _failures := 0
@@ -40,7 +42,7 @@ func _run() -> void:
 		var watch := _client("watch", "hill_watcher")
 		await create_timer(1.0).timeout
 		var walk := _client("walk", "hill_walker")
-		for _i in 80:
+		for _i in patience:
 			await create_timer(1.0).timeout
 			var now := _json(walk)
 			if bool(now.get("arrived", false)) or now.has("timeout"):

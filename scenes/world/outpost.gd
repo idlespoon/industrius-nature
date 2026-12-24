@@ -21,8 +21,12 @@ func _ready() -> void:
 	super()
 
 
+func _loot() -> Array[Dictionary]:
+	return LOOT
+
+
 func _prepare_world() -> void:
-	for spec in LOOT:
+	for spec in _loot():
 		$ItemSpawner.spawn_item(str(spec.def_id), int(spec.qty), spec.at)
 	# After the first supplies, so that saved contents win.
 	Persist.load_world_into_scene(self)
