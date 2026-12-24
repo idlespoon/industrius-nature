@@ -1,17 +1,24 @@
 extends Node
 
-const WORLD := "res://scenes/world/test_range.tscn"
+const WORLD := "res://scenes/world/industrial_frontier.tscn"
 
 var _status: Label
 var _address: LineEdit
 var _port: LineEdit
 var _name: LineEdit
+var _tag: LineEdit
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
 var _preview: SubViewportContainer
 var _connect: Button
 var _waiting := false
+
+
+func _world_path() -> String:
+	if not Session.world_scene.is_empty():
+		return Session.world_scene
+	return WORLD
 
 
 func _ready() -> void:
@@ -21,7 +28,7 @@ func _ready() -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	Session.mode = Session.launch_mode(parsed, headless)
 	if Session.mode == "server":
-		get_tree().call_deferred("change_scene_to_file", WORLD)
+		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
 	if Session.mode == "menu":
 		Session.load_client_settings()
@@ -36,6 +43,7 @@ func _ready() -> void:
 		Session.last_fail_reason = ""
 	if Session.mode == "client":
 		_connect_once()
+	Session.restore_window()
 
 
 func _process(_delta: float) -> void:
@@ -95,7 +103,7 @@ func _build_ui(show_form: bool) -> void:
 		var hint := Label.new()
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size = Vector2(420, 0)
-		hint.text = "Enter the server address, port, and character name. The saved credential stays on this computer."
+		hint.text = "Enter the server address, port, username, and optional 4-digit number. The saved credential stays on this computer."
 		box.add_child(hint)
 		box.add_child(_label("Server address"))
 		_address = LineEdit.new()
@@ -119,10 +127,23 @@ func _build_ui(show_form: bool) -> void:
 		name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_col.add_theme_constant_override("separation", 4)
 		port_name.add_child(name_col)
-		name_col.add_child(_label("Character name"))
+		name_col.add_child(_label("Username"))
 		_name = LineEdit.new()
-		_name.text = Session.display_name
+		var saved_identity := Session.split_public_name(Session.display_name)
+		_name.text = str(saved_identity.get("username", Session.display_name))
 		name_col.add_child(_name)
+		var tag_col := VBoxContainer.new()
+		tag_col.custom_minimum_size = Vector2(92, 0)
+		tag_col.add_theme_constant_override("separation", 4)
+		port_name.add_child(tag_col)
+		tag_col.add_child(_label("Number"))
+		_tag = LineEdit.new()
+		_tag.placeholder_text = "7447"
+		_tag.max_length = 4
+		_tag.text = Session.discriminator
+		if _tag.text.is_empty() and str(saved_identity.get("discriminator", "")).length() == 4:
+			_tag.text = str(saved_identity.get("discriminator", ""))
+		tag_col.add_child(_tag)
 		var look := HBoxContainer.new()
 		look.add_theme_constant_override("separation", 8)
 		box.add_child(look)
@@ -222,10 +243,19 @@ func _prepare_client_identity(parsed: Dictionary) -> void:
 	Session.playtest_join = true
 	Session.load_client_settings()
 	if not cli_name.is_empty():
-		Session.display_name = cli_name
+		var split := Session.split_public_name(cli_name)
+		Session.display_name = str(split.get("username", cli_name))
+		if str(split.get("discriminator", "")).length() == 4:
+			Session.discriminator = str(split.get("discriminator", ""))
+	var cli_tag := str(parsed.get("discriminator", "")).strip_edges()
+	if not cli_tag.is_empty():
+		Session.discriminator = cli_tag
 	var name_problem := Session.validate_display_name(Session.display_name)
 	if not name_problem.is_empty():
 		Session.last_fail_reason = name_problem
+	var tag_problem := Session.validate_discriminator(Session.discriminator, true)
+	if Session.last_fail_reason.is_empty() and not tag_problem.is_empty():
+		Session.last_fail_reason = tag_problem
 
 
 func _on_connect_pressed() -> void:
@@ -237,13 +267,26 @@ func _on_connect_pressed() -> void:
 	if not port_problem.is_empty():
 		_status.text = port_problem
 		return
-	var name_problem := Session.validate_display_name(_name.text)
+	var typed := Session.split_public_name(_name.text)
+	var username := str(typed.get("username", _name.text)).strip_edges()
+	var tag := _tag.text.strip_edges() if _tag else ""
+	if tag.is_empty() and str(typed.get("discriminator", "")).length() == 4:
+		tag = str(typed.get("discriminator", ""))
+	_name.text = username
+	if _tag:
+		_tag.text = tag
+	var name_problem := Session.validate_display_name(username)
 	if not name_problem.is_empty():
 		_status.text = name_problem
 		return
+	var tag_problem := Session.validate_discriminator(tag, true)
+	if not tag_problem.is_empty():
+		_status.text = tag_problem
+		return
 	Session.address = _address.text.strip_edges()
 	Session.port = int(_port.text.strip_edges())
-	Session.display_name = _name.text.strip_edges()
+	Session.display_name = username
+	Session.discriminator = tag
 	if _model:
 		Session.model_id = str(_model.get_item_metadata(_model.selected))
 	if _skin:
@@ -264,6 +307,10 @@ func _connect_once() -> void:
 		if not name_problem.is_empty():
 			_on_failed(name_problem)
 			return
+		var tag_problem := Session.validate_discriminator(Session.discriminator, true)
+		if not tag_problem.is_empty():
+			_on_failed(tag_problem)
+			return
 		var credential_problem := Session.validate_credential(Session.credential)
 		if not credential_problem.is_empty():
 			_on_failed(credential_problem)
@@ -282,7 +329,7 @@ func _on_connected() -> void:
 	_waiting = false
 	if _status:
 		_status.text = "Connected. Joining..."
-	get_tree().call_deferred("change_scene_to_file", WORLD)
+	get_tree().call_deferred("change_scene_to_file", _world_path())
 
 
 func _refresh_hair_and_preview() -> void:

@@ -25,7 +25,11 @@ var _held_item: ItemInstance
 var _feedback: Label
 var _missing_count := 0
 var _progress: ProgressBar
+var _progress_label: Label
+var _queue_now: Label
+var _queue_wait: Label
 var _help: Button
+var _controls_label: Label
 
 
 func _ready() -> void:
@@ -101,8 +105,9 @@ func _refresh_station() -> void:
 		station.output_inventory.width,
 		station.output_inventory.height,
 	]
-	_queue_label.text = _queue_text(station)
-	_update_progress(station)
+	if _controls_label:
+		_controls_label.text = "[Shift+Click] Transfer stack    [Ctrl+Click] Transfer one    [Click] Pick up, then click a cell"
+	_refresh_queue_view(station)
 
 
 func _refresh_project() -> void:
@@ -121,8 +126,17 @@ func _refresh_project() -> void:
 	var state := "complete" if bool(project.completed) else "waiting for 1 industrial generator"
 	_status.text = "Status: %s\nContributions: %s\nShift+click the generator to deliver it." % [state, str(project.contributions)]
 	_capacity_label.text = "Project slots %d/%d" % [project.inventory.items.size(), project.inventory.width * project.inventory.height]
+	if _controls_label:
+		_controls_label.text = "[Shift+Click] Deliver generator"
 	_clear_recipes()
-	_queue_label.text = ""
+	if _queue_label:
+		_queue_label.text = ""
+	if _queue_now:
+		_queue_now.text = ""
+	if _queue_wait:
+		_queue_wait.text = ""
+	if _progress_label:
+		_progress_label.text = ""
 	if _progress:
 		_progress.value = 0
 
@@ -167,6 +181,9 @@ func _recipe_matches(recipe: Dictionary, needle: String) -> bool:
 
 
 func _recipe_ready(station: Node, recipe: Dictionary) -> bool:
+	var owner_player := get_parent()
+	if owner_player != null and owner_player.has_method("free_actions_active") and bool(owner_player.free_actions_active()):
+		return true
 	for entry in recipe.get("inputs", []):
 		if station.input_inventory.count_def(str(entry.get("def_id", ""))) < int(entry.get("qty", 0)):
 			return false
@@ -240,8 +257,9 @@ func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: b
 	UiTheme.apply_button(craft)
 	craft.pressed.connect(func() -> void: _start_recipe(recipe_id))
 	header.add_child(craft)
-	var ingredients := HBoxContainer.new()
-	ingredients.add_theme_constant_override("separation", 6)
+	var ingredients := HFlowContainer.new()
+	ingredients.add_theme_constant_override("h_separation", 8)
+	ingredients.add_theme_constant_override("v_separation", 2)
 	column.add_child(ingredients)
 	for entry in recipe.get("inputs", []):
 		ingredients.add_child(_ingredient_block(station, entry))
@@ -254,14 +272,12 @@ func _ingredient_block(station: Node, entry: Dictionary) -> Control:
 	var have: int = station.input_inventory.count_def(def_id)
 	var missing := maxi(0, need - have)
 	var def: ItemDef = Items.catalog().get_def(def_id)
-	var block := VBoxContainer.new()
-	block.custom_minimum_size = Vector2(72, 0)
-	block.tooltip_text = def.display_name if def else def_id
-	block.add_child(_icon_rect(def, 28))
+	var block := HBoxContainer.new()
+	block.tooltip_text = "%s  have %d  need %d  missing %d" % [def.display_name if def else def_id, have, need, missing]
+	block.add_child(_icon_rect(def, 22))
 	var label := Label.new()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = "Have %d\nNeed %d\nMissing %d" % [have, need, missing]
-	UiTheme.apply_label(label, 10, UiTheme.TEXT if missing == 0 else Color(0.92, 0.72, 0.32, 1))
+	label.text = "%d/%d" % [have, need]
+	UiTheme.apply_label(label, 11, UiTheme.TEXT if missing == 0 else Color(0.92, 0.72, 0.32, 1))
 	block.add_child(label)
 	return block
 
@@ -278,22 +294,100 @@ func _icon_rect(def: ItemDef, size: int) -> TextureRect:
 
 
 func _queue_text(station: Node) -> String:
-	if station.queue.is_empty():
-		return "Queue: idle"
-	var now := Production.now() if Production else Time.get_unix_time_from_system()
-	var lines: PackedStringArray = ["Queue"]
-	var index := 0
-	for job in station.queue:
-		index += 1
-		var progress := 0.0
-		var duration := maxf(0.1, float(job.get("duration_sec", 1.0)))
-		var status := str(job.get("status", ""))
-		if status == "running" or status == "blocked":
-			progress = clampf((now - float(job.get("started_unix", now))) / duration, 0.0, 1.0)
-		var recipe: Dictionary = RecipeRegistry.get_recipe(str(job.get("recipe_id", "")))
-		var title := _recipe_title(recipe) if not recipe.is_empty() else str(job.get("recipe_id", ""))
-		lines.append("%d. %s  %s  %d%%" % [index, title, status, int(progress * 100.0)])
-	return "\n".join(lines)
+	var summary := _queue_summary(station)
+	if str(summary.get("state", "")) == "idle":
+		return "Queue idle"
+	return "%s  %d%%  %.1fs left  %s" % [
+		str(summary.get("title", "")),
+		int(summary.get("percent", 0)),
+		float(summary.get("remaining", 0.0)),
+		str(summary.get("waiting_text", "")),
+	]
+
+
+func _queue_summary(station: Node) -> Dictionary:
+	if station == null or station.queue.is_empty():
+		return {"state": "idle", "title": "", "percent": 0, "remaining": 0.0, "waiting": 0, "waiting_text": "Queue idle"}
+	var now := _production_now()
+	var job: Dictionary = station.queue[0]
+	var timing := _job_timing(job, now)
+	var recipe: Dictionary = RecipeRegistry.get_recipe(str(job.get("recipe_id", "")))
+	var title := _recipe_title(recipe) if not recipe.is_empty() else str(job.get("recipe_id", "Recipe"))
+	var waiting := maxi(0, station.queue.size() - 1)
+	var waiting_sec := 0.0
+	for i in range(1, station.queue.size()):
+		waiting_sec += maxf(0.1, float(station.queue[i].get("duration_sec", 1.0)))
+	var status := str(job.get("status", ""))
+	var state := "Crafting"
+	if status == "blocked":
+		state = "Output full"
+	var waiting_text := "No jobs waiting"
+	if waiting > 0:
+		waiting_text = "%d waiting  %.0fs" % [waiting, waiting_sec]
+	return {
+		"state": state,
+		"title": title,
+		"percent": int(round(float(timing.progress) * 100.0)),
+		"remaining": float(timing.remaining),
+		"waiting": waiting,
+		"waiting_text": waiting_text,
+		"queue_remaining": float(timing.remaining) + waiting_sec,
+	}
+
+
+func _job_timing(job: Dictionary, now: float) -> Dictionary:
+	var duration := maxf(0.1, float(job.get("duration_sec", 1.0)))
+	var started := float(job.get("started_unix", 0.0))
+	var completes := float(job.get("completes_unix", 0.0))
+	if completes <= 0.0 and started > 0.0:
+		completes = started + duration
+	var status := str(job.get("status", ""))
+	if status != "running" and status != "blocked":
+		return {"progress": 0.0, "remaining": duration}
+	if status == "blocked":
+		return {"progress": 1.0, "remaining": 0.0}
+	var remaining := duration
+	if completes > 0.0:
+		remaining = maxf(0.0, completes - now)
+	elif started > 0.0:
+		remaining = maxf(0.0, duration - (now - started))
+	var progress := clampf(1.0 - (remaining / duration), 0.0, 1.0)
+	return {"progress": progress, "remaining": remaining}
+
+
+func _production_now() -> float:
+	var production := get_node_or_null("/root/Production")
+	if production != null and production.has_method("now"):
+		return float(production.now())
+	return float(Time.get_unix_time_from_system())
+
+
+func _refresh_queue_view(station: Node) -> void:
+	var summary := _queue_summary(station)
+	if _queue_label:
+		_queue_label.text = _queue_text(station)
+	if str(summary.get("state", "")) == "idle":
+		if _queue_now:
+			_queue_now.text = "Queue idle"
+		if _queue_wait:
+			_queue_wait.text = "Start a recipe to craft."
+		if _progress_label:
+			_progress_label.text = "Idle"
+		if _progress:
+			_progress.value = 0
+		return
+	if _queue_now:
+		_queue_now.text = "%s  %s" % [str(summary.get("state", "Crafting")), str(summary.get("title", ""))]
+	if _queue_wait:
+		_queue_wait.text = "%s    Queue time %.1fs" % [str(summary.get("waiting_text", "")), float(summary.get("queue_remaining", 0.0))]
+	if _progress_label:
+		_progress_label.text = "%s  %d%%  %.1fs left" % [
+			str(summary.get("title", "")),
+			int(summary.get("percent", 0)),
+			float(summary.get("remaining", 0.0)),
+		]
+	if _progress:
+		_progress.value = float(summary.get("percent", 0))
 
 
 func _bind(wrap: Control, grid: InventoryGrid, _bin: String) -> void:
@@ -314,7 +408,7 @@ func _start_recipe(recipe_id: String) -> void:
 
 func _on_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, _alt: bool, bin: String) -> void:
 	if shift or ctrl:
-		_quick(bin, uid)
+		_quick(bin, uid, 1 if ctrl and not shift else -1)
 		return
 	if _held_uid.is_empty():
 		if uid.is_empty():
@@ -339,6 +433,12 @@ func _on_released(x: int, y: int, _uid: String, bin: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("inventory_sort"):
+		var owner_player := get_parent()
+		if owner_player != null and owner_player.has_method("_on_sort_requested"):
+			owner_player._on_sort_requested()
+		get_viewport().set_input_as_handled()
+		return
 	if not visible or _held_uid.is_empty():
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
@@ -390,7 +490,7 @@ func _drop_project(bin: String, _request_id: String) -> void:
 	_clear_hold()
 
 
-func _quick(bin: String, uid: String) -> void:
+func _quick(bin: String, uid: String, quantity: int = -1) -> void:
 	if uid.is_empty():
 		return
 	if not _project_path.is_empty():
@@ -403,9 +503,9 @@ func _quick(bin: String, uid: String) -> void:
 		return
 	var request_id := _tx()
 	if bin == "bag":
-		station.request_deposit.rpc_id(1, uid, -1, -1, -1, request_id)
+		station.request_deposit.rpc_id(1, uid, -1, -1, quantity, request_id)
 	else:
-		station.request_take.rpc_id(1, bin, uid, -1, -1, -1, request_id)
+		station.request_take.rpc_id(1, bin, uid, -1, -1, quantity, request_id)
 
 
 func _item_in(bin: String, uid: String) -> ItemInstance:
@@ -523,7 +623,7 @@ func _fit_root(root: Control) -> void:
 	var window := root.get_node_or_null("Window") as Control
 	if window == null:
 		return
-	UiTheme.place_window(window, view, Vector2(1180, 760), Vector2(700, 460), 0.5)
+	UiTheme.place_window(window, view, Vector2(1680, 980), Vector2(760, 500), 0.5)
 
 
 func _build() -> void:
@@ -561,7 +661,7 @@ func _build() -> void:
 	header.add_child(_title)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "Click an item, then a destination cell.\nShift-click quick-transfers.\nTab or Esc closes."
+	_help.tooltip_text = "Click an item, then a destination cell.\nShift+Click transfers the whole stack.\nCtrl+Click transfers one item.\nTab or Esc closes."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -576,16 +676,24 @@ func _build() -> void:
 	_capacity_label = Label.new()
 	UiTheme.apply_label(_capacity_label, 11, UiTheme.MUTED)
 	outer.add_child(_capacity_label)
+	_controls_label = Label.new()
+	_controls_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_controls_label.text = "Shift+Click stack   Ctrl+Click one   Z sort"
+	UiTheme.apply_label(_controls_label, 12, UiTheme.TEXT)
+	outer.add_child(_controls_label)
 	_feedback = Label.new()
 	_feedback.visible = false
 	UiTheme.apply_label(_feedback, 12, UiTheme.ACCENT)
 	outer.add_child(_feedback)
+	_progress_label = Label.new()
+	UiTheme.apply_label(_progress_label, 12, UiTheme.ACCENT)
+	outer.add_child(_progress_label)
 	_progress = ProgressBar.new()
 	_progress.min_value = 0
 	_progress.max_value = 100
 	_progress.value = 0
 	_progress.show_percentage = false
-	_progress.custom_minimum_size = Vector2(0, 8)
+	_progress.custom_minimum_size = Vector2(0, 14)
 	UiTheme.apply_progress(_progress)
 	outer.add_child(_progress)
 	_columns = HBoxContainer.new()
@@ -618,17 +726,31 @@ func _build() -> void:
 	_filter.add_theme_font_size_override("font_size", 12)
 	_filter.text_changed.connect(func(_text: String) -> void: refresh(_player_inventory))
 	recipe_col.add_child(_filter)
+	var queue_panel := PanelContainer.new()
+	queue_panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	recipe_col.add_child(queue_panel)
+	var queue_box := VBoxContainer.new()
+	queue_box.add_theme_constant_override("separation", 2)
+	queue_panel.add_child(queue_box)
+	_queue_now = Label.new()
+	_queue_now.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_queue_now, 13, UiTheme.TEXT)
+	queue_box.add_child(_queue_now)
+	_queue_wait = Label.new()
+	_queue_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_queue_wait, 12, UiTheme.MUTED)
+	queue_box.add_child(_queue_wait)
+	_queue_label = Label.new()
+	_queue_label.visible = false
+	queue_box.add_child(_queue_label)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.clip_contents = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	recipe_col.add_child(scroll)
 	_recipe_box = VBoxContainer.new()
 	_recipe_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_recipe_box)
-	_queue_label = Label.new()
-	_queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UiTheme.apply_label(_queue_label, 11, UiTheme.MUTED)
-	recipe_col.add_child(_queue_label)
 	_columns.add_child(_player_view)
 	_columns.add_child(station_col)
 	_columns.add_child(recipe_col)
@@ -644,20 +766,16 @@ func _request_close() -> void:
 		close()
 
 
+func _process(_delta: float) -> void:
+	if not visible or _station_path.is_empty():
+		return
+	var station := get_node_or_null(_station_path)
+	if station != null:
+		_refresh_queue_view(station)
+
+
 func _update_progress(station: Node) -> void:
-	if _progress == null:
-		return
-	if station.queue.is_empty():
-		_progress.value = 0
-		return
-	var job: Dictionary = station.queue[0]
-	var duration := maxf(0.1, float(job.get("duration_sec", 1.0)))
-	var now := Production.now() if Production else Time.get_unix_time_from_system()
-	var status := str(job.get("status", ""))
-	if status == "running" or status == "blocked":
-		_progress.value = clampf((now - float(job.get("started_unix", now))) / duration, 0.0, 1.0) * 100.0
-	else:
-		_progress.value = 0
+	_refresh_queue_view(station)
 
 
 func _make_grid(label_text: String, bin: String) -> Control:

@@ -3,6 +3,7 @@ extends RefCounted
 ## Shared inventory icon layout. Footprint size stays independent of artwork size.
 
 const PADDING := 3.0
+const PADDING_MIN := 2.0
 const QUANTITY_FONT_MIN := 10
 const QUANTITY_FONT_MAX := 13
 
@@ -14,8 +15,14 @@ static func footprint_rect(origin: Vector2, footprint: Vector2i, cell_size: int)
 	return Rect2(origin, Vector2(footprint.x * cell_size - 1, footprint.y * cell_size - 1))
 
 
+static func icon_padding(rect: Rect2) -> float:
+	var span := minf(rect.size.x, rect.size.y)
+	return clampf(span * 0.08, PADDING_MIN, PADDING)
+
+
 static func icon_box(rect: Rect2) -> Rect2:
-	return Rect2(rect.position + Vector2(PADDING, PADDING), rect.size - Vector2(PADDING * 2.0, PADDING * 2.0))
+	var pad := icon_padding(rect)
+	return Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0))
 
 
 static func content_rect(tex: Texture2D) -> Rect2:

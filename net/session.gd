@@ -27,6 +27,7 @@ var report_path := ""
 var character_id := ""
 var dev_token := ""
 var display_name := ""
+var discriminator := ""
 var model_id := "regular_male"
 var skin_id := "dark"
 var hair_id := "none"
@@ -43,6 +44,8 @@ var address_explicit := false
 var port_explicit := false
 var name_explicit := false
 var persist_dir := ""
+## Optional world scene override (e.g. worldbuilding prototype). Empty keeps boot default.
+var world_scene := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
 var fullscreen := false
@@ -51,6 +54,11 @@ var sfx_volume := 0.5
 var music_volume := 0.2
 var ambience_volume := 0.13
 var mouse_sensitivity := 1.0
+var quest_autohide := false
+var _window_remembered := false
+var _window_mode := DisplayServer.WINDOW_MODE_WINDOWED
+var _window_size := Vector2i(1280, 720)
+var _window_position := Vector2i.ZERO
 var ui_capture_dir := ""
 var last_claim_ok := false
 var last_claim_reason := ""
@@ -92,13 +100,16 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"character": "",
 		"dev_token": "",
 		"persist_dir": "",
+		"world": "",
 		"autosave_sec": 30.0,
 		"ui_scale": 1.0,
 		"ui_capture": "",
 		"display_name": "",
+		"discriminator": "",
 		"profile": "",
 		"allow_dev_auth": false,
 		"dev_cheats": false,
+		"no_dev_cheats": false,
 		"protocol": BuildInfo.PROTOCOL,
 		"stay": false,
 	}
@@ -112,6 +123,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.allow_dev_auth = true
 			"--dev-cheats":
 				parsed.dev_cheats = true
+			"--no-dev-cheats":
+				parsed.no_dev_cheats = true
 			"--stay":
 				parsed.stay = true
 			"--client":
@@ -144,7 +157,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				if index >= args.size():
 					break
 				parsed.ui_capture = str(args[index]).strip_edges()
-			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--autosave-sec", "--name", "--profile", "--protocol":
+			"--address", "--port", "--result", "--window-x", "--window-y", "--character", "--dev-token", "--persist-dir", "--world", "--autosave-sec", "--name", "--profile", "--protocol":
 				index += 1
 				if index >= args.size():
 					break
@@ -169,11 +182,15 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 						parsed.dev_token = value.strip_edges()
 					"--persist-dir":
 						parsed.persist_dir = value.strip_edges()
+					"--world":
+						parsed.world = value.strip_edges()
 					"--autosave-sec":
 						parsed.autosave_sec = maxf(5.0, float(value))
 					"--name":
 						parsed.display_name = value.strip_edges()
 						parsed.name_explicit = true
+					"--tag":
+						parsed.discriminator = value.strip_edges()
 					"--profile":
 						parsed.profile = _clean_profile(value)
 					"--protocol":
@@ -208,12 +225,13 @@ func apply(parsed: Dictionary) -> void:
 	display_name = character_id
 	playtest_join = false
 	persist_dir = str(parsed.get("persist_dir", ""))
+	world_scene = _normalize_world_scene(str(parsed.get("world", "")))
 	autosave_sec = float(parsed.get("autosave_sec", 30.0))
 	ui_scale = clampf(float(parsed.get("ui_scale", 1.0)), 0.75, 1.5)
 	ui_capture_dir = str(parsed.get("ui_capture", ""))
 	client_profile = _clean_profile(str(parsed.get("profile", "")))
 	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
-	dev_cheats = cheats_allowed_for(bool(parsed.get("dev_cheats", false)), allow_dev_auth, OS.has_feature("template"))
+	dev_cheats = playtest_cheats_enabled(parsed, allow_dev_auth, OS.has_feature("template"), OS.has_feature("dedicated_server"))
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
 	address_explicit = bool(parsed.get("address_explicit", false))
@@ -221,7 +239,13 @@ func apply(parsed: Dictionary) -> void:
 	name_explicit = bool(parsed.get("name_explicit", false))
 	var cli_name := str(parsed.get("display_name", "")).strip_edges()
 	if not cli_name.is_empty():
-		display_name = cli_name
+		var split := split_public_name(cli_name)
+		display_name = str(split.get("username", cli_name))
+		if str(split.get("discriminator", "")).length() == 4:
+			discriminator = str(split.get("discriminator", ""))
+	var cli_tag := str(parsed.get("discriminator", "")).strip_edges()
+	if not cli_tag.is_empty():
+		discriminator = cli_tag
 
 
 func _ready() -> void:
@@ -261,7 +285,13 @@ func _ready() -> void:
 	_bind_key("build_permission", KEY_P)
 	_bind_key("build_lock", KEY_L)
 	_bind_key("debug_overlay", KEY_F3)
+	_bind_key("quests", KEY_J)
+	_bind_key("skills", KEY_K)
+	_bind_key("class_menu", KEY_N)
+	_bind_key("craft_menu", KEY_I)
+	_bind_key("pickup_object", KEY_F)
 	_bind_key("dev_cheat", KEY_F9)
+	_bind_key("settlement_menu", KEY_O)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -277,6 +307,7 @@ func start_server() -> Error:
 	multiplayer.multiplayer_peer = _peer
 	print("Server listening on UDP port %d (all interfaces)" % port)
 	print("Build %s protocol %d" % [BuildInfo.VERSION, BuildInfo.PROTOCOL])
+	print("Free build and craft hotkey %s" % ("enabled" if dev_cheats else "disabled"))
 	return OK
 
 
@@ -309,22 +340,21 @@ static func validate_address(value: String) -> String:
 
 
 static func cheats_allowed_for(dev_flag: bool, allow_auth: bool, template_build: bool) -> bool:
-	return dev_flag and allow_auth and not template_build
+	return dev_flag and (allow_auth or template_build)
+
+
+static func playtest_cheats_enabled(parsed: Dictionary, allow_auth: bool, template_build: bool, dedicated_server: bool) -> bool:
+	if bool(parsed.get("no_dev_cheats", false)):
+		return false
+	if bool(parsed.get("dev_cheats", false)):
+		return cheats_allowed_for(true, allow_auth, template_build)
+	return dedicated_server or bool(parsed.get("server", false))
 
 
 func cheat_sender_allowed(peer_id: int) -> bool:
-	if not dev_cheats or OS.has_feature("template"):
+	if not dev_cheats:
 		return false
-	if peer_id <= 1:
-		return false
-	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-	if enet == null:
-		return false
-	var packet := enet.get_peer(peer_id)
-	if packet == null:
-		return false
-	var remote := str(packet.get_remote_address())
-	return remote == "127.0.0.1" or remote == "::1" or remote.begins_with("127.")
+	return peer_id > 1
 
 
 static func validate_display_name(value: String) -> String:
@@ -337,6 +367,39 @@ static func validate_display_name(value: String) -> String:
 		if not ok:
 			return "Character name can use letters, numbers, spaces, hyphen, and underscore."
 	return ""
+
+
+static func validate_discriminator(value: String, allow_empty: bool = true) -> String:
+	var tag := value.strip_edges()
+	if tag.is_empty():
+		return "" if allow_empty else "Enter a 4-digit player number."
+	if tag.length() != 4:
+		return "Player number must be 4 digits."
+	for i in tag.length():
+		var ch := tag.unicode_at(i)
+		if ch < 48 or ch > 57:
+			return "Player number must be 4 digits."
+	return ""
+
+
+static func split_public_name(value: String) -> Dictionary:
+	var text := value.strip_edges()
+	var marker := text.rfind(" #")
+	if marker > 0 and text.length() - marker == 6:
+		var tag := text.substr(marker + 2, 4)
+		if validate_discriminator(tag, false).is_empty():
+			return {"username": text.substr(0, marker).strip_edges(), "discriminator": tag}
+	return {"username": text, "discriminator": ""}
+
+
+static func public_name(username: String, tag: String) -> String:
+	var clean := username.strip_edges()
+	var number := tag.strip_edges()
+	if clean.is_empty():
+		return ""
+	if number.length() == 4:
+		return "%s #%s" % [clean, number]
+	return clean
 
 
 static func validate_port_text(value: String) -> String:
@@ -365,6 +428,26 @@ static func _clean_profile(value: String) -> String:
 	return out.substr(0, 24)
 
 
+static func _normalize_world_scene(value: String) -> String:
+	var path := value.strip_edges()
+	if path.is_empty():
+		return ""
+	match path:
+		"worldbuilding", "worldbuilding_test", "wb":
+			return "res://scenes/development/worldbuilding_test.tscn"
+		"test_range", "test-range":
+			return "res://scenes/world/test_range.tscn"
+		"frontier", "industrial_frontier", "industrial-frontier":
+			return "res://scenes/world/industrial_frontier.tscn"
+		"movement", "movement_stability":
+			return "res://scenes/development/movement_stability.tscn"
+	if path.begins_with("res://") and path.ends_with(".tscn"):
+		return path
+	if path.ends_with(".tscn"):
+		return "res://%s" % path.trim_prefix("res://")
+	return ""
+
+
 static func validate_credential(value: String) -> String:
 	var token := value.strip_edges()
 	if token.is_empty():
@@ -390,6 +473,12 @@ func load_client_settings() -> void:
 		port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
 	if not name_explicit:
 		display_name = str(cfg.get_value("client", "display_name", display_name))
+		discriminator = str(cfg.get_value("client", "discriminator", discriminator))
+		var saved := split_public_name(display_name)
+		if str(saved.get("discriminator", "")).length() == 4:
+			display_name = str(saved.get("username", display_name))
+			if discriminator.is_empty():
+				discriminator = str(saved.get("discriminator", ""))
 	model_id = str(cfg.get_value("client", "model_id", model_id))
 	skin_id = str(cfg.get_value("client", "skin_id", skin_id))
 	hair_id = str(cfg.get_value("client", "hair_id", hair_id))
@@ -402,6 +491,7 @@ func load_client_settings() -> void:
 	music_volume = clampf(float(cfg.get_value("client", "music_volume", music_volume)), 0.0, 1.0)
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
+	quest_autohide = bool(cfg.get_value("client", "quest_autohide", quest_autohide))
 	apply_display_settings()
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("apply_volumes"):
@@ -409,11 +499,17 @@ func load_client_settings() -> void:
 
 
 func save_client_settings() -> void:
+	var saved_name := split_public_name(display_name)
+	if str(saved_name.get("discriminator", "")).length() == 4:
+		display_name = str(saved_name.get("username", display_name))
+		if discriminator.is_empty():
+			discriminator = str(saved_name.get("discriminator", ""))
 	var cfg := ConfigFile.new()
 	cfg.load(settings_path())
 	cfg.set_value("client", "address", address)
 	cfg.set_value("client", "port", port)
 	cfg.set_value("client", "display_name", display_name)
+	cfg.set_value("client", "discriminator", discriminator)
 	cfg.set_value("client", "model_id", model_id)
 	cfg.set_value("client", "skin_id", skin_id)
 	cfg.set_value("client", "hair_id", hair_id)
@@ -426,17 +522,44 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "music_volume", music_volume)
 	cfg.set_value("client", "ambience_volume", ambience_volume)
 	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("client", "quest_autohide", quest_autohide)
 	cfg.save(settings_path())
 
 
 func apply_display_settings() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var mode := DisplayServer.window_get_mode()
+	var is_fullscreen := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen and not is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not fullscreen and is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree:
 		tree.root.content_scale_factor = ui_scale
+
+
+func remember_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_window_mode = DisplayServer.window_get_mode()
+	_window_size = DisplayServer.window_get_size()
+	_window_position = DisplayServer.window_get_position()
+	_window_remembered = true
+
+
+func restore_window() -> void:
+	if DisplayServer.get_name() == "headless" or not _window_remembered:
+		return
+	_window_remembered = false
+	DisplayServer.window_set_mode(_window_mode)
+	if _window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_size(_window_size)
+		DisplayServer.window_set_position(_window_position)
+	elif _window_mode == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		DisplayServer.window_set_position(_window_position)
 
 
 func clear_local_identity() -> void:
@@ -496,6 +619,7 @@ func _on_server_disconnected() -> void:
 	if not report_path.is_empty():
 		get_tree().quit(1)
 	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
+		remember_window()
 		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 
 

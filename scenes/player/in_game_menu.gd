@@ -71,6 +71,7 @@ func _ready() -> void:
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiTheme.apply_scroll(_scroll)
 	shell.add_child(_scroll)
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -92,6 +93,12 @@ func _ready() -> void:
 	UiTheme.apply_button(resume)
 	resume.pressed.connect(close)
 	footer.add_child(resume)
+	var disconnect := Button.new()
+	disconnect.text = "Disconnect"
+	disconnect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_button(disconnect)
+	disconnect.pressed.connect(_disconnect)
+	footer.add_child(disconnect)
 	var quit := Button.new()
 	quit.text = "Quit"
 	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -114,6 +121,15 @@ func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> v
 	open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _disconnect() -> void:
+	var session := _session()
+	if session != null and session.has_method("remember_window"):
+		session.remember_window()
+	if session != null and session.has_method("cancel_connection"):
+		session.cancel_connection()
+	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 
 
 func close() -> void:
@@ -148,6 +164,7 @@ func _build_character_page() -> VBoxContainer:
 	box.add_child(_label("Character model"))
 	_model = OptionButton.new()
 	_model.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_dropdown(_model)
 	for model_id in CharacterCatalog.model_ids():
 		_model.add_item(str(CharacterCatalog.MODEL_LABELS[model_id]))
 		_model.set_item_metadata(_model.item_count - 1, model_id)
@@ -156,6 +173,7 @@ func _build_character_page() -> VBoxContainer:
 	box.add_child(_label("Skin tone"))
 	_skin = OptionButton.new()
 	_skin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_dropdown(_skin)
 	for tone_id in CharacterCatalog.TONES:
 		_skin.add_item(str(CharacterCatalog.TONES[tone_id]))
 		_skin.set_item_metadata(_skin.item_count - 1, tone_id)
@@ -164,6 +182,7 @@ func _build_character_page() -> VBoxContainer:
 	box.add_child(_label("Hair"))
 	_hair = OptionButton.new()
 	_hair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_dropdown(_hair)
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	box.add_child(_hair)
 	_preview = CharacterPreviewScript.new()
@@ -284,7 +303,13 @@ func _build_controls_page() -> VBoxContainer:
 		"X  Split selected stack",
 		"Q  Drop one selected item",
 		"Shift+Q  Drop the selected stack",
-		"F  Transfer selected item while a container is open",
+		"F  Transfer selected item while a container is open, or pick up a placed object",
+		"I  Inventory crafting",
+		"J  Quests",
+		"O  Settlement management and privacy",
+		"1-9  Dialogue choices",
+		"K  Skills",
+		"N  Class",
 		"Shift+LMB  Transfer while a container is open",
 		"Right-click  Place one from the held stack",
 		"Shift+Right-click  Split by quantity",
@@ -297,6 +322,7 @@ func _build_controls_page() -> VBoxContainer:
 		"Alt  Free cursor",
 		"Esc  Menu",
 		"F3  Debug overlay",
+		"F9  Free build and free craft",
 	]
 	for line in lines:
 		var label := Label.new()

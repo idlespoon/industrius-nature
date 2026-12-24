@@ -90,6 +90,61 @@ func _register_defaults() -> void:
 		"icon_id": "item.ration_pack",
 	}))
 	_register(ItemDef.from_dict({
+		"id": "storage_crate_kit",
+		"display_name": "Storage Crate Kit",
+		"category": "placeable",
+		"width": 2,
+		"height": 2,
+		"weight": 2.0,
+		"max_stack": 1,
+		"color": [0.42, 0.3, 0.18, 1.0],
+		"icon_id": "item.wood",
+	}))
+	_register(ItemDef.from_dict({
+		"id": "storage_container_kit",
+		"display_name": "Storage Container Kit",
+		"category": "placeable",
+		"width": 3,
+		"height": 2,
+		"weight": 4.0,
+		"max_stack": 1,
+		"color": [0.28, 0.42, 0.38, 1.0],
+		"icon_id": "item.iron_plate",
+	}))
+	_register(ItemDef.from_dict({
+		"id": "workbench_kit",
+		"display_name": "Workbench Kit",
+		"category": "placeable",
+		"width": 3,
+		"height": 2,
+		"weight": 3.0,
+		"max_stack": 1,
+		"color": [0.5, 0.36, 0.2, 1.0],
+		"icon_id": "item.wood_plank",
+	}))
+	_register(ItemDef.from_dict({
+		"id": "furnace_kit",
+		"display_name": "Furnace Kit",
+		"category": "placeable",
+		"width": 3,
+		"height": 3,
+		"weight": 5.0,
+		"max_stack": 1,
+		"color": [0.35, 0.28, 0.24, 1.0],
+		"icon_id": "item.stone_brick",
+	}))
+	_register(ItemDef.from_dict({
+		"id": "fabricator_kit",
+		"display_name": "Fabricator Kit",
+		"category": "placeable",
+		"width": 3,
+		"height": 3,
+		"weight": 6.0,
+		"max_stack": 1,
+		"color": [0.32, 0.38, 0.42, 1.0],
+		"icon_id": "item.machine_frame",
+	}))
+	_register(ItemDef.from_dict({
 		"id": "wrench",
 		"display_name": "Wrench",
 		"category": "tool",

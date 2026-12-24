@@ -22,18 +22,41 @@ func get_loot(id: String) -> LootTable:
 	return loot_tables.get(id) as LootTable
 
 
+const MAX_LEVEL := 20
+
+
+func xp_span(level: int) -> int:
+	if level < 1 or level >= MAX_LEVEL:
+		return 0
+	return int(round(45.0 * pow(float(level), 1.75))) + 30
+
+
 func xp_to_reach(level: int) -> int:
 	if level <= 1:
 		return 0
-	var idx := mini(level - 1, xp_table.size() - 1)
-	return xp_table[idx]
+	var capped := mini(level, MAX_LEVEL)
+	# xp_table[0] is the experience that finishes level 1, which is the cost of reaching level 2.
+	var idx := capped - 2
+	if idx < 0 or xp_table.is_empty():
+		return 0
+	return xp_table[mini(idx, xp_table.size() - 1)]
+
+
+func xp_into_level(level: int, xp: int) -> int:
+	return maxi(0, xp - xp_to_reach(level))
+
+
+func xp_need_for_level(level: int) -> int:
+	if level >= MAX_LEVEL:
+		return maxi(1, xp_span(MAX_LEVEL - 1))
+	return maxi(1, xp_span(level))
 
 
 func _build_xp_table() -> void:
 	xp_table.clear()
 	var total := 0
-	for level in range(1, 11):
-		total += 40 + level * 25
+	for level in range(1, MAX_LEVEL + 1):
+		total += xp_span(level)
 		xp_table.append(total)
 
 

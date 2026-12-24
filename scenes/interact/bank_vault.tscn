@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3 uid="uid://cindustriusvault"]
+
+[ext_resource type="Script" path="res://scenes/interact/bank_vault.gd" id="1_vault"]
+
+[node name="BankVault" type="Node3D"]
+script = ExtResource("1_vault")
+prompt_text = "Open bank vault"
+max_range = 3.2

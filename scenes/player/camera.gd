@@ -44,3 +44,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func yaw() -> float:
 	return rotation.y
+
+
+func set_side_frame(enabled: bool) -> void:
+	var camera := get_node_or_null("SpringArm3D/Camera3D") as Camera3D
+	if camera == null:
+		return
+	camera.h_offset = 2.9 if enabled else 0.0

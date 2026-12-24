@@ -31,7 +31,7 @@ Write-Host "Server console exports every few seconds to:"
 Write-Host $serverLog
 $persist = Join-Path $project "tests\results\persist_play"
 Write-Host "Persist dir: $persist"
-Start-Godot @("--headless", "--path", $project, "--", "--server", "--persist-dir", $persist, "--autosave-sec", "15")
+Start-Godot @("--headless", "--path", $project, "--", "--server", "--dev-cheats", "--persist-dir", $persist, "--autosave-sec", "15")
 Start-Sleep -Seconds 2
 Start-Godot @("--path", $project, "--", "--client", "--character", "alpha", "--dev-token", "dev-alpha", "--window-x", "40", "--window-y", "40")
 Start-Godot @("--path", $project, "--", "--client", "--character", "bravo", "--dev-token", "dev-bravo", "--window-x", "720", "--window-y", "40")

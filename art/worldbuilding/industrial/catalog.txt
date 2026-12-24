@@ -1,0 +1,6 @@
+res://art/props/factory/machine.glb
+res://art/props/factory/machine-fortified.glb
+res://art/props/factory/machine-window.glb
+res://art/world/industrial/shipping-container-a.glb
+res://art/props/factory/cog-a.glb
+res://art/props/survival/barrel.glb

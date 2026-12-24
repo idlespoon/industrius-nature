@@ -5,6 +5,8 @@ const Movement = preload("res://net/movement.gd")
 const SessionScript = preload("res://net/session.gd")
 const CollisionShapes = preload("res://game/collision_shapes.gd")
 const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
+const ConstructionRules = preload("res://game/construction_rules.gd")
+const AnimationRegistry = preload("res://game/animation_registry.gd")
 
 var _failures := 0
 
@@ -99,7 +101,9 @@ func _test_cheat_authorization() -> void:
 	_check(not SessionScript.cheats_allowed_for(false, true, false), "development cheats stay disabled by default")
 	_check(SessionScript.cheats_allowed_for(true, true, false), "an explicit local development flag can authorize cheats")
 	_check(not SessionScript.cheats_allowed_for(true, false, false), "cheats stay off without development authentication")
-	_check(not SessionScript.cheats_allowed_for(true, true, true), "release client builds reject development cheats")
+	_check(SessionScript.playtest_cheats_enabled({"server": false, "dev_cheats": false, "no_dev_cheats": false}, true, true, true), "a dedicated playtest server enables the free build hotkey by default")
+	_check(not SessionScript.playtest_cheats_enabled({"server": true, "dev_cheats": false, "no_dev_cheats": true}, true, true, true), "no-dev-cheats keeps the playtest hotkey off")
+	_check(SessionScript.cheats_allowed_for(true, false, true), "an explicit playtest flag authorizes cheats on exported builds")
 	var session := root.get_node_or_null("Session")
 	_check(session != null and not bool(session.get("dev_cheats")), "this process did not enable development cheats")
 	var parsed: Dictionary = SessionScript.parse_args(PackedStringArray(["--server"]))
@@ -336,6 +340,20 @@ func _test_wildlife_facing() -> void:
 			_check(head.global_position.z < tail.global_position.z, "dog head points along Godot forward")
 		_check(is_equal_approx(body.rotation.y, -PI * 0.5), "dog mesh is rotated from -X onto -Z")
 	host.free()
+	var bag := InventoryGrid.new()
+	bag.setup(4, 4, "rotate_bag")
+	var pick: ItemInstance = Items.catalog().make_instance("primitive_pickaxe", 1)
+	_check(bag.place(pick, 2, 0), "pickaxe placed against the right edge")
+	_check(bag.try_rotate(pick.uid), "blocked in-place rotation relocates the pickaxe")
+	_check(bag.get_item(pick.uid).rotated, "relocated pickaxe keeps the rotated flag")
+	var corner := ConstructionRules.snap_pose(
+		root.get_node("BuildingRegistry").get_def("workbench_install"),
+		Vector3(0.95, 0.25, 0.95),
+		0.0,
+		[{"role": "foundation", "position": Vector3(0, 0.125, 0), "yaw": 0, "size": Vector3(2, 0.25, 2)}]
+	)
+	_check(is_equal_approx(corner.position.x, 0.0) and is_equal_approx(corner.position.z, 0.0), "workbench snaps to a foundation from the pad corner")
+	_check(not AnimationRegistry.should_loop("interaction.mine") and not AnimationRegistry.should_loop("interaction.chop"), "gather action clips do not loop forever")
 
 
 func _test_equipment_follow() -> void:
@@ -360,6 +378,11 @@ func _test_equipment_follow() -> void:
 	var info: Dictionary = CharacterVisual._grip_info(points, false, false, true)
 	var grip: Vector3 = held.global_transform * (info.grip as Vector3)
 	_check(grip.distance_to(hand.origin) < 0.12, "axe grip stays near the right hand")
+	var tip: Vector3 = held.global_transform * (info.tip as Vector3)
+	var arm: Vector3 = CharacterVisual.arm_axis(skeleton)
+	_check(absf(rad_to_deg((tip - grip).normalized().angle_to(arm)) - 90.0) < 4.0, "axe stays 90 degrees off the right arm")
+	var sole_min := CharacterVisual.mesh_min_y(player)
+	_check(sole_min >= player.global_position.y - 0.01 and sole_min <= player.global_position.y + 0.04, "standing soles meet the walk surface")
 	world.free()
 	await process_frame
 

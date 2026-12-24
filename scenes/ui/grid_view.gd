@@ -9,6 +9,7 @@ signal cell_hovered(x: int, y: int, uid: String)
 
 var grid: InventoryGrid
 var cell_size := 32
+var lock_cell := 0
 var selected_uid := ""
 var held_uid := ""
 var held_item: ItemInstance
@@ -54,6 +55,13 @@ func _notification(what: int) -> void:
 
 func _fit_cell() -> void:
 	if grid == null:
+		return
+	if lock_cell > 0:
+		cell_size = lock_cell
+		var locked := Vector2(grid.width * cell_size + 2, grid.height * cell_size + 2)
+		if custom_minimum_size != locked:
+			custom_minimum_size = locked
+		size = locked
 		return
 	var fit_x := int(size.x / maxf(1.0, float(grid.width)))
 	var fit_y := int(size.y / maxf(1.0, float(grid.height)))

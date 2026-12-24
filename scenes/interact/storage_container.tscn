@@ -11,8 +11,8 @@ size = Vector3(1.1, 0.9, 0.8)
 [node name="StorageContainer" type="Node3D"]
 script = ExtResource("1_storage")
 prompt_text = "Open supply crate"
-grid_width = 5
-grid_height = 4
+grid_width = 10
+grid_height = 6
 
 [node name="Body" type="StaticBody3D" parent="."]
 collision_layer = 5

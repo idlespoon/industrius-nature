@@ -17,6 +17,13 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 @export var harvest_total := 0.0
 
 const HARVEST_SECONDS := 2.4
+const BANK_WIDTH := 8
+const BANK_HEIGHT := 48
+const FOOT_SOLE_DROP := 0.06
+## Local prediction is kept unless the delayed server pose exceeds these errors.
+const IDLE_CORRECT_M := 0.06
+const MOVE_CORRECT_M := 0.90
+const REMOTE_INTERP := 16.0
 
 var owner_peer_id := 0
 var character_id := ""
@@ -35,6 +42,23 @@ var _jump_latch := 0.0
 var _action_clip := ""
 var _action_left := 0.0
 var _predicted := Vector3.ZERO
+var _predicted_yaw := 0.0
+var _have_prediction := false
+var _diag_corr_count := 0
+var _diag_corr_dist := 0.0
+var _diag_pred_err := 0.0
+var _diag_snap_interval := 0.0
+var _diag_snap_jitter := 0.0
+var _diag_last_snap_msec := 0
+var _diag_last_server := Vector3.ZERO
+var _diag_visual_disp := 0.0
+var _remote_from := Vector3.ZERO
+var _remote_to := Vector3.ZERO
+var _remote_shown := Vector3.ZERO
+var _remote_t := 1.0
+var _remote_have := false
+var _last_replicated := Vector3.ZERO
+var _soles_stance := -99
 var _shown_model := ""
 var _shown_skin := ""
 var _shown_hair := ""
@@ -64,6 +88,9 @@ var trade_offer: Array[String] = []
 var equipped_uid := ""
 var level := 1
 var xp := 0
+var class_id := "survivor"
+var skill_ranks := {}
+var bank := InventoryGrid.new()
 var strength := 1
 var endurance := 1
 var magazine := 0
@@ -76,6 +103,7 @@ var _ui: Node
 var _open_production_path := NodePath()
 var _prod_opened := false
 var _open_container_path := NodePath()
+var _bank_open := false
 var _trading := false
 var _seen_tx := {}
 var ui_capture_active := false
@@ -88,12 +116,23 @@ var _respawn_at := Vector3.ZERO
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
+const QuestRewardScript = preload("res://scenes/ui/quest_reward.gd")
 const TradePanelScript = preload("res://scenes/ui/trade_panel.gd")
 const HudScript = preload("res://scenes/ui/hud.gd")
 const ProductionPanelScript = preload("res://scenes/ui/production_panel.gd")
 const UiControllerScript = preload("res://scenes/ui/ui_controller.gd")
 const BuildModeScript = preload("res://scenes/build/build_mode.gd")
+const SystemsPanelScript = preload("res://scenes/ui/systems_panel.gd")
+const DialoguePanelScript = preload("res://scenes/ui/dialogue_panel.gd")
+const QuestTrackerScript = preload("res://scenes/ui/quest_tracker.gd")
+const ConstructionRules = preload("res://game/construction_rules.gd")
 var _build: Node
+var _systems: CanvasLayer
+var _dialogue: CanvasLayer
+var _quest_tracker: CanvasLayer
+var _quest_reward: CanvasLayer
+var _quest_sig := ""
+var _quest_seen_msec := 0
 var _build_seq := 0
 var _settlement_label: Label
 var _chat: CanvasLayer
@@ -112,13 +151,16 @@ func is_local_owner() -> bool:
 
 func _ready() -> void:
 	add_to_group("player")
-	floor_snap_length = 0.2
+	$Visual.position.y = 0.0
+	process_priority = 100
+	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(45.0)
 	_self_from = global_position
 	_respawn_at = global_position
 	if character_id.is_empty():
 		character_id = "peer_%d" % owner_peer_id
 	inventory.setup(8, 10, "player_%s" % character_id)
+	bank.setup(BANK_WIDTH, BANK_HEIGHT, "bank_%s" % character_id)
 	_health = Health.new()
 	_health.name = "Health"
 	add_child(_health)
@@ -157,12 +199,14 @@ func _ready() -> void:
 			request_appearance.rpc_id(1, model_id, skin_id, hair_id)
 		if not Session.ui_capture_dir.is_empty():
 			call_deferred("_start_ui_capture")
+		call_deferred("_request_outpost_reward")
 	elif skin_id == "adventurer" or skin_id.is_empty():
 		skin_id = CharacterCatalog.default_skin_for_peer(owner_peer_id)
 		_rebuild_visual()
 
 
 func _physics_process(delta: float) -> void:
+	_keep_local_pose()
 	_elapsed += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = maxf(0.0, _action_left - delta)
@@ -179,6 +223,9 @@ func _physics_process(delta: float) -> void:
 			sync_action.rpc("")
 	if multiplayer.is_server() and harvest_left <= 0.0:
 		_interrupt_ordinary_action()
+	if harvest_left <= 0.0 and _action_clip in ["chop", "mine", "harvest"]:
+		_action_clip = ""
+		_action_left = 0.0
 	if harvest_left <= 0.0 and _action_left <= 0.0:
 		if multiplayer.is_server() and not _action_clip.is_empty():
 			_finish_pending_action()
@@ -198,11 +245,13 @@ func _physics_process(delta: float) -> void:
 			_applied_stance = stance
 			_apply_stance_shape()
 			move_and_slide()
+			_try_step_up()
 			$Visual.rotation.y = _yaw
 			locomotion = int(result.locomotion)
 		return
 	if is_local_owner():
 		_send_local_input(delta)
+		_interrupt_inventory_motion()
 		_predict_local(delta)
 		if Session.drive:
 			_drive_probe()
@@ -229,9 +278,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	_keep_local_pose()
+	_smooth_remote(_delta)
 	if is_local_owner():
 		_net_accum += _delta
-		if _net_accum >= 1.0:
+		var refresh := 0.25 if _debug_overlay else 1.0
+		if _net_accum >= refresh:
 			_net_accum = 0.0
 			_refresh_net_label()
 	if is_local_owner() and not Session.drive and not Session.watch:
@@ -240,18 +292,34 @@ func _process(_delta: float) -> void:
 		if _ui != null:
 			ui_open = bool(_ui.is_blocking())
 		if _hud:
-			_hud.visible = not ui_open
+			var gathering := harvest_left > 0.0
+			if ui_open and gathering and _hud.has_method("set_gather_overlay"):
+				_hud.visible = true
+				_hud.set_gather_overlay(true)
+			else:
+				if _hud.has_method("set_gather_overlay"):
+					_hud.set_gather_overlay(false)
+				_hud.visible = not ui_open
+		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
+		var gather_view := bag_open and harvest_left > 0.0
+		if _inv_ui != null and _inv_ui.has_method("set_side_view"):
+			_inv_ui.set_side_view(gather_view)
+		if has_node("CameraRig") and $CameraRig.has_method("set_side_frame"):
+			$CameraRig.set_side_frame(gather_view)
 		if _hint_layer:
 			_hint_layer.visible = not ui_open
 		_set_nameplates_visible(true)
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
-		if chatting or menu_open:
+		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open:
 			ui_open = true
+		if dialogue_open:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if not ui_open and _chat != null and Input.is_action_just_pressed("chat"):
 			_chat.toggle()
 			ui_open = true
-		if Input.is_action_just_pressed("dev_cheat") and not OS.has_feature("template"):
+		if Input.is_action_just_pressed("dev_cheat"):
 			request_dev_cheat.rpc_id(1)
 		if Input.is_action_just_pressed("debug_overlay"):
 			_debug_overlay = not _debug_overlay
@@ -289,7 +357,9 @@ func _process(_delta: float) -> void:
 					_equip_from_hotbar(i)
 		if not ui_open and not building:
 			_handle_structure_keys()
+			_handle_system_keys()
 		_refresh_settlement_label()
+		_refresh_quest_tracker()
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
 		_rebuild_visual()
 	if _shown_name != display_name:
@@ -303,6 +373,9 @@ func _process(_delta: float) -> void:
 		return
 	var looping := harvest_left > 0.0 and _action_clip in ["chop", "mine", "harvest"]
 	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, looping)
+	if _soles_stance != _stance:
+		CharacterVisual.align_soles(self)
+		_soles_stance = _stance
 	if is_local_owner() and _hud and _hud.has_method("set_harvest_progress"):
 		var progress := 0.0
 		if harvest_total > 0.0 and harvest_left > 0.0:
@@ -499,15 +572,15 @@ func _finish_probe(line: String) -> void:
 
 func _update_focus() -> void:
 	_focus = _ray_interactable()
-	if _prompt == null:
-		return
 	if _stance_message_left > 0.0:
 		return
 	if _focus != null and _focus.can_reach(global_position):
-		_prompt.text = "[E] %s" % str(_focus.get("prompt_text"))
-		_prompt.visible = true
+		var prompt := "[E] %s" % str(_focus.get("prompt_text"))
+		if _pickup_piece() != null:
+			prompt += "    [F] Pick up"
+		_show_prompt(prompt)
 	else:
-		_prompt.visible = false
+		_show_prompt("")
 		_focus = null
 
 
@@ -552,9 +625,24 @@ func _ray_interactable() -> Node3D:
 	var node := hit.collider as Node
 	while node != null:
 		if node.is_in_group("interactable"):
-			return node as Node3D
+			return _prefer_door(node as Node3D)
 		node = node.get_parent()
 	return null
+
+
+func _prefer_door(node: Node3D) -> Node3D:
+	if node == null or str(node.get("role")) != "doorway":
+		return node
+	var best: Node3D = null
+	var best_d := 0.8
+	for piece in get_tree().get_nodes_in_group("building"):
+		if str(piece.get("role")) != "door":
+			continue
+		var dist: float = piece.global_position.distance_to(node.global_position)
+		if dist < best_d:
+			best_d = dist
+			best = piece
+	return best if best != null else node
 
 
 func _refresh_net_label() -> void:
@@ -569,10 +657,16 @@ func _refresh_net_label() -> void:
 		if packet_peer != null:
 			rtt = packet_peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
 			loss = packet_peer.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS)
-	if rtt < 0.0:
-		_net_label.text = "FPS %d" % fps
-	else:
-		_net_label.text = "FPS %d  RTT %.0f ms  loss %.1f%%" % [fps, rtt, loss]
+	var frame_ms := 1000.0 / maxf(1.0, float(fps))
+	var lines := "FPS %d  frame %.1f ms" % [fps, frame_ms]
+	if rtt >= 0.0:
+		lines += "  RTT %.0f ms  loss %.1f%%" % [rtt, loss]
+	lines += "\npred %.3f m  corr %d  last %.3f m" % [_diag_pred_err, _diag_corr_count, _diag_corr_dist]
+	lines += "\nsnap %.0f ms  jitter %.0f ms  sole y %.3f" % [_diag_snap_interval * 1000.0, _diag_snap_jitter * 1000.0, _diag_visual_disp]
+	if multiplayer.is_server():
+		lines += "\nserver sim (authority)"
+	_net_label.text = lines
+	_net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _apply_debug_overlay() -> void:
@@ -609,14 +703,11 @@ func _add_hint() -> void:
 	layer.add_child(_settlement_label)
 	layer.add_child(label)
 	_net_label = Label.new()
-	_net_label.position = Vector2(12, 86)
+	_net_label.position = Vector2(12, 72)
+	_net_label.size = Vector2(640, 72)
 	_net_label.text = "Net --"
 	_net_label.visible = false
 	layer.add_child(_net_label)
-	_prompt = Label.new()
-	_prompt.position = Vector2(12, 66)
-	_prompt.visible = false
-	layer.add_child(_prompt)
 	add_child(layer)
 	_hint_layer = layer
 
@@ -658,6 +749,12 @@ func _toggle_inventory() -> void:
 func handle_cancel() -> bool:
 	if _chat != null and bool(_chat.get("open")):
 		_chat.close()
+		return true
+	if _dialogue != null and bool(_dialogue.visible):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return true
+	if _systems != null and bool(_systems.visible):
+		_systems.close_panel()
 		return true
 	if _menu != null and bool(_menu.get("open")):
 		_menu.close()
@@ -740,6 +837,13 @@ func client_build_message(message: String) -> void:
 	show_build_message(message)
 
 
+@rpc("authority", "reliable", "call_remote")
+func client_quest_reward(xp_amount: int) -> void:
+	if _quest_reward != null and _quest_reward.has_method("show_reward"):
+		_quest_reward.show_reward(xp_amount)
+	show_build_message("Quest complete. Reward: %d XP." % xp_amount)
+
+
 func _handle_structure_keys() -> void:
 	if _focus == null or not _focus.is_in_group("building"):
 		return
@@ -753,7 +857,7 @@ func _handle_structure_keys() -> void:
 	elif Input.is_action_just_pressed("build_dismantle"):
 		Construction.request_dismantle.rpc_id(1, entity_id, request_id)
 	elif Input.is_action_just_pressed("build_permission"):
-		Construction.request_cycle_permission.rpc_id(1, entity_id)
+		Construction.request_toggle_settlement_access.rpc_id(1)
 	elif Input.is_action_just_pressed("build_lock"):
 		Construction.request_toggle_lock.rpc_id(1, entity_id)
 
@@ -814,19 +918,32 @@ func server_grant_item(def_id: String, qty: int) -> bool:
 	return leftover == null
 
 
+func server_push_stats() -> void:
+	_push_stats()
+
+
 func server_add_xp(amount: int) -> void:
 	if not multiplayer.is_server() or amount <= 0:
 		return
 	xp += amount
-	while level < 10 and xp >= GameData.xp_to_reach(level + 1):
+	_apply_level_ups(true)
+	_push_stats()
+	_mark_persist_dirty()
+
+
+func _apply_level_ups(announce: bool) -> bool:
+	var raised := false
+	while level < GameData.MAX_LEVEL and xp >= GameData.xp_to_reach(level + 1):
 		level += 1
 		strength += 1
 		endurance += 1
-		_health.max_health = 100.0 + float(endurance) * 10.0
-		_health.current = _health.max_health
-		AudioHooks.play_ui("level_up")
-	_push_stats()
-	_mark_persist_dirty()
+		if _health:
+			_health.max_health = 100.0 + float(endurance) * 10.0
+			_health.current = _health.max_health
+		raised = true
+		if announce:
+			AudioHooks.play_ui("level_up")
+	return raised
 
 
 func server_receive_damage(amount: float, source_id: int) -> void:
@@ -993,18 +1110,14 @@ func _reject_harvest(reason: String) -> void:
 	AudioHooks.play_ui("ui_error")
 	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
 		client_harvest_message.rpc_id(owner_peer_id, reason)
-	elif _prompt:
-		_prompt.text = reason
-		_prompt.visible = true
+	else:
+		_show_prompt(reason)
 		_stance_message_left = 1.6
 
 
 @rpc("authority", "reliable", "call_remote")
 func client_harvest_message(message: String) -> void:
-	if _prompt == null:
-		return
-	_prompt.text = message
-	_prompt.visible = true
+	_show_prompt(message)
 	_stance_message_left = 1.6
 
 
@@ -1024,7 +1137,7 @@ func _finish_pending_action() -> void:
 func _interrupt_ordinary_action() -> void:
 	if harvest_left > 0.0:
 		return
-	if _action_clip != "interact":
+	if _action_clip != "interact" and _action_clip != "craft":
 		return
 	if _wish.length() < 0.2:
 		return
@@ -1033,6 +1146,17 @@ func _interrupt_ordinary_action() -> void:
 	_action_clip = ""
 	_action_left = 0.0
 	sync_action.rpc("")
+
+
+func _interrupt_inventory_motion() -> void:
+	if _wish.length() < 0.2:
+		return
+	if _action_clip == "interact" or _action_clip == "craft":
+		_action_clip = ""
+		_action_left = 0.0
+	var container_open := _ui != null and bool(_ui.is_blocking()) and (not _open_container_path.is_empty() or not _open_production_path.is_empty() or _bank_open)
+	if container_open and _ui.has_method("close_active"):
+		_ui.close_active()
 
 
 func _hitscan(def: ItemDef) -> void:
@@ -1140,7 +1264,7 @@ func sync_equipment(uid: String) -> void:
 func _push_stats() -> void:
 	if not multiplayer.is_server():
 		return
-	var need := GameData.xp_to_reach(mini(level + 1, 10))
+	var need := GameData.xp_need_for_level(level)
 	var def := _equipped_def()
 	held_def = def.id if def else ""
 	var payload := {
@@ -1159,7 +1283,7 @@ func _push_stats() -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		return
-	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+	if owner_peer_id > 1:
 		receive_stats.rpc_id(owner_peer_id, payload)
 		receive_hotbar.rpc_id(owner_peer_id, hotbar)
 	sync_equipment.rpc(equipped_uid)
@@ -1189,16 +1313,40 @@ func _refresh_hud() -> void:
 		"max_hp": _health.max_health if _health else 100.0,
 		"level": level,
 		"xp": xp,
-		"xp_need": GameData.xp_to_reach(mini(level + 1, 10)),
+		"xp_need": GameData.xp_need_for_level(level),
 		"equip": def.display_name if def else "",
 		"ammo": magazine,
 		"mag": def.magazine_size if def else 0,
+		"equipped_uid": equipped_uid,
+		"hotbar": _hotbar_hud(),
 	})
+
+
+func _hotbar_hud() -> Array:
+	var slots: Array = []
+	for uid in hotbar:
+		var item: ItemInstance = inventory.get_item(uid) if not uid.is_empty() else null
+		if item == null:
+			slots.append({})
+		else:
+			slots.append({"uid": uid, "def_id": item.def_id, "quantity": item.quantity})
+	return slots
+
+
+func _show_prompt(text: String) -> void:
+	if _hud != null and _hud.has_method("set_prompt"):
+		_hud.set_prompt(text, not text.is_empty())
+	elif _prompt != null:
+		_prompt.text = text
+		_prompt.visible = not text.is_empty()
 
 
 func _refresh_hud_from(data: Dictionary) -> void:
 	if _hud:
-		_hud.apply(data)
+		var merged := data.duplicate()
+		merged["equipped_uid"] = equipped_uid
+		merged["hotbar"] = _hotbar_hud()
+		_hud.apply(merged)
 
 
 func _push_inventory() -> void:
@@ -1252,6 +1400,9 @@ func to_persist_blob() -> Dictionary:
 		"hotbar": hot,
 		"credits": credits,
 		"inventory": inventory.to_dict(),
+		"bank": bank.to_dict(),
+		"class_id": class_id,
+		"skill_ranks": skill_ranks.duplicate(true),
 		"health": _health.to_dict() if _health else {},
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
 		"yaw": _yaw,
@@ -1279,9 +1430,18 @@ func apply_persist_blob(blob: Dictionary) -> void:
 		inventory.from_dict(inv_data)
 	inventory.resize_keep_items(8, 10)
 	inventory.inventory_id = "player_%s" % character_id
+	var bank_data: Dictionary = blob.get("bank", {})
+	if not bank_data.is_empty():
+		bank.from_dict(bank_data)
+	bank.resize_keep_items(BANK_WIDTH, BANK_HEIGHT)
+	bank.inventory_id = "bank_%s" % character_id
+	class_id = str(blob.get("class_id", class_id))
+	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
+	if _apply_level_ups(false):
+		_mark_persist_dirty()
 	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
 	Economy.set_credits(owner_peer_id, credits)
 	_yaw = float(blob.get("yaw", _yaw))
@@ -1484,8 +1644,10 @@ func request_rotate_item(uid: String) -> void:
 	var item := inventory.get_item(uid)
 	if item == null:
 		return
-	if inventory.set_rotated(uid, not item.rotated):
+	if inventory.try_rotate(uid):
 		_push_inventory()
+	else:
+		_feedback("That item cannot rotate here.")
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -1509,7 +1671,7 @@ func request_drop_item(uid: String, quantity: int = -1) -> void:
 	var world_items := get_tree().get_first_node_in_group("world_item_spawner")
 	if world_items != null and world_items.has_method("spawn_instance"):
 		var drop_at := global_position + Vector3(0.0, 0.1, 0.0) - global_transform.basis.z * 1.2
-		drop_at.y = 0.0
+		drop_at.y = ConstructionRules.surface_height(Construction.piece_records() if Construction else [], drop_at) + 0.04
 		world_items.spawn_instance(item, drop_at)
 
 
@@ -1518,18 +1680,30 @@ func _on_place_requested(inventory_id: String, uid: String, x: int, y: int, from
 	if peer == null or peer is OfflineMultiplayerPeer:
 		if inventory_id == inventory.inventory_id:
 			inventory.move_or_merge(uid, x, y)
+		elif _bank_open:
+			if from_player:
+				inventory.transfer_at(bank, uid, x, y)
+			else:
+				bank.move_or_merge(uid, x, y)
 		elif not _open_container_path.is_empty():
 			var container := get_node_or_null(_open_container_path)
 			if container:
 				if from_player:
-					inventory.transfer_at(container.inventory, uid, x, y)
+					var moved: Dictionary = inventory.transfer_at(container.inventory, uid, x, y)
+					if int(moved.get("moved", 0)) > 0 and Construction:
+						Construction.note_storage_deposit(container, self)
 				else:
 					container.inventory.move_or_merge(uid, x, y)
 		if _inv_ui:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
+			if _bank_open:
+				_inv_ui.apply_container_snapshot(bank.to_dict())
 		return
 	if inventory_id == inventory.inventory_id:
 		request_move_item.rpc_id(1, uid, x, y)
+		return
+	if _bank_open:
+		request_bank_place.rpc_id(1, uid, x, y, from_player)
 		return
 	var container := get_node_or_null(_open_container_path)
 	if container:
@@ -1539,12 +1713,21 @@ func _on_place_requested(inventory_id: String, uid: String, x: int, y: int, from
 func _on_take_requested(inventory_id: String, uid: String, x: int, y: int) -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
+		if _bank_open:
+			_transfer_with_fallback(bank, inventory, uid, x, y)
+			if _inv_ui:
+				_inv_ui.apply_player_snapshot(inventory.to_dict())
+				_inv_ui.apply_container_snapshot(bank.to_dict())
+			return
 		var container := get_node_or_null(_open_container_path)
 		if container:
 			_transfer_with_fallback(container.inventory, inventory, uid, x, y)
 			if _inv_ui:
 				_inv_ui.apply_player_snapshot(inventory.to_dict())
 				_inv_ui.apply_container_snapshot(container.inventory.to_dict())
+		return
+	if _bank_open:
+		request_bank_take.rpc_id(1, uid, x, y)
 		return
 	var container := get_node_or_null(_open_container_path)
 	if container:
@@ -1556,19 +1739,26 @@ func _on_rotate_requested(inventory_id: String, uid: String) -> void:
 	if peer == null or peer is OfflineMultiplayerPeer:
 		if inventory_id == inventory.inventory_id:
 			var bag_item: ItemInstance = inventory.get_item(uid)
-			if bag_item:
-				inventory.set_rotated(uid, not bag_item.rotated)
+			if bag_item and not inventory.try_rotate(uid):
+				client_inventory_feedback("That item cannot rotate here.")
+		elif _bank_open:
+			var bank_item: ItemInstance = bank.get_item(uid)
+			if bank_item and not bank.try_rotate(uid):
+				client_inventory_feedback("That item cannot rotate here.")
 		elif not _open_container_path.is_empty():
 			var container := get_node_or_null(_open_container_path)
 			if container:
 				var crate_item: ItemInstance = container.inventory.get_item(uid)
-				if crate_item:
-					container.inventory.set_rotated(uid, not crate_item.rotated)
+				if crate_item and not container.inventory.try_rotate(uid):
+					client_inventory_feedback("That item cannot rotate here.")
 		if _inv_ui:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
 		return
 	if inventory_id == inventory.inventory_id:
 		request_rotate_item.rpc_id(1, uid)
+		return
+	if _bank_open:
+		request_bank_rotate.rpc_id(1, uid)
 		return
 	var container := get_node_or_null(_open_container_path)
 	if container:
@@ -1621,8 +1811,11 @@ func _on_sort_requested() -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
 		inventory.sort_compact()
+		_sort_open_storage()
 		if _inv_ui:
 			_inv_ui.apply_player_snapshot(inventory.to_dict())
+		if _prod_ui and _prod_ui.visible:
+			_prod_ui.refresh(inventory)
 		return
 	request_sort_inventory.rpc_id(1)
 
@@ -1642,6 +1835,8 @@ func _on_transfer_requested(uid: String) -> void:
 
 
 func _container_session_open() -> bool:
+	if _bank_open:
+		return _ui == null or int(_ui.get("state")) == 3
 	if _open_container_path.is_empty():
 		return false
 	if _ui != null and int(_ui.get("state")) != 3:
@@ -1650,7 +1845,7 @@ func _container_session_open() -> bool:
 
 
 func _on_inventory_closed() -> void:
-	# Panel close also happens while storage is being opened. Keep the server session until the UI actually leaves storage.
+	# Panel close also happens while storage or the bank is being opened. Keep the server session until the UI actually leaves.
 	_open_container_path = NodePath()
 
 
@@ -1746,6 +1941,8 @@ func _local_split_amount(inventory_id: String, uid: String, quantity: int) -> vo
 func _bag_for(inventory_id: String) -> InventoryGrid:
 	if inventory_id == inventory.inventory_id:
 		return inventory
+	if _bank_open and inventory_id == bank.inventory_id:
+		return bank
 	var container := get_node_or_null(_open_container_path)
 	if container and str(container.inventory.inventory_id) == inventory_id:
 		return container.inventory
@@ -1774,14 +1971,20 @@ func _apply_split_place(inventory_id: String, uid: String, x: int, y: int, quant
 			return false
 	_push_inventory()
 	_mark_persist_dirty()
+	if _bank_open:
+		_push_bank()
 	var container := get_node_or_null(_open_container_path)
 	if container and container.has_method("_broadcast_inventory"):
 		container._broadcast_inventory()
 		_mark_world_dirty()
+		if from_player and Construction:
+			Construction.note_storage_deposit(container, self)
 	return moved > 0
 
 
 func container_inventory_id() -> String:
+	if _bank_open:
+		return bank.inventory_id
 	var container := get_node_or_null(_open_container_path)
 	if container == null:
 		return ""
@@ -1814,12 +2017,18 @@ func request_sort_inventory() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
 	inventory.sort_compact()
+	_sort_open_storage()
 	_push_inventory()
+	if _prod_ui and _prod_ui.visible:
+		_prod_ui.refresh(inventory)
 
 
 @rpc("any_peer", "reliable", "call_remote")
 func request_quick_transfer(uid: String) -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if _bank_open:
+		_bank_quick_transfer(uid)
 		return
 	if _open_container_path.is_empty():
 		_feedback("Open a container to transfer.")
@@ -1835,6 +2044,8 @@ func request_quick_transfer(uid: String) -> void:
 			_mark_world_dirty()
 			if container.has_method("_broadcast_inventory"):
 				container._broadcast_inventory()
+			if Construction:
+				Construction.note_storage_deposit(container, self)
 	elif container.inventory.get_item(uid) != null:
 		if _transfer_with_fallback(container.inventory, inventory, uid, -1, -1):
 			_push_inventory()
@@ -1879,12 +2090,22 @@ func _local_quick_transfer(uid: String) -> void:
 	if not _container_session_open():
 		client_inventory_feedback("Open a container to transfer.")
 		return
+	if _bank_open:
+		if inventory.get_item(uid) != null:
+			_transfer_with_fallback(inventory, bank, uid, -1, -1)
+		elif bank.get_item(uid) != null:
+			_transfer_with_fallback(bank, inventory, uid, -1, -1)
+		if _inv_ui:
+			_inv_ui.apply_player_snapshot(inventory.to_dict())
+			_inv_ui.apply_container_snapshot(bank.to_dict())
+		return
 	var container := get_node_or_null(_open_container_path)
 	if container == null:
 		client_inventory_feedback("Open a container to transfer.")
 		return
 	if inventory.get_item(uid) != null:
-		_transfer_with_fallback(inventory, container.inventory, uid, -1, -1)
+		if _transfer_with_fallback(inventory, container.inventory, uid, -1, -1) and Construction:
+			Construction.note_storage_deposit(container, self)
 	elif container.inventory.get_item(uid) != null:
 		_transfer_with_fallback(container.inventory, inventory, uid, -1, -1)
 	if _inv_ui:
@@ -1929,8 +2150,8 @@ func request_trade(target_peer: int) -> void:
 		return
 	if not Economy.invite_trade(sender, target_peer):
 		return
-	target.receive_trade_invite.rpc_id(target_peer, sender, character_id)
-	receive_trade_waiting.rpc_id(sender, target_peer, str(target.get("character_id")))
+	target.receive_trade_invite.rpc_id(target_peer, sender, _trade_display_name(self))
+	receive_trade_waiting.rpc_id(sender, target_peer, _trade_display_name(target))
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -2026,8 +2247,8 @@ func _broadcast_trade(trade: TradeSession) -> void:
 	var data := trade.to_dict()
 	var player_a := _player_by_peer(trade.peer_a)
 	var player_b := _player_by_peer(trade.peer_b)
-	data["name_a"] = str(player_a.get("character_id")) if player_a else "Player"
-	data["name_b"] = str(player_b.get("character_id")) if player_b else "Player"
+	data["name_a"] = _trade_display_name(player_a)
+	data["name_b"] = _trade_display_name(player_b)
 	data["items_a"] = _offer_items(player_a, trade.offer_a)
 	data["items_b"] = _offer_items(player_b, trade.offer_b)
 	if player_a:
@@ -2118,14 +2339,39 @@ func receive_trade_closed(result: String) -> void:
 		return
 	_trading = false
 	trade_offer.clear()
+	var closed_text := "Trade cancelled."
+	if result == "ok":
+		closed_text = "Trade completed."
+	elif result == "declined":
+		closed_text = "Trade declined."
+	if _hud != null and _hud.has_method("toast"):
+		_hud.toast(closed_text)
 	if _trade_ui:
-		_trade_ui.close_trade()
+		if _trade_ui.has_method("show_closed"):
+			_trade_ui.show_closed(result)
+			get_tree().create_timer(1.8).timeout.connect(_hide_closed_trade)
+		else:
+			_trade_ui.close_trade()
 	if _ui and _ui.state == _ui.State.TRADE:
 		_ui.state = _ui.State.GAMEPLAY
 		if _inv_ui:
 			_inv_ui.close()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_sync_inv_icon_state()
+
+
+func _hide_closed_trade() -> void:
+	if _trade_ui != null and str(_trade_ui.get("_mode")) == "closed":
+		_trade_ui.close_trade()
+
+
+func _trade_display_name(node: Node) -> String:
+	if node == null:
+		return "Player"
+	var shown := str(node.get("display_name")).strip_edges()
+	if shown.is_empty() or shown.begins_with("peer_"):
+		return "Player"
+	return shown
 
 
 func _sync_inv_icon_state() -> void:
@@ -2191,9 +2437,11 @@ func _build_body() -> void:
 	_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_nameplate.no_depth_test = true
 	_nameplate.font_size = 28
-	_nameplate.outline_size = 6
+	_nameplate.outline_size = 8
 	_nameplate.pixel_size = 0.006
 	_nameplate.fixed_size = false
+	_nameplate.modulate = Color(0.92, 0.93, 0.90, 1)
+	_nameplate.outline_modulate = Color(0.04, 0.05, 0.06, 0.92)
 	add_child(_nameplate)
 
 
@@ -2203,6 +2451,9 @@ func _rebuild_visual() -> void:
 	_shown_hair = hair_id
 	_shown_held = ""
 	_anim = CharacterVisual.rebuild(self, model_id, skin_id, hair_id)
+	if _anim:
+		CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, false)
+	CharacterVisual.align_soles(self)
 	_refresh_held_visual()
 
 
@@ -2223,7 +2474,10 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 
 
 func _start_ui_capture() -> void:
-	var capture: Node = load("res://scenes/ui/ui_capture.gd").new()
+	var capture_script := "res://scenes/ui/ui_capture.gd"
+	if Session.ui_capture_dir.contains("0_1_0b") or Session.ui_capture_dir.contains("0_1_0c"):
+		capture_script = "res://scenes/ui/ui_capture_b.gd"
+	var capture: Node = load(capture_script).new()
 	capture.name = "UiCapture"
 	add_child(capture)
 	capture.run(self)
@@ -2282,6 +2536,100 @@ func _detect_climb() -> bool:
 	return not space.intersect_ray(query).is_empty()
 
 
+func _try_step_up() -> void:
+	if not is_on_floor() or not is_on_wall():
+		return
+	if _stance == Movement.STANCE_PRONE:
+		return
+	if _wish.length() < 0.05:
+		return
+	var forward := Basis(Vector3.UP, _yaw) * Vector3(_wish.x, 0.0, _wish.y)
+	if forward.length() < 0.05:
+		return
+	forward = forward.normalized()
+	var step := 0.38
+	var start := global_transform
+	if test_move(start, Vector3.UP * step):
+		return
+	var raised := start.translated(Vector3.UP * step)
+	if test_move(raised, forward * 0.24):
+		return
+	global_position.y += step
+	var advance := move_and_collide(forward * 0.28)
+	if advance != null and advance.get_travel().length() < 0.04:
+		global_transform = start
+		return
+	var drop := move_and_collide(Vector3.DOWN * (step + 0.06))
+	if drop == null or global_position.y < start.origin.y + 0.08:
+		global_transform = start
+
+
+func _keep_local_pose() -> void:
+	if multiplayer.is_server() or not is_local_owner() or not _have_prediction:
+		return
+	var incoming := global_position
+	var err := incoming.distance_to(_predicted)
+	_diag_pred_err = err
+	var moving := _wish.length() > 0.05 or Vector3(velocity.x, 0.0, velocity.z).length() > 0.25
+	var limit := MOVE_CORRECT_M if moving else IDLE_CORRECT_M
+	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
+	var rtt_s := _rtt_seconds()
+	if moving and rtt_s > 0.0:
+		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
+		limit = maxf(limit, speed * rtt_s + 0.12)
+	if err <= limit:
+		global_position = _predicted
+	else:
+		_diag_corr_count += 1
+		_diag_corr_dist = err
+		_predicted = incoming
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+	_diag_visual_disp = visual.position.y
+	if absf(angle_difference(visual.rotation.y, _predicted_yaw)) <= 0.35:
+		visual.rotation.y = _predicted_yaw
+	else:
+		_predicted_yaw = visual.rotation.y
+
+
+func _smooth_remote(delta: float) -> void:
+	if multiplayer.is_server() or is_local_owner():
+		return
+	var snap := global_position
+	if not _remote_have:
+		_remote_from = snap
+		_remote_to = snap
+		_remote_shown = snap
+		_remote_have = true
+		_last_replicated = snap
+		return
+	if snap.distance_to(_last_replicated) > 0.0004:
+		var now := Time.get_ticks_msec()
+		if _diag_last_snap_msec > 0:
+			var interval := float(now - _diag_last_snap_msec) / 1000.0
+			_diag_snap_jitter = absf(interval - _diag_snap_interval)
+			_diag_snap_interval = interval
+		_diag_last_snap_msec = now
+		_remote_from = _remote_shown
+		_remote_to = snap
+		_last_replicated = snap
+		_remote_t = 0.0
+	_remote_t = minf(1.0, _remote_t + maxf(delta, 0.0) * REMOTE_INTERP)
+	_remote_shown = _remote_from.lerp(_remote_to, _remote_t)
+	global_position = _remote_shown
+
+
+func _rtt_seconds() -> float:
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return 0.0
+	var packet_peer := peer.get_peer(1)
+	if packet_peer == null:
+		return 0.0
+	return maxf(0.0, packet_peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0)
+
+
 func _predict_local(delta: float) -> void:
 	if multiplayer.is_server() or not is_local_owner():
 		return
@@ -2297,11 +2645,14 @@ func _predict_local(delta: float) -> void:
 	velocity = result.velocity
 	_yaw = float(result.yaw)
 	move_and_slide()
+	_try_step_up()
 	$Visual.rotation.y = _yaw
 	locomotion = int(result.locomotion)
 	_applied_stance = _stance
 	_apply_stance_shape()
 	_predicted = global_position
+	_predicted_yaw = _yaw
+	_have_prediction = true
 
 
 func _refresh_held_visual() -> void:
@@ -2322,14 +2673,31 @@ func request_dev_cheat() -> void:
 		return
 	if not Session.cheat_sender_allowed(owner_peer_id):
 		print("Development cheat rejected for peer %d" % owner_peer_id)
+		client_harvest_message.rpc_id(owner_peer_id, "This server has free build and craft disabled.")
 		return
 	dev_cheat = not dev_cheat
 	print("Development cheat %s for peer %d character %s" % ["enabled" if dev_cheat else "disabled", owner_peer_id, character_id])
-	client_harvest_message.rpc_id(owner_peer_id, "Development cheat %s" % ("on" if dev_cheat else "off"))
+	client_sync_cheat.rpc_id(owner_peer_id, dev_cheat)
+	client_harvest_message.rpc_id(owner_peer_id, "Free build and craft %s" % ("on" if dev_cheat else "off"))
 
 
 func server_dev_cheat_active() -> bool:
-	return dev_cheat and Session.dev_cheats and Session.allow_dev_auth and not OS.has_feature("template")
+	return dev_cheat and Session.dev_cheats
+
+
+func free_actions_active() -> bool:
+	if multiplayer.is_server():
+		return server_dev_cheat_active()
+	return dev_cheat
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_sync_cheat(enabled: bool) -> void:
+	dev_cheat = enabled
+	if _systems and _systems.visible:
+		_systems.refresh()
+	if _prod_ui and _prod_ui.visible:
+		_prod_ui.refresh(inventory)
 
 
 func server_begin_harvest(node: Node) -> void:
@@ -2397,10 +2765,7 @@ func _note_blocked_stance(wanted: int) -> void:
 
 
 func _show_stance_message(message: String) -> void:
-	if _prompt == null:
-		return
-	_prompt.text = message
-	_prompt.visible = true
+	_show_prompt(message)
 	_stance_message_left = 1.6
 
 
@@ -2466,6 +2831,30 @@ func _setup_social_ui() -> void:
 	_menu.name = "InGameMenu"
 	_menu.appearance_chosen.connect(_on_appearance_chosen)
 	add_child(_menu)
+	_systems = SystemsPanelScript.new()
+	_systems.name = "SystemsPanel"
+	_systems.bind_player(self)
+	_systems.craft_requested.connect(_on_craft_requested)
+	_systems.class_requested.connect(_on_class_requested)
+	_systems.skill_requested.connect(_on_skill_requested)
+	_systems.bank_move_requested.connect(_on_bank_move_requested)
+	_systems.tracker_autohide_changed.connect(_on_tracker_autohide)
+	_systems.settlement_access_requested.connect(_on_settlement_access_requested)
+	_systems.closed.connect(_on_systems_closed)
+	add_child(_systems)
+	_dialogue = DialoguePanelScript.new()
+	_dialogue.name = "DialoguePanel"
+	_dialogue.choice_picked.connect(_on_dialogue_choice)
+	_dialogue.bank_requested.connect(_on_dialogue_bank)
+	_dialogue.closed.connect(_on_systems_closed)
+	add_child(_dialogue)
+	_quest_tracker = QuestTrackerScript.new()
+	_quest_tracker.name = "QuestTracker"
+	add_child(_quest_tracker)
+	_quest_reward = QuestRewardScript.new()
+	_quest_reward.name = "QuestReward"
+	_quest_reward.accepted.connect(_on_quest_reward_accepted)
+	add_child(_quest_reward)
 
 
 func _on_appearance_chosen(next_model: String, next_skin: String, next_hair: String = "none") -> void:
@@ -2491,3 +2880,442 @@ func request_appearance(next_model: String, next_skin: String, next_hair: String
 	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
 	_rebuild_visual()
 	_mark_persist_dirty()
+
+
+func _sort_open_storage() -> void:
+	if _bank_open:
+		bank.sort_compact()
+		_push_bank()
+	if not _open_container_path.is_empty():
+		var container := get_node_or_null(_open_container_path)
+		if container != null and container.get("inventory") != null:
+			container.inventory.sort_compact()
+			if container.has_method("_broadcast_inventory"):
+				container._broadcast_inventory()
+			if _inv_ui and container.get("inventory") != null:
+				_inv_ui.apply_container_snapshot(container.inventory.to_dict())
+	if not _open_production_path.is_empty():
+		var station := get_node_or_null(_open_production_path)
+		if station != null and station.get("input_inventory") != null:
+			station.input_inventory.sort_compact()
+			station.output_inventory.sort_compact()
+			if station.has_method("broadcast"):
+				station.broadcast()
+
+
+func _handle_system_keys() -> void:
+	if _dialogue != null and bool(_dialogue.visible):
+		return
+	if Input.is_action_just_pressed("settlement_menu"):
+		_open_systems("settlement")
+	elif Input.is_action_just_pressed("quests"):
+		_open_systems("quests")
+	elif Input.is_action_just_pressed("craft_menu"):
+		_open_systems("craft")
+	elif Input.is_action_just_pressed("skills"):
+		_open_systems("skills")
+	elif Input.is_action_just_pressed("class_menu"):
+		_open_systems("class")
+	elif Input.is_action_just_pressed("pickup_object"):
+		var piece := _pickup_piece()
+		if piece == null:
+			return
+		_build_seq += 1
+		Construction.request_pickup.rpc_id(1, str(piece.get("entity_id")), "pickup-%d-%d" % [Time.get_ticks_msec(), _build_seq])
+
+
+func _open_systems(page: String) -> void:
+	if _systems == null:
+		return
+	_systems.bind_player(self)
+	_systems.set_quest(_current_quest())
+	_systems.open_page(page)
+
+
+func _pickup_piece() -> Node:
+	if _focus == null:
+		return null
+	var piece: Node = _focus
+	if not piece.is_in_group("building") and piece.get_parent() != null and piece.get_parent().is_in_group("building"):
+		piece = piece.get_parent()
+	if not piece.is_in_group("building"):
+		return null
+	var role := str(piece.get("role"))
+	if role == "storage" or role == "station":
+		return piece
+	return null
+
+
+func _current_quest() -> Dictionary:
+	var pieces: Array = Construction.piece_records() if Construction else []
+	var crate_counts := {}
+	var crate := get_tree().current_scene.get_node_or_null("Settlement/ProjectCrate") if get_tree().current_scene else null
+	if crate != null and crate.get("inventory") != null and QuestRegistry:
+		for need in QuestRegistry.store_needs():
+			var def_id := str(need.get("def_id", ""))
+			crate_counts[def_id] = int(crate.inventory.count_def(def_id))
+	var project := get_tree().get_first_node_in_group("settlement_project")
+	var completed := project != null and bool(project.get("completed"))
+	if QuestRegistry:
+		return QuestRegistry.outpost_quest(pieces, crate_counts, completed)
+	return {}
+
+
+func near_station(station_type: String) -> bool:
+	if station_type.is_empty() or station_type == "inventory":
+		return true
+	for node in get_tree().get_nodes_in_group("production_station"):
+		if str(node.get("station_type")) == station_type and node.has_method("can_reach") and node.can_reach(global_position):
+			return true
+	return false
+
+
+func _request_outpost_reward() -> void:
+	if not is_local_owner():
+		return
+	var project := get_tree().get_first_node_in_group("settlement_project")
+	if project == null or not project.has_method("request_reward"):
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		if Construction:
+			Construction.recheck_outpost(self)
+		elif project.has_method("reward_if_due"):
+			project.reward_if_due(self)
+		return
+	project.request_reward.rpc_id(1)
+
+
+func _on_quest_reward_accepted() -> void:
+	var project := get_tree().get_first_node_in_group("settlement_project")
+	if project == null:
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		if project.has_method("claim_reward"):
+			project.claim_reward(self)
+	elif project.has_method("request_claim"):
+		project.request_claim.rpc_id(1)
+	_refresh_quest_tracker()
+	if _systems != null and _systems.has_method("set_quest"):
+		_systems.set_quest(_current_quest())
+
+
+func _refresh_quest_tracker() -> void:
+	if _quest_tracker == null:
+		return
+	var quest := _current_quest()
+	if bool(quest.get("complete", false)):
+		_quest_tracker.visible = false
+		return
+	_quest_tracker.set_transparent(true)
+	_quest_tracker.apply_quest(quest)
+	var signature := "%d/%d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	for objective in quest.get("objectives", []):
+		signature += "|%s:%d" % [str(objective.get("id", "")), int(objective.get("have", 0))]
+	if signature != _quest_sig:
+		_quest_sig = signature
+		_quest_seen_msec = Time.get_ticks_msec()
+	var blocked := _ui != null and bool(_ui.is_blocking())
+	var autohide := Session != null and bool(Session.get("quest_autohide"))
+	var stale := autohide and Time.get_ticks_msec() - _quest_seen_msec > 8000
+	_quest_tracker.visible = not blocked and not stale
+
+
+func _on_craft_requested(recipe_id: String) -> void:
+	request_craft_kit.rpc_id(1, recipe_id, _next_tx())
+
+
+func _on_class_requested(next_class: String) -> void:
+	request_select_class.rpc_id(1, next_class)
+
+
+func _on_skill_requested(skill_id: String) -> void:
+	request_spend_skill.rpc_id(1, skill_id)
+
+
+func _on_bank_move_requested(from_bank: bool, uid: String) -> void:
+	request_bank_move.rpc_id(1, from_bank, uid, _next_tx())
+
+
+func _on_tracker_autohide(autohide: bool) -> void:
+	if Session:
+		Session.quest_autohide = autohide
+		Session.save_client_settings()
+	_quest_seen_msec = Time.get_ticks_msec()
+	if _quest_tracker:
+		_quest_tracker.set_transparent(true)
+
+
+func _on_settlement_access_requested(use_open: bool, build_open: bool) -> void:
+	if Construction:
+		Construction.request_set_settlement_access.rpc_id(1, use_open, build_open)
+	get_tree().create_timer(0.2).timeout.connect(func() -> void:
+		if _systems and _systems.visible:
+			_systems.refresh()
+	)
+
+
+func _on_systems_closed() -> void:
+	if _dialogue != null and bool(_dialogue.visible):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if _ui != null and bool(_ui.is_blocking()):
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_dialogue_choice(choice_id: String) -> void:
+	if choice_id == "craft" and _systems:
+		_open_systems("craft")
+	elif choice_id == "quest" and _systems:
+		_open_systems("quests")
+
+
+func _on_dialogue_bank() -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer or multiplayer.is_server():
+		server_open_bank(owner_peer_id)
+		_open_bank_storage()
+		return
+	request_open_bank.rpc_id(1)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_open_bank() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	server_open_bank(owner_peer_id)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_open_dialogue(payload: Dictionary) -> void:
+	if _dialogue:
+		_dialogue.open_dialogue(payload)
+
+
+func server_open_bank(peer_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_bank_open = true
+	client_open_bank.rpc_id(peer_id)
+	client_sync_bank.rpc_id(peer_id, bank.to_dict())
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_open_bank() -> void:
+	_open_bank_storage()
+
+
+func _open_bank_storage() -> void:
+	_bank_open = true
+	if _systems and _systems.visible:
+		_systems.close_panel()
+	if _ui != null and _ui.has_method("open_bank"):
+		_ui.open_bank()
+	elif _inv_ui != null:
+		_inv_ui.open_bank(inventory, bank)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_craft_kit(recipe_id: String, request_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
+		return
+	if not _accept_player_tx(request_id):
+		return
+	server_craft_kit(recipe_id)
+
+
+func server_craft_kit(recipe_id: String) -> Dictionary:
+	if CraftRegistry == null:
+		return {"ok": false, "reason": "missing"}
+	var recipe: Dictionary = CraftRegistry.get_recipe(recipe_id)
+	if recipe.is_empty():
+		return {"ok": false, "reason": "unknown"}
+	var station := str(recipe.get("station_type", "inventory"))
+	if station != "inventory" and not near_station(station):
+		return {"ok": false, "reason": "station"}
+	var backup: Dictionary = inventory.to_dict()
+	if not server_dev_cheat_active():
+		for entry in recipe.get("inputs", []):
+			if not inventory.consume_def(str(entry.get("def_id", "")), int(entry.get("qty", 0))):
+				inventory.from_dict(backup)
+				return {"ok": false, "reason": "materials"}
+	for entry in recipe.get("outputs", []):
+		var made: ItemInstance = Items.catalog().make_instance(str(entry.get("def_id", "")), int(entry.get("qty", 1)))
+		if inventory.add_or_stack(made) != null:
+			inventory.from_dict(backup)
+			return {"ok": false, "reason": "full"}
+	_push_inventory()
+	_mark_persist_dirty()
+	if _systems:
+		_systems.refresh()
+	return {"ok": true, "reason": "crafted"}
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_select_class(next_class: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
+		return
+	if ClassRegistry and ClassRegistry.class_ids().has(next_class):
+		class_id = next_class
+		_mark_persist_dirty()
+		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_spend_skill(skill_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
+		return
+	if ClassRegistry == null:
+		return
+	var node := {}
+	for entry in ClassRegistry.skill_nodes():
+		if str(entry.get("id", "")) == skill_id:
+			node = entry
+			break
+	if node.is_empty():
+		return
+	var requires := str(node.get("requires", ""))
+	if not requires.is_empty() and int(skill_ranks.get(requires, 0)) <= 0:
+		return
+	var spent := 0
+	for key in skill_ranks.keys():
+		spent += int(skill_ranks[key])
+	if spent + int(node.get("cost", 1)) > maxi(0, level - 1):
+		return
+	skill_ranks[skill_id] = int(skill_ranks.get(skill_id, 0)) + 1
+	_mark_persist_dirty()
+	client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_sync_progress(next_class: String, ranks: Dictionary) -> void:
+	class_id = next_class
+	skill_ranks = ranks.duplicate(true)
+	if _systems and _systems.visible:
+		_systems.refresh()
+
+
+func _push_bank() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return
+	if owner_peer_id > 1 and multiplayer.get_peers().has(owner_peer_id):
+		client_sync_bank.rpc_id(owner_peer_id, bank.to_dict())
+
+
+func _close_bank_session() -> void:
+	_bank_open = false
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer or multiplayer.is_server():
+		return
+	request_close_bank.rpc_id(1)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_close_bank() -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	_bank_open = false
+
+
+func _bank_quick_transfer(uid: String) -> void:
+	if not _bank_open:
+		_feedback("Open the bank to transfer.")
+		return
+	if inventory.get_item(uid) != null:
+		if _transfer_with_fallback(inventory, bank, uid, -1, -1):
+			_push_inventory()
+			_push_bank()
+			_mark_persist_dirty()
+	elif bank.get_item(uid) != null:
+		if _transfer_with_fallback(bank, inventory, uid, -1, -1):
+			_push_inventory()
+			_push_bank()
+			_mark_persist_dirty()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_bank_place(uid: String, x: int, y: int, from_player: bool) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not _bank_open:
+		return
+	if from_player:
+		_transfer_with_fallback(inventory, bank, uid, x, y)
+	else:
+		bank.move_or_merge(uid, x, y)
+	_push_inventory()
+	_push_bank()
+	_mark_persist_dirty()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_bank_take(uid: String, x: int, y: int) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not _bank_open:
+		return
+	_transfer_with_fallback(bank, inventory, uid, x, y)
+	_push_inventory()
+	_push_bank()
+	_mark_persist_dirty()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_bank_rotate(uid: String) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if not _bank_open:
+		return
+	if bank.get_item(uid) != null and not bank.try_rotate(uid):
+		client_inventory_feedback.rpc_id(owner_peer_id, "That item cannot rotate here.")
+	_push_bank()
+	_mark_persist_dirty()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_bank_move(from_bank: bool, uid: String, request_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
+		return
+	if not _accept_player_tx(request_id):
+		return
+	var source: InventoryGrid = bank if from_bank else inventory
+	var dest: InventoryGrid = inventory if from_bank else bank
+	source.transfer_auto(dest, uid, -1)
+	_push_inventory()
+	_mark_persist_dirty()
+	client_sync_bank.rpc_id(owner_peer_id, bank.to_dict())
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_sync_bank(data: Dictionary) -> void:
+	bank.from_dict(data)
+	bank.resize_keep_items(BANK_WIDTH, BANK_HEIGHT)
+	if _inv_ui != null and _inv_ui.visible and _bank_open:
+		_inv_ui.apply_container_snapshot(bank.to_dict())
+		_inv_ui.apply_player_snapshot(inventory.to_dict())
+	if _systems and _systems.visible:
+		_systems.refresh()
+
+
+func _accept_player_tx(request_id: String) -> bool:
+	var clean := request_id.strip_edges()
+	if clean.is_empty():
+		return true
+	if _seen_tx.has(clean):
+		return false
+	_seen_tx[clean] = true
+	return true
+

@@ -1,0 +1,79 @@
+extends CanvasLayer
+
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
+
+var _panel: PanelContainer
+var _title: Label
+var _progress: Label
+var _list: VBoxContainer
+var transparent := true
+
+
+func _ready() -> void:
+	layer = 16
+	_panel = PanelContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_panel.anchor_left = 1.0
+	_panel.anchor_right = 1.0
+	_panel.offset_left = -300
+	_panel.offset_right = -12
+	_panel.offset_top = 12
+	_panel.offset_bottom = 430
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	_panel.add_child(box)
+	_title = Label.new()
+	UiTheme.apply_label(_title, 13, UiTheme.ACCENT)
+	box.add_child(_title)
+	_progress = Label.new()
+	UiTheme.apply_label(_progress, 11, UiTheme.MUTED)
+	box.add_child(_progress)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 3)
+	box.add_child(_list)
+	_apply_style()
+
+
+func set_transparent(_on: bool = true) -> void:
+	transparent = true
+	_apply_style()
+
+
+func apply_quest(quest: Dictionary) -> void:
+	_title.text = str(quest.get("title", "Quest"))
+	if bool(quest.get("complete", false)):
+		_progress.text = "Complete  %d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	else:
+		_progress.text = "%d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	for child in _list.get_children():
+		child.queue_free()
+	for objective in quest.get("objectives", []):
+		_list.add_child(_row(objective))
+
+
+func _row(objective: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(20, 20)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if IconRegistry:
+		icon.texture = IconRegistry.get_texture(str(objective.get("icon_id", "")))
+	row.add_child(icon)
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mark := "✓" if bool(objective.get("done", false)) else "·"
+	label.text = "%s %s  %d/%d" % [mark, str(objective.get("title", "")), int(objective.get("have", 0)), int(objective.get("need", 0))]
+	UiTheme.apply_label(label, 11, UiTheme.OK if bool(objective.get("done", false)) else UiTheme.TEXT)
+	row.add_child(label)
+	return row
+
+
+func _apply_style() -> void:
+	if _panel == null:
+		return
+	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.28))

@@ -54,7 +54,7 @@ func boot_server() -> Error:
 	if meta.is_empty():
 		_store.put_document("meta", "world", {
 			"schema_version": PersistStoreScript.SCHEMA_VERSION,
-			"world_id": "test_range",
+			"world_id": _active_world_id(),
 			"created_unix": Time.get_unix_time_from_system(),
 		})
 	set_process(true)
@@ -104,14 +104,68 @@ func display_name_for_character(character_id: String) -> String:
 	if fingerprint.is_empty() or _store == null:
 		return character_id
 	var account: Dictionary = _store.get_document("accounts", fingerprint)
-	var saved := str(account.get("display_name", "")).strip_edges()
-	if saved.begins_with("peer_"):
-		saved = ""
-	if not saved.is_empty():
-		return saved
+	var username := str(account.get("username", "")).strip_edges()
+	var tag := str(account.get("discriminator", "")).strip_edges()
+	if username.is_empty():
+		var split := Session.split_public_name(str(account.get("display_name", "")))
+		username = str(split.get("username", "")).strip_edges()
+		if tag.is_empty():
+			tag = str(split.get("discriminator", "")).strip_edges()
+	var shown := Session.public_name(username, tag)
+	if shown.begins_with("peer_"):
+		shown = ""
+	if not shown.is_empty():
+		return shown
 	if character_id.begins_with("peer_"):
 		return ""
 	return character_id
+
+
+func _ensure_account_identity(account: Dictionary, fingerprint: String, character_id: String) -> void:
+	var username := str(account.get("username", "")).strip_edges()
+	var tag := str(account.get("discriminator", "")).strip_edges()
+	if username.is_empty():
+		var split := Session.split_public_name(str(account.get("display_name", "")))
+		username = str(split.get("username", "")).strip_edges()
+		if tag.is_empty():
+			tag = str(split.get("discriminator", "")).strip_edges()
+	if username.is_empty():
+		username = character_id
+	if tag.length() != 4 or not _reservation_owner(username, tag).is_empty() and _reservation_owner(username, tag) != character_id:
+		tag = _assign_discriminator(username)
+	account["username"] = username
+	account["discriminator"] = tag
+	account["display_name"] = Session.public_name(username, tag)
+	_store.put_document("accounts", fingerprint, account)
+
+
+func _reservation_owner(username: String, tag: String) -> String:
+	if _store == null or username.is_empty() or tag.length() != 4:
+		return ""
+	for account_id in _store.list_ids("accounts"):
+		var account: Dictionary = _store.get_document("accounts", str(account_id))
+		var saved_name := str(account.get("username", "")).strip_edges()
+		if saved_name.is_empty():
+			saved_name = str(Session.split_public_name(str(account.get("display_name", ""))).get("username", "")).strip_edges()
+		var saved_tag := str(account.get("discriminator", "")).strip_edges()
+		if saved_tag.is_empty():
+			saved_tag = str(Session.split_public_name(str(account.get("display_name", ""))).get("discriminator", "")).strip_edges()
+		if saved_name == username and saved_tag == tag:
+			return str(account.get("character_id", ""))
+	return ""
+
+
+func _assign_discriminator(username: String) -> String:
+	var crypto := Crypto.new()
+	for _attempt in 40:
+		var tag := "%04d" % (crypto.generate_random_bytes(2).decode_u16(0) % 10000)
+		if _reservation_owner(username, tag).is_empty():
+			return tag
+	for number in 10000:
+		var tag := "%04d" % number
+		if _reservation_owner(username, tag).is_empty():
+			return tag
+	return ""
 
 
 func peer_of_character(character_id: String) -> int:
@@ -146,51 +200,67 @@ func claim_for_peer_local(peer_id: int, character_id: String, dev_token: String)
 	return _claim_for_peer(peer_id, character_id, dev_token)
 
 
-func claim_playtest(peer_id: int, display_name: String, credential: String) -> Dictionary:
+func claim_playtest(peer_id: int, display_name: String, credential: String, discriminator: String = "") -> Dictionary:
 	if peer_id <= 1:
-		return {"ok": false, "reason": "bad_peer", "character_id": "", "credential": ""}
+		return {"ok": false, "reason": "bad_peer", "character_id": "", "credential": "", "public_name": ""}
 	if _peer_character.has(peer_id):
-		return {"ok": false, "reason": "already_claimed", "character_id": str(_peer_character[peer_id]), "credential": ""}
+		return {"ok": false, "reason": "already_claimed", "character_id": str(_peer_character[peer_id]), "credential": "", "public_name": ""}
 	var token := credential.strip_edges()
 	if not token.is_empty() and not Session.validate_credential(token).is_empty():
-		return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+		return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": "", "public_name": ""}
+	var split := Session.split_public_name(display_name)
+	var username := str(split.get("username", "")).strip_edges()
+	var tag := discriminator.strip_edges()
+	if tag.is_empty():
+		tag = str(split.get("discriminator", "")).strip_edges()
 	if not token.is_empty():
 		var fingerprint := _token_fingerprint(token)
 		var account: Dictionary = _store.get_document("accounts", fingerprint)
 		if account.is_empty():
-			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": "", "public_name": ""}
 		var owned := str(account.get("character_id", ""))
 		if owned.is_empty():
-			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": ""}
+			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": "", "public_name": ""}
 		if _character_peer.has(owned):
-			return {"ok": false, "reason": "character_online", "character_id": owned, "credential": ""}
+			return {"ok": false, "reason": "character_online", "character_id": owned, "credential": "", "public_name": ""}
+		_ensure_account_identity(account, fingerprint, owned)
 		_peer_character[peer_id] = owned
 		_character_peer[owned] = peer_id
-		if not display_name.strip_edges().is_empty():
-			account["display_name"] = display_name.strip_edges()
-			_store.put_document("accounts", fingerprint, account)
-		return {"ok": true, "reason": "ok", "character_id": owned, "credential": ""}
-	var base := _sanitize_id(display_name)
+		return {"ok": true, "reason": "ok", "character_id": owned, "credential": "", "public_name": display_name_for_character(owned)}
+	if not Session.validate_display_name(username).is_empty():
+		return {"ok": false, "reason": "bad_name", "character_id": "", "credential": "", "public_name": ""}
+	if not Session.validate_discriminator(tag, true).is_empty():
+		return {"ok": false, "reason": "bad_tag", "character_id": "", "credential": "", "public_name": ""}
+	if tag.is_empty():
+		tag = _assign_discriminator(username)
+		if tag.is_empty():
+			return {"ok": false, "reason": "name_taken", "character_id": "", "credential": "", "public_name": ""}
+	elif not _reservation_owner(username, tag).is_empty():
+		return {"ok": false, "reason": "name_taken", "character_id": "", "credential": "", "public_name": ""}
+	var base := _sanitize_id(username)
 	if base.is_empty():
-		return {"ok": false, "reason": "bad_name", "character_id": "", "credential": ""}
+		return {"ok": false, "reason": "bad_name", "character_id": "", "credential": "", "public_name": ""}
 	var cid := base
 	var guard := 0
 	while (not _store.get_document("characters", cid).is_empty() or _character_peer.has(cid) or not _fingerprint_owns_character(cid).is_empty()) and guard < 8:
 		cid = "%s_%s" % [base.substr(0, 24), _random_suffix()]
 		guard += 1
 	if not _store.get_document("characters", cid).is_empty() or _character_peer.has(cid) or not _fingerprint_owns_character(cid).is_empty():
-		return {"ok": false, "reason": "character_taken", "character_id": "", "credential": ""}
+		return {"ok": false, "reason": "character_taken", "character_id": "", "credential": "", "public_name": ""}
 	var issued := _random_credential()
 	var issued_print := _token_fingerprint(issued)
+	var shown := Session.public_name(username, tag)
 	_store.put_document("accounts", issued_print, {
 		"character_id": cid,
-		"display_name": display_name.strip_edges(),
+		"username": username,
+		"discriminator": tag,
+		"display_name": shown,
 		"created_unix": Time.get_unix_time_from_system(),
 		"dev_auth": false,
 	})
 	_peer_character[peer_id] = cid
 	_character_peer[cid] = peer_id
-	return {"ok": true, "reason": "ok", "character_id": cid, "credential": issued}
+	return {"ok": true, "reason": "ok", "character_id": cid, "credential": issued, "public_name": shown}
 
 
 func _random_credential() -> String:
@@ -346,6 +416,8 @@ func load_world_into_scene(scene_root: Node) -> void:
 			var item := ItemInstance.from_dict(drop.get("item", {}))
 			var at := Vector3(float(drop.get("x", 0)), float(drop.get("y", 0)), float(drop.get("z", 0)))
 			spawner.spawn_instance(item, at)
+	if Construction and Construction.has_method("recheck_outpost"):
+		Construction.recheck_outpost()
 	_world_dirty = false
 
 
@@ -415,7 +487,7 @@ func save_world_now(scene_root: Node = null) -> Error:
 	if err == OK:
 		err = _store.put_document("meta", "world", {
 			"schema_version": PersistStoreScript.SCHEMA_VERSION,
-			"world_id": "test_range",
+			"world_id": _active_world_id(root),
 			"updated_unix": Time.get_unix_time_from_system(),
 		})
 	if err != OK:
@@ -522,6 +594,20 @@ func _clear_world_items(scene_root: Node) -> void:
 		child.queue_free()
 
 
+func _active_world_id(scene_root: Node = null) -> String:
+	var root := scene_root if scene_root else get_tree().current_scene
+	if root == null:
+		return "industrial_frontier"
+	var path := str(root.scene_file_path)
+	if path.contains("test_range"):
+		return "test_range"
+	if path.contains("worldbuilding"):
+		return "worldbuilding_test"
+	if path.contains("industrial_frontier"):
+		return "industrial_frontier"
+	return "industrial_frontier"
+
+
 func _sanitize_id(value: String) -> String:
 	var cleaned := value.strip_edges().to_lower()
 	var out := ""
@@ -543,6 +629,8 @@ func _token_fingerprint(token: String) -> String:
 
 
 func _fingerprint_owns_character(character_id: String) -> String:
+	if _store == null:
+		return ""
 	for account_id in _store.list_ids("accounts"):
 		var account: Dictionary = _store.get_document("accounts", account_id)
 		if str(account.get("character_id", "")) == character_id:

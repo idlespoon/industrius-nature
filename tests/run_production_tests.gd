@@ -16,6 +16,7 @@ func _run() -> void:
 	Production = root.get_node("Production")
 	await _test_recipes_and_chain()
 	await _test_guards_and_restart()
+	await _test_partial_transfer()
 	var results := ProjectSettings.globalize_path("res://").path_join("tests/results")
 	DirAccess.make_dir_recursive_absolute(results)
 	var line := "OK" if _failures == 0 else "FAIL %d" % _failures
@@ -179,6 +180,38 @@ func _test_guards_and_restart() -> void:
 	_check(furnace.queue.is_empty(), "corrupt jobs are dropped")
 	world.free()
 	Production.clear_test_now()
+
+
+func _test_partial_transfer() -> void:
+	var world: Node3D = load("res://scenes/world/test_range.tscn").instantiate()
+	root.add_child(world)
+	await process_frame
+	var furnace: Node = world.get_node("Production/Furnace")
+	var player: Node = load("res://scenes/player/player.tscn").instantiate()
+	player.owner_peer_id = 6
+	player.character_id = "stacker"
+	player.level = 1
+	player.position = furnace.global_position + Vector3(0, 0.15, 1.4)
+	world.add_child(player)
+	await process_frame
+	_seed(player.inventory, "wood", 5)
+	var uid := _uid(player.inventory, "wood")
+	_check(bool(Production.deposit(furnace, 6, uid, -1, -1, 1).get("ok", false)), "ctrl transfer deposits one wood")
+	_check(player.inventory.count_def("wood") == 4, "one-item deposit leaves the rest of the stack")
+	_check(furnace.input_inventory.count_def("wood") == 1, "station input receives one wood")
+	uid = _uid(player.inventory, "wood")
+	_check(bool(Production.deposit(furnace, 6, uid, -1, -1, -1).get("ok", false)), "shift transfer deposits the remaining stack")
+	_check(player.inventory.count_def("wood") == 0, "stack deposit empties the bag stack")
+	_check(furnace.input_inventory.count_def("wood") == 5, "station input holds the full wood stack")
+	uid = _uid(furnace.input_inventory, "wood")
+	_check(bool(Production.take(furnace, 6, "input", uid, -1, -1, 1).get("ok", false)), "ctrl transfer takes one wood")
+	_check(furnace.input_inventory.count_def("wood") == 4, "one-item take leaves the rest of the station stack")
+	_check(player.inventory.count_def("wood") == 1, "bag receives one wood")
+	uid = _uid(furnace.input_inventory, "wood")
+	_check(bool(Production.take(furnace, 6, "input", uid, -1, -1, -1).get("ok", false)), "shift transfer takes the remaining stack")
+	_check(furnace.input_inventory.count_def("wood") == 0, "stack take empties station input")
+	_check(player.inventory.count_def("wood") == 5, "bag receives the remaining wood")
+	world.free()
 
 
 func _run_recipe(station: Node, player: Node, recipe_id: String, request_id: String) -> bool:

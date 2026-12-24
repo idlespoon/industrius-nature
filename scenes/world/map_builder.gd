@@ -165,7 +165,8 @@ static func _hills(host: Node3D) -> void:
 
 static func _cabin(host: Node3D) -> void:
 	var origin := Vector3(-32, 0, 18)
-	host.add_child(solid_model("CabinFloor", "res://art/world/building/floor.glb", origin, Vector3(8.0, 0.2, 8.0), 4.0))
+	# Floor tiles are 20 cm tall. Sink the slab so its top meets the ground objects stand on.
+	host.add_child(solid_model("CabinFloor", "res://art/world/building/floor.glb", origin + Vector3(0.0, -0.196, 0.0), Vector3(8.0, 0.2, 8.0), 4.0))
 	_tile_surface(host.get_node("CabinFloor"), "res://art/world/building/floor.glb", Vector3(8.0, 0.2, 8.0), 2.0, 2.0)
 	host.add_child(solid_model("CabinWallN", "res://art/world/building/wall.glb", origin + Vector3(0, 0, -4), Vector3(8.0, 3.0, 0.3), 4.0))
 	_tile_wall(host.get_node("CabinWallN"), "res://art/world/building/wall.glb", Vector3(8.0, 3.0, 0.3))
@@ -182,7 +183,8 @@ static func _cabin(host: Node3D) -> void:
 
 static func _factory(host: Node3D) -> void:
 	var origin := Vector3(34, 0, -26)
-	host.add_child(solid_model("FactoryFloor", "res://art/world/building/floor.glb", origin, Vector3(10.0, 0.2, 8.0), 4.5))
+	# Keep the factory floor top on the same walk surface as the machines placed at y=0.
+	host.add_child(solid_model("FactoryFloor", "res://art/world/building/floor.glb", origin + Vector3(0.0, -0.196, 0.0), Vector3(10.0, 0.2, 8.0), 4.5))
 	_tile_surface(host.get_node("FactoryFloor"), "res://art/world/building/floor.glb", Vector3(10.0, 0.2, 8.0), 2.0, 2.0)
 	host.add_child(solid_model("FactoryWallN", "res://art/world/factory/structure-wall.glb", origin + Vector3(0, 0, -4), Vector3(10.0, 3.2, 0.35), 4.0))
 	_tile_wall(host.get_node("FactoryWallN"), "res://art/world/factory/structure-wall.glb", Vector3(10.0, 3.2, 0.35))

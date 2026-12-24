@@ -1,0 +1,8 @@
+res://art/world/building/floor.glb
+res://art/world/building/wall.glb
+res://art/world/building/wall-doorway-square.glb
+res://art/world/building/door-rotate-square-a.glb
+res://art/world/building/stairs-open.glb
+res://art/props/survival/workbench.glb
+res://art/props/survival/chest.glb
+res://art/props/survival/signpost.glb

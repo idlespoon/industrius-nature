@@ -113,6 +113,38 @@ func set_rotated(uid: String, rotated: bool) -> bool:
 	return false
 
 
+func try_rotate(uid: String) -> bool:
+	var entry := get_entry(uid)
+	if entry.is_empty():
+		return false
+	var item: ItemInstance = entry.item
+	var origin := Vector2i(int(entry.x), int(entry.y))
+	if set_rotated(uid, not item.rotated):
+		return true
+	var previous := item.rotated
+	_stamp(uid, origin.x, origin.y, item.footprint(Items.catalog()), false)
+	item.rotated = not previous
+	var best := Vector2i(-1, -1)
+	var best_d := 9999
+	for y in height:
+		for x in width:
+			if not can_place(item, x, y, uid):
+				continue
+			var dist := absi(x - origin.x) + absi(y - origin.y)
+			if dist < best_d:
+				best_d = dist
+				best = Vector2i(x, y)
+	if best.x < 0:
+		item.rotated = previous
+		_stamp(uid, origin.x, origin.y, item.footprint(Items.catalog()), true)
+		return false
+	_stamp(uid, best.x, best.y, item.footprint(Items.catalog()), true)
+	entry.x = best.x
+	entry.y = best.y
+	items[uid] = entry
+	return true
+
+
 func find_fit(item: ItemInstance) -> Vector2i:
 	if item == null:
 		return Vector2i(-1, -1)

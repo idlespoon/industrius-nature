@@ -215,13 +215,36 @@ func _test_placement_and_transactions() -> void:
 		_check(bool(started.get("ok", false)), "installed furnace accepts a recipe: %s" % str(started.get("reason", "")))
 
 	var project: Node = world.get_node_or_null("Settlement/OutpostProject")
-	_check(project != null and bool(project.completed), "industrial outpost completes once the pieces are present")
-	var xp_after := actor.xp
+	_check(project != null and not bool(project.completed), "outpost stays open until the project chest holds the supplies")
+	var stores: Node = world.get_node_or_null("Settlement/ProjectCrate")
+	_check(stores != null, "project chest exists")
+	if stores != null:
+		var quests: Node = root.get_node("QuestRegistry")
+		for need in quests.store_needs():
+			stores.inventory.add_or_stack(Items.catalog().make_instance(str(need.get("def_id", "")), int(need.get("qty", 1))))
+		_check(project != null and not bool(project.completed), "filling the project chest does not complete the outpost until the server rechecks")
+		construction.recheck_outpost(actor)
+		construction.note_storage_deposit(stores, actor)
+	_check(project != null and bool(project.completed), "industrial outpost completes once the pieces and chest supplies are present")
 	if project != null:
+		_check(actor.xp == 0, "outpost experience waits until the reward is accepted")
+		project.claim_reward(actor)
+		_check(actor.xp == 40, "accepting the outpost reward grants the experience")
+		var xp_after := actor.xp
 		project.try_complete(construction.piece_records())
-		project.reward_if_due(actor)
+		project.claim_reward(actor)
 		_check(actor.xp == xp_after, "settlement reward is not granted twice")
 		_check(project.contributors.has("alpha"), "contributor is recorded")
+		var late := Actor.new()
+		late.character_id = "late"
+		late.owner_peer_id = 4
+		late.add_to_group("player")
+		world.add_child(late)
+		project.note_contributor("late")
+		_check(late.xp == 0, "a later contributor is offered the reward before it is accepted")
+		project.claim_reward(late)
+		_check(late.xp == 40, "a contributor still receives the outpost reward after the quest is already complete")
+		late.queue_free()
 
 	var saved: Array = construction.snapshots()
 	var settlement: Dictionary = construction.capture_settlement()

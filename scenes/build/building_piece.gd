@@ -20,6 +20,10 @@ var _shape: CollisionShape3D
 var _mesh: MeshInstance3D
 var _material: StandardMaterial3D
 var _facility: Node3D
+var _door_hinge: Node3D
+var _door_tween: Tween
+var _door_visual_open := false
+var _door_visual_ready := false
 
 
 func _ready() -> void:
@@ -89,7 +93,9 @@ var prompt_text := "Inspect structure"
 
 
 func can_reach(from_position: Vector3) -> bool:
-	return global_position.distance_to(from_position) <= 3.4
+	var delta := global_position - from_position
+	delta.y = 0.0
+	return delta.length() <= 3.4 and absf(global_position.y - from_position.y) <= 3.2
 
 
 func focus_point() -> Vector3:
@@ -162,7 +168,7 @@ func _ensure_visual() -> void:
 		_body.add_child(_shape)
 		var hit := StaticBody3D.new()
 		hit.name = "InteractBody"
-		hit.collision_layer = 5
+		hit.collision_layer = 4
 		hit.collision_mask = 0
 		add_child(hit)
 		var hit_shape := CollisionShape3D.new()
@@ -190,7 +196,7 @@ func _ensure_visual() -> void:
 		_build_doorway(size, color)
 	elif role == "stairs":
 		_build_stairs(size)
-	elif role != "storage" and role != "station":
+	elif role != "storage" and role != "station" and role != "door":
 		_show_piece_model(size)
 	prompt_text = _prompt()
 
@@ -224,8 +230,8 @@ func _build_doorway(size: Vector3, color: Color) -> void:
 		add_child(frame)
 	for child in frame.get_children():
 		child.free()
-	var post_w := 0.28
-	var lintel_h := 0.32
+	var post_w := 0.18
+	var lintel_h := 0.28
 	var opening_h := size.y - lintel_h
 	_add_frame_collision(frame, "LeftHit", Vector3(-(size.x - post_w) * 0.5, 0.0, 0.0), Vector3(post_w, size.y, size.z))
 	var WorldModels = load("res://game/world_models.gd")
@@ -277,8 +283,8 @@ func _ensure_facility() -> void:
 		_facility.entity_id = entity_id
 		_facility.prompt_text = "Open storage"
 		if def_id == "storage_container":
-			_facility.grid_width = 8
-			_facility.grid_height = 6
+			_facility.grid_width = 12
+			_facility.grid_height = 12
 		var storage_size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(1.1, 1.1, 1.1))
 		_facility.position = Vector3(0.0, -storage_size.y * 0.5, 0.0)
 		add_child(_facility)
@@ -312,14 +318,35 @@ func _refresh_door() -> void:
 		return
 	if _body:
 		_body.collision_layer = 0 if door_open else 1
-	if role == "door":
-		var size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(1.1, 2.1, 0.12))
-		_show_piece_model(size)
+	var size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(0.9, 2.1, 0.1))
+	_ensure_door_visual(size)
+	var target := 100.0 if door_open else 0.0
+	if _door_hinge:
+		if _door_visual_ready and _door_visual_open != door_open and is_inside_tree():
+			if _door_tween != null and _door_tween.is_valid():
+				_door_tween.kill()
+			_door_tween = create_tween()
+			_door_tween.tween_property(_door_hinge, "rotation_degrees:y", target, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		else:
+			_door_hinge.rotation_degrees.y = target
+	_door_visual_open = door_open
+	_door_visual_ready = true
 	if _mesh:
-		_mesh.rotation_degrees.y = 90.0 if door_open else 0.0
 		if _material:
 			_material.albedo_color = Color(0.25, 0.45, 0.28) if door_locked else BuildingRegistry.get_def(def_id).get("color", Color(0.48, 0.3, 0.16))
 	prompt_text = _prompt()
+
+
+func _ensure_door_visual(size: Vector3) -> void:
+	if _door_hinge == null:
+		_door_hinge = Node3D.new()
+		_door_hinge.name = "DoorHinge"
+		add_child(_door_hinge)
+	_door_hinge.position = Vector3(-size.x * 0.5, -size.y * 0.5, 0.0)
+	if _door_hinge.get_node_or_null("AssetModel") != null:
+		return
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_fitted(_door_hinge, WorldModels.piece_path(def_id), size, Vector3(size.x * 0.5, 0.0, 0.0), WorldModels.piece_yaw(def_id))
 
 
 func _prompt() -> String:

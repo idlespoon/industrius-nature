@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bukbtuteptnct"
+
+[deps]
+
+files=["res://docs/audio_audit/AUDIO_INVENTORY.original.translation", "res://docs/audio_audit/AUDIO_INVENTORY.sha256.translation", "res://docs/audio_audit/AUDIO_INVENTORY.size.translation", "res://docs/audio_audit/AUDIO_INVENTORY.format.translation", "res://docs/audio_audit/AUDIO_INVENTORY.source.translation", "res://docs/audio_audit/AUDIO_INVENTORY.collection.translation", "res://docs/audio_audit/AUDIO_INVENTORY.creator.translation", "res://docs/audio_audit/AUDIO_INVENTORY.license.translation", "res://docs/audio_audit/AUDIO_INVENTORY.license.translation", "res://docs/audio_audit/AUDIO_INVENTORY.source.translation", "res://docs/audio_audit/AUDIO_INVENTORY.distribution.translation", "res://docs/audio_audit/AUDIO_INVENTORY.category.translation", "res://docs/audio_audit/AUDIO_INVENTORY.manifest.translation", "res://docs/audio_audit/AUDIO_INVENTORY.looping.translation", "res://docs/audio_audit/AUDIO_INVENTORY.implementation.translation", "res://docs/audio_audit/AUDIO_INVENTORY.intended.translation", "res://docs/audio_audit/AUDIO_INVENTORY.git.translation"]
+
+source_file="res://docs/audio_audit/AUDIO_INVENTORY.csv"
+dest_files=["res://docs/audio_audit/AUDIO_INVENTORY.original.translation", "res://docs/audio_audit/AUDIO_INVENTORY.sha256.translation", "res://docs/audio_audit/AUDIO_INVENTORY.size.translation", "res://docs/audio_audit/AUDIO_INVENTORY.format.translation", "res://docs/audio_audit/AUDIO_INVENTORY.source.translation", "res://docs/audio_audit/AUDIO_INVENTORY.collection.translation", "res://docs/audio_audit/AUDIO_INVENTORY.creator.translation", "res://docs/audio_audit/AUDIO_INVENTORY.license.translation", "res://docs/audio_audit/AUDIO_INVENTORY.license.translation", "res://docs/audio_audit/AUDIO_INVENTORY.source.translation", "res://docs/audio_audit/AUDIO_INVENTORY.distribution.translation", "res://docs/audio_audit/AUDIO_INVENTORY.category.translation", "res://docs/audio_audit/AUDIO_INVENTORY.manifest.translation", "res://docs/audio_audit/AUDIO_INVENTORY.looping.translation", "res://docs/audio_audit/AUDIO_INVENTORY.implementation.translation", "res://docs/audio_audit/AUDIO_INVENTORY.intended.translation", "res://docs/audio_audit/AUDIO_INVENTORY.git.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

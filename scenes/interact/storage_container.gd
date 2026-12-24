@@ -5,8 +5,8 @@ signal inventory_changed
 
 @export var prompt_text := "Open crate"
 @export var max_range := 3.0
-@export var grid_width := 5
-@export var grid_height := 4
+@export var grid_width := 10
+@export var grid_height := 6
 @export var entity_id := ""
 @export var shipping_visual := false
 
@@ -126,8 +126,10 @@ func request_rotate(item_uid: String) -> void:
 	var item := inventory.get_item(item_uid)
 	if item == null:
 		return
-	if inventory.set_rotated(item_uid, not item.rotated):
+	if inventory.try_rotate(item_uid):
 		_broadcast_inventory()
+	elif player.has_method("client_inventory_feedback"):
+		player.client_inventory_feedback.rpc_id(peer_id, "That item cannot rotate here.")
 
 
 @rpc("authority", "reliable", "call_local")

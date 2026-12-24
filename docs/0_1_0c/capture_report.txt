@@ -1,0 +1,17 @@
+tab_open=true tab_close=true esc_open=true esc_close=true station_open=false bag_scrap=0 station_scrap=3 window=(1280, 720) viewport=(960.0, 540.0)
+inventory_window=(585.0, 524.0) pos=(172.5, 8.0)
+production_window=(885.0, 524.0) pos=(37.5, 8.0) bag_visible=false
+bag=8x10 items=6 occupied=27
+size stone 2x2
+size iron_ore 2x2
+size primitive_axe 2x3
+size primitive_pickaxe 2x4
+size basic_melee 1x4
+size wood 2x1
+item ration_pack 1x2 at 0,0
+item primitive_axe 2x3 at 3,0
+item primitive_pickaxe 2x4 at 3,4
+item basic_melee 1x4 at 7,0
+item basic_firearm 3x2 at 0,2
+item ammo_ball 1x1 at 3,3
+furnace_dist=3.99 can_reach=false player=(0.336629, -0.001212, 1.875118) furnace=(-3.6, 0.0, 1.2)
