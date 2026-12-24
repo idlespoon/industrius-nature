@@ -19,6 +19,7 @@ func _run() -> void:
 	_test_direction()
 	await _test_hits()
 	await _test_network_motion()
+	await _test_action_sounds()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -178,6 +179,51 @@ func _add_enemy(parent: Node, at: Vector3) -> CharacterBody3D:
 	if parent == _stage:
 		enemy.set_physics_process(false)
 	return enemy
+
+
+func _test_action_sounds() -> void:
+	var audio: Node = root.get_node("AudioManager")
+	for event in ["chop", "mine", "shot_pistol", "shot_rifle", "shot_shotgun", "shot_bow", "dry_fire"]:
+		_check(audio._stream_for(audio._resolve_asset_id(event)) != null, "%s has a sound" % event)
+
+	var world := Node3D.new()
+	root.add_child(world)
+	var server_api := SceneMultiplayer.new()
+	var server_peer := ENetMultiplayerPeer.new()
+	server_peer.create_server(PORT + 1, 2)
+	server_api.multiplayer_peer = server_peer
+	var client_api := SceneMultiplayer.new()
+	var client_peer := ENetMultiplayerPeer.new()
+	client_peer.create_client("127.0.0.1", PORT + 1)
+	client_api.multiplayer_peer = client_peer
+	var players: Array[Node] = []
+	for api: SceneMultiplayer in [server_api, client_api]:
+		var side := Node3D.new()
+		side.name = "Side%d" % players.size()
+		world.add_child(side)
+		set_multiplayer(api, side.get_path())
+		var player: Node = load("res://scenes/player/player.tscn").instantiate()
+		player.name = "Runner"
+		player.owner_peer_id = 9
+		side.add_child(player)
+		players.append(player)
+	for i in 120:
+		if client_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not server_api.get_peers().is_empty():
+			break
+		await physics_frame
+	var heard: Array[String] = []
+	var listen := func(event: String, _at: Vector3) -> void: heard.append(event)
+	var hooks: Node = root.get_node("AudioHooks")
+	hooks.played.connect(listen)
+	players[0].harvest_total = players[0].HARVEST_SECONDS
+	players[0].harvest_left = players[0].HARVEST_SECONDS
+	players[0]._play_action("chop")
+	for i in int(players[0].HARVEST_SECONDS * Engine.physics_ticks_per_second) + 30:
+		await physics_frame
+	hooks.played.disconnect(listen)
+	_check(heard.count("chop") == 3, "a client hears each axe strike once (%d)" % heard.count("chop"))
+	world.queue_free()
+	await process_frame
 
 
 func _add_wall(parent: Node, at: Vector3) -> StaticBody3D:

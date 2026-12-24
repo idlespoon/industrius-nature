@@ -49,7 +49,7 @@ func _has_gdextension() -> bool:
 
 func _test_version() -> void:
 	_check(BuildInfo.VERSION.begins_with("0.1.1"), "build version is 0.1.1 series")
-	_check(BuildInfo.PROTOCOL == 14, "protocol is 14")
+	_check(BuildInfo.PROTOCOL == 15, "protocol is 15")
 
 
 func _test_plugins_on_disk() -> void:

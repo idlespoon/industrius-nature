@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Drawing
 $packRoot = Join-Path $root 'assets\Low Poly Icon Pack'
 $iconsRoot = Join-Path $root 'assets\ui\icons'
 $manifestPath = Join-Path $iconsRoot 'icon_manifest.json'
-$size = 128
+$size = 512
 
 if (-not (Test-Path -LiteralPath $packRoot)) {
   Write-Error "Missing source pack: $packRoot"

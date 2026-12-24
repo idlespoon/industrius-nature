@@ -15,6 +15,8 @@ var _fallback: Texture2D
 func _ready() -> void:
 	_load_manifest()
 	_fallback = _load_texture_path(FALLBACK_PATH)
+	if _fallback:
+		_textures[FALLBACK_ID] = _fallback
 
 
 func has_icon(icon_id: String) -> bool:
@@ -74,7 +76,7 @@ func _load_texture_path(path: String) -> Texture2D:
 	if ResourceLoader.exists(res_path):
 		var loaded := load(res_path) as Texture2D
 		if loaded:
-			return loaded
+			return _with_mipmaps(loaded)
 	# Gitignored pack PNGs may lack .import sidecars; load pixels directly.
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if not FileAccess.file_exists(abs_path):
@@ -83,6 +85,16 @@ func _load_texture_path(path: String) -> Texture2D:
 	var err := img.load(abs_path)
 	if err != OK:
 		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Icons are drawn far below their source size, which shimmers without mipmaps.
+func _with_mipmaps(tex: Texture2D) -> Texture2D:
+	var img := tex.get_image()
+	if img == null or img.is_compressed() or img.has_mipmaps():
+		return tex
+	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 

@@ -161,10 +161,10 @@ func _draw() -> void:
 	for y in grid.height:
 		for x in grid.width:
 			var rect := Rect2(x * cell_size, y * cell_size, cell_size - 1, cell_size - 1)
-			draw_rect(rect, Color(0.11, 0.12, 0.14))
-			var edge := Color(0.32, 0.30, 0.26)
+			draw_rect(rect, Color(0.085, 0.095, 0.115))
+			var edge := Color(0.19, 0.21, 0.24)
 			if _hover == Vector2i(x, y):
-				edge = Color(0.62, 0.58, 0.46)
+				edge = Color(0.62, 0.56, 0.40)
 			draw_rect(rect, edge, false, 1.0)
 	if held_item != null and _hover.x >= 0 and Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
 		_draw_preview()
@@ -205,19 +205,20 @@ func _draw_item(uid: String) -> void:
 	var footprint: Vector2i = item.footprint(Items.catalog())
 	var rect := ItemIconRenderer.footprint_rect(Vector2(int(entry.x) * cell_size, int(entry.y) * cell_size), footprint, cell_size)
 	var color: Color = def.color if def else Color(0.7, 0.7, 0.7)
-	draw_rect(rect, Color(color.r, color.g, color.b, 0.35))
-	var border := Color(0, 0, 0, 0.7)
-	var thick := 1.0
+	var border := color.lerp(Color(0.5, 0.54, 0.58), 0.55)
+	var thick := 1
+	if _hover.x >= 0 and grid.cell(_hover.x, _hover.y) == uid:
+		border = Color(0.86, 0.78, 0.55)
 	if uid == selected_uid or uid == held_uid:
 		border = Color(1, 1, 1, 0.95)
-		thick = 2.0
+		thick = 2
 	elif not equipped_uid.is_empty() and uid == equipped_uid:
 		border = Color(0.95, 0.82, 0.25, 1.0)
-		thick = 2.0
+		thick = 2
 	elif trade_offer_uids.has(uid):
 		border = Color(0.35, 0.75, 1.0, 1.0)
-		thick = 2.0
-	draw_rect(rect, border, false, thick)
+		thick = 2
+	ItemIconRenderer.draw_tile(self, rect, color, border, thick)
 	var tex: Texture2D = null
 	if IconRegistry:
 		tex = IconRegistry.texture_for_item(def)

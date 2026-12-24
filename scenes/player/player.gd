@@ -18,6 +18,16 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 @export var harvest_total := 0.0
 
 const HARVEST_SECONDS := 2.4
+## Clip length and the moment the tool lands, measured from the Quaternius clips.
+const STRIKE_TIMES := {
+	"chop": {"every": 0.967, "at": 0.15},
+	"mine": {"every": 0.9, "at": 0.125},
+}
+const SHOT_EVENTS := {
+	"hunting_rifle": "shot_rifle",
+	"pump_shotgun": "shot_shotgun",
+	"hunting_bow": "shot_bow",
+}
 const BANK_WIDTH := 8
 const BANK_HEIGHT := 48
 const FOOT_SOLE_DROP := 0.06
@@ -49,6 +59,7 @@ var _action_left := 0.0
 var _predicted := Vector3.ZERO
 var _predicted_yaw := 0.0
 var _settle_until_msec := 0
+var _strikes_played := 0
 var _have_prediction := false
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
@@ -217,6 +228,7 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = maxf(0.0, _action_left - delta)
 	_stance_message_left = maxf(0.0, _stance_message_left - delta)
+	_play_tool_strikes()
 	if harvest_left > 0.0:
 		harvest_left = maxf(0.0, harvest_left - delta)
 		_wish = Vector2.ZERO
@@ -984,19 +996,18 @@ func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 	if def == null or def.damage <= 0.0:
 		return
 	_attack_cd = def.attack_cooldown
-	if def.equip_slot == "firearm":
-		_play_action("shoot")
-		AudioHooks.play("weapon_attack", global_position)
-	elif def.equip_slot != "tool":
+	if def.equip_slot != "tool" and def.equip_slot != "firearm":
 		_play_action("attack" if def.equip_slot == "melee" else "punch")
 		AudioHooks.play("weapon_melee", global_position)
 	if def.equip_slot == "firearm":
 		if magazine <= 0:
 			# Empty click — cue reload instead of silently failing.
-			AudioHooks.play_ui("ui_error")
+			AudioHooks.play("dry_fire", _muzzle())
 			_push_stats()
 			return
 		magazine -= 1
+		_play_action("shoot")
+		AudioHooks.play(str(SHOT_EVENTS.get(def.id, "shot_pistol")), _muzzle())
 		_hitscan(def, aim_point)
 		_push_stats()
 		return
@@ -1012,7 +1023,7 @@ func request_reload() -> void:
 		return
 	if not _autoload_magazine():
 		return
-	AudioHooks.play_ui("reload")
+	AudioHooks.play("reload", global_position)
 	_play_action("reload")
 	_push_inventory()
 	_push_stats()
@@ -1125,7 +1136,22 @@ func _begin_harvest(node: Node) -> void:
 	_wish = Vector2.ZERO
 	_play_action(_gather_clip(node))
 	_action_left = HARVEST_SECONDS
-	AudioHooks.play("harvest", global_position)
+	if not STRIKE_TIMES.has(_action_clip):
+		AudioHooks.play("harvest", global_position)
+
+
+## Every client plays the strikes itself, so they line up with the swing it is showing.
+func _play_tool_strikes() -> void:
+	if harvest_left <= 0.0 or not STRIKE_TIMES.has(_action_clip):
+		_strikes_played = 0
+		return
+	var timing: Dictionary = STRIKE_TIMES[_action_clip]
+	var elapsed := harvest_total - harvest_left
+	var landed := int(floor((elapsed - float(timing.at)) / float(timing.every))) + 1
+	if landed > _strikes_played:
+		_strikes_played = landed
+		if not multiplayer.is_server():
+			AudioHooks.play(_action_clip, global_position + CombatRays.forward($Visual.rotation.y) + Vector3.UP)
 
 
 func _reject_harvest(reason: String) -> void:
@@ -2728,7 +2754,11 @@ func sync_action(clip: String) -> void:
 	if clip.is_empty():
 		_action_left = 0.0
 		return
-	if clip in ["chop", "mine", "harvest"] and harvest_total > 0.0:
+	if clip in ["chop", "mine", "harvest"]:
+		if not multiplayer.is_server():
+			# This call can arrive before the replicated timer does, which would drop the clip.
+			harvest_total = HARVEST_SECONDS
+			harvest_left = HARVEST_SECONDS
 		_action_left = harvest_left
 	else:
 		_action_left = CharacterVisual.clip_length(_anim, clip)

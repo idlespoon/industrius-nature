@@ -14,6 +14,8 @@ signal closed
 
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
+const SIDE_WIDTH := 172.0
 const HOTBAR_SLOTS := 5
 
 var player_inventory_id := ""
@@ -34,7 +36,9 @@ var _credits_label: Label
 var _details: Label
 var _help: Button
 var _controls_label: Label
-var _hotbar_label: Label
+var _item_name: Label
+var _preview: TextureRect
+var _hotbar_icons: Array[TextureRect] = []
 var _status_label: Label
 var _player_view: Control
 var _container_view: Control
@@ -191,7 +195,7 @@ func _fit_root(root: Control) -> void:
 	var column_open := storage_open and _uses_column(_container_grid)
 	var wide_storage := storage_open and _container_grid.width > 8 and not column_open
 	var screen := Vector2(1120, 960) if column_open else (Vector2(1560, 920) if wide_storage else (Vector2(1280, 860) if storage_open else Vector2(780, 820)))
-	var floor_size := Vector2(760, 620) if column_open else (Vector2(860, 560) if wide_storage else (Vector2(720, 520) if storage_open else Vector2(420, 480)))
+	var floor_size := Vector2(820, 512) if column_open else (Vector2(900, 560) if wide_storage else (Vector2(720, 520) if storage_open else Vector2(500, 480)))
 	var bag_only := _container_grid == null and not trade_mode and not bank_mode
 	var bias := 0.28 if trade_mode else (0.96 if bag_only and side_view else 0.46)
 	var size := UiTheme.place_window(window, view, screen, floor_size, bias)
@@ -246,9 +250,11 @@ func _build() -> void:
 	UiTheme.apply_label(_status_label, 12, UiTheme.ACCENT)
 	box.add_child(_status_label)
 	_controls_label = Label.new()
+	# A wrapping label with no width asks for one word per line, which stretches the window.
+	_controls_label.custom_minimum_size = Vector2(440, 0)
 	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_controls_label.text = "[R] Rotate    [X] Split    [Q] Drop one    [Shift+Q] Drop stack    [F] Transfer    [Z] Sort    [Shift+Click] Quick transfer    [1-5] Hotbar"
-	UiTheme.apply_label(_controls_label, 12, UiTheme.TEXT)
+	_controls_label.text = "[R] Rotate   [X] Split   [Q] Drop one   [Shift+Q] Drop stack   [F] Transfer   [Z] Sort   [Shift+Click] Quick transfer   [1-5] Hotbar"
+	UiTheme.apply_label(_controls_label, 11, UiTheme.MUTED)
 	box.add_child(_controls_label)
 	_row = HBoxContainer.new()
 	_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -259,27 +265,74 @@ func _build() -> void:
 	_row.add_child(_player_view)
 	_container_view = _make_grid("Storage")
 	_row.add_child(_container_view)
+	_row.add_child(_make_side())
+	_fit_root(root)
+
+
+func _make_side() -> Control:
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
+	side.add_theme_constant_override("separation", 6)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(SIDE_WIDTH, 132)
+	frame.add_theme_stylebox_override("panel", UiTheme.slot_style())
+	side.add_child(frame)
+	_preview = _make_icon()
+	frame.add_child(_preview)
+	_item_name = Label.new()
+	_item_name.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
+	_item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_item_name, 15, UiTheme.TEXT)
+	side.add_child(_item_name)
 	_details = Label.new()
-	_details.custom_minimum_size = Vector2(112, 0)
+	_details.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	UiTheme.apply_label(_details, 12, UiTheme.MUTED)
-	_row.add_child(_details)
-	_hotbar_label = Label.new()
-	_hotbar_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hotbar_label.custom_minimum_size = Vector2(40, 0)
-	_hotbar_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_label(_hotbar_label, 11, UiTheme.MUTED)
-	box.add_child(_hotbar_label)
-	_fit_root(root)
+	side.add_child(_details)
+	var caption := Label.new()
+	caption.text = "Hotbar"
+	UiTheme.apply_label(caption, 12, UiTheme.MUTED)
+	side.add_child(caption)
+	var slots := HBoxContainer.new()
+	slots.add_theme_constant_override("separation", 4)
+	side.add_child(slots)
+	for i in HOTBAR_SLOTS:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2((SIDE_WIDTH - 16.0) / HOTBAR_SLOTS, 34)
+		slot.add_theme_stylebox_override("panel", UiTheme.slot_style())
+		slots.add_child(slot)
+		var icon := _make_icon()
+		slot.add_child(icon)
+		_hotbar_icons.append(icon)
+		var number := Label.new()
+		number.text = str(i + 1)
+		number.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		UiTheme.apply_label(number, 9, UiTheme.MUTED)
+		slot.add_child(number)
+	return side
+
+
+func _make_icon() -> TextureRect:
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	return icon
+
+
+func _icon_for(def: ItemDef) -> Texture2D:
+	if def == null or IconRegistry == null:
+		return null
+	return ItemIconRenderer.display_texture(IconRegistry.texture_for_item(def))
 
 
 func _size_grids(window_size: Vector2) -> void:
 	if _player_view == null:
 		return
 	var columns := 2 if _container_view != null and _container_view.visible else 1
-	var width := maxf(160.0, (window_size.x - 148.0) / float(columns))
-	var height := maxf(120.0, window_size.y - 124.0)
+	var width := maxf(160.0, (window_size.x - SIDE_WIDTH - 24.0 - 14.0 * columns) / float(columns))
+	var height := maxf(120.0, window_size.y - 132.0)
 	for wrap in [_player_view, _container_view]:
 		if wrap == null:
 			continue
@@ -289,11 +342,13 @@ func _size_grids(window_size: Vector2) -> void:
 		var scroll := wrap.get_node_or_null("Scroll") as ScrollContainer
 		var grid: InventoryGrid = _player_grid if wrap == _player_view else _container_grid
 		var column: bool = wrap == _container_view and _uses_column(grid)
+		wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var readable: bool = wrap == _container_view and grid != null and not column and grid.width * grid.height >= 60
 		if column:
 			var cell := COLUMN_CELL
 			view.set("lock_cell", cell)
 			view.custom_minimum_size = Vector2(grid.width * cell + 2, grid.height * cell + 2)
+			wrap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			if scroll:
 				scroll.custom_minimum_size = Vector2(grid.width * cell + 22, height)
 				scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -369,21 +424,26 @@ func _refresh_details() -> void:
 		return
 	var uid := _held_uid if not _held_uid.is_empty() else _hover_uid
 	var from_player := _held_from_player if not _held_uid.is_empty() else _hover_from_player
+	_item_name.text = ""
+	_item_name.visible = false
+	_preview.texture = null
 	if uid.is_empty():
-		_details.text = "Select an item"
+		_details.text = "Point at an item to see it here."
 		return
 	var grid := _player_grid if from_player else _container_grid
 	var item: ItemInstance = grid.get_item(uid) if grid else null
 	if item == null:
-		_details.text = "Select an item"
+		_details.text = "Point at an item to see it here."
 		return
 	var def: ItemDef = Items.catalog().get_def(item.def_id)
 	var footprint := item.footprint(Items.catalog())
 	var lines: PackedStringArray = []
-	lines.append(def.display_name if def else item.def_id)
+	_item_name.text = def.display_name if def else item.def_id
+	_item_name.visible = true
+	_preview.texture = _icon_for(def)
 	if def:
-		lines.append(def.category)
-	lines.append("Qty %d" % item.quantity)
+		lines.append(def.category.capitalize())
+	lines.append("Quantity %d" % item.quantity)
 	if def:
 		lines.append("Weight %.2f" % item.total_weight(Items.catalog()))
 		lines.append("Size %dx%d" % [footprint.x, footprint.y])
@@ -404,18 +464,12 @@ func _refresh() -> void:
 		var slots := _player_grid.width * _player_grid.height
 		_weight_label.text = "Carry %.1f    Capacity %d/%d" % [_player_grid.total_weight(), used, slots]
 	_refresh_details()
-	if _hotbar_label:
-		var parts: PackedStringArray = PackedStringArray()
-		for i in HOTBAR_SLOTS:
-			var uid := hotbar[i] if i < hotbar.size() else ""
-			var label := "-"
-			if not uid.is_empty() and _player_grid != null:
-				var item: ItemInstance = _player_grid.get_item(uid)
-				if item:
-					var d: ItemDef = Items.catalog().get_def(item.def_id)
-					label = d.display_name if d else item.def_id
-			parts.append("%d:%s" % [i + 1, label])
-		_hotbar_label.text = "Hotbar  " + "  ".join(parts.slice(0, 3)) + "\n" + "  ".join(parts.slice(3, parts.size()))
+	for i in _hotbar_icons.size():
+		var uid := hotbar[i] if i < hotbar.size() else ""
+		var item: ItemInstance = _player_grid.get_item(uid) if _player_grid != null and not uid.is_empty() else null
+		var def: ItemDef = Items.catalog().get_def(item.def_id) if item else null
+		_hotbar_icons[i].texture = _icon_for(def)
+		_hotbar_icons[i].tooltip_text = def.display_name if def else ""
 	if _container_view:
 		_container_view.visible = _container_grid != null
 	if _container_caption:
