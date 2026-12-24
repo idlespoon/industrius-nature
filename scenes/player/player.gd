@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
@@ -23,6 +24,10 @@ const FOOT_SOLE_DROP := 0.06
 ## Local prediction is kept unless the delayed server pose exceeds these errors.
 const IDLE_CORRECT_M := 0.06
 const MOVE_CORRECT_M := 0.90
+## Past this the server moved the player on purpose, such as a respawn, so snap.
+const SNAP_CORRECT_M := 3.0
+## Share of the remaining error removed by each late snapshot.
+const CORRECT_BLEND := 0.2
 const REMOTE_INTERP := 16.0
 
 var owner_peer_id := 0
@@ -43,6 +48,7 @@ var _action_clip := ""
 var _action_left := 0.0
 var _predicted := Vector3.ZERO
 var _predicted_yaw := 0.0
+var _settle_until_msec := 0
 var _have_prediction := false
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
@@ -306,6 +312,9 @@ func _process(_delta: float) -> void:
 			_inv_ui.set_side_view(gather_view)
 		if has_node("CameraRig") and $CameraRig.has_method("set_side_frame"):
 			$CameraRig.set_side_frame(gather_view)
+		if _hud and _hud.has_method("set_crosshair"):
+			var placing := _build != null and bool(_build.get("active"))
+			_hud.set_crosshair(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not placing and harvest_left <= 0.0)
 		if _hint_layer:
 			_hint_layer.visible = not ui_open
 		_set_nameplates_visible(true)
@@ -346,7 +355,7 @@ func _process(_delta: float) -> void:
 			_try_start_trade()
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack"):
-			request_attack.rpc_id(1)
+			request_attack.rpc_id(1, _client_aim_point())
 		if not ui_open and not building and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
 		if not ui_open and not building and Input.is_action_just_pressed("equip"):
@@ -614,7 +623,7 @@ func _ray_interactable() -> Node3D:
 	var space := get_world_3d().direct_space_state
 	if space == null:
 		return null
-	var from := camera.global_position
+	var from := camera.get_camera_transform().origin
 	var to := from - camera.global_transform.basis.z * INTERACT_RAY
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.collision_mask = INTERACT_MASK
@@ -966,7 +975,7 @@ func _on_player_died() -> void:
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_attack() -> void:
+func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
 	if not is_alive() or _attack_cd > 0.0 or harvest_left > 0.0:
@@ -988,7 +997,7 @@ func request_attack() -> void:
 			_push_stats()
 			return
 		magazine -= 1
-		_hitscan(def)
+		_hitscan(def, aim_point)
 		_push_stats()
 		return
 	if def.equip_slot == "tool":
@@ -1038,8 +1047,18 @@ func _sync_loadout_to_owner() -> void:
 
 
 func _aim_forward() -> Vector3:
-	# Horizontal facing from replicated yaw; slight downward bias helps hitscan.
-	return (Basis(Vector3.UP, _yaw) * Vector3(0, 0, -1)).normalized()
+	return CombatRays.forward(_yaw)
+
+
+func _muzzle() -> Vector3:
+	return global_position + Vector3(0.0, CombatRays.MUZZLE_HEIGHT, 0.0)
+
+
+## World point under the crosshair on this client. The server validates it.
+func _client_aim_point() -> Vector3:
+	if has_node("CameraRig") and $CameraRig.has_method("aim_point"):
+		return $CameraRig.aim_point(_muzzle(), self)
+	return Vector3.INF
 
 
 func _melee_hit(def: ItemDef) -> void:
@@ -1059,6 +1078,9 @@ func _melee_hit(def: ItemDef) -> void:
 			continue
 		var facing := forward.dot(to_e.normalized())
 		if facing < best_dot:
+			continue
+		var chest := enemy.global_position + Vector3(0.0, CombatRays.ENEMY_CHEST, 0.0)
+		if not CombatRays.clear_line(get_world_3d().direct_space_state, _muzzle(), chest):
 			continue
 		best_dot = facing
 		best = enemy
@@ -1159,51 +1181,16 @@ func _interrupt_inventory_motion() -> void:
 		_ui.close_active()
 
 
-func _hitscan(def: ItemDef) -> void:
-	var space := get_world_3d().direct_space_state
-	if space == null:
+func _hitscan(def: ItemDef, aim_point: Vector3) -> void:
+	var from := _muzzle()
+	var dir := CombatRays.direction(from, _yaw, aim_point)
+	var enemy := CombatRays.shot_target(
+		get_world_3d().direct_space_state, from, dir, def.range_m, get_tree().get_nodes_in_group("enemy")
+	)
+	if enemy == null:
 		return
-	var from := global_position + Vector3(0, 1.2, 0)
-	var dir := _aim_forward()
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir * def.range_m)
-	query.collision_mask = 2 # players + enemies share layer 2 today
-	query.exclude = [get_rid()]
-	var hit := space.intersect_ray(query)
-	if hit.is_empty():
-		# Fallback sphere check so shots still land if ray misses thin capsules.
-		_hitscan_fallback(def, dir)
-		return
-	var collider: Node = hit.collider
-	while collider:
-		if collider != self and collider.is_in_group("enemy") and collider.has_method("server_receive_damage"):
-			collider.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
-			AudioHooks.play("weapon_hit", (collider as Node3D).global_position)
-			return
-		collider = collider.get_parent()
-	_hitscan_fallback(def, dir)
-
-
-func _hitscan_fallback(def: ItemDef, dir: Vector3) -> void:
-	var best: Node3D = null
-	var best_score := 0.0
-	for node in get_tree().get_nodes_in_group("enemy"):
-		if not (node is Node3D) or not node.has_method("server_receive_damage"):
-			continue
-		var enemy := node as Node3D
-		var to_e: Vector3 = (enemy.global_position + Vector3(0, 0.7, 0)) - (global_position + Vector3(0, 1.2, 0))
-		var dist := to_e.length()
-		if dist > def.range_m or dist < 0.05:
-			continue
-		var facing := dir.dot(to_e.normalized())
-		if facing < 0.92:
-			continue
-		var score := facing * (1.0 / maxf(dist, 0.5))
-		if score > best_score:
-			best_score = score
-			best = enemy
-	if best:
-		best.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
-		AudioHooks.play("weapon_hit", best.global_position)
+	enemy.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
+	AudioHooks.play("weapon_hit", enemy.global_position)
 
 
 func _consume_ammo(def_id: String, amount: int) -> void:
@@ -2571,9 +2558,14 @@ func _keep_local_pose() -> void:
 	var err := incoming.distance_to(_predicted)
 	_diag_pred_err = err
 	var moving := _wish.length() > 0.05 or Vector3(velocity.x, 0.0, velocity.z).length() > 0.25
-	var limit := MOVE_CORRECT_M if moving else IDLE_CORRECT_M
-	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	var rtt_s := _rtt_seconds()
+	# Snapshots still show the old motion for about one round trip after stopping.
+	var now := Time.get_ticks_msec()
+	if moving:
+		_settle_until_msec = now + int(rtt_s * 1000.0) + 150
+	var settling := now < _settle_until_msec
+	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
+	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
 		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
 		limit = maxf(limit, speed * rtt_s + 0.12)
@@ -2582,7 +2574,11 @@ func _keep_local_pose() -> void:
 	else:
 		_diag_corr_count += 1
 		_diag_corr_dist = err
-		_predicted = incoming
+		if err > SNAP_CORRECT_M:
+			_predicted = incoming
+		else:
+			_predicted = _predicted.lerp(incoming, CORRECT_BLEND)
+		global_position = _predicted
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return

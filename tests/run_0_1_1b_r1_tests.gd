@@ -40,8 +40,8 @@ func _check(cond: bool, label: String) -> void:
 
 
 func _test_version() -> void:
-	_check(BuildInfo.VERSION == "0.1.1b.R1", "build version is 0.1.1b.R1")
-	_check(BuildInfo.PROTOCOL == 13, "protocol stays 13")
+	_check(BuildInfo.VERSION == "0.1.1b.R2", "build version is 0.1.1b.R2")
+	_check(BuildInfo.PROTOCOL == 14, "protocol is 14")
 	_check(FileAccess.file_exists("res://scenes/development/movement_stability.tscn"), "movement course exists")
 	_check(FileAccess.file_exists("res://scenes/world/industrial_frontier.tscn"), "frontier world preserved")
 	_check(FileAccess.file_exists("res://scenes/world/test_range.tscn"), "test_range preserved")

@@ -146,7 +146,7 @@ func _aim_point() -> Vector3:
 		return _player.global_position + Vector3(0.0, 0.0, -2.0)
 	var camera := _player.get_node("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	var space := _player.get_world_3d().direct_space_state
-	var from := camera.global_position
+	var from := camera.get_camera_transform().origin
 	var to := from - camera.global_transform.basis.z * 8.0
 	if space != null:
 		var query := PhysicsRayQueryParameters3D.create(from, to)
