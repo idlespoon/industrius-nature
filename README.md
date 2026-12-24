@@ -2,11 +2,17 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
+Build 0.1.1b.R4 adds a Play on this PC button that starts and joins a local game, rests feet on the ground, drops slow computers less easily, and lets a player who crashed come straight back. It needs protocol 16 on both client and server.
+
+Build 0.1.1b.R3 adds chop, mining, and gunshot sounds timed to each swing and shot, slows walking, jogging, and sprinting by about 14 percent, and redraws the inventory with larger item art, a details pane, and icon hotbar slots. It needs protocol 15 on both client and server.
+
+Build 0.1.1b.R2 aims shots at the crosshair, including up and down, stops shots, melee, and enemy attacks at walls, smooths enemy movement, and blends small position corrections. It needs protocol 14 on both client and server.
+
 Build 0.0.9a improves character movement, combat presentation, social tools, and the test range. WASD jogs, Ctrl walks, Shift sprints, C crouches, Z prones, and holding Space against a wall climbs. Jump height rises while Space stays held. Esc opens the in-game menu, Alt frees the cursor, T opens chat, V is push-to-talk, and Y starts a trade. Peer numbers stay above each player. The Esc menu and the main menu both choose a character model and skin.
 
 Build 0.0.9 adds modular construction and the Industrial Outpost settlement project. Press B to enter construction mode, aim the preview, R rotates, the mouse wheel cycles pieces, 1-6 choose a category, left-click requests placement, and Esc leaves build mode. H repairs a focused structure, X dismantles it, P cycles permission, and L locks a door.
 
-Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.0c.R3, protocol 13. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
+Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.1b.R4, protocol 16. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
 
 Build 0.1.0a.R3 keeps the Quaternius character pipeline and repairs stance toggles, inventory icons, stack merging, recipe cards, equipment holds, and NPC facing. C toggles crouch and Z toggles prone. Climbing stays disabled. Details are in `docs/0_1_0A_R3_REPORT.md`.
 
@@ -52,6 +58,7 @@ $console = "C:\Users\Michael\AppData\Local\Godot\4.8\Godot_v4.8-stable_win64_con
 $project = "D:\Program Files (x86)\Grok\Projects\IN"
 
 & $console --headless --path $project --script res://tests/run_tests.gd
+& $console --headless --path $project --script res://tests/run_0_1_1b_r2_tests.gd
 & $console --headless --path $project --script res://tests/run_character_tests.gd
 & $console --headless --path $project --script res://tests/run_r3_tests.gd
 & $console --headless --path $project --script res://tests/run_r4_tests.gd

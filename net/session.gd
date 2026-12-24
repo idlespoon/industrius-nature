@@ -4,6 +4,10 @@ const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
 const CONNECT_TIMEOUT_SEC := 10.0
+const HOST_START_TIMEOUT_SEC := 60.0
+## A server started from the menu closes this long after its last player leaves, or if nobody joins.
+const EMPTY_GRACE_SEC := 8.0
+const EMPTY_START_SEC := 120.0
 
 signal client_connected
 signal client_failed(reason: String)
@@ -40,6 +44,7 @@ var last_fail_reason := ""
 var client_profile := ""
 var protocol := BuildInfo.PROTOCOL
 var stay_connected := false
+var exit_when_empty := false
 var address_explicit := false
 var port_explicit := false
 var name_explicit := false
@@ -66,6 +71,7 @@ var last_claim_character := ""
 
 var _peer: ENetMultiplayerPeer
 var _report_closed := false
+var _empty_left := 0.0
 
 
 static func command_args() -> PackedStringArray:
@@ -112,6 +118,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"no_dev_cheats": false,
 		"protocol": BuildInfo.PROTOCOL,
 		"stay": false,
+		"exit_when_empty": false,
 	}
 	var index := 0
 	while index < args.size():
@@ -127,6 +134,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.no_dev_cheats = true
 			"--stay":
 				parsed.stay = true
+			"--exit-when-empty":
+				parsed.exit_when_empty = true
 			"--client":
 				parsed.client = true
 			"--drive":
@@ -234,6 +243,7 @@ func apply(parsed: Dictionary) -> void:
 	dev_cheats = playtest_cheats_enabled(parsed, allow_dev_auth, OS.has_feature("template"), OS.has_feature("dedicated_server"))
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
+	exit_when_empty = bool(parsed.get("exit_when_empty", false))
 	address_explicit = bool(parsed.get("address_explicit", false))
 	port_explicit = bool(parsed.get("port_explicit", false))
 	name_explicit = bool(parsed.get("name_explicit", false))
@@ -249,6 +259,7 @@ func apply(parsed: Dictionary) -> void:
 
 
 func _ready() -> void:
+	set_process(false)
 	_bind_key("move_forward", KEY_W)
 	_bind_key("move_back", KEY_S)
 	_bind_key("move_left", KEY_A)
@@ -297,6 +308,45 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 
+func _process(delta: float) -> void:
+	if not multiplayer.get_peers().is_empty():
+		_empty_left = EMPTY_GRACE_SEC
+		return
+	_empty_left -= delta
+	if _empty_left <= 0.0:
+		set_process(false)
+		print("Nobody is connected. Saving and closing.")
+		get_node("/root/Persist").shutdown_server()
+		get_tree().quit()
+
+
+func hosted_report_path() -> String:
+	return OS.get_user_data_dir().path_join("hosted_game.txt")
+
+
+## Starts a server for this computer in the background. It reports LISTENING in hosted_report_path().
+func start_hosted_server(world: String) -> Error:
+	var report := hosted_report_path()
+	if FileAccess.file_exists(report):
+		DirAccess.remove_absolute(report)
+	var args := PackedStringArray(["--headless"])
+	if not OS.has_feature("template"):
+		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	args.append_array([
+		"--", "--server", "--port", str(port), "--world", world, "--no-dev-cheats", "--exit-when-empty",
+		"--persist-dir", OS.get_user_data_dir().path_join("hosted_worlds").path_join(world.get_file().get_basename()),
+		"--result", report,
+	])
+	return OK if OS.create_process(OS.get_executable_path(), args) > 0 else ERR_CANT_FORK
+
+
+static func udp_port_free(number: int) -> bool:
+	var socket := PacketPeerUDP.new()
+	var free := socket.bind(number) == OK
+	socket.close()
+	return free
+
+
 func start_server() -> Error:
 	_clear_peer()
 	_peer = ENetMultiplayerPeer.new()
@@ -305,6 +355,8 @@ func start_server() -> Error:
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
+	_empty_left = EMPTY_START_SEC
+	set_process(exit_when_empty)
 	print("Server listening on UDP port %d (all interfaces)" % port)
 	print("Build %s protocol %d" % [BuildInfo.VERSION, BuildInfo.PROTOCOL])
 	print("Free build and craft hotkey %s" % ("enabled" if dev_cheats else "disabled"))
@@ -318,6 +370,8 @@ func start_client() -> Error:
 		return ERR_INVALID_PARAMETER
 	if port < 1 or port > 65535:
 		return ERR_INVALID_PARAMETER
+	if playtest_join:
+		_load_identity()
 	_peer = ENetMultiplayerPeer.new()
 	var err := _peer.create_client(address.strip_edges(), port)
 	if err != OK:
@@ -492,6 +546,13 @@ func load_client_settings() -> void:
 	hair_id = str(cfg.get_value("client", "hair_id", hair_id))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
+	if not credential.is_empty() and not cfg.has_section_key("client", "identity_per_server"):
+		# Older builds kept one identity, for the server they joined last.
+		var section := "identity %s:%d" % [saved_address.to_lower(), int(cfg.get_value("client", "port", DEFAULT_PORT))]
+		cfg.set_value(section, "character_id", character_id)
+		cfg.set_value(section, "credential", credential)
+		cfg.set_value("client", "identity_per_server", true)
+		cfg.save(settings_path())
 	ui_scale = clampf(float(cfg.get_value("client", "ui_scale", ui_scale)), 0.75, 1.5)
 	fullscreen = bool(cfg.get_value("client", "fullscreen", fullscreen))
 	vsync = bool(cfg.get_value("client", "vsync", vsync))
@@ -504,6 +565,33 @@ func load_client_settings() -> void:
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("apply_volumes"):
 		audio.apply_volumes(sfx_volume, music_volume, ambience_volume)
+
+
+## Each server issues its own credential, so one game must not overwrite another's.
+func _identity_section() -> String:
+	return "identity %s:%d" % [address.strip_edges().to_lower(), port]
+
+
+func save_identity() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(settings_path())
+	cfg.set_value("client", "identity_per_server", true)
+	cfg.set_value(_identity_section(), "character_id", character_id)
+	cfg.set_value(_identity_section(), "credential", credential)
+	cfg.save(settings_path())
+
+
+func _load_identity() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(settings_path()) != OK:
+		return
+	var section := _identity_section()
+	if cfg.has_section(section):
+		character_id = str(cfg.get_value(section, "character_id", ""))
+		credential = str(cfg.get_value(section, "credential", ""))
+	else:
+		character_id = ""
+		credential = ""
 
 
 func save_client_settings() -> void:
@@ -570,10 +658,12 @@ func restore_window() -> void:
 		DisplayServer.window_set_position(_window_position)
 
 
+## Forgets the character on the server entered in address and port.
 func clear_local_identity() -> void:
 	character_id = ""
 	credential = ""
 	save_client_settings()
+	save_identity()
 
 
 func connection_timed_out() -> bool:
@@ -619,16 +709,25 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
-	if mode != "client":
+	lose_connection("The server closed the connection.")
+
+
+func lose_connection(reason: String) -> void:
+	if mode == "server":
 		return
 	write_report("FAIL server disconnected")
-	last_fail_reason = "The server closed the connection."
+	last_fail_reason = reason
 	client_failed.emit(last_fail_reason)
 	if not report_path.is_empty():
 		get_tree().quit(1)
 	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
 		remember_window()
 		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+		if _peer != null:
+			_peer.close()
+			_peer = null
+		# The same state as at startup. A closed peer would report an error every frame.
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
 func _bind_key(action: String, keycode: Key) -> void:

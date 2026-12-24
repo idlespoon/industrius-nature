@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Crosshair = preload("res://scenes/ui/crosshair.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
 var _status: PanelContainer
@@ -22,10 +23,14 @@ var _slot_icons: Array[TextureRect] = []
 var _slot_keys: Array[Label] = []
 var _slot_qty: Array[Label] = []
 var _gather_overlay := false
+var _crosshair: Control
 
 
 func _ready() -> void:
 	layer = 15
+	_crosshair = Crosshair.new()
+	_crosshair.visible = false
+	add_child(_crosshair)
 	_status = PanelContainer.new()
 	_status.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_status.position = Vector2(12, 12)
@@ -252,6 +257,11 @@ func set_prompt(text: String, shown: bool) -> void:
 		return
 	_prompt.text = text
 	_prompt.visible = shown and not text.is_empty()
+
+
+func set_crosshair(shown: bool) -> void:
+	if _crosshair:
+		_crosshair.visible = shown
 
 
 func toast(message: String) -> void:

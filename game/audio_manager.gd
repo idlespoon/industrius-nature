@@ -27,6 +27,13 @@ const EVENT_BINDINGS := {
 	"footstep": "player_fantozzi_sandl1",
 	"footstep_stone": "player_fantozzi_stonel1",
 	"weapon_attack": "combat_punch",
+	"chop": "action_chop_1",
+	"mine": "action_mine_1",
+	"shot_pistol": "action_shot_pistol",
+	"shot_rifle": "action_shot_rifle",
+	"shot_shotgun": "action_shot_shotgun",
+	"shot_bow": "action_shot_bow",
+	"dry_fire": "action_dry_fire",
 	"weapon_melee": "combat_baseballbat",
 	"weapon_hit": "ind_hammer_on_metal",
 	"player_hurt": "combat_hurt",
@@ -44,6 +51,21 @@ const EVENT_BINDINGS := {
 	# fire/wind: no verified PUBLIC_OK beds; private overlay supplies these when present
 	"vehicle_horn": "ind_factory_alarm",
 	"industrial_hit": "ind_hammer_on_metal",
+}
+
+## Repeated actions pick one of these at random.
+const EVENT_VARIANTS := {
+	"chop": ["action_chop_1", "action_chop_2", "action_chop_3"],
+	"mine": ["action_mine_1", "action_mine_2", "action_mine_3"],
+}
+
+## Loud events carry further than SPATIAL_MAX_DISTANCE. Value is [max distance, extra dB].
+const LOUD_EVENTS := {
+	"shot_pistol": [120.0, 3.0],
+	"shot_rifle": [180.0, 5.0],
+	"shot_shotgun": [160.0, 5.0],
+	"chop": [60.0, 2.0],
+	"mine": [60.0, 2.0],
 }
 
 ## Used only when assets/audio_private is present locally (not shipped in public git).
@@ -64,6 +86,14 @@ const SPATIAL_EVENTS := {
 	"footstep": true,
 	"footstep_stone": true,
 	"weapon_attack": true,
+	"chop": true,
+	"mine": true,
+	"shot_pistol": true,
+	"shot_rifle": true,
+	"shot_shotgun": true,
+	"shot_bow": true,
+	"dry_fire": true,
+	"reload": true,
 	"weapon_melee": true,
 	"weapon_hit": true,
 	"player_hurt": true,
@@ -209,6 +239,8 @@ func _play_event_rpc(event_id: String, at: Vector3) -> void:
 
 
 func _resolve_asset_id(event_id: String) -> String:
+	if EVENT_VARIANTS.has(event_id):
+		return str(EVENT_VARIANTS[event_id].pick_random())
 	var public_id := str(EVENT_BINDINGS.get(event_id, event_id))
 	if not PRIVATE_EVENT_OVERLAY.has(event_id):
 		return public_id
@@ -230,7 +262,8 @@ func _play_event_local(event_id: String, at: Vector3) -> void:
 	var asset_id := _resolve_asset_id(event_id)
 	var use_spatial := spatial_enabled and bool(SPATIAL_EVENTS.get(event_id, false)) and at != Vector3.ZERO
 	if use_spatial:
-		_play_spatial_id(asset_id, at, spatial_volume_db)
+		var reach: Array = LOUD_EVENTS.get(event_id, [SPATIAL_MAX_DISTANCE, 0.0])
+		_play_spatial_id(asset_id, at, spatial_volume_db + float(reach[1]), float(reach[0]))
 	else:
 		_play_id(asset_id, sfx_volume_db)
 
@@ -277,7 +310,7 @@ func _play_id(asset_id: String, volume_db: float) -> void:
 	player.play()
 
 
-func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float) -> void:
+func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float, reach: float = SPATIAL_MAX_DISTANCE) -> void:
 	var stream := _stream_for(asset_id)
 	if stream == null:
 		return
@@ -288,6 +321,7 @@ func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float) -> void:
 	player.volume_db = volume_db
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.global_position = at
+	player.max_distance = reach
 	player.play()
 
 

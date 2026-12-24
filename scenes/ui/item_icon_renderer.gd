@@ -9,10 +9,25 @@ const QUANTITY_FONT_MAX := 13
 
 static var _content_rects: Dictionary = {}
 static var _display_textures: Dictionary = {}
+static var _tiles: Dictionary = {}
 
 
 static func footprint_rect(origin: Vector2, footprint: Vector2i, cell_size: int) -> Rect2:
 	return Rect2(origin, Vector2(footprint.x * cell_size - 1, footprint.y * cell_size - 1))
+
+
+## Rounded backing for an item, tinted by the item's own color.
+static func draw_tile(canvas: CanvasItem, rect: Rect2, tint: Color, border: Color, thick: int) -> void:
+	var key := "%s|%s|%d" % [tint.to_html(), border.to_html(), thick]
+	var tile: StyleBoxFlat = _tiles.get(key)
+	if tile == null:
+		tile = StyleBoxFlat.new()
+		tile.bg_color = Color(0.15, 0.165, 0.19).lerp(Color(tint.r, tint.g, tint.b), 0.16)
+		tile.border_color = border
+		tile.set_border_width_all(thick)
+		tile.set_corner_radius_all(3)
+		_tiles[key] = tile
+	canvas.draw_style_box(tile, rect)
 
 
 static func icon_padding(rect: Rect2) -> float:
@@ -92,7 +107,9 @@ static func draw_item(canvas: CanvasItem, rect: Rect2, tex: Texture2D, def: Item
 		return
 	var box := icon_box(rect)
 	if tex:
-		_draw_fitted(canvas, tex, box, rotated, alpha)
+		var drop := Rect2(box.position + Vector2(0.75, 1.25), box.size)
+		_draw_fitted(canvas, tex, drop, rotated, Color(0, 0, 0, 0.4 * alpha))
+		_draw_fitted(canvas, tex, box, rotated, Color(1, 1, 1, alpha))
 	elif def:
 		var font := ThemeDB.fallback_font
 		canvas.draw_string(font, rect.position + Vector2(4, 14), def.display_name, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 8, 11, Color(1, 1, 1, alpha))
@@ -100,7 +117,7 @@ static func draw_item(canvas: CanvasItem, rect: Rect2, tex: Texture2D, def: Item
 		_draw_quantity(canvas, rect, quantity, alpha)
 
 
-static func _draw_fitted(canvas: CanvasItem, tex: Texture2D, box: Rect2, rotated: bool, alpha: float) -> void:
+static func _draw_fitted(canvas: CanvasItem, tex: Texture2D, box: Rect2, rotated: bool, modulate: Color) -> void:
 	var draw_box := box
 	if rotated:
 		draw_box = Rect2(box.position, Vector2(box.size.y, box.size.x))
@@ -108,7 +125,6 @@ static func _draw_fitted(canvas: CanvasItem, tex: Texture2D, box: Rect2, rotated
 	var fitted := fitted_icon_rect(tex, draw_box)
 	if fitted.size.x <= 0.0:
 		return
-	var modulate := Color(1, 1, 1, alpha)
 	var src := content_rect(tex)
 	if rotated:
 		var center := box.position + box.size * 0.5
@@ -126,8 +142,8 @@ static func _draw_quantity(canvas: CanvasItem, rect: Rect2, quantity: int, alpha
 	var text := quantity_text(quantity)
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var pad := Vector2(3, 2)
-	var origin := Vector2(rect.end.x - text_size.x - pad.x - 1.0, rect.end.y - 3.0)
-	var back := Rect2(origin + Vector2(-pad.x, -text_size.y + 1.0), text_size + pad * 2.0)
+	var origin := Vector2(rect.end.x - text_size.x - pad.x - 1.0, rect.end.y - 4.0)
+	var back := Rect2(origin.x - pad.x, origin.y - font_size, text_size.x + pad.x * 2.0, font_size + 3.0)
 	canvas.draw_rect(back, Color(0.04, 0.04, 0.05, 0.72 * alpha))
 	canvas.draw_string(font, origin + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.7 * alpha))
 	canvas.draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, alpha))

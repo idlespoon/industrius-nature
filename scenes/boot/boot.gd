@@ -1,6 +1,9 @@
 extends Node
 
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
+## Packaged builds have no launcher to pick a world, so client and server both use this one.
+const LOOK_WIDTH := 360.0
+const PACKAGED_WORLD := "res://scenes/world/outpost.tscn"
 
 var _status: Label
 var _address: LineEdit
@@ -12,13 +15,16 @@ var _skin: OptionButton
 var _hair: OptionButton
 var _preview: SubViewportContainer
 var _connect: Button
+var _host: Button
+var _host_deadline := 0.0
 var _waiting := false
+var _columns: BoxContainer
 
 
 func _world_path() -> String:
 	if not Session.world_scene.is_empty():
 		return Session.world_scene
-	return WORLD
+	return PACKAGED_WORLD if OS.has_feature("template") else WORLD
 
 
 func _ready() -> void:
@@ -30,6 +36,8 @@ func _ready() -> void:
 	if Session.mode == "server":
 		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
+	# A lost game can end while it still holds the mouse.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if Session.mode == "menu":
 		Session.load_client_settings()
 	elif Session.mode == "client":
@@ -47,6 +55,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _host_deadline > 0.0:
+		_wait_for_host()
+		return
 	if not _waiting:
 		return
 	if Session.connection_timed_out():
@@ -86,24 +97,33 @@ func _build_ui(show_form: bool) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	center.add_child(scroll)
+	_columns = BoxContainer.new()
+	_columns.add_theme_constant_override("separation", 24)
+	scroll.add_child(_columns)
 	_fit_login_scroll(scroll)
 	call_deferred("_fit_login_scroll", scroll)
 	get_viewport().size_changed.connect(_fit_login_scroll.bind(scroll))
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(420, 0)
 	box.add_theme_constant_override("separation", 4)
-	scroll.add_child(box)
+	_columns.add_child(box)
 	var title := Label.new()
 	title.text = "Industrius Nature"
 	box.add_child(title)
 	var version := Label.new()
 	version.text = "Build %s" % BuildInfo.VERSION
 	box.add_child(version)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(420, 0)
+	_status.text = "Not connected." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
+	_status.add_theme_color_override("font_color", Color(0.95, 0.78, 0.36))
+	box.add_child(_status)
 	if show_form:
 		var hint := Label.new()
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size = Vector2(420, 0)
-		hint.text = "Enter the server address, port, username, and optional 4-digit number. The saved credential stays on this computer."
+		hint.text = "Pick a username, then play on this PC or enter a friend's address and press Connect. The 4-digit number is optional. Your characters are saved on this computer."
 		box.add_child(hint)
 		box.add_child(_label("Server address"))
 		_address = LineEdit.new()
@@ -144,9 +164,13 @@ func _build_ui(show_form: bool) -> void:
 		if _tag.text.is_empty() and str(saved_identity.get("discriminator", "")).length() == 4:
 			_tag.text = str(saved_identity.get("discriminator", ""))
 		tag_col.add_child(_tag)
+		var side := VBoxContainer.new()
+		side.custom_minimum_size = Vector2(LOOK_WIDTH, 0)
+		side.add_theme_constant_override("separation", 4)
+		_columns.add_child(side)
 		var look := HBoxContainer.new()
 		look.add_theme_constant_override("separation", 8)
-		box.add_child(look)
+		side.add_child(look)
 		var model_col := VBoxContainer.new()
 		model_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		model_col.add_theme_constant_override("separation", 4)
@@ -185,10 +209,17 @@ func _build_ui(show_form: bool) -> void:
 		_refresh_hair_and_preview()
 		var preview_script := load("res://scenes/player/character_preview.gd")
 		_preview = preview_script.new()
-		box.add_child(_preview)
+		_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_preview.custom_minimum_size.y = 260
+		side.add_child(_preview)
 		call_deferred("_refresh_preview")
+		_host = Button.new()
+		_host.text = "Play on this PC"
+		_host.tooltip_text = "Starts a game here and joins it. Friends can join at your address while you play."
+		_host.pressed.connect(_on_host_pressed)
+		box.add_child(_host)
 		_connect = Button.new()
-		_connect.text = "Connect"
+		_connect.text = "Connect to the address above"
 		_connect.pressed.connect(_on_connect_pressed)
 		_connect.disabled = false
 		box.add_child(_connect)
@@ -205,11 +236,6 @@ func _build_ui(show_form: bool) -> void:
 		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		quit.pressed.connect(func() -> void: get_tree().quit())
 		actions.add_child(quit)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(420, 0)
-	_status.text = "Not connected." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
-	box.add_child(_status)
 
 
 func _fit_login_scroll(scroll: ScrollContainer) -> void:
@@ -218,7 +244,9 @@ func _fit_login_scroll(scroll: ScrollContainer) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if view.x < 64.0 or view.y < 64.0:
 		return
-	var width := minf(460.0, maxf(320.0, view.x - 32.0))
+	var wide := 420.0 + LOOK_WIDTH + 64.0
+	_columns.vertical = view.x < wide
+	var width := minf(460.0 if _columns.get_child_count() < 2 or _columns.vertical else wide, maxf(320.0, view.x - 32.0))
 	var height := minf(view.y - 24.0, maxf(240.0, view.y - 24.0))
 	scroll.custom_minimum_size = Vector2(width, height)
 
@@ -230,8 +258,46 @@ func _label(text: String) -> Label:
 
 
 func _on_new_character() -> void:
+	var address := _address.text.strip_edges()
+	Session.address = address if not address.is_empty() else Session.DEFAULT_ADDRESS
+	if Session.validate_port_text(_port.text).is_empty():
+		Session.port = int(_port.text.strip_edges())
 	Session.clear_local_identity()
-	_status.text = "Local character credential cleared. The next connect creates a new character."
+	_status.text = "The next game at %s starts with a new character." % Session.address
+
+
+func _on_host_pressed() -> void:
+	_address.text = Session.DEFAULT_ADDRESS
+	if not _read_form():
+		return
+	_set_busy(true)
+	if not Session.udp_port_free(Session.port):
+		# A game is already running here, so join that one.
+		_status.text = "Joining the game already running on this PC..."
+		_connect_once()
+		return
+	_status.text = "Starting the game..."
+	if Session.start_hosted_server(_world_path()) != OK:
+		_on_failed("The game could not start its server.")
+		return
+	_host_deadline = Time.get_ticks_msec() / 1000.0 + Session.HOST_START_TIMEOUT_SEC
+
+
+func _wait_for_host() -> void:
+	var report := Session.hosted_report_path()
+	var line := FileAccess.get_file_as_string(report) if FileAccess.file_exists(report) else ""
+	if line.begins_with("LISTENING"):
+		_host_deadline = 0.0
+		_connect_once()
+	elif line.begins_with("FAIL") or Time.get_ticks_msec() / 1000.0 >= _host_deadline:
+		_host_deadline = 0.0
+		_on_failed("The game could not start its server. %s" % line)
+
+
+func _set_busy(busy: bool) -> void:
+	for button: Button in [_host, _connect]:
+		if button:
+			button.disabled = busy
 
 
 func _prepare_client_identity(parsed: Dictionary) -> void:
@@ -259,14 +325,23 @@ func _prepare_client_identity(parsed: Dictionary) -> void:
 
 
 func _on_connect_pressed() -> void:
+	if not _read_form():
+		return
+	_status.text = "Connecting..."
+	_set_busy(true)
+	_connect_once()
+
+
+## Copies the form into Session. Returns false, with the reason shown, when something is not valid.
+func _read_form() -> bool:
 	var address_problem := Session.validate_address(_address.text)
 	if not address_problem.is_empty():
 		_status.text = address_problem
-		return
+		return false
 	var port_problem := Session.validate_port_text(_port.text)
 	if not port_problem.is_empty():
 		_status.text = port_problem
-		return
+		return false
 	var typed := Session.split_public_name(_name.text)
 	var username := str(typed.get("username", _name.text)).strip_edges()
 	var tag := _tag.text.strip_edges() if _tag else ""
@@ -278,11 +353,11 @@ func _on_connect_pressed() -> void:
 	var name_problem := Session.validate_display_name(username)
 	if not name_problem.is_empty():
 		_status.text = name_problem
-		return
+		return false
 	var tag_problem := Session.validate_discriminator(tag, true)
 	if not tag_problem.is_empty():
 		_status.text = tag_problem
-		return
+		return false
 	Session.address = _address.text.strip_edges()
 	Session.port = int(_port.text.strip_edges())
 	Session.display_name = username
@@ -295,10 +370,7 @@ func _on_connect_pressed() -> void:
 		Session.hair_id = str(_hair.get_item_metadata(_hair.selected))
 	Session.playtest_join = true
 	Session.save_client_settings()
-	_status.text = "Connecting..."
-	if _connect:
-		_connect.disabled = true
-	_connect_once()
+	return true
 
 
 func _connect_once() -> void:
@@ -366,8 +438,7 @@ func _refresh_preview() -> void:
 func _on_failed(reason: String) -> void:
 	_waiting = false
 	Session.last_fail_reason = reason
-	if _connect:
-		_connect.disabled = false
+	_set_busy(false)
 	if _status:
 		_status.text = "Connection failed: %s" % reason
 	if not Session.report_path.is_empty():

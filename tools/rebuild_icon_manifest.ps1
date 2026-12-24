@@ -32,7 +32,7 @@ Get-ChildItem $icons -Directory | ForEach-Object {
         original_filename  = $leaf
         intended_use       = $use
         status             = $status
-        size_px            = 128
+        size_px            = 512
       })
   }
 }
@@ -106,7 +106,7 @@ foreach ($k in $maps.Keys) {
       original_filename = [IO.Path]::GetFileName($maps[$k])
       intended_use      = 'gameplay_binding'
       status            = 'implemented'
-      size_px           = 128
+      size_px           = 512
     })
 }
 
@@ -116,7 +116,7 @@ $manifest = @{
   note          = 'PNG binaries are local/gitignored (Unity Asset Store EULA). Manifest + IconRegistry ship in git.'
   source_pack   = 'polyperfect Low Poly Icon Pack'
   source_url    = 'https://assetstore.unity.com/packages/2d/gui/icons/low-poly-icon-pack-183824'
-  icon_size_px  = 128
+  icon_size_px  = 512
   fallback_id   = 'general.fallback'
   asset_count   = $assets.Count
   assets        = $assets

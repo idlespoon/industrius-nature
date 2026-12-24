@@ -2,6 +2,10 @@ extends CharacterBody3D
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 
+const CombatRays = preload("res://game/combat_rays.gd")
+const SYNC_INTERVAL := 0.05
+const TELEPORT_M := 4.0
+
 enum Kind { WILDLIFE, SCAVENGER }
 
 @export var kind := Kind.WILDLIFE
@@ -23,6 +27,12 @@ var _patrol_t := 0.0
 var _patrol_dir := Vector3.FORWARD
 var _anim: AnimationPlayer
 var _visual: Node3D
+var _sync_left := 0.0
+var _net_ready := false
+var _net_from := Vector3.ZERO
+var _net_to := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_t := 1.0
 
 
 func _ready() -> void:
@@ -68,8 +78,20 @@ func _physics_process(delta: float) -> void:
 		locomotion = 3 if state == "chase" else (1 if moving else 0)
 		if state == "attack":
 			locomotion = 0
-		sync_enemy.rpc(global_position, state, health.current, health.alive, locomotion, _visual.rotation.y if _visual else 0.0)
+		_sync_left -= delta
+		if _sync_left <= 0.0:
+			_sync_left += SYNC_INTERVAL
+			sync_enemy.rpc(global_position, state, health.current, health.alive, locomotion, _visual.rotation.y if _visual else 0.0)
 	_animate()
+
+
+func _process(delta: float) -> void:
+	if not _net_ready or multiplayer.is_server() or state == "dead":
+		return
+	_net_t = minf(1.0, _net_t + delta / SYNC_INTERVAL)
+	global_position = _net_from.lerp(_net_to, _net_t)
+	if _visual:
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, _net_yaw, 1.0 - exp(-18.0 * delta))
 
 
 func _update_ai(delta: float) -> void:
@@ -82,7 +104,7 @@ func _update_ai(delta: float) -> void:
 		if dist_home > leash_range:
 			state = "idle"
 			_target = null
-		elif dist <= attack_range:
+		elif dist <= attack_range and _can_strike(_target):
 			state = "attack"
 		elif dist <= aggro_range:
 			state = "chase"
@@ -123,6 +145,11 @@ func _update_ai(delta: float) -> void:
 		velocity.y = -1.0
 
 
+func _can_strike(target: Node3D) -> bool:
+	var chest := Vector3(0.0, 0.9, 0.0)
+	return CombatRays.clear_line(get_world_3d().direct_space_state, global_position + chest, target.global_position + chest)
+
+
 func server_receive_damage(amount: float, source_peer: int) -> void:
 	if not multiplayer.is_server() or not health.alive:
 		return
@@ -145,7 +172,7 @@ func _on_died() -> void:
 	var killer := _nearest_player()
 	if killer and killer.has_method("server_add_xp"):
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
-	sync_enemy.rpc(global_position, state, 0.0, false, 0, 0.0)
+	sync_enemy_death.rpc(global_position)
 	if _anim:
 		CharacterVisual.play_locomotion(_anim, 0, "death")
 	await get_tree().create_timer(1.2).timeout
@@ -200,16 +227,45 @@ func _animate() -> void:
 	CharacterVisual.play_locomotion(_anim, locomotion)
 
 
-@rpc("authority", "reliable", "call_local")
+@rpc("authority", "unreliable_ordered", "call_local")
 func sync_enemy(pos: Vector3, new_state: String, hp: float, is_alive: bool, loco: int = 0, yaw: float = 0.0) -> void:
 	if not multiplayer.is_server():
-		global_position = pos
-		if _visual:
-			_visual.rotation.y = yaw
+		if state == "dead":
+			return
+		_receive_pose(pos, yaw)
 	state = new_state
 	locomotion = loco
 	if health:
 		health.current = hp
 		health.alive = is_alive
-	visible = is_alive or state != "dead"
 	_animate()
+
+
+@rpc("authority", "reliable", "call_local")
+func sync_enemy_death(pos: Vector3) -> void:
+	state = "dead"
+	locomotion = 0
+	if health:
+		health.current = 0.0
+		health.alive = false
+	_animate()
+	if multiplayer.is_server():
+		return
+	global_position = pos
+	collision_layer = 0
+	await get_tree().create_timer(1.2).timeout
+	visible = false
+
+
+## Glide between server updates. Large jumps are placed directly.
+func _receive_pose(pos: Vector3, yaw: float) -> void:
+	var jumped := not _net_ready or global_position.distance_to(pos) > TELEPORT_M
+	_net_from = pos if jumped else global_position
+	_net_to = pos
+	_net_yaw = yaw
+	_net_t = 0.0
+	_net_ready = true
+	if jumped:
+		global_position = pos
+		if _visual:
+			_visual.rotation.y = yaw

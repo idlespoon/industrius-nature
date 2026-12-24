@@ -1,8 +1,8 @@
 extends RefCounted
 
-const WALK_SPEED := 3.6
-const JOG_SPEED := 5.8
-const SPRINT_SPEED := 9.6
+const WALK_SPEED := 3.2
+const JOG_SPEED := 5.0
+const SPRINT_SPEED := 8.2
 const CROUCH_SPEED := 2.5
 const PRONE_SPEED := 1.3
 const CLIMB_SPEED := 3.6

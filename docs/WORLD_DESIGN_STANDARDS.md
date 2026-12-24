@@ -17,7 +17,7 @@ These standards keep environments consistent with the server-authoritative playe
 | Visual sole drop | 0.06 m | `FOOT_SOLE_DROP` |
 | Max walkable slope | 45° | `floor_max_angle` |
 | Floor snap length | 0.4 m (player) / 0.2 m noted in R4 ramps | player / R4 report |
-| Walk / jog / sprint | 3.6 / 5.8 / 9.6 m/s | `movement.gd` |
+| Walk / jog / sprint | 3.2 / 5.0 / 8.2 m/s | `movement.gd` |
 | Crouch / prone speed | 2.5 / 1.3 m/s | `movement.gd` |
 
 Doorway openings must clear a standing capsule: target clear height ≥ 1.8 m and clear width ≥ 0.9 m. Existing map doorways use post + lintel collision; keep the opening free of solid boxes.

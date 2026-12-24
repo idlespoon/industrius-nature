@@ -222,7 +222,7 @@ func claim_playtest(peer_id: int, display_name: String, credential: String, disc
 		if owned.is_empty():
 			return {"ok": false, "reason": "bad_credential", "character_id": "", "credential": "", "public_name": ""}
 		if _character_peer.has(owned):
-			return {"ok": false, "reason": "character_online", "character_id": owned, "credential": "", "public_name": ""}
+			return {"ok": false, "reason": "character_online", "owner": true, "character_id": owned, "credential": "", "public_name": ""}
 		_ensure_account_identity(account, fingerprint, owned)
 		_peer_character[peer_id] = owned
 		_character_peer[owned] = peer_id
@@ -283,7 +283,8 @@ func _claim_for_peer(peer_id: int, character_id: String, dev_token: String) -> D
 	if _peer_character.has(peer_id):
 		return {"ok": false, "reason": "already_claimed", "character_id": str(_peer_character[peer_id])}
 	if _character_peer.has(cid):
-		return {"ok": false, "reason": "character_online", "character_id": cid}
+		var bound: Dictionary = _store.get_document("accounts", _token_fingerprint(token))
+		return {"ok": false, "reason": "character_online", "owner": str(bound.get("character_id", "")) == cid, "character_id": cid}
 	var fingerprint := _token_fingerprint(token)
 	var account: Dictionary = _store.get_document("accounts", fingerprint)
 	if account.is_empty():
