@@ -34,7 +34,13 @@ func _start_server() -> void:
 		Session.write_report("FAIL persist %s" % error_string(err))
 		get_tree().quit(1)
 		return
+	_prepare_world()
 	Session.write_report("LISTENING")
+
+
+## Runs on the server once it is up, before players can join. Larger worlds fill in their contents here.
+func _prepare_world() -> void:
+	pass
 
 
 func _request_player() -> void:

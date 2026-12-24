@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_albedo.png" id="1_i371m"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_normal.png" id="2_4y220"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_rough.png" id="3_lfleg"]
+
+[resource]
+albedo_texture = ExtResource("1_i371m")
+roughness_texture = ExtResource("3_lfleg")
+normal_enabled = true
+normal_texture = ExtResource("2_4y220")

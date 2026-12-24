@@ -1,15 +1,13 @@
 extends SceneTree
 
+const PropColors = preload("res://scenes/world/prop_colors.gd")
+
 ## Creates the first version of scenes/development/terrain_hill.tscn and its Terrain3D data.
 ## Run once: godot --headless --path . --script res://tools/terrain/build_terrain_hill.gd
 ## The saved scene and terrain are the source of truth afterwards and are meant to be edited by
 ## hand in the editor, so this refuses to overwrite them unless "-- --force" is passed.
 
-const SCENE_PATH := "res://scenes/development/terrain_hill.tscn"
-const WORLD_DIR := "res://world/terrain_hill"
-const DATA_DIR := WORLD_DIR + "/data"
 const TEXTURE_DIR := "res://art/world/terrain/"
-const HALF := 64
 const GRASS := 0
 const ROCK := 1
 const DIRT := 2
@@ -23,19 +21,19 @@ const TRAIL_HALF_WIDTH := 1.7
 ## The shared rock model is a flat slab; stretched upwards it reads as a boulder.
 const ROCK_STRETCH := 2.4
 
+var scene_path := "res://scenes/development/terrain_hill.tscn"
+var script_path := "res://scenes/development/terrain_hill.gd"
+var world_dir := "res://world/terrain_hill"
+## Ground covered, in metres. Both sides must be multiples of 64.
+var area := Rect2i(-64, -64, 128, 128)
+var ground_textures := {"grass": 0.22, "rock": 0.14, "dirt": 0.25}
+
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
 var _trail := Curve2D.new()
 var _trail_height := PackedFloat32Array()
 var _terrain: Terrain3D
 var _root: Node3D
-## Natural colours for the shared low-poly props, whose own materials are teal and fully metallic.
-var _prop_colors := {
-	"leafsGreen": Color(0.27, 0.41, 0.17), "leafsDark": Color(0.17, 0.32, 0.18),
-	"dirt": Color(0.43, 0.42, 0.4), "grass": Color(0.34, 0.4, 0.27),
-	"woodBark": Color(0.36, 0.26, 0.18), "woodBarkDark": Color(0.28, 0.2, 0.15),
-}
-var _prop_materials := {}
 
 
 func _initialize() -> void:
@@ -43,13 +41,14 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if ResourceLoader.exists(SCENE_PATH) and not OS.get_cmdline_user_args().has("--force"):
-		push_error("%s exists. Pass -- --force to replace it and lose any hand edits." % SCENE_PATH)
+	var data_dir := world_dir + "/data"
+	if ResourceLoader.exists(scene_path) and not OS.get_cmdline_user_args().has("--force"):
+		push_error("%s exists. Pass -- --force to replace it and lose any hand edits." % scene_path)
 		quit(1)
 		return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DATA_DIR))
-	for old in DirAccess.get_files_at(DATA_DIR):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(DATA_DIR.path_join(old)))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(data_dir))
+	for old in DirAccess.get_files_at(data_dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(data_dir.path_join(old)))
 	_rng.seed = 7
 	_noise.seed = 7
 	_noise.frequency = 0.035
@@ -62,18 +61,18 @@ func _run() -> void:
 	await process_frame
 	_paint()
 	_scatter_grass()
-	_terrain.data.save_directory(DATA_DIR)
+	_terrain.data.save_directory(data_dir)
 	# Saved to their own files so other scenes can share them.
-	_terrain.assets.save(WORLD_DIR + "/assets.tres")
-	_terrain.material.save(WORLD_DIR + "/material.tres")
+	_terrain.assets.save(world_dir + "/assets.tres")
+	_terrain.material.save(world_dir + "/material.tres")
 	_build_scene_nodes()
 	_place_props()
-	_root.set_script(load("res://scenes/development/terrain_hill.gd"))
+	_root.set_script(load(script_path))
 	var packed := PackedScene.new()
 	var err := packed.pack(_root)
 	if err == OK:
-		err = ResourceSaver.save(packed, SCENE_PATH)
-	print("saved ", SCENE_PATH, " ", error_string(err), " heights ", _terrain.data.get_height_range())
+		err = ResourceSaver.save(packed, scene_path)
+	print("saved ", scene_path, " ", error_string(err), " heights ", _terrain.data.get_height_range())
 	quit(0 if err == OK else 1)
 
 
@@ -114,10 +113,13 @@ func _wild_height(x: float, z: float) -> float:
 	h -= 1.3 * exp(-0.5 * pow(at.distance_to(Vector2(14, 8)) / 7.0, 2.0))
 	# Level clearing around spawn.
 	h = lerpf(0.6, h, smoothstep(7.0, 15.0, at.distance_to(Vector2(0, 32))))
-	# Steep rim closes the area, so there is no invisible wall and no visible edge.
+	return h + _rim(x, z)
+
+
+## Steep rim that closes the area, so there is no invisible wall and no visible edge.
+func _rim(x: float, z: float) -> float:
 	var edge := maxf(absf(x), absf(z)) + _noise.get_noise_2d(x * 1.7 + 90.0, z * 1.7) * 2.5
-	h += 15.0 * smoothstep(50.0, 60.0, edge)
-	return h
+	return 15.0 * smoothstep(50.0, 60.0, edge)
 
 
 func _trail_info(x: float, z: float) -> Vector2:
@@ -143,13 +145,12 @@ func _build_terrain() -> void:
 	# Terrain3D creates its data object and shader on entering the tree; settings made earlier are lost.
 	_tune_material()
 	_terrain.change_region_size(Terrain3D.SIZE_64)
-	_terrain.data_directory = DATA_DIR
-	var size := HALF * 2
-	var heights := Image.create_empty(size, size, false, Image.FORMAT_RF)
-	for z in size:
-		for x in size:
-			heights.set_pixel(x, z, Color(_height(x - HALF, z - HALF), 0, 0))
-	_terrain.data.import_images([heights, null, null] as Array[Image], Vector3(-HALF, 0, -HALF), 0.0, 1.0)
+	_terrain.data_directory = world_dir + "/data"
+	var heights := Image.create_empty(area.size.x, area.size.y, false, Image.FORMAT_RF)
+	for z in area.size.y:
+		for x in area.size.x:
+			heights.set_pixel(x, z, Color(_height(x + area.position.x, z + area.position.y), 0, 0))
+	_terrain.data.import_images([heights, null, null] as Array[Image], Vector3(area.position.x, 0, area.position.y), 0.0, 1.0)
 
 
 func _make_material() -> Terrain3DMaterial:
@@ -172,15 +173,14 @@ func _tune_material() -> void:
 
 func _make_assets() -> Terrain3DAssets:
 	var assets := Terrain3DAssets.new()
-	var names := ["grass", "rock", "dirt"]
-	var scales := [0.22, 0.14, 0.25]
+	var names := ground_textures.keys()
 	for i in names.size():
 		var texture := Terrain3DTextureAsset.new()
 		texture.name = str(names[i]).capitalize()
 		texture.id = i
 		texture.albedo_texture = load(TEXTURE_DIR + names[i] + "_albedo_height.png")
 		texture.normal_texture = load(TEXTURE_DIR + names[i] + "_normal_rough.png")
-		texture.uv_scale = scales[i]
+		texture.uv_scale = ground_textures[names[i]]
 		texture.detiling_rotation = 0.12
 		assets.set_texture_asset(i, texture)
 	for i in 2:
@@ -230,15 +230,15 @@ func _make_grass_tuft(kind: int) -> PackedScene:
 	var scene := PackedScene.new()
 	scene.pack(instance)
 	instance.free()
-	var path := WORLD_DIR + "/grass_%s.scn" % ("tall" if tall else "short")
+	var path := world_dir + "/grass_%s.scn" % ("tall" if tall else "short")
 	ResourceSaver.save(scene, path)
 	return load(path)
 
 
 func _paint() -> void:
 	var data := _terrain.data
-	for z in range(-HALF, HALF):
-		for x in range(-HALF, HALF):
+	for z in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
 			var at := Vector3(x, 0, z)
 			var worn := 1.0 - smoothstep(TRAIL_HALF_WIDTH - 0.6, TRAIL_HALF_WIDTH + 1.3, _trail_info(x, z).x + _noise.get_noise_2d(x * 5.0, z * 5.0) * 0.8)
 			worn = maxf(worn, 1.0 - smoothstep(2.5, 5.0, Vector2(x, z).distance_to(Vector2(0, 32))))
@@ -309,6 +309,7 @@ func _build_scene_nodes() -> void:
 	sky_material.sky_top_color = Color(0.27, 0.47, 0.74)
 	sky_material.sky_horizon_color = Color(0.74, 0.81, 0.86)
 	sky_material.ground_horizon_color = Color(0.74, 0.81, 0.86)
+	sky_material.ground_bottom_color = Color(0.74, 0.81, 0.86)
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
@@ -425,22 +426,6 @@ func _solid(parent: Node, label: String, path: String, at: Vector3, size: float,
 	model.name = "Model"
 	model.scale = Vector3.ONE * size
 	_own(model, body)
-	_recolor(model)
+	if PropColors.apply(model):
+		_root.set_editable_instance(model, true)
 	return body
-
-
-func _recolor(model: Node3D) -> void:
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		for i in mesh.mesh.get_surface_count():
-			var source := mesh.mesh.surface_get_material(i)
-			if source == null or not _prop_colors.has(source.resource_name):
-				continue
-			if not _prop_materials.has(source.resource_name):
-				var material := StandardMaterial3D.new()
-				material.resource_name = source.resource_name
-				material.albedo_color = _prop_colors[source.resource_name]
-				material.roughness = 0.95
-				_prop_materials[source.resource_name] = material
-			mesh.set_surface_override_material(i, _prop_materials[source.resource_name])
-			_root.set_editable_instance(model, true)

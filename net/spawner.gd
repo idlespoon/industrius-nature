@@ -215,6 +215,12 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 ## (e.g. old test_range coordinates after switching to industrial_frontier). Does not delete saves.
 func _sanitize_spawn_origin(saved: Vector3, fallback: Vector3) -> Vector3:
 	var max_xz := 55.0
+	var bounds: Variant = get_parent().get("play_bounds") if get_parent() != null else null
+	if bounds is AABB:
+		if bounds.has_point(saved):
+			return saved
+		print("Spawn sanitized to marker (saved was %.1f,%.1f,%.1f)" % [saved.x, saved.y, saved.z])
+		return fallback
 	var invalid := (
 		saved.y < -2.0
 		or saved.y > 40.0

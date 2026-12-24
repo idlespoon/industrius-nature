@@ -7,10 +7,11 @@ signal state_changed
 @export var prompt_text := "Settlement project"
 @export var max_range := 3.4
 @export var entity_id := "industrial_outpost"
+## Area, in world coordinates, whose buildings count towards the project.
+@export var zone_center := Vector3(0.0, 0.0, -10.0)
+@export var zone_half := Vector3(14.0, 6.0, 16.0)
 
 const XP_REWARD := 40
-const ZONE_CENTER := Vector3(0.0, 0.0, -10.0)
-const ZONE_HALF := Vector3(14.0, 6.0, 16.0)
 
 var completed := false
 var contributors := {} # character_id -> true
@@ -33,8 +34,8 @@ func focus_point() -> Vector3:
 
 
 func in_zone(at: Vector3) -> bool:
-	var delta := at - ZONE_CENTER
-	return absf(delta.x) <= ZONE_HALF.x and absf(delta.z) <= ZONE_HALF.z
+	var delta := at - zone_center
+	return absf(delta.x) <= zone_half.x and absf(delta.z) <= zone_half.z
 
 
 func snapshot_state() -> Dictionary:

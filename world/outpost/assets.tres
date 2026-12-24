@@ -1,0 +1,68 @@
+[gd_resource type="Terrain3DAssets" format=3]
+
+[ext_resource type="PackedScene" path="res://world/outpost/grass_short.scn" id="1_1q3ab"]
+[ext_resource type="PackedScene" path="res://world/outpost/grass_tall.scn" id="2_jctin"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/grass_albedo_height.png" id="3_uvpki"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/grass_normal_rough.png" id="4_v8qcv"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/rock_albedo_height.png" id="5_spt23"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/rock_normal_rough.png" id="6_gml7r"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/dirt_albedo_height.png" id="7_bj5s1"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/dirt_normal_rough.png" id="8_v7xig"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/gravel_albedo_height.png" id="9_uby6g"]
+[ext_resource type="Texture2D" path="res://art/world/terrain/gravel_normal_rough.png" id="10_414k6"]
+
+[sub_resource type="Terrain3DMeshAsset" id="Terrain3DMeshAsset_ug4np"]
+name = "Grass short"
+scene_file = ExtResource("1_1q3ab")
+density = 10.0
+cast_shadows = 0
+last_lod = 0
+last_shadow_lod = 0
+lod0_range = 55.0
+fade_margin = 6.0
+
+[sub_resource type="Terrain3DMeshAsset" id="Terrain3DMeshAsset_ucuef"]
+name = "Grass tall"
+id = 1
+scene_file = ExtResource("2_jctin")
+density = 10.0
+cast_shadows = 0
+last_lod = 0
+last_shadow_lod = 0
+lod0_range = 55.0
+fade_margin = 6.0
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_na2mu"]
+name = "Grass"
+albedo_texture = ExtResource("3_uvpki")
+normal_texture = ExtResource("4_v8qcv")
+uv_scale = 0.22
+detiling_rotation = 0.12
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_llbwb"]
+name = "Rock"
+id = 1
+albedo_texture = ExtResource("5_spt23")
+normal_texture = ExtResource("6_gml7r")
+uv_scale = 0.14
+detiling_rotation = 0.12
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_jrnih"]
+name = "Dirt"
+id = 2
+albedo_texture = ExtResource("7_bj5s1")
+normal_texture = ExtResource("8_v7xig")
+uv_scale = 0.25
+detiling_rotation = 0.12
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_h1sum"]
+name = "Gravel"
+id = 3
+albedo_texture = ExtResource("9_uby6g")
+normal_texture = ExtResource("10_414k6")
+uv_scale = 0.62
+detiling_rotation = 0.12
+
+[resource]
+mesh_list = Array[Terrain3DMeshAsset]([SubResource("Terrain3DMeshAsset_ug4np"), SubResource("Terrain3DMeshAsset_ucuef")])
+texture_list = Array[Terrain3DTextureAsset]([SubResource("Terrain3DTextureAsset_na2mu"), SubResource("Terrain3DTextureAsset_llbwb"), SubResource("Terrain3DTextureAsset_jrnih"), SubResource("Terrain3DTextureAsset_h1sum")])

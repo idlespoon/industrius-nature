@@ -5,15 +5,25 @@ extends SceneTree
 ## Launch: --script res://tests/terrain_hill_walker.gd -- --client ... --result FILE, with
 ## TERRAIN_HILL_ROLE and TERRAIN_HILL_REPORT set in the environment.
 
-const ROUTE: Array[Vector2] = [
-	Vector2(0, 24), Vector2(-2, 18), Vector2(-5, 11), Vector2(-7, 6), Vector2(-9, -1), Vector2(-9, -8),
-	Vector2(-8, -15), Vector2(-5, -22), Vector2(-1, -28), Vector2(5, -33), Vector2(11, -35),
-	Vector2(17, -35), Vector2(22, -32), Vector2(25, -28), Vector2(24.5, -23), Vector2(23, -20),
-]
+const ROUTES := {
+	"hill": [
+		Vector2(0, 24), Vector2(-2, 18), Vector2(-5, 11), Vector2(-7, 6), Vector2(-9, -1), Vector2(-9, -8),
+		Vector2(-8, -15), Vector2(-5, -22), Vector2(-1, -28), Vector2(5, -33), Vector2(11, -35),
+		Vector2(17, -35), Vector2(22, -32), Vector2(25, -28), Vector2(24.5, -23), Vector2(23, -20),
+	],
+	# Arrival, garage door, workshop, office, out through the front door, store counter, building field.
+	"outpost": [
+		Vector2(0.6, 97), Vector2(-0.5, 88), Vector2(-6, 84.5), Vector2(-11, 83.8), Vector2(-17, 83.6), Vector2(-20, 80), Vector2(-20, 76.2),
+		Vector2(-20, 74), Vector2(-20, 77.8), Vector2(-17, 78.8), Vector2(-11, 78.8), Vector2(0, 82), Vector2(6, 86.1),
+		Vector2(11, 86.1), Vector2(12.6, 87.5), Vector2(13.6, 86.1), Vector2(12, 86.1), Vector2(6, 86.1), Vector2(3, 78), Vector2(6, 69), Vector2(14, 68),
+	],
+}
 const TIME_LIMIT := 60.0
 
 var _role := OS.get_environment("TERRAIN_HILL_ROLE")
 var _report := OS.get_environment("TERRAIN_HILL_REPORT")
+var _world := OS.get_environment("TERRAIN_HILL_WORLD")
+var _route: Array = ROUTES[_world]
 var _leg := 0
 var _elapsed := 0.0
 var _seen := false
@@ -38,6 +48,8 @@ func _physics_process(delta: float) -> bool:
 		_last = target.global_position
 		return false
 	_measure(target)
+	if world.has_node("Buildings"):
+		_out.buildings = world.get_node("Buildings").get_child_count()
 	if _role == "walk":
 		_steer(target)
 	if _elapsed > TIME_LIMIT and not _out.has("timeout"):
@@ -61,7 +73,9 @@ func _measure(target: CharacterBody3D) -> void:
 	if gap > _out.max_gap:
 		_out.max_gap = gap
 		_out.max_gap_at = "%.1f, %.1f" % [at.x, at.z]
-	_out.max_step = maxf(_out.max_step, at.distance_to(_last))
+	if at.distance_to(_last) > _out.max_step:
+		_out.max_step = at.distance_to(_last)
+		_out.max_step_at = "%s to %s" % [_last, at]
 	_last = at
 	_out.x = at.x
 	_out.y = at.y
@@ -83,18 +97,27 @@ func _ground_under(target: CharacterBody3D) -> float:
 
 func _steer(player: CharacterBody3D) -> void:
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	if _leg < ROUTE.size() and here.distance_to(ROUTE[_leg]) < 1.2:
+	if _leg < _route.size() and here.distance_to(_route[_leg]) < 1.2:
 		_leg += 1
-	if _leg >= ROUTE.size():
+	if _leg >= _route.size():
 		Input.action_release("move_forward")
 		if not _out.arrived:
 			_out.arrived = true
 			_out.seconds = _elapsed - 1.5
+			_at_end(player)
 			_write()
 		return
-	var way := ROUTE[_leg] - here
+	var way: Vector2 = _route[_leg] - here
 	player.get_node("CameraRig").rotation.y = atan2(-way.x, -way.y)
 	Input.action_press("move_forward")
+
+
+## In the outpost, builds a foundation where the route ends.
+func _at_end(player: CharacterBody3D) -> void:
+	if _world != "outpost":
+		return
+	player.request_dev_cheat.rpc_id(1)
+	root.get_node("Construction").request_place.rpc_id(1, "wood_foundation", 16.0, 0.125, 68.0, 0.0, "walk-test")
 
 
 func _write() -> void:

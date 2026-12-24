@@ -5,7 +5,14 @@ extends SceneTree
 ## Uses UDP 7841 and a throwaway save folder.
 ## Run: godot --headless --path . --script res://tests/run_terrain_hill_walk.gd
 
-const PORT := "7841"
+var port := "7841"
+var world_name := "hill"
+var scene_path := "res://scenes/development/terrain_hill.tscn"
+## Scene parts that stand on the ground and are left out while the ground itself is checked.
+var standing: Array[String] = ["Trees", "Rocks", "Summit"]
+## Ground covered by the grid of rays.
+var checked := Rect2i(-58, -58, 118, 118)
+var end_height := 8.0
 
 var _pids: Array[int] = []
 var _failures := 0
@@ -21,7 +28,7 @@ func _run() -> void:
 	_dir = OS.get_cache_dir().path_join("industrius_terrain_hill_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(_dir)
 	var server_report := _dir.path_join("server.txt")
-	_start(["--"], ["--server", "--port", PORT, "--world", "hill", "--persist-dir", _dir.path_join("save"), "--result", server_report])
+	_start(["--"], ["--server", "--port", port, "--world", world_name, "--persist-dir", _dir.path_join("save"), "--dev-cheats", "--result", server_report])
 	var listening := false
 	for _i in 250:
 		listening = _read(server_report).begins_with("LISTENING")
@@ -43,15 +50,15 @@ func _run() -> void:
 	for pid in _pids:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
-	print("Terrain hill walk: %s" % ("PASS" if _failures == 0 else "%d FAILED" % _failures))
+	print("%s walk: %s" % [world_name.capitalize(), "PASS" if _failures == 0 else "%d FAILED" % _failures])
 	quit(0 if _failures == 0 else 1)
 
 
 ## Casts rays down over the whole area: each must hit, on the drawn surface.
 func _check_solid_ground() -> void:
-	var world: Node = load("res://scenes/development/terrain_hill.tscn").instantiate()
+	var world: Node = load(scene_path).instantiate()
 	world.set_script(null)
-	for prop in ["Trees", "Rocks", "Summit"]:
+	for prop in standing:
 		world.get_node(prop).free()
 	root.add_child(world)
 	for _i in 3:
@@ -59,10 +66,10 @@ func _check_solid_ground() -> void:
 	var data: Object = world.get_node("Terrain3D").data
 	var holes := 0
 	var worst := 0.0
-	for x in range(-58, 59, 2):
-		for z in range(-58, 59, 2):
+	for x in range(checked.position.x, checked.end.x, 2):
+		for z in range(checked.position.y, checked.end.y, 2):
 			# Just off the grid point, because a ray exactly on a mesh edge can slip through.
-			var from := Vector3(x + 0.013, 50, z + 0.007)
+			var from := Vector3(x + 0.004, 50, z + 0.003)
 			var hit := root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 80.0, 1))
 			if hit.is_empty():
 				holes += 1
@@ -76,8 +83,8 @@ func _check_solid_ground() -> void:
 func _judge(walk: Dictionary, watch: Dictionary) -> void:
 	print("walker  ", walk)
 	print("watcher ", watch)
-	_check(bool(walk.get("arrived", false)), "walker reaches the summit")
-	_check(float(walk.get("y", 0.0)) > 8.0, "summit is a real climb")
+	_check(bool(walk.get("arrived", false)), "walker reaches the end of the route")
+	_check(float(walk.get("y", -INF)) > end_height, "walker ends at the right height")
 	_check(int(watch.get("peers", 0)) == 2, "both players are in the world")
 	for pair in [["walker", walk], ["watcher's view", watch]]:
 		var seen: Dictionary = pair[1]
@@ -93,8 +100,9 @@ func _client(role: String, character: String) -> String:
 	var report := _dir.path_join(role + ".json")
 	OS.set_environment("TERRAIN_HILL_ROLE", role)
 	OS.set_environment("TERRAIN_HILL_REPORT", report)
+	OS.set_environment("TERRAIN_HILL_WORLD", world_name)
 	_start(["--script", "res://tests/terrain_hill_walker.gd", "--"], [
-		"--client", "--port", PORT, "--world", "hill", "--character", character,
+		"--client", "--port", port, "--world", world_name, "--character", character,
 		"--dev-token", "dev-" + character, "--result", _dir.path_join(role + ".txt"), "--stay",
 	])
 	return report
