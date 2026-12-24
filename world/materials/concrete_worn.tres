@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/world/scifi/kit_worn.gdshader" id="1_sv8rg"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_albedo.png" id="2_2ldoj"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_normal.png" id="3_4m84i"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/concrete_rough.png" id="4_vlhu8"]
+[ext_resource type="Texture2D" path="res://world/materials/facility/stains.tres" id="5_kktir"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_sv8rg")
+shader_parameter/albedo_map = ExtResource("2_2ldoj")
+shader_parameter/normal_map = ExtResource("3_4m84i")
+shader_parameter/orm_map = ExtResource("4_vlhu8")
+shader_parameter/stain_noise = ExtResource("5_kktir")
+shader_parameter/tint = Color(0.72, 0.71, 0.66, 1)
+shader_parameter/dust = Color(0.2, 0.2, 0.15, 1)
+shader_parameter/metallic = null
+shader_parameter/grime = 0.95

@@ -607,6 +607,8 @@ func _active_world_id(scene_root: Node = null) -> String:
 		return "terrain_hill"
 	if path.contains("outpost"):
 		return "outpost"
+	if path.contains("facility"):
+		return "facility"
 	if path.contains("industrial_frontier"):
 		return "industrial_frontier"
 	return "industrial_frontier"

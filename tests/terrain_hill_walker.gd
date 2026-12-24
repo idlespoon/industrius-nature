@@ -17,6 +17,13 @@ const ROUTES := {
 		Vector2(-20, 74), Vector2(-20, 77.8), Vector2(-17, 78.8), Vector2(-11, 78.8), Vector2(0, 82), Vector2(6, 86.1),
 		Vector2(11, 86.1), Vector2(12.6, 87.5), Vector2(13.6, 86.1), Vector2(12, 86.1), Vector2(6, 86.1), Vector2(3, 78), Vector2(6, 69), Vector2(14, 68),
 	],
+	# Entrance, reception, lab, control room, back past the tank, service area, out at the back.
+	"facility": [
+		Vector2(2.5, -99), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -130), Vector2(0, -137), Vector2(0, -143), Vector2(0, -147.6),
+		Vector2(1, -150.4), Vector2(6.4, -150.8), Vector2(8.6, -152), Vector2(13, -152), Vector2(14.5, -150), Vector2(13, -152), Vector2(8.4, -152),
+		Vector2(4, -151), Vector2(0, -152.2), Vector2(-2.2, -153.4), Vector2(-6, -155), Vector2(-8.5, -156), Vector2(-12.5, -156),
+		Vector2(-15, -154.5), Vector2(-17, -152), Vector2(-23, -152),
+	],
 }
 const TIME_LIMIT := 60.0
 

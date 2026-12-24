@@ -7,7 +7,7 @@ const WALL := 0.24
 const SURFACE_DIR := "res://art/world/surfaces/"
 const MATERIAL_DIR := "res://world/materials/"
 ## Metres covered by one repeat of each texture.
-const TILE := {"metal_green": 3.2, "metal_roof": 3.2, "brick": 2.0, "concrete": 3.0, "planks": 1.6}
+const TILE := {"metal_green": 3.2, "metal_roof": 3.2, "brick": 2.0, "concrete": 3.0, "concrete_worn": 3.0, "planks": 1.6}
 const PLAIN := {
 	"steel": Color(0.2, 0.21, 0.22), "trim": Color(0.62, 0.6, 0.54), "sign": Color(0.13, 0.16, 0.17),
 	"glass": Color(0.42, 0.55, 0.6, 0.45), "lamp": Color(1.0, 0.9, 0.7),
