@@ -132,8 +132,33 @@ func _test_network_motion() -> void:
 	mine.global_position = Vector3(19.7, 0, 0)
 	mine._keep_local_pose()
 	_check(is_equal_approx(mine.global_position.x, 20.0), "stopping does not pull the player back")
+	await _test_resting_position(host, client, mine)
 	client_peer.close()
 	server_peer.close()
+
+
+## The server stops while its last snapshots still look late to the client. The client must settle on it anyway.
+func _test_resting_position(host: Node, client: Node, mine: CharacterBody3D) -> void:
+	client.remove_child(mine)
+	var source: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	for player: CharacterBody3D in [source, mine]:
+		player.name = "Walker"
+		player.owner_peer_id = client.multiplayer.get_unique_id()
+	host.add_child(source)
+	client.add_child(mine)
+	for player: CharacterBody3D in [source, mine]:
+		player.set_process(false)
+		player.set_physics_process(false)
+	source.position = Vector3(5, 0, 0)
+	mine.global_position = Vector3(5.4, 0, 0)
+	mine._predicted = mine.global_position
+	mine._settle_until_msec = Time.get_ticks_msec() + 300
+	var deadline := Time.get_ticks_msec() + 1500
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		mine._keep_local_pose()
+	var gap: float = mine.global_position.distance_to(source.global_position)
+	_check(gap <= 0.061, "a stopped player settles where the server has them, %.3f m apart" % gap)
 
 
 func _peer_root(side: String) -> Node3D:

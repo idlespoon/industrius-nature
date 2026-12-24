@@ -2,6 +2,11 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 
+## A crashed client is dropped after roughly four to seven silent seconds, so its player can rejoin.
+const SILENT_MIN_MSEC := 4000
+const SILENT_MAX_MSEC := 5000
+const KEEPALIVE_SEC := 0.25
+
 var players := {}
 var _cursor := 0
 ## peer_id -> pending claim {character_id, token} when claim arrives before spawn or vice versa
@@ -13,6 +18,11 @@ func _ready() -> void:
 	$MultiplayerSpawner.spawn_path = NodePath("../../Players")
 	$MultiplayerSpawner.spawn_function = _spawn
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	var timer := Timer.new()
+	timer.wait_time = KEEPALIVE_SEC
+	timer.autostart = true
+	timer.timeout.connect(_send_keepalive)
+	add_child(timer)
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -233,7 +243,34 @@ func _spawn(data: Variant) -> Node:
 	player.set_multiplayer_authority(1)
 	player._persist_has_save = bool(data.get("has_save", false))
 	players[peer_id] = player
+	_limit_silence(peer_id)
 	return player
+
+
+## ENet only notices silence when it resends an unanswered reliable packet, and it resends less and
+## less often. Regular small ones keep that check on time, because position updates are unreliable.
+func _send_keepalive() -> void:
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+		return
+	var connected := multiplayer.get_peers()
+	for peer_id: int in players:
+		if connected.has(peer_id):
+			keepalive.rpc_id(peer_id)
+
+
+@rpc("authority", "reliable", "call_remote")
+func keepalive() -> void:
+	pass
+
+
+## Applied after the world has loaded, because loading can block a client for longer.
+func _limit_silence(peer_id: int) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null or not multiplayer.is_server():
+		return
+	var packet_peer := enet.get_peer(peer_id)
+	if packet_peer:
+		packet_peer.set_timeout(32, SILENT_MIN_MSEC, SILENT_MAX_MSEC)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
