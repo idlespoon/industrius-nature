@@ -15,6 +15,8 @@ const FIELD := Rect2(8.5, 60.0, 23.0, 16.0)
 const SPAWN := Vector2(0, 105)
 const WORKSHOP := Vector2(-19.5, 80)
 const STORE := Vector2(13.5, 85.5)
+const SHELTER := Vector3(7.2, 0, 98.5)
+const SHELTER_YAW := -110.0
 ## Gravel yards: around the workshop, in front of the store, and the arrival stop.
 const YARDS: Array[Rect2] = [Rect2(-31, 63, 25, 31), Rect2(4, 79, 6, 13), Rect2(-4, 100, 8, 8)]
 ## Extra roads on top of the hill trail: points and half width.
@@ -134,6 +136,12 @@ func _built_up(at: Vector2, margin: float) -> bool:
 	return _outside(at, Rect2(WORKSHOP - Vector2(6, 9), Vector2(12, 18))) < margin or _outside(at, Rect2(STORE - Vector2(4.5, 5.5), Vector2(9, 11))) < margin or _outside(at, FIELD) < margin
 
 
+func _floored(at: Vector3) -> bool:
+	# Tufts reach about 0.4 m past their centre.
+	var in_shelter := Transform3D(Basis(Vector3.UP, deg_to_rad(SHELTER_YAW)), SHELTER).affine_inverse() * at
+	return _outside(Vector2(in_shelter.x, in_shelter.z), Rect2(-2.6, -2.1, 5.2, 4.2)) < 0.45
+
+
 func _open_spot(margin: float, max_slope: float) -> Vector3:
 	for _try in 80:
 		var x := _rng.randf_range(-54, 54)
@@ -216,7 +224,7 @@ func _store() -> PackedScene:
 	var d := 3.75
 	var top := 3.5
 	make.box(Vector3(0, -0.11, 0), Vector3(10.7, 0.38, 8.2), "concrete")
-	make.box(Vector3(0, 0.09, 0), Vector3(9.8, 0.03, 7.3), "planks", false)
+	make.box(Vector3(0, 0.085, 0), Vector3(9.8, 0.03, 7.3), "planks")
 	var front := [
 		{"at": 2.6, "width": 2.6, "bottom": 0.95, "top": 2.45, "kind": "window"},
 		{"at": 5.6, "width": 1.5, "bottom": 0.0, "top": 2.4, "kind": "open"},
@@ -352,7 +360,7 @@ func _place_props() -> void:
 	super()
 	var workshop := _put(town, _workshop(), "Workshop", Vector3(WORKSHOP.x, 0, WORKSHOP.y), 90)
 	var store := _put(town, _store(), "Store", Vector3(STORE.x, 0, STORE.y), -90)
-	var shelter := _put(town, _shelter(), "Shelter", Vector3(7.2, 0, 98.5), -110)
+	var shelter := _put(town, _shelter(), "Shelter", SHELTER, SHELTER_YAW)
 	_put(town, _gate(), "Gate", Vector3(1.0, 0, 95.5), 4)
 	var fence := _yard_fence(12.0)
 	for i in 2:

@@ -26,6 +26,7 @@ var script_path := "res://scenes/development/terrain_hill.gd"
 var world_dir := "res://world/terrain_hill"
 ## Ground covered, in metres. Both sides must be multiples of 64.
 var area := Rect2i(-64, -64, 128, 128)
+var trail_points := TRAIL
 var ground_textures := {"grass": 0.22, "rock": 0.14, "dirt": 0.25}
 
 var _noise := FastNoiseLite.new()
@@ -77,11 +78,11 @@ func _run() -> void:
 
 
 func _prepare_trail() -> void:
-	for i in TRAIL.size():
-		var before := TRAIL[maxi(i - 1, 0)]
-		var after := TRAIL[mini(i + 1, TRAIL.size() - 1)]
+	for i in trail_points.size():
+		var before := trail_points[maxi(i - 1, 0)]
+		var after := trail_points[mini(i + 1, trail_points.size() - 1)]
 		var tangent := (after - before) / 6.0
-		_trail.add_point(TRAIL[i], -tangent, tangent)
+		_trail.add_point(trail_points[i], -tangent, tangent)
 	# Smooth the ground along the trail so it climbs at a steady, walkable grade.
 	var count := int(_trail.get_baked_length()) + 1
 	var raw := PackedFloat32Array()
@@ -277,6 +278,11 @@ func _open_spot(margin: float, max_slope: float) -> Vector3:
 	return Vector3.INF
 
 
+## Places where a building or walkway covers the ground, so no grass may come up through it.
+func _floored(_at: Vector3) -> bool:
+	return false
+
+
 func _scatter_grass() -> void:
 	for id in 2:
 		var transforms: Array[Transform3D] = []
@@ -286,6 +292,8 @@ func _scatter_grass() -> void:
 			if not at.is_finite() or _noise.get_noise_2d(at.x * 2.0, at.z * 2.0) < -0.12:
 				continue
 			var turn := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.8, 1.4))
+			if _floored(at):
+				continue
 			transforms.append(Transform3D(turn, at))
 			colors.append(Color.WHITE)
 		_terrain.instancer.add_transforms(id, transforms, colors)
@@ -370,10 +378,15 @@ func _add_spawner(label: String, script_path: String, target: String, limit: int
 
 
 func _place_props() -> void:
+	_place_trees(70)
+	_place_landmarks()
+
+
+func _place_trees(count: int) -> void:
 	var trees := _group("Trees")
 	var kinds := ["res://art/world/tree_pineTallA.glb", "res://art/world/tree_default.glb", "res://art/world/tree_tall.glb"]
 	var placed: Array[Vector3] = []
-	while placed.size() < 70:
+	while placed.size() < count:
 		var at := _open_spot(3.0, 30.0)
 		if not at.is_finite():
 			break
@@ -386,6 +399,9 @@ func _place_props() -> void:
 		trunk.radius = 0.28
 		trunk.height = 4.0
 		_solid(trees, "Tree%02d" % placed.size(), kinds[pick], at, size, trunk, 2.0)
+
+
+func _place_landmarks() -> void:
 	var rocks := _group("Rocks")
 	# Boulders sit on the steep east face and beside the trail.
 	var spots := [Vector2(27, -13), Vector2(28.5, -20), Vector2(26, -9), Vector2(-12.5, -3), Vector2(-9.5, -27), Vector2(12.5, -13), Vector2(4.5, 15), Vector2(-7, 23)]
