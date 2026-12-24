@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/world/scifi/T_Decals.png" id="1_mvria"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+albedo_color = Color(0.75, 0.73, 0.68, 1)
+albedo_texture = ExtResource("1_mvria")
+roughness = 0.8

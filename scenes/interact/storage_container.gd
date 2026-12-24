@@ -9,6 +9,7 @@ signal inventory_changed
 @export var grid_height := 6
 @export var entity_id := ""
 @export var shipping_visual := false
+@export_file("*.glb", "*.gltf") var model_path := "res://art/props/survival/chest.glb"
 
 var inventory := InventoryGrid.new()
 var _mesh: MeshInstance3D
@@ -29,7 +30,7 @@ func _ready() -> void:
 	elif _mesh != null:
 		_mesh.visible = false
 		var WorldModels = load("res://game/world_models.gd")
-		WorldModels.show_fitted(self, "res://art/props/survival/chest.glb", Vector3(1.05, 0.82, 0.78))
+		WorldModels.show_fitted(self, model_path, Vector3(1.05, 0.82, 0.78))
 
 
 func can_reach(from_position: Vector3) -> bool:

@@ -17,8 +17,22 @@ const ROUTES := {
 		Vector2(-20, 74), Vector2(-20, 77.8), Vector2(-17, 78.8), Vector2(-11, 78.8), Vector2(0, 82), Vector2(6, 86.1),
 		Vector2(11, 86.1), Vector2(12.6, 87.5), Vector2(13.6, 86.1), Vector2(12, 86.1), Vector2(6, 86.1), Vector2(3, 78), Vector2(6, 69), Vector2(14, 68),
 	],
+	# Outpost gate, past the hill, through the pass, into the lab.
+	"valley": [
+		Vector2(0.6, 97), Vector2(0, 88), Vector2(-0.8, 78), Vector2(0.4, 68), Vector2(2.5, 57), Vector2(3, 46), Vector2(1, 37), Vector2(0, 28),
+		Vector2(-2, 18), Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57),
+		Vector2(-1.5, -69), Vector2(0, -82), Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120),
+		Vector2(0, -130), Vector2(0, -137), Vector2(0, -143), Vector2(0, -148),
+	],
+	# Entrance, reception, lab, control room, back past the tank, service area, out at the back.
+	"facility": [
+		Vector2(2.5, -99), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -130), Vector2(0, -137), Vector2(0, -143), Vector2(0, -147.6),
+		Vector2(1, -150.4), Vector2(6.4, -150.8), Vector2(8.6, -152), Vector2(13, -152), Vector2(14.5, -150), Vector2(13, -152), Vector2(8.4, -152),
+		Vector2(4, -151), Vector2(0, -152.2), Vector2(-2.2, -153.4), Vector2(-6, -155), Vector2(-8.5, -156), Vector2(-12.5, -156),
+		Vector2(-15, -154.5), Vector2(-17, -152), Vector2(-23, -152),
+	],
 }
-const TIME_LIMIT := 60.0
+const TIME_LIMIT := {"valley": 110.0}
 
 var _role := OS.get_environment("TERRAIN_HILL_ROLE")
 var _report := OS.get_environment("TERRAIN_HILL_REPORT")
@@ -52,7 +66,7 @@ func _physics_process(delta: float) -> bool:
 		_out.buildings = world.get_node("Buildings").get_child_count()
 	if _role == "walk":
 		_steer(target)
-	if _elapsed > TIME_LIMIT and not _out.has("timeout"):
+	if _elapsed > TIME_LIMIT.get(_world, 60.0) and not _out.has("timeout"):
 		_out.timeout = true
 		_write()
 	return false

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/world/scifi/kit_worn.gdshader" id="1_ob466"]
+[ext_resource type="Texture2D" path="res://world/materials/facility/stains.tres" id="2_i7e6u"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ob466")
+shader_parameter/stain_noise = ExtResource("2_i7e6u")
+shader_parameter/tint = Color(0.72, 0.7, 0.62, 1)
+shader_parameter/dust = null
+shader_parameter/metallic = null
+shader_parameter/grime = 0.5
