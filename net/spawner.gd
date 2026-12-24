@@ -128,6 +128,7 @@ func join_accepted(character_id: String, credential: String, public_name: String
 		Session.display_name = str(split.get("username", Session.display_name))
 		Session.discriminator = str(split.get("discriminator", Session.discriminator))
 	Session.save_client_settings()
+	Session.save_identity()
 	Session.join_accepted.emit(character_id)
 
 
