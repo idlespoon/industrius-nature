@@ -26,6 +26,9 @@ func _ready() -> void:
 		_material = StandardMaterial3D.new()
 		_mesh.material_override = _material
 	_apply_visual()
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.hide_mesh(self)
+	WorldModels.show_fitted(self, "res://art/props/factory/machine-fortified.glb", Vector3(1.5, 1.55, 1.7))
 
 
 func can_reach(from_position: Vector3) -> bool:

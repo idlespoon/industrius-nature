@@ -15,6 +15,8 @@ var address := DEFAULT_ADDRESS
 var port := DEFAULT_PORT
 var drive := false
 var watch := false
+var stance_drive := false
+var stance_watch := false
 var inv_probe := false
 var prod_probe := false
 var prod_watch := false
@@ -25,10 +27,14 @@ var report_path := ""
 var character_id := ""
 var dev_token := ""
 var display_name := ""
+var model_id := "regular_male"
+var skin_id := "dark"
+var hair_id := "none"
 var credential := ""
 var playtest_join := false
 var connect_deadline := 0.0
 var allow_dev_auth := false
+var dev_cheats := false
 var last_fail_reason := ""
 var client_profile := ""
 var protocol := BuildInfo.PROTOCOL
@@ -62,6 +68,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"client": false,
 		"drive": false,
 		"watch": false,
+		"stance_drive": false,
+		"stance_watch": false,
 		"inv_probe": false,
 		"prod_probe": false,
 		"prod_watch": false,
@@ -84,6 +92,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"display_name": "",
 		"profile": "",
 		"allow_dev_auth": false,
+		"dev_cheats": false,
 		"protocol": BuildInfo.PROTOCOL,
 		"stay": false,
 	}
@@ -95,6 +104,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.server = true
 			"--allow-dev-auth":
 				parsed.allow_dev_auth = true
+			"--dev-cheats":
+				parsed.dev_cheats = true
 			"--stay":
 				parsed.stay = true
 			"--client":
@@ -103,6 +114,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.drive = true
 			"--watch":
 				parsed.watch = true
+			"--stance-drive":
+				parsed.stance_drive = true
+			"--stance-watch":
+				parsed.stance_watch = true
 			"--inv-probe":
 				parsed.inv_probe = true
 			"--prod-probe":
@@ -162,7 +177,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
-	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
+	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.stance_drive) or bool(parsed.stance_watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
 		return "client"
 	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.build_probe) or bool(parsed.server) or headless:
 		return "server"
@@ -174,6 +189,8 @@ func apply(parsed: Dictionary) -> void:
 	port = int(parsed.port)
 	drive = bool(parsed.drive)
 	watch = bool(parsed.watch)
+	stance_drive = bool(parsed.stance_drive)
+	stance_watch = bool(parsed.stance_watch)
 	inv_probe = bool(parsed.inv_probe)
 	prod_probe = bool(parsed.prod_probe)
 	prod_watch = bool(parsed.prod_watch)
@@ -190,6 +207,7 @@ func apply(parsed: Dictionary) -> void:
 	ui_capture_dir = str(parsed.get("ui_capture", ""))
 	client_profile = _clean_profile(str(parsed.get("profile", "")))
 	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
+	dev_cheats = cheats_allowed_for(bool(parsed.get("dev_cheats", false)), allow_dev_auth, OS.has_feature("template"))
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
 	address_explicit = bool(parsed.get("address_explicit", false))
@@ -207,6 +225,9 @@ func _ready() -> void:
 	_bind_key("move_right", KEY_D)
 	_bind_key("jump", KEY_SPACE)
 	_bind_key("sprint", KEY_SHIFT)
+	_bind_key("walk", KEY_CTRL)
+	_bind_key("crouch", KEY_C)
+	_bind_key("prone", KEY_Z)
 	_bind_key("interact", KEY_E)
 	_bind_key("inventory", KEY_TAB)
 	_bind_key("inventory_rotate", KEY_R)
@@ -214,7 +235,10 @@ func _ready() -> void:
 	_bind_key("inventory_sort", KEY_Z)
 	_bind_key("inventory_transfer", KEY_F)
 	_bind_key("inventory_split", KEY_X)
-	_bind_key("trade", KEY_T)
+	_bind_key("trade", KEY_Y)
+	_bind_key("chat", KEY_T)
+	_bind_key("voice", KEY_V)
+	_bind_key("free_cursor", KEY_ALT)
 	_bind_key("hotbar_1", KEY_1)
 	_bind_key("hotbar_2", KEY_2)
 	_bind_key("hotbar_3", KEY_3)
@@ -223,7 +247,6 @@ func _ready() -> void:
 	_bind_key("hotbar_6", KEY_6)
 	# Combat: LMB attack, R reload (inventory rotate still uses R while bag is open).
 	_bind_mouse("attack", MOUSE_BUTTON_LEFT)
-	_bind_key("attack", KEY_V) # fallback
 	_bind_key("reload", KEY_R)
 	_bind_key("build", KEY_B)
 	_bind_key("equip", KEY_G)
@@ -231,6 +254,8 @@ func _ready() -> void:
 	_bind_key("build_dismantle", KEY_X)
 	_bind_key("build_permission", KEY_P)
 	_bind_key("build_lock", KEY_L)
+	_bind_key("debug_overlay", KEY_F3)
+	_bind_key("dev_cheat", KEY_F9)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -275,6 +300,25 @@ static func validate_address(value: String) -> String:
 	if host.contains(" ") or host.contains("/") or host.contains("\\"):
 		return "Server address cannot contain spaces or paths."
 	return ""
+
+
+static func cheats_allowed_for(dev_flag: bool, allow_auth: bool, template_build: bool) -> bool:
+	return dev_flag and allow_auth and not template_build
+
+
+func cheat_sender_allowed(peer_id: int) -> bool:
+	if not dev_cheats or OS.has_feature("template"):
+		return false
+	if peer_id <= 1:
+		return false
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return false
+	var packet := enet.get_peer(peer_id)
+	if packet == null:
+		return false
+	var remote := str(packet.get_remote_address())
+	return remote == "127.0.0.1" or remote == "::1" or remote.begins_with("127.")
 
 
 static func validate_display_name(value: String) -> String:
@@ -340,6 +384,9 @@ func load_client_settings() -> void:
 		port = clampi(int(cfg.get_value("client", "port", DEFAULT_PORT)), 1, 65535)
 	if not name_explicit:
 		display_name = str(cfg.get_value("client", "display_name", display_name))
+	model_id = str(cfg.get_value("client", "model_id", model_id))
+	skin_id = str(cfg.get_value("client", "skin_id", skin_id))
+	hair_id = str(cfg.get_value("client", "hair_id", hair_id))
 	character_id = str(cfg.get_value("identity", "character_id", ""))
 	credential = str(cfg.get_value("identity", "credential", ""))
 
@@ -350,6 +397,9 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "address", address)
 	cfg.set_value("client", "port", port)
 	cfg.set_value("client", "display_name", display_name)
+	cfg.set_value("client", "model_id", model_id)
+	cfg.set_value("client", "skin_id", skin_id)
+	cfg.set_value("client", "hair_id", hair_id)
 	cfg.set_value("identity", "character_id", character_id)
 	cfg.set_value("identity", "credential", credential)
 	cfg.save(settings_path())

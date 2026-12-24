@@ -65,6 +65,12 @@ func _player_for(peer_id: int) -> Node3D:
 
 
 func _apply_visual() -> void:
+	var mesh := get_node_or_null("Mesh") as MeshInstance3D
+	if mesh:
+		mesh.visible = false
+	if get_node_or_null("AssetModel") == null:
+		var WorldModels = load("res://game/world_models.gd")
+		WorldModels.show_fitted(self, "res://art/props/survival/signpost.glb", Vector3(0.55, 1.35, 0.16))
 	if _material == null:
 		return
 	_material.albedo_color = Color(0.2, 0.75, 0.35) if active else Color(0.75, 0.55, 0.15)

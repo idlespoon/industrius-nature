@@ -32,7 +32,7 @@ func _test_movement() -> void:
 	var forward: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, false, false, true, Movement.MAX_DELTA)
 	_check(is_equal_approx(forward.velocity.z, -step), "forward acceleration uses one step")
 	_check(is_equal_approx(forward.velocity.y, -1.0), "grounded motion sticks to the floor")
-	_check(int(forward.locomotion) == 1, "walking sets locomotion")
+	_check(int(forward.locomotion) == 1, "jogging sets locomotion")
 	var sprinting: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, false, true, true, Movement.MAX_DELTA)
 	_check(int(sprinting.locomotion) == 3, "sprinting sets the run state")
 
@@ -40,7 +40,22 @@ func _test_movement() -> void:
 	_check(turned.velocity.z > 0.0, "yaw reverses forward movement")
 
 	var huge: Dictionary = Movement.step(Vector3(40, 0, 0), Vector2.ZERO, 0.0, false, false, true, 0.05)
-	_check(Vector2(huge.velocity.x, huge.velocity.z).length() <= Movement.WALK_SPEED + 0.001, "walk speed is capped")
+	_check(Vector2(huge.velocity.x, huge.velocity.z).length() <= Movement.JOG_SPEED + 0.001, "jog speed is capped")
+	var walking: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, false, false, true, Movement.MAX_DELTA, Movement.GAIT_WALK)
+	_check(int(walking.locomotion) == Movement.LOCO_WALK, "walking gait sets the walk state")
+	var crouched: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, false, false, true, Movement.MAX_DELTA, Movement.GAIT_JOG, Movement.STANCE_CROUCH)
+	_check(int(crouched.locomotion) == Movement.LOCO_CROUCH, "crouch sets the crouch state")
+	var prone: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, false, false, true, Movement.MAX_DELTA, Movement.GAIT_JOG, Movement.STANCE_PRONE)
+	_check(int(prone.locomotion) == Movement.LOCO_PRONE, "prone sets the prone state")
+	var held: Dictionary = Movement.step(Vector3(0, Movement.JUMP_SPEED, 0), Vector2.ZERO, 0.0, false, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true)
+	_check(held.velocity.y > Movement.JUMP_SPEED - Movement.GRAVITY * 0.05, "held jump adds height")
+	var held_vy := Movement.JUMP_SPEED
+	for _i in 40:
+		var held_step: Dictionary = Movement.step(Vector3(0, held_vy, 0), Vector2.ZERO, 0.0, false, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true)
+		held_vy = held_step.velocity.y
+	_check(held_vy < 0.0, "held jump stops rising")
+	var climbed: Dictionary = Movement.step(Vector3.ZERO, Vector2(0, -1), 0.0, true, false, false, 0.05, Movement.GAIT_JOG, Movement.STANCE_STAND, true, true)
+	_check(int(climbed.locomotion) == Movement.LOCO_CLIMB, "climb sets the climb state")
 	var sprint: Dictionary = Movement.step(Vector3(40, 0, 0), Vector2.ZERO, 0.0, false, true, true, 0.05)
 	_check(is_equal_approx(Vector2(sprint.velocity.x, sprint.velocity.z).length(), Movement.SPRINT_SPEED), "sprint speed is capped")
 
@@ -97,17 +112,20 @@ func _test_player_scene() -> void:
 	if animation is AnimationPlayer:
 		var clips := animation as AnimationPlayer
 		_check(
-			clips.has_animation("idle") and clips.has_animation("walk") and clips.has_animation("run") and clips.has_animation("jump"),
-			"idle, walk, run, and jump clips exist"
+			clips.has_animation("Idle") and clips.has_animation("Walk") and clips.has_animation("Jog_Fwd") and clips.has_animation("Sprint"),
+			"available UAL1 idle, walk, jog, and sprint clips exist"
 		)
 		var skeleton := player.find_child("Skeleton3D", true, false) as Skeleton3D
-		var foot := skeleton.find_bone("LeftFoot")
-		clips.play("walk")
+		var foot := skeleton.find_bone("foot_l")
+		clips.play("Walk")
 		clips.seek(0.0, true)
 		var pose_start := skeleton.get_bone_pose_rotation(foot)
 		clips.seek(0.3, true)
 		var pose_mid := skeleton.get_bone_pose_rotation(foot)
 		_check(pose_start.angle_to(pose_mid) > 0.01, "walk clip moves the skeleton")
+		var tree := player.get_node_or_null("Visual/Model/LocomotionTree") as AnimationTree
+		if tree:
+			tree.active = true
 	player.free()
 
 
@@ -258,7 +276,7 @@ func _test_inventory() -> void:
 	_check(storage.inventory.items.size() >= 1, "supply crate is seeded")
 	var shipping := world.get_node_or_null("ShippingContainer")
 	_check(shipping != null and shipping.is_in_group("storage_container"), "shipping container exists")
-	_check(shipping.inventory.width == 16 and shipping.inventory.height == 12, "shipping container grid is 16x12")
+	_check(shipping.inventory.width == 20 and shipping.inventory.height == 14, "shipping container grid is 20x14")
 	var missing := 0
 	for def in catalog.all_defs():
 		if shipping.inventory.count_def(def.id) < 1:
@@ -281,7 +299,10 @@ func _test_inventory() -> void:
 	economy.ensure_wallet(5)
 	trade.set_credits(4, 10)
 	trade.set_ready(4, true)
+	trade.set_credits(5, 0)
+	_check(trade.ready_a and not trade.ready_b, "unchanged credits keep the other player ready")
 	trade.set_ready(5, true)
+	_check(trade.both_ready(), "second ready stays ready after unchanged credits")
 	var bag_a := InventoryGrid.new()
 	bag_a.setup(4, 4, "a")
 	var bag_b := InventoryGrid.new()

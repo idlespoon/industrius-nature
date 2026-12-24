@@ -323,12 +323,16 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	var problem := ConstructionRules.validate(def, position, float(yaw), pieces, player.global_position)
 	if not problem.is_empty():
 		return _fail(problem)
-	if not _has_costs(player.inventory, def.get("costs", [])):
-		return _fail("Missing construction materials.")
+	var free_build := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	var backup: Dictionary = player.inventory.to_dict()
-	if not _consume_costs(player.inventory, def.get("costs", [])):
-		player.inventory.from_dict(backup)
-		return _fail("Missing construction materials.")
+	if not free_build:
+		if not _has_costs(player.inventory, def.get("costs", [])):
+			return _fail("Missing construction materials.")
+		if not _consume_costs(player.inventory, def.get("costs", [])):
+			player.inventory.from_dict(backup)
+			return _fail("Missing construction materials.")
+	else:
+		print("Development free build peer %d piece %s" % [peer_id, def_id])
 	var entity_id := "bldg_%d" % _next_id
 	_next_id += 1
 	var data := {

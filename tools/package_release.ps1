@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $project = Split-Path -Parent $PSScriptRoot
 $godot = "C:\Users\Michael\AppData\Local\Godot\4.8\Godot_v4.8-stable_win64_console.exe"
 $dist = Join-Path $project "dist"
-$version = "0.0.8"
+$version = "0.0.9a"
 
 if (-not (Test-Path -LiteralPath $godot)) {
   throw "Godot console binary was not found: $godot"

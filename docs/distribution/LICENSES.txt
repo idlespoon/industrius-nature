@@ -1,4 +1,4 @@
-Industrius Nature 0.0.8 licenses and attribution
+Industrius Nature 0.1.0a.R3 licenses and attribution
 
 Game code and original project content
 Copyright Industrius Nature. Distributed for invited playtesting.
@@ -22,3 +22,5 @@ Fallback icon: Industrius Nature, project-owned.
 Models and other art
 Runtime models and scenes included in the game data are part of this playtest build.
 Source asset archives are not included.
+Character bodies come from Quaternius Universal Base Characters. Locomotion, stance, combat, and interaction clips come from Quaternius Universal Animation Library and Universal Animation Library 2. The pack notices are CC0 1.0. The raw packs are not included.
+Wildlife uses the Kenney Prototype Kit animal dog model and colormap under CC0 1.0. The raw Kenney archive is not included.

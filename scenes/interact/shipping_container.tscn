@@ -6,6 +6,6 @@
 script = ExtResource("1_storage")
 prompt_text = "Open shipping container"
 max_range = 5.0
-grid_width = 16
-grid_height = 12
+grid_width = 20
+grid_height = 14
 shipping_visual = true

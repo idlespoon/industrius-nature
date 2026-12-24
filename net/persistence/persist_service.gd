@@ -99,6 +99,21 @@ func character_of_peer(peer_id: int) -> String:
 	return str(_peer_character.get(peer_id, ""))
 
 
+func display_name_for_character(character_id: String) -> String:
+	var fingerprint := _fingerprint_owns_character(character_id)
+	if fingerprint.is_empty() or _store == null:
+		return character_id
+	var account: Dictionary = _store.get_document("accounts", fingerprint)
+	var saved := str(account.get("display_name", "")).strip_edges()
+	if saved.begins_with("peer_"):
+		saved = ""
+	if not saved.is_empty():
+		return saved
+	if character_id.begins_with("peer_"):
+		return ""
+	return character_id
+
+
 func peer_of_character(character_id: String) -> int:
 	return int(_character_peer.get(character_id, 0))
 

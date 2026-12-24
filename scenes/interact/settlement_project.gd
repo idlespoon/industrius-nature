@@ -216,9 +216,8 @@ func _player_for(peer_id: int) -> Node:
 
 func _apply_visual() -> void:
 	var mesh := get_node_or_null("Mesh") as MeshInstance3D
-	if mesh == null:
-		return
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.28, 0.5, 0.32) if completed else Color(0.46, 0.38, 0.22)
-	mesh.material_override = material
+	if mesh:
+		mesh.visible = false
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_fitted(self, "res://art/props/survival/signpost.glb", Vector3(0.7, 1.7, 0.18))
 	prompt_text = "Industrial Outpost complete" if completed else "Review outpost project"

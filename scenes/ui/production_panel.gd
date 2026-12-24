@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
 var _station_path := NodePath()
 var _project_path := NodePath()
@@ -134,21 +135,10 @@ func _rebuild_recipes(station: Node) -> void:
 		var recipe_id := str(recipe.id)
 		if not needle.is_empty() and not recipe_id.contains(needle) and not _recipe_matches(recipe, needle):
 			continue
-		var button := Button.new()
 		var ready := _recipe_ready(station, recipe)
-		button.text = "%s  %.0fs%s" % [_recipe_title(recipe), float(recipe.duration_sec), "" if ready else "  missing"]
-		button.clip_text = true
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UiTheme.apply_button(button)
-		button.disabled = int(recipe.get("min_level", 1)) > 99
-		button.pressed.connect(func() -> void: _start_recipe(recipe_id))
-		_recipe_box.add_child(button)
-		var detail := Label.new()
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		UiTheme.apply_label(detail, 11, UiTheme.MUTED)
-		detail.text = _ingredient_text(station, recipe)
-		_recipe_box.add_child(detail)
-		if not ready:
+		var locked := _recipe_locked(recipe)
+		_recipe_box.add_child(_make_recipe_card(station, recipe, ready, locked))
+		if not ready or locked:
 			missing_lines.append(recipe_id)
 	_missing_count = missing_lines.size()
 
@@ -193,6 +183,98 @@ func _ingredient_text(station: Node, recipe: Dictionary) -> String:
 		var name := def.display_name if def else def_id
 		parts.append("%s %d/%d" % [name, have, need])
 	return "Needs " + ", ".join(parts)
+
+
+func _recipe_locked(recipe: Dictionary) -> bool:
+	var owner_player := get_parent()
+	var level := 1
+	if owner_player != null and owner_player.get("level") != null:
+		level = int(owner_player.get("level"))
+	return level < int(recipe.get("min_level", 1))
+
+
+func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: bool) -> Control:
+	var recipe_id := str(recipe.get("id", ""))
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.13, 0.15, 1)
+	style.set_border_width_all(1)
+	style.set_content_margin_all(6)
+	if locked:
+		style.border_color = Color(0.75, 0.28, 0.24, 1)
+	elif ready:
+		style.border_color = Color(0.32, 0.68, 0.36, 1)
+	else:
+		style.border_color = Color(0.78, 0.58, 0.22, 1)
+	card.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	card.add_child(column)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	column.add_child(header)
+	var outputs: Array = recipe.get("outputs", [])
+	var output_id := str(outputs[0].get("def_id", "")) if not outputs.is_empty() else ""
+	var output_qty := int(outputs[0].get("qty", 1)) if not outputs.is_empty() else 1
+	var output_def: ItemDef = Items.catalog().get_def(output_id)
+	header.add_child(_icon_rect(output_def, 36))
+	var title := Label.new()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var state_text := "Locked" if locked else ("Ready" if ready else "Missing")
+	title.text = "%s x%d\n%.0fs  %s  Lv %d" % [
+		output_def.display_name if output_def else output_id,
+		output_qty,
+		float(recipe.get("duration_sec", 0.0)),
+		str(recipe.get("station_type", "")),
+		int(recipe.get("min_level", 1)),
+	]
+	UiTheme.apply_label(title, 12)
+	title.tooltip_text = "%s. %s" % [state_text, _ingredient_text(station, recipe)]
+	header.add_child(title)
+	var craft := Button.new()
+	craft.text = state_text
+	craft.disabled = locked
+	craft.tooltip_text = title.tooltip_text
+	UiTheme.apply_button(craft)
+	craft.pressed.connect(func() -> void: _start_recipe(recipe_id))
+	header.add_child(craft)
+	var ingredients := HBoxContainer.new()
+	ingredients.add_theme_constant_override("separation", 6)
+	column.add_child(ingredients)
+	for entry in recipe.get("inputs", []):
+		ingredients.add_child(_ingredient_block(station, entry))
+	return card
+
+
+func _ingredient_block(station: Node, entry: Dictionary) -> Control:
+	var def_id := str(entry.get("def_id", ""))
+	var need := int(entry.get("qty", 0))
+	var have: int = station.input_inventory.count_def(def_id)
+	var missing := maxi(0, need - have)
+	var def: ItemDef = Items.catalog().get_def(def_id)
+	var block := VBoxContainer.new()
+	block.custom_minimum_size = Vector2(72, 0)
+	block.tooltip_text = def.display_name if def else def_id
+	block.add_child(_icon_rect(def, 28))
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = "Have %d\nNeed %d\nMissing %d" % [have, need, missing]
+	UiTheme.apply_label(label, 10, UiTheme.TEXT if missing == 0 else Color(0.92, 0.72, 0.32, 1))
+	block.add_child(label)
+	return block
+
+
+func _icon_rect(def: ItemDef, size: int) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(size, size)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.tooltip_text = def.display_name if def else ""
+	if IconRegistry:
+		icon.texture = ItemIconRenderer.display_texture(IconRegistry.texture_for_item(def))
+	return icon
 
 
 func _queue_text(station: Node) -> String:

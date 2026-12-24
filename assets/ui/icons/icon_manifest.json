@@ -1,4 +1,4 @@
-﻿{
+{
     "icon_size_px":  128,
     "note":  "PNG binaries are local/gitignored (Unity Asset Store EULA). Manifest + IconRegistry ship in git.",
     "version":  "0.0.5a",
@@ -12723,14 +12723,14 @@
                        "path":  "assets/ui/icons/items/Icon_Barricade_Window_LP.png"
                    },
                    {
-                       "original_filename":  "Icon_Wood_LP.png",
+                       "original_filename":  "Icon_Wall_Wood_Horizontal_LP.png",
                        "id":  "item.wood_plank",
                        "source_pack":  "polyperfect_low_poly_icon_pack",
-                       "category":  "resources",
+                       "category":  "buildings",
                        "size_px":  128,
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
-                       "path":  "assets/ui/icons/resources/Icon_Wood_LP.png"
+                       "path":  "assets/ui/icons/buildings/Icon_Wall_Wood_Horizontal_LP.png"
                    },
                    {
                        "original_filename":  "Icon_Scifi_Wind_Turbine_LP.png",
@@ -12811,6 +12811,146 @@
                        "status":  "implemented",
                        "intended_use":  "gameplay_binding",
                        "path":  "assets/ui/icons/resources/Icon_Resource_Carbon_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Axe_LP.png",
+                       "id":  "tool.iron_axe",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Axe_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Axe_LP.png",
+                       "id":  "tool.steel_axe",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Axe_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Pickaxe_LP.png",
+                       "id":  "tool.iron_pickaxe",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Pickaxe_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Pickaxe_LP.png",
+                       "id":  "tool.steel_pickaxe",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Pickaxe_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Hammer_LP.png",
+                       "id":  "tool.iron_hammer",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "tools",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/tools/Icon_Hammer_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Knife_LP.png",
+                       "id":  "weapon.combat_knife",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Knife_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Sword_Pirate_LP.png",
+                       "id":  "weapon.iron_blade",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Sword_Pirate_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Baseball_Bat_Nails_LP.png",
+                       "id":  "weapon.nail_bat",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Baseball_Bat_Nails_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Bow_LP.png",
+                       "id":  "weapon.hunting_bow",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Bow_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Rifle_Old_LP.png",
+                       "id":  "weapon.hunting_rifle",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Rifle_Old_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Shotgun_Old_LP.png",
+                       "id":  "weapon.pump_shotgun",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Shotgun_Old_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Arrow_LP.png",
+                       "id":  "item.arrow",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Arrow_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Ammo_Box_LP.png",
+                       "id":  "item.ammo_rifle",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Ammo_Box_LP.png"
+                   },
+                   {
+                       "original_filename":  "Icon_Shotgun_Shells_LP.png",
+                       "id":  "item.ammo_shell",
+                       "source_pack":  "polyperfect_low_poly_icon_pack",
+                       "category":  "weapons",
+                       "size_px":  128,
+                       "status":  "implemented",
+                       "intended_use":  "gameplay_binding",
+                       "path":  "assets/ui/icons/weapons/Icon_Shotgun_Shells_LP.png"
                    }
                ],
     "generated":  "2026-12-18",

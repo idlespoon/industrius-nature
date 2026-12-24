@@ -1,6 +1,8 @@
-# Security notes for build 0.0.8
+# Security notes for build 0.1.0a.1
 
-The dedicated server remains authoritative for movement, inventory, combat, harvesting, crafting, production, currency, and persistence. Client RPCs are checked for server context and, where the action belongs to a player, for the sending peer.
+These notes began with build 0.0.8 and still apply to the current local playtest build, 0.1.0a.R4, protocol 12. The file name is unchanged so existing links keep working.
+
+The dedicated server remains authoritative for movement, inventory, combat, harvesting, crafting, production, construction, currency, and persistence. Client RPCs are checked for server context and, where the action belongs to a player, for the sending peer. The PRE-0.1.0a animation prototype does not change that authority.
 
 ## Playtest identity
 
@@ -12,7 +14,7 @@ Packaged servers reject the development spawn path unless started with `--allow-
 
 ## Version check
 
-The client sends a protocol number during join. A mismatch is rejected and logged with the protocol numbers only.
+The client sends a protocol number during join. Build 0.1.0a.R4 uses protocol 12. A mismatch is rejected and logged with the protocol numbers only.
 
 ## Limits
 

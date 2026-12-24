@@ -185,10 +185,32 @@ func _ensure_visual() -> void:
 	mesh.size = size
 	_mesh.mesh = mesh
 	_material.albedo_color = color
-	_mesh.visible = role != "storage" and role != "station"
+	_mesh.visible = false
 	if role == "doorway":
 		_build_doorway(size, color)
+	elif role == "stairs":
+		_build_stairs(size)
+	elif role != "storage" and role != "station":
+		_show_piece_model(size)
 	prompt_text = _prompt()
+
+
+func _show_piece_model(size: Vector3) -> void:
+	var WorldModels = load("res://game/world_models.gd")
+	var yaw: float = WorldModels.piece_yaw(def_id) + (90.0 if role == "door" and door_open else 0.0)
+	var model: Node3D = WorldModels.show_fitted(self, WorldModels.piece_path(def_id), size, Vector3(0.0, -size.y * 0.5, 0.0), yaw)
+
+
+func _build_stairs(size: Vector3) -> void:
+	if _shape:
+		_shape.disabled = true
+	var CollisionShapes = load("res://game/collision_shapes.gd")
+	var existing := _body.get_node_or_null("Ramp")
+	if existing:
+		existing.free()
+	var ramp: CollisionShape3D = CollisionShapes.add_wedge(_body, size, -size.y * 0.5)
+	ramp.name = "Ramp"
+	_show_piece_model(size)
 
 
 func _build_doorway(size: Vector3, color: Color) -> void:
@@ -205,10 +227,9 @@ func _build_doorway(size: Vector3, color: Color) -> void:
 	var post_w := 0.28
 	var lintel_h := 0.32
 	var opening_h := size.y - lintel_h
-	_add_frame_part(frame, "Left", Vector3(-(size.x - post_w) * 0.5, 0.0, 0.0), Vector3(post_w, size.y, size.z), color)
-	_add_frame_part(frame, "Right", Vector3((size.x - post_w) * 0.5, 0.0, 0.0), Vector3(post_w, size.y, size.z), color)
-	_add_frame_part(frame, "Lintel", Vector3(0.0, (size.y - lintel_h) * 0.5, 0.0), Vector3(size.x, lintel_h, size.z), color)
 	_add_frame_collision(frame, "LeftHit", Vector3(-(size.x - post_w) * 0.5, 0.0, 0.0), Vector3(post_w, size.y, size.z))
+	var WorldModels = load("res://game/world_models.gd")
+	WorldModels.show_fitted(self, "res://art/world/building/wall-doorway-square.glb", size, Vector3(0.0, -size.y * 0.5, 0.0), 90.0)
 	_add_frame_collision(frame, "RightHit", Vector3((size.x - post_w) * 0.5, 0.0, 0.0), Vector3(post_w, size.y, size.z))
 	_add_frame_collision(frame, "LintelHit", Vector3(0.0, (size.y - lintel_h) * 0.5, 0.0), Vector3(size.x - post_w * 2.0, lintel_h, size.z))
 	# Keep the opening tall enough for a player capsule.
@@ -258,20 +279,29 @@ func _ensure_facility() -> void:
 		if def_id == "storage_container":
 			_facility.grid_width = 8
 			_facility.grid_height = 6
-		_facility.position = Vector3(0.0, -0.2, 0.0)
+		var storage_size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(1.1, 1.1, 1.1))
+		_facility.position = Vector3(0.0, -storage_size.y * 0.5, 0.0)
 		add_child(_facility)
 		if _mesh:
 			_mesh.visible = false
 		var facility_mesh := _facility.get_node_or_null("Mesh") as MeshInstance3D
 		if facility_mesh:
-			facility_mesh.visible = true
+			facility_mesh.visible = false
+		if def_id == "storage_container":
+			var WorldModels = load("res://game/world_models.gd")
+			var crate_model := _facility.get_node_or_null("AssetModel")
+			if crate_model:
+				crate_model.free()
+			var piece_size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(2.4, 1.6, 1.4))
+			WorldModels.show_fitted(self, WorldModels.piece_path(def_id), piece_size, Vector3(0.0, -piece_size.y * 0.5, 0.0), WorldModels.piece_yaw(def_id))
 	elif role == "station":
 		_facility = STATION_SCENE.instantiate()
 		_facility.name = "Facility"
 		_facility.entity_id = entity_id
 		_facility.station_type = str(BuildingRegistry.get_def(def_id).get("station_type", "workbench"))
 		_facility.prompt_text = str(BuildingRegistry.get_def(def_id).get("display_name", "Station"))
-		_facility.position = Vector3(0.0, -0.1, 0.0)
+		var station_size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(1.4, 1.4, 1.4))
+		_facility.position = Vector3(0.0, -station_size.y * 0.5, 0.0)
 		add_child(_facility)
 		if _mesh:
 			_mesh.visible = false
@@ -282,6 +312,9 @@ func _refresh_door() -> void:
 		return
 	if _body:
 		_body.collision_layer = 0 if door_open else 1
+	if role == "door":
+		var size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3(1.1, 2.1, 0.12))
+		_show_piece_model(size)
 	if _mesh:
 		_mesh.rotation_degrees.y = 90.0 if door_open else 0.0
 		if _material:

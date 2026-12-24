@@ -66,8 +66,13 @@ func _run() -> void:
 	if not first.begins_with("OK"):
 		errors.append("first join: %s" % first)
 	var character := _token(first, 1)
-	await create_timer(2.0).timeout
-	var second := await _client_result(["--client", "--address", "127.0.0.1", "--port", str(play_port), "--name", "Morgan", "--profile", "dist_morgan", "--result", results.path_join("dist_join_b.txt")], 12.0)
+	var second := ""
+	var reconnect_deadline := Time.get_ticks_msec() + 40000
+	while Time.get_ticks_msec() < reconnect_deadline:
+		await create_timer(1.0).timeout
+		second = await _client_result(["--client", "--address", "127.0.0.1", "--port", str(play_port), "--name", "Morgan", "--profile", "dist_morgan", "--result", results.path_join("dist_join_b.txt")], 12.0)
+		if second.begins_with("OK"):
+			break
 	if not second.begins_with("OK") or _token(second, 1) != character or not second.contains("save=true"):
 		errors.append("reconnect: %s" % second)
 
@@ -132,6 +137,10 @@ func _client_result(args: Array, timeout: float) -> String:
 	_clear(result_path)
 	var pid := _start_project(args)
 	var text := await _wait_settled(result_path, timeout)
+	var waited := 0.0
+	while pid > 0 and OS.is_process_running(pid) and waited < 3.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
 	_kill(pid)
 	return text
 

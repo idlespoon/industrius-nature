@@ -1,6 +1,9 @@
 extends Control
 
+const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
+
 signal cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt: bool)
+signal cell_right_pressed(x: int, y: int, uid: String, shift: bool)
 signal cell_released(x: int, y: int, uid: String)
 signal cell_hovered(x: int, y: int, uid: String)
 
@@ -84,7 +87,7 @@ func _gui_input(event: InputEvent) -> void:
 		var cell := _cell_at(event.position)
 		if cell.x < 0:
 			return
-		cell_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), false, true, false)
+		cell_right_pressed.emit(cell.x, cell.y, grid.cell(cell.x, cell.y), event.shift_pressed)
 		accept_event()
 
 
@@ -171,7 +174,7 @@ func _draw_preview() -> void:
 	else:
 		valid = grid.can_place(held_item, _hover.x, _hover.y, held_uid)
 	var color := Color(0.25, 0.75, 0.35, 0.35) if valid else Color(0.8, 0.2, 0.2, 0.35)
-	var preview := Rect2(_hover.x * cell_size, _hover.y * cell_size, size.x * cell_size - 1, size.y * cell_size - 1)
+	var preview := ItemIconRenderer.footprint_rect(Vector2(_hover.x * cell_size, _hover.y * cell_size), size, cell_size)
 	for oy in size.y:
 		for ox in size.x:
 			var cell_x := _hover.x + ox
@@ -182,8 +185,7 @@ func _draw_preview() -> void:
 			draw_rect(rect, color)
 	var def: ItemDef = Items.catalog().get_def(held_item.def_id)
 	var tex: Texture2D = IconRegistry.texture_for_item(def) if IconRegistry else null
-	if tex:
-		_draw_icon(tex, preview.grow(-4.0))
+	ItemIconRenderer.draw_item(self, preview, tex, def, held_item.quantity, held_item.rotated, 0.72)
 
 
 func _draw_item(uid: String) -> void:
@@ -193,7 +195,7 @@ func _draw_item(uid: String) -> void:
 	var item: ItemInstance = entry.item
 	var def: ItemDef = Items.catalog().get_def(item.def_id)
 	var footprint: Vector2i = item.footprint(Items.catalog())
-	var rect := Rect2(int(entry.x) * cell_size, int(entry.y) * cell_size, footprint.x * cell_size - 1, footprint.y * cell_size - 1)
+	var rect := ItemIconRenderer.footprint_rect(Vector2(int(entry.x) * cell_size, int(entry.y) * cell_size), footprint, cell_size)
 	var color: Color = def.color if def else Color(0.7, 0.7, 0.7)
 	draw_rect(rect, Color(color.r, color.g, color.b, 0.35))
 	var border := Color(0, 0, 0, 0.7)
@@ -211,27 +213,5 @@ func _draw_item(uid: String) -> void:
 	var tex: Texture2D = null
 	if IconRegistry:
 		tex = IconRegistry.texture_for_item(def)
-	var label_space := 12.0 if def != null and def.max_stack > 1 else 4.0
-	if tex:
-		var pad := 3.0
-		var icon_box := Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0 + label_space))
-		_draw_icon(tex, icon_box)
-	var font := ThemeDB.fallback_font
-	var font_size := clampi(int(cell_size * 0.32), 10, 14)
-	if def != null and def.max_stack > 1:
-		draw_string(font, Vector2(rect.position.x + 3, rect.end.y - 3), "x%d" % item.quantity, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	elif tex == null:
-		var name := def.display_name if def else item.def_id
-		draw_string(font, Vector2(rect.position.x + 3, rect.position.y + font_size + 2), name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-
-
-func _draw_icon(tex: Texture2D, box: Rect2) -> void:
-	if box.size.x < 4.0 or box.size.y < 4.0:
-		return
-	var tex_size := tex.get_size()
-	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
-		return
-	var scale := minf(box.size.x / tex_size.x, box.size.y / tex_size.y)
-	var drawn := tex_size * scale
-	var pos := box.position + (box.size - drawn) * 0.5
-	draw_texture_rect(tex, Rect2(pos, drawn), false)
+	var alpha := 0.45 if uid == held_uid else 1.0
+	ItemIconRenderer.draw_item(self, rect, tex, def, item.quantity, item.rotated, alpha)

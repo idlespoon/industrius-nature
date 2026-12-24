@@ -1,23 +1,23 @@
-Industrius Nature 0.0.8
+Industrius Nature 0.1.0a.R3
 Windows client
 
 This package is the game client. It does not include the Godot editor, project source, or developer tools.
 
-1. Extract the ZIP to a folder you can write to, such as Documents.
-2. Open the extracted folder and run IndustriusNature.exe.
-3. Enter the server address. Use a hostname or IP address. Do not include http://.
-4. Leave the port at 7777 unless the host gave you a different UDP port.
-5. Enter a character name of 2 to 24 letters, numbers, spaces, hyphens, or underscores.
-6. Press Connect. The first successful connection creates a character and saves a credential on this computer.
-7. Later launches can reconnect with the same saved credential and restore that character.
+1. Keep this folder together. Run IndustriusNature.exe.
+2. Enter the server address. Use a hostname or IP address. Do not include http://.
+3. Leave the port at 7777 unless the host gave you a different UDP port.
+4. Enter a character name of 2 to 24 letters, numbers, spaces, hyphens, or underscores.
+5. Press Connect. The first successful connection creates a character and saves a credential on this computer.
+6. Later launches can reconnect with the same saved credential and restore that character.
 
 New character clears the saved credential on this computer. Use it only when you want a fresh character.
 
 Controls
-WASD moves. Shift sprints. Space jumps. The mouse looks. Esc releases the mouse, and Esc again closes an open panel first.
+WASD jogs. Ctrl walks. Shift sprints. C toggles crouch. Z toggles prone. Space jumps. Climbing is disabled in this playtest. The mouse looks. Alt frees the cursor. Esc closes an open panel first, then opens the in-game menu.
 E uses a station, crate, shipping container, or the generator project.
-Tab opens or closes the inventory. T starts a trade. LMB attacks. R reloads. 1-5 equip the hotbar.
-In an inventory or station window, click a stack and click a destination cell. Shift-click quick-transfers. R rotates the held item.
+Tab opens or closes the inventory. T opens chat. Y starts a trade. V is push-to-talk. LMB attacks. R reloads. 1-5 equip the hotbar.
+In an inventory or station window, click a stack and click a destination cell. Dropping a compatible stack onto another stack merges them up to the stack limit. Shift-click quick-transfers. R rotates the held item.
+The main menu and the Esc menu both choose a character model and skin. Peer numbers stay above each player.
 
 The server decides movement, inventory, combat, crafting, production, currency, and saves. A short delay on remote movement is expected.
 
