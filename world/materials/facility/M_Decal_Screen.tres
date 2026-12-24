@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/world/scifi/T_Decals.png" id="1_eunl1"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+albedo_color = Color(0.03, 0.04, 0.04, 1)
+albedo_texture = ExtResource("1_eunl1")
+roughness = 0.8
+emission_enabled = true
+emission = Color(0.35, 1, 0.55, 1)
+emission_energy_multiplier = 0.9

@@ -1,20 +1,22 @@
 # Security notes for build 0.1.0a.1
 
-These notes began with build 0.0.8 and still apply to the current local playtest build, 0.1.0a.R4, protocol 12. The file name is unchanged so existing links keep working.
+These notes began with build 0.0.8 and still apply to the current local playtest build, 0.1.0c.R3, protocol 13. The file name is unchanged so existing links keep working.
 
 The dedicated server remains authoritative for movement, inventory, combat, harvesting, crafting, production, construction, currency, and persistence. Client RPCs are checked for server context and, where the action belongs to a player, for the sending peer. The PRE-0.1.0a animation prototype does not change that authority.
 
 ## Playtest identity
 
-External players do not receive the development tokens. The client menu asks for a display name, and the server issues a random credential on the first successful join. The server stores a hash of that credential. The client stores the credential in `user://`. A display name is not authentication.
+External players do not receive the development tokens. The client menu asks for a username and an optional 4-digit number. The server reserves that exact username and number, shown as `idlespoon #7447`, and issues a random credential on the first successful join. The server stores a hash of that credential. The client stores the credential in `user://`. A username is not authentication. The reserved number stays with that character.
 
 This is an interim playtest system. It is not production authentication. Anyone who copies the local credential file can resume that character while it is offline. Duplicate login is rejected while the character is already connected. A wrong credential cannot load the character.
 
 Packaged servers reject the development spawn path unless started with `--allow-dev-auth`. That flag is for local automated tests and source-tree development. Do not enable it on a server reachable by the internet.
 
+This 0.1.0c.R3 playtest server accepts F9, which toggles free build and free craft for that player. The mode stays off until the player presses F9. Start the server with `--no-dev-cheats` to disable the hotkey. Do not leave the hotkey enabled on a server reachable by the internet.
+
 ## Version check
 
-The client sends a protocol number during join. Build 0.1.0a.R4 uses protocol 12. A mismatch is rejected and logged with the protocol numbers only.
+The client sends a protocol number during join. Build 0.1.0c.R3 uses protocol 13. A mismatch is rejected and logged with the protocol numbers only.
 
 ## Limits
 

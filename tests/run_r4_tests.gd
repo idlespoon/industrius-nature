@@ -5,6 +5,8 @@ const Movement = preload("res://net/movement.gd")
 const SessionScript = preload("res://net/session.gd")
 const CollisionShapes = preload("res://game/collision_shapes.gd")
 const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
+const ConstructionRules = preload("res://game/construction_rules.gd")
+const AnimationRegistry = preload("res://game/animation_registry.gd")
 
 var _failures := 0
 
@@ -99,7 +101,9 @@ func _test_cheat_authorization() -> void:
 	_check(not SessionScript.cheats_allowed_for(false, true, false), "development cheats stay disabled by default")
 	_check(SessionScript.cheats_allowed_for(true, true, false), "an explicit local development flag can authorize cheats")
 	_check(not SessionScript.cheats_allowed_for(true, false, false), "cheats stay off without development authentication")
-	_check(not SessionScript.cheats_allowed_for(true, true, true), "release client builds reject development cheats")
+	_check(SessionScript.playtest_cheats_enabled({"server": false, "dev_cheats": false, "no_dev_cheats": false}, true, true, true), "a dedicated playtest server enables the free build hotkey by default")
+	_check(not SessionScript.playtest_cheats_enabled({"server": true, "dev_cheats": false, "no_dev_cheats": true}, true, true, true), "no-dev-cheats keeps the playtest hotkey off")
+	_check(SessionScript.cheats_allowed_for(true, false, true), "an explicit playtest flag authorizes cheats on exported builds")
 	var session := root.get_node_or_null("Session")
 	_check(session != null and not bool(session.get("dev_cheats")), "this process did not enable development cheats")
 	var parsed: Dictionary = SessionScript.parse_args(PackedStringArray(["--server"]))
@@ -278,17 +282,78 @@ func _test_harvest_and_interrupt() -> void:
 	_check(str(rock.call("harvest_block_reason", 2)) == "Out of Range", "distant resources are out of range")
 	player.set("_action_clip", "chop")
 	player.set("_action_left", 1.0)
+	player.set("harvest_left", 1.0)
+	player.set("harvest_total", 2.4)
 	player.set("_pending_harvest", rock)
 	player.set("_wish", Vector2(0, -1))
 	player.call("_interrupt_ordinary_action")
-	_check(str(player.get("_action_clip")).is_empty(), "movement interrupts a gather clip")
-	_check(player.get("_pending_harvest") == null, "interrupted gathering grants no pending reward")
+	_check(str(player.get("_action_clip")) == "chop", "harvest stays locked while the timer is running")
+	_check(player.get("_pending_harvest") == rock, "locked harvesting keeps the pending reward")
+	player.set("harvest_left", 0.0)
+	player.set("harvest_total", 0.0)
+	player.set("_action_clip", "interact")
+	player.set("_action_left", 0.4)
+	player.set("_pending_harvest", null)
+	player.set("_wish", Vector2(0, -1))
+	player.call("_interrupt_ordinary_action")
+	_check(str(player.get("_action_clip")).is_empty(), "movement still interrupts a container interaction")
 	player.set("_action_clip", "attack")
 	player.set("_action_left", 0.4)
 	player.call("_interrupt_ordinary_action")
 	_check(str(player.get("_action_clip")) == "attack", "combat clips stay outside ordinary movement interruption")
+	var bag_count := int(player.inventory.count_def("wood")) if player.get("inventory") != null else 0
+	if player.get("inventory") != null:
+		player.inventory.add_or_stack(Items.catalog().make_instance("wood", 4))
+		var wood_uid := ""
+		for uid in player.inventory.items.keys():
+			var item: ItemInstance = player.inventory.items[uid].item
+			if item.def_id == "wood":
+				wood_uid = str(uid)
+				break
+		player.set("_open_container_path", NodePath())
+		player.call("_local_quick_transfer", wood_uid)
+		_check(player.inventory.count_def("wood") == bag_count + 4, "shift transfer without an open container keeps the stack")
+		player.call("_on_drop_requested", wood_uid, 1)
+		_check(player.inventory.count_def("wood") == bag_count + 3, "drop one removes a single item from the stack")
+	await _test_wildlife_facing()
 	world.free()
 	await process_frame
+
+
+func _test_wildlife_facing() -> void:
+	var host := Node3D.new()
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	host.add_child(visual)
+	root.add_child(host)
+	CharacterVisual.rebuild_wildlife(host)
+	await process_frame
+	var body := host.find_child("WildlifeBody", true, false) as Node3D
+	_check(body != null, "wildlife model loads")
+	if body:
+		var head := body.find_child("head", true, false) as Node3D
+		var tail := body.find_child("tail", true, false) as Node3D
+		if head == null or tail == null:
+			var meshes := body.find_children("*", "MeshInstance3D", true, false)
+			_check(not meshes.is_empty(), "wildlife body has a mesh")
+		else:
+			_check(head.global_position.z < tail.global_position.z, "dog head points along Godot forward")
+		_check(is_equal_approx(body.rotation.y, -PI * 0.5), "dog mesh is rotated from -X onto -Z")
+	host.free()
+	var bag := InventoryGrid.new()
+	bag.setup(4, 4, "rotate_bag")
+	var pick: ItemInstance = Items.catalog().make_instance("primitive_pickaxe", 1)
+	_check(bag.place(pick, 2, 0), "pickaxe placed against the right edge")
+	_check(bag.try_rotate(pick.uid), "blocked in-place rotation relocates the pickaxe")
+	_check(bag.get_item(pick.uid).rotated, "relocated pickaxe keeps the rotated flag")
+	var corner := ConstructionRules.snap_pose(
+		root.get_node("BuildingRegistry").get_def("workbench_install"),
+		Vector3(0.95, 0.25, 0.95),
+		0.0,
+		[{"role": "foundation", "position": Vector3(0, 0.125, 0), "yaw": 0, "size": Vector3(2, 0.25, 2)}]
+	)
+	_check(is_equal_approx(corner.position.x, 0.0) and is_equal_approx(corner.position.z, 0.0), "workbench snaps to a foundation from the pad corner")
+	_check(not AnimationRegistry.should_loop("interaction.mine") and not AnimationRegistry.should_loop("interaction.chop"), "gather action clips do not loop forever")
 
 
 func _test_equipment_follow() -> void:
@@ -313,6 +378,11 @@ func _test_equipment_follow() -> void:
 	var info: Dictionary = CharacterVisual._grip_info(points, false, false, true)
 	var grip: Vector3 = held.global_transform * (info.grip as Vector3)
 	_check(grip.distance_to(hand.origin) < 0.12, "axe grip stays near the right hand")
+	var tip: Vector3 = held.global_transform * (info.tip as Vector3)
+	var arm: Vector3 = CharacterVisual.arm_axis(skeleton)
+	_check(absf(rad_to_deg((tip - grip).normalized().angle_to(arm)) - 90.0) < 4.0, "axe stays 90 degrees off the right arm")
+	var sole_min := CharacterVisual.mesh_min_y(player)
+	_check(sole_min >= player.global_position.y - 0.01 and sole_min <= player.global_position.y + 0.04, "standing soles meet the walk surface")
 	world.free()
 	await process_frame
 

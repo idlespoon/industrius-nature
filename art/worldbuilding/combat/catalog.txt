@@ -1,0 +1,4 @@
+res://art/props/survival/barrel.glb
+res://art/props/survival/chest.glb
+res://art/world/cliff_block_rock.glb
+res://art/world/rock_largeA.glb

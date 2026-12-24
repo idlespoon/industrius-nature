@@ -39,6 +39,9 @@ func _test_progression() -> void:
 	var data := root.get_node("GameData")
 	_check(data.xp_to_reach(2) > 0, "xp curve starts above zero")
 	_check(data.xp_to_reach(10) > data.xp_to_reach(5), "xp curve increases")
+	_check(data.xp_span(8) > data.xp_span(3), "later levels cost more experience")
+	_check(data.xp_into_level(2, data.xp_to_reach(2) + 4) == 4, "experience into the current level resets after a level-up")
+	_check(int(data.xp_to_reach(2)) == int(data.xp_span(1)), "level 2 begins at the filled level 1 bar")
 
 
 func _test_harvest_and_combat() -> void:

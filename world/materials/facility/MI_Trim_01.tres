@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/world/scifi/kit_worn.gdshader" id="1_i06ai"]
+[ext_resource type="Texture2D" path="res://art/world/scifi/T_Trim_01_BaseColor_Red.png" id="2_ak2gq"]
+[ext_resource type="Texture2D" path="res://art/world/scifi/T_Trim_01_Normal.png" id="3_t2fmx"]
+[ext_resource type="Texture2D" path="res://art/world/scifi/T_Trim_01_ORM.png" id="4_akubh"]
+[ext_resource type="Texture2D" path="res://world/materials/facility/stains.tres" id="5_3110c"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_i06ai")
+shader_parameter/albedo_map = ExtResource("2_ak2gq")
+shader_parameter/normal_map = ExtResource("3_t2fmx")
+shader_parameter/orm_map = ExtResource("4_akubh")
+shader_parameter/stain_noise = ExtResource("5_3110c")
+shader_parameter/tint = Color(1, 1, 1, 1)
+shader_parameter/dust = null
+shader_parameter/metallic = 0.7
+shader_parameter/grime = 0.55

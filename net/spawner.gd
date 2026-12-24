@@ -52,6 +52,7 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 	if not blob.is_empty() and blob.has("position"):
 		var pos: Dictionary = blob.get("position", {})
 		origin = Vector3(float(pos.get("x", origin.x)), float(pos.get("y", origin.y)), float(pos.get("z", origin.z)))
+	origin = _sanitize_spawn_origin(origin, marker.global_position)
 	$MultiplayerSpawner.spawn({
 		"id": peer_id,
 		"character_id": cid,
@@ -66,7 +67,7 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_join(protocol: int, display_name: String, credential: String) -> void:
+func request_join(protocol: int, display_name: String, credential: String, discriminator: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
@@ -80,29 +81,42 @@ func request_join(protocol: int, display_name: String, credential: String) -> vo
 		join_rejected.rpc_id(peer_id, "This server requires build protocol %d. Your client sent protocol %d." % [BuildInfo.PROTOCOL, protocol])
 		_drop_peer_soon(peer_id)
 		return
-	var name_problem := Session.validate_display_name(display_name)
+	var split := Session.split_public_name(display_name)
+	var username := str(split.get("username", display_name))
+	var tag := discriminator.strip_edges()
+	if tag.is_empty():
+		tag = str(split.get("discriminator", ""))
+	var name_problem := Session.validate_display_name(username)
 	if not name_problem.is_empty():
 		join_rejected.rpc_id(peer_id, name_problem)
+		return
+	var tag_problem := Session.validate_discriminator(tag, true)
+	if not tag_problem.is_empty():
+		join_rejected.rpc_id(peer_id, tag_problem)
 		return
 	var credential_problem := Session.validate_credential(credential)
 	if not credential_problem.is_empty():
 		join_rejected.rpc_id(peer_id, credential_problem)
 		return
-	var claim: Dictionary = Persist.claim_playtest(peer_id, display_name, credential)
+	var claim: Dictionary = Persist.claim_playtest(peer_id, username, credential, tag)
 	if not bool(claim.get("ok", false)):
 		print("Join refused peer %d: %s" % [peer_id, claim.get("reason", "?")])
 		join_rejected.rpc_id(peer_id, _join_reason(str(claim.get("reason", "claim_failed"))))
 		return
 	var issued := str(claim.get("credential", ""))
-	join_accepted.rpc_id(peer_id, str(claim.get("character_id", "")), issued)
+	join_accepted.rpc_id(peer_id, str(claim.get("character_id", "")), issued, str(claim.get("public_name", "")))
 	_spawn_claimed(peer_id, str(claim.get("character_id", "")))
 
 
 @rpc("authority", "reliable", "call_remote")
-func join_accepted(character_id: String, credential: String) -> void:
+func join_accepted(character_id: String, credential: String, public_name: String = "") -> void:
 	Session.character_id = character_id
 	if not credential.is_empty():
 		Session.credential = credential
+	if not public_name.strip_edges().is_empty():
+		var split := Session.split_public_name(public_name)
+		Session.display_name = str(split.get("username", Session.display_name))
+		Session.discriminator = str(split.get("discriminator", Session.discriminator))
 	Session.save_client_settings()
 	Session.join_accepted.emit(character_id)
 
@@ -151,6 +165,10 @@ func _join_reason(reason: String) -> String:
 			return "Character name was rejected."
 		"character_taken":
 			return "Could not allocate a character name. Try a different name."
+		"name_taken":
+			return "That username and number are already reserved."
+		"bad_tag":
+			return "Player number must be 4 digits."
 		"already_claimed":
 			return "This connection already claimed a character."
 		_:
@@ -169,6 +187,7 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 	if not blob.is_empty() and blob.has("position"):
 		var pos: Dictionary = blob.get("position", {})
 		origin = Vector3(float(pos.get("x", origin.x)), float(pos.get("y", origin.y)), float(pos.get("z", origin.z)))
+	origin = _sanitize_spawn_origin(origin, marker.global_position)
 	$MultiplayerSpawner.spawn({
 		"id": peer_id,
 		"character_id": cid,
@@ -180,6 +199,29 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
 	if Construction:
 		Construction.sync_peer(peer_id)
+
+
+## Falls back to a spawn marker when a saved position is outside the active world bounds
+## (e.g. old test_range coordinates after switching to industrial_frontier). Does not delete saves.
+func _sanitize_spawn_origin(saved: Vector3, fallback: Vector3) -> Vector3:
+	var max_xz := 55.0
+	var bounds: Variant = get_parent().get("play_bounds") if get_parent() != null else null
+	if bounds is AABB:
+		if bounds.has_point(saved):
+			return saved
+		print("Spawn sanitized to marker (saved was %.1f,%.1f,%.1f)" % [saved.x, saved.y, saved.z])
+		return fallback
+	var invalid := (
+		saved.y < -2.0
+		or saved.y > 40.0
+		or absf(saved.x) > max_xz
+		or absf(saved.z) > max_xz
+		or saved.distance_to(fallback) > 90.0
+	)
+	if invalid:
+		print("Spawn sanitized to marker (saved was %.1f,%.1f,%.1f)" % [saved.x, saved.y, saved.z])
+		return fallback
+	return saved
 
 
 func _spawn(data: Variant) -> Node:

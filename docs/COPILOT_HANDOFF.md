@@ -1,47 +1,97 @@
 # Industrius Nature — Copilot Handoff
 
-**Date:** 2026-12-20  
-**Engine:** Godot 4.8 Forward Plus  
+**Date:** 2026-12-21  
+**Engine:** Godot 4.8 Forward+  
 **Repo:** https://github.com/idlespoon/industrius-nature  
-**Branch:** `prototype/0.1.0a-animation`  
-**Current build:** 0.1.0a.R3, protocol 11  
-**Previous commit:** `aa220dc` — build-0.1.0a.1-r2  
-**Checkpoint before R3:** `checkpoint/pre-0.1.0a.R3`
+**Branch:** `prototype/0.1.1b.R1`  
+**Current build:** 0.1.1b.R1, protocol 13 (`game/build_info.gd`)  
+**Checkpoint before R1:** `checkpoint/pre-0.1.1b.R1` @ `28aadce`  
+**Last shared commit baseline:** `28aadce` — substantial uncommitted work remains  
+**Godot:** `C:\Users\Michael\AppData\Local\Godot\4.8\Godot_v4.8-stable_win64_console.exe`  
+**Project:** `D:\Program Files (x86)\Grok\Projects\IN`
 
-R3 repaired stance toggles, inventory presentation, stack merging, recipe cards, equipment holds, and NPC facing. It did not add Sky3D, day and night, classes, quests, or instanced locations. Wait for explicit approval before starting those.
+World reconstruction: `docs/0_1_1B_WORLD_RECONSTRUCTION_REPORT.md`.  
+R1 stabilization: `docs/0_1_1B_R1_STABILIZATION_REPORT.md`.
+
+Do not start 0.1.1c, Sky3D, day/night, weather, climbing, vehicles, or new quests without explicit owner approval. Do not commit unless asked.
+
+---
 
 ## Current play loop
 
-A headless dedicated server simulates characters, inventory, combat, harvesting, manufacturing, construction, chat, voice relay, and saves. Clients send input and render the synchronized result. The session supports up to 8 peers.
+Dedicated server-authoritative ENet multiplayer.
 
-The loop is join, gather, manufacture, deliver the industrial generator, and build the Industrial Outpost.
+**Default world:** `scenes/world/industrial_frontier.tscn`.  
+**Preserved:** `scenes/world/test_range.tscn`.  
+**Movement course:** `scenes/development/movement_stability.tscn` (`--world movement`).
 
-WASD jogs, Ctrl walks, Shift sprints, C toggles crouch, Z toggles prone, and Space jumps. Climbing stays disabled.
+Loop: join → gather → craft → generator → Industrial Outpost → bank / quests / systems UI.
 
-## What R3 changed
+---
 
-- Stance changes are edge-triggered toggles with clearance checks. Crouch and crawl use directional Universal Animation Library clips.
-- Inventory, storage, station, and drag icons share `scenes/ui/item_icon_renderer.gd`. Quantity is an `xN` overlay.
-- Compatible stacks merge on the server through `InventoryGrid.move_or_merge` and `transfer_at`.
-- Production recipes are icon cards fed by `RecipeRegistry`. Copper Wire still requires 1 copper ingot and outputs 3 wire.
-- Held items use Quaternius `hand_r` attachment profiles. The sword grip is the thicker handle end.
-- Scavengers face their movement direction. Wildlife uses the Kenney Prototype Kit dog model.
+## What 0.1.1b.R1 changed
+
+- Local prediction is kept across delayed snapshots; idle corrections stay tight, moving corrections allow speed×RTT lag
+- Remote players interpolate toward snapshots
+- F3 overlay shows prediction / snapshot diagnostics
+- Character soles align from mesh min instead of a blind 6 cm drop
+- Shipping/bank column cells reduced from 36 to 29; grid size unchanged (15×56 / 8×48)
+- Tests: `tests/run_0_1_1b_r1_tests.gd`, `tests/run_0_1_1b_r1_net_probe.gd`
+- Exports: `dist/0.1.1b.R1/`
+
+---
 
 ## Architecture to preserve
 
-The dedicated server owns movement, inventory, combat, harvesting, crafting, production, currency, construction, and persistence. Player nodes use multiplayer authority 1. Clients send input. The local owner predicts with `Movement.step`.
+- Server authority; client predicts with `Movement.step`
+- No bone replication
+- Climbing off; protocol 13
+- Do not overwrite protected persist dirs
+- Smoke: free UDP port, persist path without spaces
 
-Do not replicate bone transforms. Do not replace the movement stack with a third-party controller.
+---
+
+## Key files
+
+| Area | Path |
+| --- | --- |
+| Version | `game/build_info.gd` |
+| Movement / prediction | `scenes/player/player.gd`, `net/movement.gd` |
+| Sole alignment | `scenes/player/character_visual.gd` `align_soles` |
+| Inventory cells | `scenes/ui/inventory_panel.gd` |
+| Icon fit | `scenes/ui/item_icon_renderer.gd` |
+| Default world | `scenes/world/industrial_frontier.tscn` |
+
+---
 
 ## Export
 
-Validated Windows packages:
+- `dist/0.1.1b.R1/IndustriusNature.exe` + `IndustriusNatureServer.exe` — verified on UDP 7837  
+- Prior: `dist/0.1.1b/`  
+- Exported CLI spawn needs playtest join or `--allow-dev-auth`
 
-- `dist/IndustriusNature_0.1.0a.R3_Client/IndustriusNature.exe`
-- `dist/IndustriusNature_0.1.0a.R3_Server/IndustriusNatureServer.exe`
+---
 
-`/dist` is not committed. Details are in `docs/0_1_0A_R3_REPORT.md`.
+## Tests
+
+```powershell
+$console = "C:\Users\Michael\AppData\Local\Godot\4.8\Godot_v4.8-stable_win64_console.exe"
+$project = "D:\Program Files (x86)\Grok\Projects\IN"
+
+& $console --headless --path $project --script res://tests/run_0_1_1b_r1_tests.gd
+& $console --headless --path $project --script res://tests/run_0_1_1b_r1_net_probe.gd
+& $console --headless --path $project --script res://tests/run_r4_tests.gd
+& $console --headless --path $project --script res://tests/run_character_tests.gd
+& $console --headless --path $project --script res://tests/run_0_1_0c_tests.gd
+& $console --headless --path $project --script res://tests/run_construction_tests.gd
+```
+
+Known pre-existing: `run_0_1_0b_tests.gd` recipe missing-quantity display.
+
+---
 
 ## Suggested next step
 
-Stop here. The next requested milestone may be day and night, but only after the owner approves this build.
+**STOP.** Wait for Michael’s in-game approval of 0.1.1b.R1.  
+Suggested commit when asked: `build-0.1.1b.R1: stabilize movement grounding and inventory`  
+Do not begin 0.1.1c or later milestones.

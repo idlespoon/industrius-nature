@@ -6,6 +6,7 @@ const CharacterCatalog = preload("res://game/character_catalog.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
+const BONE_RIGHT_FOREARM := "lowerarm_r"
 const BONE_LEFT_HAND := "hand_l"
 const BONE_BACK := "spine_03"
 const BONE_HIP := "pelvis"
@@ -109,7 +110,13 @@ static func rebuild_wildlife(host: Node3D) -> void:
 		var body := packed.instantiate() as Node3D
 		body.name = "WildlifeBody"
 		body.scale = Vector3.ONE * 0.85
-		body.rotation.y = PI * 0.5
+		# The dog mesh faces -X. Rotate it so the head points along Godot forward, -Z.
+		body.rotation.y = -PI * 0.5
+		var wildlife_anim := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if wildlife_anim:
+			for clip_name in ["walk", "run", "up"]:
+				if wildlife_anim.has_animation(clip_name):
+					wildlife_anim.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
 		_ensure_wildlife_texture(body)
 		model.add_child(body)
 	else:
@@ -153,7 +160,7 @@ static func _ensure_wildlife_texture(body: Node) -> void:
 			mesh.set_surface_override_material(surface, material)
 
 
-static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: String = "") -> void:
+static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: String = "", loop_action: bool = false) -> void:
 	if anim == null:
 		return
 	var tree := _tree(anim)
@@ -170,7 +177,11 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	if action.is_empty() and last_action == "attack":
 		_fire_action(tree, "recover")
 	elif not action.is_empty():
-		_fire_action(tree, action)
+		_fire_action(tree, action, loop_action)
+	else:
+		if last_action in ["chop", "mine", "harvest", "interact", "craft"] and bool(tree.get("parameters/OneShot/active")):
+			tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		tree.set_meta("fired_action", "")
 	tree.set_meta("last_action", action)
 	_drive_locomotion(anim, tree, locomotion)
 
@@ -352,6 +363,33 @@ static func attachment_profile(def_id: String) -> Dictionary:
 	return HOLD_OFFSETS.get(def_id, {})
 
 
+static func _bone_world(skeleton: Skeleton3D, bone_name: String) -> Vector3:
+	var bone := skeleton.find_bone(bone_name)
+	if bone < 0:
+		return Vector3.ZERO
+	return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
+
+
+static func arm_axis(skeleton: Skeleton3D) -> Vector3:
+	var elbow := _bone_world(skeleton, BONE_RIGHT_FOREARM)
+	var wrist := _bone_world(skeleton, BONE_RIGHT_HAND)
+	var axis := wrist - elbow
+	if axis.length() < 0.001:
+		return Vector3.DOWN
+	return axis.normalized()
+
+
+static func hold_axis_from_arm(arm: Vector3, hint: Vector3) -> Vector3:
+	var offset := hint - arm * hint.dot(arm)
+	if offset.length() < 0.05:
+		offset = Vector3.UP - arm * Vector3.UP.dot(arm)
+	if offset.length() < 0.05:
+		offset = arm.cross(Vector3.RIGHT)
+	if offset.length() < 0.001:
+		return Vector3.UP
+	return offset.normalized()
+
+
 static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 	var skeleton := host.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
@@ -373,9 +411,12 @@ static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 	var gun := def_id in ["basic_firearm", "hunting_rifle", "pump_shotgun"]
 	var tool := def_id.contains("axe") or def_id.contains("pickaxe")
 	var grip_info := _grip_info(points, gun, def_id in ["basic_melee", "iron_blade", "combat_knife", "nail_bat"], tool)
-	var grip: Vector3 = grip_info.grip
 	var tip: Vector3 = grip_info.tip
+	var grip: Vector3 = grip_info.grip
 	var model_forward := tip - grip
+	if gun:
+		var handle: Dictionary = _gun_handle(points, grip_info)
+		grip = handle.grip
 	if model_forward.length() < 0.0001:
 		model_forward = Vector3.UP
 	model_forward = model_forward.normalized()
@@ -385,24 +426,30 @@ static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 	var world_scale: float = WorldModels.item_length(def_id) / model_length
 	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
 	var finger := hand.basis.y.normalized()
-	var palm := hand.origin + finger * (0.012 if gun else 0.04)
-	var outward := hand.origin - host.global_position
-	outward.y = 0.0
-	if outward.length() < 0.001:
-		outward = hand.basis.x
-	outward = outward.normalized()
-	palm += outward * float(profile.get("outward", 0.0))
-	palm += Vector3.DOWN * float(profile.get("drop", 0.0))
+	# Seat the grip in the fist. The wrist bone sits behind the palm, so a short step along the fingers lands in the hand.
+	var palm := hand.origin + finger * 0.02
 	var visual := host.get_node_or_null("Visual") as Node3D
 	var facing := Vector3.FORWARD
 	if visual:
 		facing = -visual.global_transform.basis.z.normalized()
-	var world_forward := finger
-	var world_up := facing
 	if gun:
-		world_forward = facing
-		world_up = Vector3.UP
-	world_up = world_up - world_forward * world_up.dot(world_forward)
+		# Seat the grip in the palm. The pistol idle hand stays open, so the grip sits in the palm rather than ahead of the fingers.
+		var inward := hand.basis.x.normalized()
+		palm = hand.origin + finger * 0.012 - inward * 0.028
+	var arm := arm_axis(skeleton)
+	var hint := Vector3.UP
+	var head_bone := skeleton.find_bone(BONE_HEAD)
+	if head_bone >= 0:
+		hint = (skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin) - hand.origin
+	if gun:
+		hint = facing
+	var world_forward := hold_axis_from_arm(arm, hint)
+	# A pistol-idle forearm already points forward. The leftover perpendicular of facing aims the barrel at the ground, so firearms keep the character's forward aim.
+	if gun and facing.length() > 0.001:
+		world_forward = facing.normalized()
+	var world_up := Vector3.UP - world_forward * Vector3.UP.dot(world_forward)
+	if world_up.length() < 0.05:
+		world_up = arm - world_forward * arm.dot(world_forward)
 	if world_up.length() < 0.05:
 		world_up = hand.basis.x - world_forward * hand.basis.x.dot(world_forward)
 	world_up = world_up.normalized()
@@ -419,16 +466,10 @@ static func _place_held(host: Node3D, hold: Node3D, def_id: String) -> void:
 	var basis := rotation.scaled(Vector3.ONE * world_scale)
 	var origin := palm - basis * grip
 	hold.global_transform = Transform3D(basis, origin)
-	var offset: Dictionary = HOLD_OFFSETS.get(def_id, {})
-	if offset.has("rotation_degrees"):
-		var extra: Vector3 = offset.rotation_degrees
-		hold.rotate_object_local(Vector3.RIGHT, deg_to_rad(extra.x))
-		hold.rotate_object_local(Vector3.UP, deg_to_rad(extra.y))
-		hold.rotate_object_local(Vector3.BACK, deg_to_rad(extra.z))
-	if offset.has("position"):
-		hold.position += offset.position
-	if offset.has("scale"):
-		hold.scale *= float(offset.scale)
+	if profile.has("scale"):
+		hold.scale *= float(profile.scale)
+		var scaled_grip := hold.global_transform * grip
+		hold.global_position += palm - scaled_grip
 	var attach := hold.get_parent() as Node3D
 	if attach:
 		hold.transform = attach.global_transform.affine_inverse() * hold.global_transform
@@ -748,7 +789,7 @@ static func _has_state(tree: AnimationTree, state: String) -> bool:
 	return locomotion != null and locomotion.has_node(state)
 
 
-static func _fire_action(tree: AnimationTree, action: String) -> void:
+static func _fire_action(tree: AnimationTree, action: String, loop_action: bool = false) -> void:
 	var clip := action_clip(action)
 	if clip.is_empty():
 		return
@@ -760,9 +801,14 @@ static func _fire_action(tree: AnimationTree, action: String) -> void:
 		return
 	if action_node.animation != clip:
 		action_node.animation = clip
-	var current := str(tree.get("parameters/OneShot/current_state"))
-	if current == "0" or tree.get("parameters/OneShot/active") == false:
-		tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	var active := bool(tree.get("parameters/OneShot/active"))
+	var fired := str(tree.get_meta("fired_action", ""))
+	if active and fired == action:
+		return
+	if not loop_action and fired == action:
+		return
+	tree.set_meta("fired_action", action)
+	tree.set("parameters/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
 static func _host_moving(anim: AnimationPlayer) -> bool:
@@ -909,6 +955,49 @@ static func _hold_points(hold: Node3D) -> PackedVector3Array:
 	return points
 
 
+static func _gun_ends(points: PackedVector3Array, lo: Vector3, hi: Vector3, axis: int, length: float) -> Dictionary:
+	var low_max := -INF
+	var high_max := -INF
+	var low_min := INF
+	var high_min := INF
+	for point in points:
+		if point[axis] <= lo[axis] + length * 0.28:
+			low_max = maxf(low_max, point.y)
+			low_min = minf(low_min, point.y)
+		elif point[axis] >= hi[axis] - length * 0.28:
+			high_max = maxf(high_max, point.y)
+			high_min = minf(high_min, point.y)
+	# The rear sight is the taller end. The muzzle is the other end.
+	var muzzle_at_high := high_max <= low_max
+	if absf(high_max - low_max) < 0.004:
+		muzzle_at_high = (high_max - high_min) <= (low_max - low_min)
+	var rear_lo := lo[axis] if muzzle_at_high else hi[axis] - length * 0.42
+	var rear_hi := lo[axis] + length * 0.42 if muzzle_at_high else hi[axis]
+	var handle := Vector3.ZERO
+	var count := 0
+	var handle_top := lo.y + (hi.y - lo.y) * 0.58
+	for point in points:
+		if point[axis] < rear_lo or point[axis] > rear_hi:
+			continue
+		if point.y > handle_top:
+			continue
+		handle += point
+		count += 1
+	if count == 0:
+		handle = (lo + hi) * 0.5
+		handle[axis] = (rear_lo + rear_hi) * 0.5
+	else:
+		handle /= float(count)
+	var tip := handle
+	tip[axis] = hi[axis] if muzzle_at_high else lo[axis]
+	tip.y = lo.y + (hi.y - lo.y) * 0.62
+	return {"grip": handle, "tip": tip, "length": length}
+
+
+static func _gun_handle(points: PackedVector3Array, grip_info: Dictionary) -> Dictionary:
+	return grip_info
+
+
 static func _grip_info(points: PackedVector3Array, gun: bool, prefer_thick_grip: bool = false, prefer_thin_grip: bool = false) -> Dictionary:
 	var lo := points[0]
 	var hi := points[0]
@@ -923,23 +1012,7 @@ static func _grip_info(points: PackedVector3Array, gun: bool, prefer_thick_grip:
 		axis = 2
 	var length := size[axis]
 	if gun:
-		var grip := Vector3.ZERO
-		var count := 0
-		var cut := lo.y + size.y * 0.18
-		for point in points:
-			if point.y <= cut:
-				grip += point
-				count += 1
-		if count == 0:
-			grip = (lo + hi) * 0.5
-		else:
-			grip /= float(count)
-		var low_end := grip
-		var high_end := grip
-		low_end[axis] = lo[axis]
-		high_end[axis] = hi[axis]
-		var tip := high_end if grip.distance_to(high_end) >= grip.distance_to(low_end) else low_end
-		return {"grip": grip, "tip": tip, "length": length}
+		return _gun_ends(points, lo, hi, axis, length)
 	var grip_edge := lo[axis]
 	var tip_edge := hi[axis]
 	if prefer_thick_grip and _end_thickness(points, axis, hi[axis], length, 0.08) > _end_thickness(points, axis, lo[axis], length, 0.08):
@@ -978,3 +1051,55 @@ static func _end_thickness(points: PackedVector3Array, axis: int, edge: float, l
 	var size := hi - lo
 	size[axis] = 0.0
 	return size.length()
+
+
+## Place Visual so the lowest mesh point sits on the host origin plane.
+## Does not change CharacterBody collision. Returns the applied local Visual.y.
+static func align_soles(host: Node3D, clearance: float = 0.002) -> float:
+	var visual := host.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return 0.0
+	visual.position.y = 0.0
+	var model := visual.get_node_or_null("Model")
+	if model == null:
+		return 0.0
+	var min_y := INF
+	var found := false
+	for mesh in _mesh_instances(model):
+		var inst := mesh as MeshInstance3D
+		if inst == null or not inst.visible or inst.mesh == null:
+			continue
+		var aabb: AABB = inst.global_transform * inst.get_aabb()
+		min_y = minf(min_y, aabb.position.y)
+		found = true
+	if not found or not is_finite(min_y):
+		return visual.position.y
+	var target := host.global_position.y + clearance
+	visual.position.y += target - min_y
+	return visual.position.y
+
+
+static func mesh_min_y(host: Node3D) -> float:
+	var visual := host.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return INF
+	var model := visual.get_node_or_null("Model")
+	if model == null:
+		return INF
+	var min_y := INF
+	for mesh in _mesh_instances(model):
+		var inst := mesh as MeshInstance3D
+		if inst == null or inst.mesh == null:
+			continue
+		var aabb: AABB = inst.global_transform * inst.get_aabb()
+		min_y = minf(min_y, aabb.position.y)
+	return min_y
+
+
+static func _mesh_instances(node: Node) -> Array:
+	var out: Array = []
+	if node is MeshInstance3D:
+		out.append(node)
+	for child in node.get_children():
+		out.append_array(_mesh_instances(child))
+	return out

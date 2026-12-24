@@ -13,6 +13,7 @@ var _preview: MeshInstance3D
 var _material: StandardMaterial3D
 var _snap_mark: MeshInstance3D
 var _label: Label
+var _icon: TextureRect
 var _layer: CanvasLayer
 var _request_seq := 0
 var last_error := ""
@@ -119,7 +120,7 @@ func _update_preview() -> void:
 	last_position = pose.position
 	var yaw := float(pose.yaw)
 	var problem := ConstructionRules.validate(def, last_position, yaw, pieces, _player.global_position)
-	if problem.is_empty() and not _has_materials(def):
+	if problem.is_empty() and not _free_build() and not _has_materials(def):
 		problem = "Missing construction materials."
 	last_valid = problem.is_empty()
 	last_error = problem
@@ -131,10 +132,12 @@ func _update_preview() -> void:
 	_snap_mark.visible = true
 	var costs := _cost_text(def)
 	var status := "Valid" if last_valid else problem
-	_refresh_label("%s\n%s\n%s\n1-6 category  wheel cycle  R rotate  LMB place  Esc exit" % [
+	_set_icon(str(def.get("icon_id", "")))
+	_refresh_label("%s\nMaterials: %s\nPlacement: %s\nRotation: %d deg\n[1-6] Category   [Wheel] Cycle   [R] Rotate   [LMB] Place   [Esc] Exit" % [
 		str(def.get("display_name", def_id)),
 		costs,
 		status,
+		int(yaw),
 	])
 
 
@@ -166,9 +169,16 @@ func _ids() -> PackedStringArray:
 	return BuildingRegistry.ids_in_category(cats[clampi(category_index, 0, cats.size() - 1)])
 
 
+func _free_build() -> bool:
+	return _player != null and _player.has_method("free_actions_active") and bool(_player.free_actions_active())
+
+
 func _has_materials(def: Dictionary) -> bool:
 	if _player == null or _player.get("inventory") == null:
 		return false
+	var kit_id := str(def.get("kit_id", ""))
+	if not kit_id.is_empty() and _player.inventory.count_def(kit_id) > 0:
+		return true
 	for cost in def.get("costs", []):
 		if _player.inventory.count_def(str(cost.get("def_id", ""))) < int(cost.get("qty", 0)):
 			return false
@@ -176,6 +186,10 @@ func _has_materials(def: Dictionary) -> bool:
 
 
 func _cost_text(def: Dictionary) -> String:
+	var kit_id := str(def.get("kit_id", ""))
+	if not kit_id.is_empty() and _player != null and _player.get("inventory") != null and _player.inventory.count_def(kit_id) > 0:
+		var kit: ItemDef = Items.catalog().get_def(kit_id)
+		return "%s kit ready" % (kit.display_name if kit else kit_id)
 	var parts: PackedStringArray = []
 	for cost in def.get("costs", []):
 		var def_id := str(cost.get("def_id", ""))
@@ -183,8 +197,10 @@ func _cost_text(def: Dictionary) -> String:
 		var have := 0
 		if _player != null and _player.get("inventory") != null:
 			have = _player.inventory.count_def(def_id)
-		parts.append("%s %d/%d" % [def_id, have, need])
-	return ", ".join(parts)
+		var item: ItemDef = Items.catalog().get_def(def_id)
+		var shown := item.display_name if item else def_id
+		parts.append("%s have %d need %d" % [shown, have, need])
+	return "; ".join(parts) if not parts.is_empty() else "none"
 
 
 func _build_preview() -> void:
@@ -228,9 +244,30 @@ func _show_preview_model(def_id: String, size: Vector3) -> void:
 func _build_hud() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 18
+	var UiTheme = load("res://scenes/ui/ui_theme.gd")
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 12
+	panel.offset_right = 420
+	panel.offset_top = -176
+	panel.offset_bottom = -16
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	_layer.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	_icon = TextureRect.new()
+	_icon.custom_minimum_size = Vector2(48, 48)
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(_icon)
 	_label = Label.new()
-	_label.position = Vector2(12, 250)
-	_layer.add_child(_label)
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_label(_label, 13)
+	row.add_child(_label)
 	_layer.visible = false
 	add_child(_layer)
 
@@ -247,3 +284,13 @@ func _set_visible(show_preview: bool) -> void:
 func _refresh_label(text: String) -> void:
 	if _label:
 		_label.text = text
+
+
+func _set_icon(icon_id: String) -> void:
+	if _icon == null:
+		return
+	var icons := get_node_or_null("/root/IconRegistry")
+	if icons != null and icons.has_method("get_texture"):
+		_icon.texture = icons.get_texture(icon_id)
+	else:
+		_icon.texture = null

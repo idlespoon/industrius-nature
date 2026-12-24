@@ -48,9 +48,11 @@ static func snap_pose(def: Dictionary, raw: Vector3, yaw_deg: float, pieces: Arr
 					snapped.x = _snap(wall.position.x)
 					snapped.z = _snap(wall.position.z)
 		"door":
-			var doorway := _nearest_role(pieces, "doorway", raw, 1.6)
+			var doorway := _nearest_role(pieces, "doorway", raw, 2.4)
 			if not doorway.is_empty():
 				snapped = doorway.position
+				# Seat the door on the doorway floor, under the lintel.
+				snapped.y -= 0.15
 				yaw = int(doorway.get("yaw", yaw))
 		"stairs":
 			var pad := _nearest_role(pieces, "foundation", raw, 3.1)
@@ -58,12 +60,17 @@ static func snap_pose(def: Dictionary, raw: Vector3, yaw_deg: float, pieces: Arr
 				snapped = _adjacent_foundation(pad.position, raw)
 				snapped.y = 0.6
 		"storage", "station":
-			var floor_piece := _nearest_role(pieces, "floor", raw, 1.4)
-			var base := floor_piece if not floor_piece.is_empty() else _nearest_role(pieces, "foundation", raw, 1.4)
+			var base := _pad_under_aim(pieces, raw)
+			if base.is_empty():
+				var floor_piece := _nearest_role(pieces, "floor", raw, 2.0)
+				base = floor_piece if not floor_piece.is_empty() else _nearest_role(pieces, "foundation", raw, 2.0)
+			var piece_size: Vector3 = def.get("size", Vector3.ONE)
 			if not base.is_empty():
 				snapped.x = base.position.x
 				snapped.z = base.position.z
-				snapped.y = 0.31 if str(base.get("role", "")) == "floor" else 0.25
+				snapped.y = support_top(base) + piece_size.y * 0.5
+			else:
+				snapped.y = piece_size.y * 0.5
 	return {"position": snapped, "yaw": yaw}
 
 
@@ -88,6 +95,19 @@ static func validate(def: Dictionary, position: Vector3, yaw_deg: float, pieces:
 	if _overlaps(def, position, yaw, pieces):
 		return "That space is already occupied."
 	return _support_error(def, position, pieces)
+
+
+static func support_top(piece: Dictionary) -> float:
+	var size: Vector3 = piece.get("size", Vector3(2.0, 0.25, 2.0))
+	var pos: Vector3 = piece.get("position", Vector3.ZERO)
+	return pos.y + size.y * 0.5
+
+
+static func surface_height(pieces: Array, at: Vector3) -> float:
+	var best := _pad_under_aim(pieces, at)
+	if best.is_empty():
+		return 0.0
+	return support_top(best)
 
 
 static func foundations_connected(pieces: Array) -> int:
@@ -131,7 +151,7 @@ static func _support_error(def: Dictionary, position: Vector3, pieces: Array) ->
 			if _nearest_wall(pieces, position, 2.6).is_empty():
 				return "Roofs need wall support."
 		"door":
-			if _nearest_role(pieces, "doorway", position, 0.8).is_empty():
+			if _nearest_role(pieces, "doorway", position, 1.6).is_empty():
 				return "Doors must snap into a doorway."
 			if _door_taken(pieces, position):
 				return "That doorway already has a door."
@@ -139,7 +159,7 @@ static func _support_error(def: Dictionary, position: Vector3, pieces: Array) ->
 			if _nearest_role(pieces, "foundation", position, 2.3).is_empty():
 				return "Stairs must meet a foundation."
 		"storage", "station":
-			if _nearest_role(pieces, "floor", position, 1.3).is_empty() and _nearest_role(pieces, "foundation", position, 1.3).is_empty():
+			if _nearest_role(pieces, "floor", position, 1.6).is_empty() and _nearest_role(pieces, "foundation", position, 1.6).is_empty():
 				return "Equipment must sit on a floor or foundation."
 		_:
 			return "That piece has no support rule."
@@ -201,6 +221,30 @@ static func _wall_on_foundation(origin: Vector3, raw: Vector3) -> Dictionary:
 		yaw = 0
 	pos.y = 1.45
 	return {"position": pos, "yaw": yaw}
+
+
+static func _pad_under_aim(pieces: Array, raw: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	var best_floor := false
+	for piece in pieces:
+		var role := str(piece.get("role", ""))
+		if role != "floor" and role != "foundation":
+			continue
+		var size: Vector3 = piece.get("size", Vector3(2.0, 0.25, 2.0))
+		var yaw := int(piece.get("yaw", 0))
+		if yaw == 90 or yaw == 270:
+			size = Vector3(size.z, size.y, size.x)
+		var pos: Vector3 = piece.position
+		if absf(raw.x - pos.x) > size.x * 0.5 + 0.25 or absf(raw.z - pos.z) > size.z * 0.5 + 0.25:
+			continue
+		var dist := _flat_distance(pos, raw)
+		var is_floor := role == "floor"
+		if best.is_empty() or (is_floor and not best_floor) or (is_floor == best_floor and dist < best_d):
+			best = piece
+			best_d = dist
+			best_floor = is_floor
+	return best
 
 
 static func _nearest_role(pieces: Array, role: String, at: Vector3, radius: float) -> Dictionary:

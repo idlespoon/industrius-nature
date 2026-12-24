@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/world/surfaces/planks_albedo.png" id="1_4b6cr"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/planks_normal.png" id="2_8kg11"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/planks_rough.png" id="3_lphgt"]
+
+[resource]
+albedo_texture = ExtResource("1_4b6cr")
+roughness_texture = ExtResource("3_lphgt")
+normal_enabled = true
+normal_texture = ExtResource("2_8kg11")

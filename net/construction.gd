@@ -8,6 +8,7 @@ var _next_id := 1
 var _seen := {}
 var _pending := {} # entity_id -> snapshot waiting for the client node
 var settlement_state := {}
+var settlement_access := {} # character_id -> {use_open, build_open}
 
 
 func _process(_delta: float) -> void:
@@ -52,6 +53,52 @@ func request_place(def_id: String, ax: float, ay: float, az: float, yaw_deg: flo
 
 
 @rpc("any_peer", "reliable", "call_remote")
+func request_pickup(entity_id: String, request_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	_reply(peer_id, pickup_local(peer_id, entity_id, request_id))
+
+
+func pickup_local(peer_id: int, entity_id: String, request_id: String) -> Dictionary:
+	if not _accept(peer_id, request_id):
+		return _fail("duplicate")
+	var player := _player(peer_id)
+	var piece := find_piece(entity_id)
+	if player == null or piece == null:
+		return _fail("missing")
+	if not piece.can_reach(player.global_position):
+		return _fail("range")
+	if not piece.can_modify(_character(player)):
+		return _fail("permission")
+	var role := str(piece.role)
+	if role != "storage" and role != "station":
+		return _fail("Only placed objects can be picked up.")
+	var blocked := str(piece.contents_block_dismantle())
+	if not blocked.is_empty():
+		return _fail(blocked)
+	var kit_id := str(BuildingRegistry.get_def(str(piece.def_id)).get("kit_id", ""))
+	if kit_id.is_empty():
+		return _fail("That object cannot be picked up.")
+	var kit: ItemInstance = Items.catalog().make_instance(kit_id, 1)
+	if player.inventory.find_fit(kit).x < 0:
+		return _fail("No room in the bag.")
+	var leftover: ItemInstance = player.inventory.add_or_stack(kit)
+	if leftover != null:
+		return _fail("No room in the bag.")
+	piece.remove_from_group("building")
+	var spawner := get_tree().get_first_node_in_group("building_spawner")
+	if spawner != null and spawner.has_method("despawn_piece"):
+		spawner.despawn_piece(piece)
+	else:
+		piece.queue_free()
+	_note_and_check(player, player.global_position)
+	_commit(player)
+	_push_inventory(player)
+	return {"ok": true, "reason": "picked_up", "entity_id": entity_id}
+
+
+@rpc("any_peer", "reliable", "call_remote")
 func request_dismantle(entity_id: String, request_id: String) -> void:
 	if not multiplayer.is_server():
 		return
@@ -92,6 +139,9 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 		_reply(peer_id, toggle_lock_local(peer_id, str(piece.entity_id)))
 		return
 	var role := str(piece.role)
+	if role.is_empty():
+		role = str(BuildingRegistry.get_def(str(piece.def_id)).get("role", ""))
+		piece.role = role
 	if role == "door":
 		_reply(peer_id, toggle_door_local(peer_id, str(piece.entity_id)))
 		return
@@ -107,7 +157,7 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 		str(BuildingRegistry.get_def(str(piece.def_id)).get("display_name", piece.def_id)),
 		int(piece.health),
 		int(piece.max_health),
-		str(piece.owner_character_id),
+		_owner_label(str(piece.owner_character_id)),
 		str(piece.permission_mode),
 	]
 	_tell(player, line)
@@ -171,10 +221,64 @@ func repair_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 	return {"ok": true, "reason": "repaired", "entity_id": entity_id}
 
 
+func access_for(character_id: String) -> Dictionary:
+	var saved: Dictionary = settlement_access.get(character_id, {})
+	return {
+		"use_open": bool(saved.get("use_open", true)),
+		"build_open": bool(saved.get("build_open", false)),
+	}
+
+
+func permission_for_owner(character_id: String, def_id: String) -> String:
+	var access := access_for(character_id)
+	if bool(access.get("build_open", false)):
+		return "SHARED"
+	var role := str(BuildingRegistry.get_def(def_id).get("role", ""))
+	if role in ["door", "storage", "station"] and bool(access.get("use_open", true)):
+		return "PUBLIC"
+	return "PRIVATE"
+
+
+func set_settlement_access_local(peer_id: int, use_open: bool, build_open: bool) -> Dictionary:
+	var player := _player(peer_id)
+	if player == null:
+		return _fail("missing")
+	var cid := _character(player)
+	settlement_access[cid] = {"use_open": use_open, "build_open": build_open}
+	for node in get_tree().get_nodes_in_group("building"):
+		if str(node.get("owner_character_id")) != cid:
+			continue
+		node.permission_mode = permission_for_owner(cid, str(node.get("def_id")))
+		_sync_piece(node)
+	if Persist:
+		Persist.mark_world_dirty()
+	return {"ok": true, "reason": "saved"}
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_set_settlement_access(use_open: bool, build_open: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	_reply(peer_id, set_settlement_access_local(peer_id, use_open, build_open))
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_toggle_settlement_access() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	var player := _player(peer_id)
+	if player == null:
+		return
+	var access := access_for(_character(player))
+	_reply(peer_id, set_settlement_access_local(peer_id, not bool(access.get("use_open", true)), bool(access.get("build_open", false))))
+
+
 func cycle_permission_local(peer_id: int, entity_id: String) -> Dictionary:
 	var player := _player(peer_id)
 	var piece := find_piece(entity_id)
-	if player == null or piece == null or not piece.can_reach(player.global_position):
+	if player == null or piece == null:
 		return _fail("missing")
 	if _character(player) != str(piece.owner_character_id):
 		return _fail("permission")
@@ -244,6 +348,7 @@ func restore(buildings: Array, settlement: Dictionary) -> void:
 		if serial.is_valid_int():
 			_next_id = maxi(_next_id, int(serial) + 1)
 	settlement_state = settlement.duplicate(true)
+	settlement_access = (settlement.get("access", {}) as Dictionary).duplicate(true)
 	var project := _project()
 	if project != null and not settlement.is_empty():
 		project.apply_state(settlement)
@@ -251,9 +356,11 @@ func restore(buildings: Array, settlement: Dictionary) -> void:
 
 func capture_settlement() -> Dictionary:
 	var project := _project()
+	var data := settlement_state.duplicate(true)
 	if project != null and project.has_method("snapshot_state"):
-		return project.snapshot_state()
-	return settlement_state.duplicate(true)
+		data = project.snapshot_state()
+	data["access"] = settlement_access.duplicate(true)
+	return data
 
 
 func sync_peer(peer_id: int) -> void:
@@ -263,9 +370,9 @@ func sync_peer(peer_id: int) -> void:
 		return
 	receive_world.rpc_id(peer_id, snapshots(), capture_settlement())
 	var player := _player(peer_id)
-	var project := _project()
-	if project != null and player != null:
-		project.reward_if_due(player)
+	recheck_outpost(player)
+	if player != null:
+		_deliver_reward_later(peer_id)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -302,6 +409,10 @@ func note_storage_deposit(container: Node, player: Node) -> void:
 	if project == null:
 		return
 	project.note_contributor(_character(player))
+	if project.try_complete(piece_records(), player):
+		_announce_completion()
+	elif bool(project.get("completed")):
+		project.reward_if_due(player)
 	project.broadcast()
 	if Persist:
 		Persist.mark_world_dirty()
@@ -325,10 +436,15 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 		return _fail(problem)
 	var free_build := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	var backup: Dictionary = player.inventory.to_dict()
+	var kit_id := str(def.get("kit_id", ""))
 	if not free_build:
-		if not _has_costs(player.inventory, def.get("costs", [])):
+		if not kit_id.is_empty() and player.inventory.count_def(kit_id) > 0:
+			if not player.inventory.consume_def(kit_id, 1):
+				player.inventory.from_dict(backup)
+				return _fail("Missing placeable kit.")
+		elif not _has_costs(player.inventory, def.get("costs", [])):
 			return _fail("Missing construction materials.")
-		if not _consume_costs(player.inventory, def.get("costs", [])):
+		elif not _consume_costs(player.inventory, def.get("costs", [])):
 			player.inventory.from_dict(backup)
 			return _fail("Missing construction materials.")
 	else:
@@ -339,7 +455,7 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 		"entity_id": entity_id,
 		"def_id": def_id,
 		"owner_character_id": _character(player),
-		"permission_mode": BuildingRegistry.default_permission(def_id),
+		"permission_mode": permission_for_owner(_character(player), def_id),
 		"health": float(def.get("max_health", 100)),
 		"max_health": float(def.get("max_health", 100)),
 		"yaw": yaw,
@@ -381,8 +497,21 @@ func _note_and_check(player: Node, at: Vector3) -> void:
 		return
 	if project.in_zone(at):
 		project.note_contributor(_character(player))
-	if project.try_complete(piece_records()):
+	if project.try_complete(piece_records(), player):
 		_announce_completion()
+	elif bool(project.get("completed")):
+		project.reward_if_due(player)
+	project.broadcast()
+
+
+func recheck_outpost(player: Node = null) -> void:
+	var project := _project()
+	if project == null:
+		return
+	if project.try_complete(piece_records(), player):
+		_announce_completion()
+	elif bool(project.get("completed")) and player != null:
+		project.reward_if_due(player)
 	project.broadcast()
 
 
@@ -465,12 +594,14 @@ func _reply(peer_id: int, result: Dictionary) -> void:
 		return
 	if bool(result.get("ok", false)):
 		var reason := str(result.get("reason", "ok"))
-		if reason != "placed" and reason != "dismantled" and reason != "repaired":
+		if reason != "placed" and reason != "dismantled" and reason != "repaired" and reason != "picked_up":
 			_tell(player, reason.capitalize())
 		elif reason == "placed":
 			_tell(player, "Structure placed.")
 		elif reason == "dismantled":
 			_tell(player, "Structure dismantled.")
+		elif reason == "picked_up":
+			_tell(player, "Object picked up.")
 		elif reason == "repaired":
 			_tell(player, "Structure repaired.")
 		return
@@ -500,6 +631,19 @@ func _player(peer_id: int) -> Node:
 	return null
 
 
+func _owner_label(character_id: String) -> String:
+	if Persist != null and Persist.has_method("display_name_for_character"):
+		var shown := str(Persist.display_name_for_character(character_id)).strip_edges()
+		if not shown.is_empty() and shown != character_id:
+			return shown
+	for node in get_tree().get_nodes_in_group("player"):
+		if str(node.get("character_id")) == character_id:
+			var named := str(node.get("display_name")).strip_edges()
+			if not named.is_empty():
+				return named
+	return "Unknown owner"
+
+
 func _character(player: Node) -> String:
 	if player == null:
 		return ""
@@ -513,6 +657,14 @@ func _character(player: Node) -> String:
 
 func _host() -> Node:
 	return get_tree().get_first_node_in_group("building_host")
+
+
+func _deliver_reward_later(peer_id: int) -> void:
+	await get_tree().create_timer(0.6).timeout
+	var player := _player(peer_id)
+	var project := _project()
+	if player != null and project != null and project.has_method("reward_if_due"):
+		project.reward_if_due(player)
 
 
 func _project() -> Node:

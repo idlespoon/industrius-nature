@@ -37,6 +37,7 @@ func handle_cancel() -> bool:
 
 func open_inventory() -> void:
 	_close_panels()
+	_end_bank_session()
 	state = State.INVENTORY
 	if inventory_panel and player:
 		inventory_panel.open_player(player.inventory)
@@ -47,9 +48,25 @@ func open_inventory() -> void:
 	AudioHooks.play_ui("inventory_open")
 
 
-func open_storage(container_path: NodePath) -> void:
+func open_bank() -> void:
 	_close_panels()
 	state = State.STORAGE
+	if player:
+		player._bank_open = true
+		player._open_container_path = NodePath()
+	if inventory_panel and player:
+		inventory_panel.open_bank(player.inventory, player.bank)
+		inventory_panel.set_credits(player.credits)
+		inventory_panel.set_hotbar(player.hotbar)
+		player._sync_inv_icon_state()
+	_show_mouse()
+
+
+func open_storage(container_path: NodePath) -> void:
+	_close_panels()
+	_end_bank_session()
+	state = State.STORAGE
+	# Closing the previous panel clears the client path. Restore it before the storage view opens.
 	if player:
 		player._open_container_path = container_path
 	var container := player.get_node_or_null(container_path) if player else null
@@ -62,9 +79,13 @@ func open_storage(container_path: NodePath) -> void:
 
 
 func open_production(path: NodePath, project: bool) -> void:
+	var previous_container: NodePath = player._open_container_path if player else NodePath()
 	_close_panels()
+	_end_bank_session()
 	state = State.PRODUCTION
 	if player:
+		if player.has_method("release_container_session"):
+			player.release_container_session(previous_container)
 		player._open_production_path = path
 		player._open_container_path = NodePath()
 	if production_panel and player:
@@ -94,10 +115,15 @@ func open_trade() -> void:
 
 func close_active() -> void:
 	var was_trade := state == State.TRADE
+	var container_path: NodePath = player._open_container_path if player else NodePath()
 	_close_panels()
 	state = State.GAMEPLAY
 	if player:
-		player._open_container_path = NodePath()
+		if player.has_method("release_container_session"):
+			player.release_container_session(container_path)
+		else:
+			player._open_container_path = NodePath()
+		_end_bank_session()
 		player._open_production_path = NodePath()
 		if was_trade and player.has_method("_on_trade_cancel_pressed"):
 			player._on_trade_cancel_pressed()
@@ -116,6 +142,11 @@ func refresh() -> void:
 			inventory_panel.set_credits(player.credits)
 	if state == State.PRODUCTION and production_panel and production_panel.visible:
 		production_panel.refresh(player.inventory)
+
+
+func _end_bank_session() -> void:
+	if player != null and bool(player.get("_bank_open")) and player.has_method("_close_bank_session"):
+		player._close_bank_session()
 
 
 func _close_panels() -> void:

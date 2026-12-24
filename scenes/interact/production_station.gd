@@ -20,6 +20,9 @@ var _seen_requests := {}
 var _seen_tx := {}
 var _mesh: MeshInstance3D
 var _material: StandardMaterial3D
+var _craft_audio: AudioStreamPlayer3D
+var _ready_mark: Label3D
+var _craft_playing := false
 
 
 func _ready() -> void:
@@ -35,8 +38,13 @@ func _ready() -> void:
 		_mesh.material_override = _material
 	_apply_visual()
 	_show_model()
+	_build_feedback()
 	if Production:
 		Production.register_station(self)
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		if not multiplayer.peer_connected.is_connected(_on_peer_connected):
+			multiplayer.peer_connected.connect(_on_peer_connected)
+	set_process(true)
 
 
 func can_reach(from_position: Vector3) -> bool:
@@ -77,6 +85,7 @@ func apply_state(data: Dictionary) -> void:
 			queue.append(job)
 	_seen_requests = (data.get("seen_requests", {}) as Dictionary).duplicate(true)
 	_apply_visual()
+	_refresh_feedback()
 	state_changed.emit()
 
 
@@ -147,12 +156,22 @@ func sync_state(data: Dictionary) -> void:
 func broadcast() -> void:
 	state_changed.emit()
 	_apply_visual()
+	_refresh_feedback()
 	var data := snapshot_state()
 	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
-		for peer_id in _open_peers.keys():
+		for peer_id in multiplayer.get_peers():
 			sync_state.rpc_id(int(peer_id), data)
 	if multiplayer.is_server() and Persist:
 		Persist.mark_world_dirty()
+
+
+func _on_peer_connected(peer_id: int) -> void:
+	if multiplayer.is_server() and peer_id > 1:
+		sync_state.rpc_id(peer_id, snapshot_state())
+
+
+func _process(_delta: float) -> void:
+	_refresh_feedback()
 
 
 func _open_for(peer_id: int) -> void:
@@ -210,6 +229,66 @@ func _apply_visual() -> void:
 	if active:
 		color = color.lightened(0.25)
 	_material.albedo_color = color
+
+
+func _build_feedback() -> void:
+	_ready_mark = Label3D.new()
+	_ready_mark.name = "ReadyMark"
+	_ready_mark.text = "✓ Ready"
+	_ready_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_ready_mark.font_size = 42
+	_ready_mark.outline_size = 8
+	_ready_mark.pixel_size = 0.006
+	_ready_mark.modulate = Color(0.55, 0.92, 0.58, 1)
+	_ready_mark.position = Vector3(0.0, 1.85, 0.0)
+	_ready_mark.visible = false
+	add_child(_ready_mark)
+	_craft_audio = AudioStreamPlayer3D.new()
+	_craft_audio.name = "CraftAudio"
+	_craft_audio.max_distance = 18.0
+	_craft_audio.unit_size = 6.0
+	_craft_audio.volume_db = -10.0
+	add_child(_craft_audio)
+	_refresh_feedback()
+
+
+func is_complete_ready() -> bool:
+	return queue.is_empty() and output_inventory.items.size() > 0
+
+
+func _refresh_feedback() -> void:
+	if _ready_mark:
+		_ready_mark.visible = is_complete_ready()
+	_sync_craft_audio()
+
+
+func _sync_craft_audio() -> void:
+	if _craft_audio == null or DisplayServer.get_name() == "headless":
+		return
+	if active:
+		if _craft_playing and _craft_audio.playing:
+			return
+		var stream := _craft_stream()
+		if stream == null:
+			return
+		_craft_audio.stream = stream
+		_craft_audio.play()
+		_craft_playing = true
+		return
+	if _craft_playing or _craft_audio.playing:
+		_craft_audio.stop()
+	_craft_playing = false
+
+
+func _craft_stream() -> AudioStream:
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio == null or not audio.has_method("_stream_for"):
+		return null
+	var asset_id := "ind_conveyor_belt_loop"
+	if station_type == "furnace":
+		asset_id = "ind_air_compressor_running"
+	var stream := audio.call("_stream_for", asset_id) as AudioStream
+	return stream
 
 
 func _show_model() -> void:

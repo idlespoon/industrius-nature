@@ -6,11 +6,11 @@ Build 0.0.9a improves character movement, combat presentation, social tools, and
 
 Build 0.0.9 adds modular construction and the Industrial Outpost settlement project. Press B to enter construction mode, aim the preview, R rotates, the mouse wheel cycles pieces, 1-6 choose a category, left-click requests placement, and Esc leaves build mode. H repairs a focused structure, X dismantles it, P cycles permission, and L locks a door.
 
-Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.0a.R4, protocol 12. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
+Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.0c.R3, protocol 13. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
 
 Build 0.1.0a.R3 keeps the Quaternius character pipeline and repairs stance toggles, inventory icons, stack merging, recipe cards, equipment holds, and NPC facing. C toggles crouch and Z toggles prone. Climbing stays disabled. Details are in `docs/0_1_0A_R3_REPORT.md`.
 
-Build 0.1.0a.R4 stabilizes crouch exit, movement acceleration, ramp and doorway collision, the Esc menu, character names, stack splitting, equipment holds, harvest feedback, and action interruption. Details are in `docs/0_1_0A_R4_REPORT.md`. Raw Quaternius files stay out of Git.
+Build 0.1.0c adds inventory kits for placeable objects, object pickup, a readable outpost quest tracker, a longer experience curve, stationary dialogue NPCs, and shared quest, craft, skill, class, and bank screens. F9 toggles free build and free craft on the playtest server. Build 0.1.0c.R1 seats objects and feet on foundations, counts outpost pieces, and opens settlement privacy with O. Build 0.1.0c.R2 completes the outpost quest with a reward dialog, seats and animates doors, enlarges chest and container storage, opens the bank as a large scrollable inventory, and reserves a username with a 4-digit number. Build 0.1.0c.R3 opens the bank from Iris and a bank vault, shows the shipping container and bank as long scrolling columns, steadies a standing character, seats held items in the fist at 90 degrees off the arm, seats the soles on foundations, and seats crafting machines on the cabin and factory floors. Details are in `docs/0_1_0C_REPORT.md`. Raw Quaternius files stay out of Git.
 
 Build 0.0.7a keeps that manufacturing loop and presents inventory and stations as compact floating windows. The UI uses a 960x540 canvas that scales with the window, Tab opens and closes the active inventory or station panel, and compatible stacks merge on pickup, placement, and transfer. The inventory window shows carry weight, slot capacity, credits, and selected-item details. Station screens show the player bag, station input and output, recipe requirements, and the production queue together. Narrow windows switch the station panel to Bag, Station, and Recipes tabs.
 
@@ -55,6 +55,7 @@ $project = "D:\Program Files (x86)\Grok\Projects\IN"
 & $console --headless --path $project --script res://tests/run_character_tests.gd
 & $console --headless --path $project --script res://tests/run_r3_tests.gd
 & $console --headless --path $project --script res://tests/run_r4_tests.gd
+& $console --headless --path $project --script res://tests/run_0_1_0b_tests.gd
 & $console --headless --path $project --script res://tests/run_character_net_probe.gd
 & $console --headless --path $project --script res://tests/run_stance_net_probe.gd
 & $console --headless --path $project --script res://tests/run_inventory_acceptance.gd

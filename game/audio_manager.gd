@@ -103,8 +103,22 @@ var _started := false
 func _ready() -> void:
 	_load_manifest()
 	_build_players()
+	var session := get_node_or_null("/root/Session")
+	if session != null:
+		apply_volumes(float(session.get("sfx_volume")), float(session.get("music_volume")), float(session.get("ambience_volume")))
 	if _can_audibly_play():
 		call_deferred("_start_world_audio")
+
+
+func apply_volumes(sfx: float, music: float, ambience: float) -> void:
+	sfx_volume_db = linear_to_db(clampf(sfx, 0.0001, 1.0)) if sfx > 0.0 else -80.0
+	music_volume_db = linear_to_db(clampf(music, 0.0001, 1.0)) if music > 0.0 else -80.0
+	ambience_volume_db = linear_to_db(clampf(ambience, 0.0001, 1.0)) if ambience > 0.0 else -80.0
+	spatial_volume_db = sfx_volume_db
+	if _music:
+		_music.volume_db = music_volume_db
+	if _ambience:
+		_ambience.volume_db = ambience_volume_db
 
 
 func _process(delta: float) -> void:

@@ -35,6 +35,15 @@ func ids_in_category(category: String) -> PackedStringArray:
 	for def_id in all_ids():
 		if str(get_def(def_id).get("category", "")) == category:
 			out.append(def_id)
+	if category == "access":
+		var ordered := PackedStringArray()
+		for def_id in ["wood_door", "reinforced_door", "stairs"]:
+			if out.has(def_id):
+				ordered.append(def_id)
+		for def_id in out:
+			if not ordered.has(def_id):
+				ordered.append(def_id)
+		return ordered
 	return out
 
 
@@ -81,8 +90,8 @@ func _register_defaults() -> void:
 		_piece("industrial_floor", "Industrial Floor", "A plated floor for machines.", "floor", "item.iron_plate", Vector3(2, 0.12, 2), [{"def_id": "iron_plate", "qty": 2}, {"def_id": "steel_component", "qty": 1}], 140, 2, Color(0.45, 0.48, 0.52)),
 		_piece("flat_roof", "Flat Roof", "A flat cover snapped to walls.", "floor", "item.wood_plank", Vector3(2, 0.12, 2), [{"def_id": "wood_plank", "qty": 3}], 80, 1, Color(0.38, 0.28, 0.18)),
 		_piece("sloped_roof", "Sloped Roof", "A pitched cover snapped to walls.", "floor", "item.wood_plank", Vector3(2, 0.7, 2), [{"def_id": "wood_plank", "qty": 4}], 80, 1, Color(0.46, 0.22, 0.16)),
-		_piece("wood_door", "Wooden Door", "A door that fits a doorway frame.", "access", "item.wood_plank", Vector3(1.1, 2.1, 0.12), [{"def_id": "wood_plank", "qty": 2}, {"def_id": "fastener", "qty": 1}], 70, 1, Color(0.48, 0.3, 0.16)),
-		_piece("reinforced_door", "Reinforced Door", "A plated door for a doorway frame.", "access", "item.iron_plate", Vector3(1.1, 2.1, 0.12), [{"def_id": "iron_plate", "qty": 1}, {"def_id": "fastener", "qty": 2}], 130, 2, Color(0.4, 0.42, 0.46)),
+		_piece("wood_door", "Wooden Door", "A door that fits a doorway frame.", "access", "item.wood_plank", Vector3(0.9, 2.1, 0.1), [{"def_id": "wood_plank", "qty": 2}, {"def_id": "fastener", "qty": 1}], 70, 1, Color(0.48, 0.3, 0.16)),
+		_piece("reinforced_door", "Reinforced Door", "A plated door for a doorway frame.", "access", "item.iron_plate", Vector3(0.9, 2.1, 0.1), [{"def_id": "iron_plate", "qty": 1}, {"def_id": "fastener", "qty": 2}], 130, 2, Color(0.4, 0.42, 0.46)),
 		_piece("stairs", "Stairs", "Steps that meet a foundation.", "access", "item.wood_plank", Vector3(2, 1.2, 2), [{"def_id": "wood_plank", "qty": 3}], 80, 1, Color(0.52, 0.36, 0.2)),
 		_piece("storage_crate", "Storage Crate", "A shared crate installed on a floor.", "utility", "item.wood", Vector3(1.1, 1.1, 1.1), [{"def_id": "wood_plank", "qty": 4}, {"def_id": "fastener", "qty": 2}], 80, 1, Color(0.42, 0.3, 0.18)),
 		_piece("storage_container", "Industrial Storage Container", "A larger container for settlement stores.", "utility", "item.iron_plate", Vector3(2.4, 1.6, 1.4), [{"def_id": "iron_plate", "qty": 3}, {"def_id": "steel_component", "qty": 1}], 160, 2, Color(0.28, 0.42, 0.38)),
@@ -113,6 +122,11 @@ func _register_defaults() -> void:
 		_defs[def_id]["role"] = "wall"
 	for def_id in ["wood_floor", "industrial_floor"]:
 		_defs[def_id]["role"] = "floor"
+	_defs["storage_crate"]["kit_id"] = "storage_crate_kit"
+	_defs["storage_container"]["kit_id"] = "storage_container_kit"
+	_defs["workbench_install"]["kit_id"] = "workbench_kit"
+	_defs["furnace_install"]["kit_id"] = "furnace_kit"
+	_defs["fabricator_install"]["kit_id"] = "fabricator_kit"
 
 
 func _piece(def_id: String, title: String, description: String, category: String, icon_id: String, size: Vector3, costs: Array, health: int, tier: int, color: Color) -> Dictionary:

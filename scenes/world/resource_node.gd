@@ -1,5 +1,7 @@
 extends Node3D
 
+const PropColors = preload("res://scenes/world/prop_colors.gd")
+
 @export var resource_id := "tree"
 @export var prompt_text := "Harvest"
 @export var max_range := 3.0
@@ -180,6 +182,7 @@ func _spawn_model() -> void:
 	var model := packed.instantiate() as Node3D
 	model.name = "Model"
 	add_child(model)
+	PropColors.apply(model)
 	var box: AABB = WorldModels.parent_aabb(model)
 	var target_height := 3.8
 	match resource_id:

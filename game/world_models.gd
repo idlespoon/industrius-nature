@@ -228,4 +228,16 @@ static func _place(parent: Node3D, path: String, model_scale: Vector3, yaw_deg: 
 	model.scale = model_scale
 	model.rotation_degrees.y = yaw_deg
 	parent.add_child(model)
+	_strip_collision(model)
 	return model
+
+
+static func _strip_collision(node: Node) -> void:
+	if node is CollisionObject3D:
+		var body := node as CollisionObject3D
+		body.collision_layer = 0
+		body.collision_mask = 0
+	if node is CollisionShape3D:
+		(node as CollisionShape3D).disabled = true
+	for child in node.get_children():
+		_strip_collision(child)

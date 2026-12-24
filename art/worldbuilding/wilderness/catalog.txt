@@ -1,0 +1,6 @@
+res://art/world/tree_tall.glb
+res://art/world/tree_pineTallA.glb
+res://art/world/rock_largeA.glb
+res://art/world/rock_smallA.glb
+res://art/world/plant_bush.glb
+res://art/props/survival/grass-large.glb

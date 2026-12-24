@@ -276,7 +276,9 @@ func _test_inventory() -> void:
 	_check(storage.inventory.items.size() >= 1, "supply crate is seeded")
 	var shipping := world.get_node_or_null("ShippingContainer")
 	_check(shipping != null and shipping.is_in_group("storage_container"), "shipping container exists")
-	_check(shipping.inventory.width == 20 and shipping.inventory.height == 14, "shipping container grid is 20x14")
+	_check(shipping.inventory.width == 15 and shipping.inventory.height == 56, "shipping container grid is a 15x56 vertical column")
+	var vault := world.get_node_or_null("BankVault")
+	_check(vault != null and vault.is_in_group("bank_vault"), "bank vault exists")
 	var missing := 0
 	for def in catalog.all_defs():
 		if shipping.inventory.count_def(def.id) < 1:

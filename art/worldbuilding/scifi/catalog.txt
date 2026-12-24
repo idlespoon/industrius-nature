@@ -1,0 +1,3 @@
+res://art/world/factory/structure-wall.glb
+res://art/world/factory/structure-doorway.glb
+res://art/world/building/wall-window-square.glb

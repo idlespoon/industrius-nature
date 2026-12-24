@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/world/surfaces/metal_roof_albedo.png" id="1_vguk6"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/metal_roof_normal.png" id="2_gy7jb"]
+[ext_resource type="Texture2D" path="res://art/world/surfaces/metal_roof_rough.png" id="3_gf7o6"]
+
+[resource]
+albedo_texture = ExtResource("1_vguk6")
+roughness_texture = ExtResource("3_gf7o6")
+normal_enabled = true
+normal_texture = ExtResource("2_gy7jb")

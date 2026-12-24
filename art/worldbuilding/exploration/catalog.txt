@@ -1,0 +1,6 @@
+res://art/world/cliff_block_rock.glb
+res://art/world/cliff_blockSlope_rock.glb
+res://art/world/cliff_blockHalf_rock.glb
+res://art/props/survival/tent.glb
+res://art/props/survival/campfire.glb
+res://art/props/survival/signpost.glb

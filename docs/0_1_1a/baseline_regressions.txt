@@ -1,0 +1,5 @@
+﻿res://tests/run_r4_tests.gd EXIT=0 PASS duplicate inventory request is rejected | OK | 
+res://tests/run_character_tests.gd EXIT=0 PASS scavenger attack reduces player health | OK | 
+res://tests/run_0_1_0b_tests.gd EXIT=1 ERROR: 1 resources still in use at exit (run with --verbose for details). |    at: clear (core/io/resource.cpp:822) | 
+res://tests/run_0_1_0c_tests.gd EXIT=0 PASS placed doorway post still blocks | OK | 
+res://tests/run_construction_tests.gd EXIT=0 PASS legacy save restores with no structures | OK | 

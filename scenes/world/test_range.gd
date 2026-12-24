@@ -25,6 +25,7 @@ const SWITCH_AT := Vector3(-2.2, 0.0, 2.2)
 const SWITCH_SCENE := preload("res://scenes/interact/test_switch.tscn")
 const STORAGE_SCENE := preload("res://scenes/interact/storage_container.tscn")
 const SHIPPING_SCENE := preload("res://scenes/interact/shipping_container.tscn")
+const VAULT_SCENE := preload("res://scenes/interact/bank_vault.tscn")
 const STATION_SCENE := preload("res://scenes/interact/production_station.tscn")
 const PROJECT_SCENE := preload("res://scenes/interact/generator_project.tscn")
 const SETTLEMENT_SCENE := preload("res://scenes/interact/settlement_project.tscn")
@@ -32,6 +33,7 @@ const STORAGE_SCENE_BUILD := preload("res://scenes/interact/storage_container.ts
 const BUILDING_SPAWNER_SCRIPT := preload("res://net/building_spawner.gd")
 const STORAGE_AT := Vector3(2.4, 0.0, 2.4)
 const SHIPPING_AT := Vector3(13.5, 0.0, 11.5)
+const VAULT_AT := Vector3(4.8, 0.0, 2.3)
 const RESOURCE_SCENE := preload("res://scenes/world/resource_node.tscn")
 const ENEMY_SCRIPT := preload("res://scenes/enemies/enemy.gd")
 const MapBuilder = preload("res://scenes/world/map_builder.gd")
@@ -72,6 +74,7 @@ func _ready() -> void:
 	_build_construction()
 	_build_resources()
 	_build_enemies()
+	_build_town_npcs()
 	$OverviewCamera.look_at(Vector3.ZERO)
 	if Session.mode == "server":
 		var err := Session.start_server()
@@ -95,7 +98,7 @@ func _ready() -> void:
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
 		if Session.playtest_join:
-			$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential)
+			$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential, Session.discriminator)
 		else:
 			var cid := Session.character_id if not Session.character_id.is_empty() else ""
 			var token := Session.dev_token if not Session.dev_token.is_empty() else ""
@@ -512,6 +515,10 @@ func _build_storage() -> void:
 	add_child(shipping)
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		shipping.seed_catalog()
+	var vault := VAULT_SCENE.instantiate()
+	vault.name = "BankVault"
+	vault.position = VAULT_AT
+	add_child(vault)
 
 
 func _process_build_probe() -> void:
@@ -545,11 +552,10 @@ func _run_build_probe_steps(players: Dictionary) -> void:
 	_grant_build_kit(player_a)
 	_grant_build_kit(player_b)
 	var crate := get_node_or_null("Settlement/ProjectCrate")
-	if crate != null:
-		var plank_uid := _first_uid(player_b, "wood_plank")
-		if not plank_uid.is_empty():
-			player_b.server_transfer_to_container(crate, plank_uid, 0, 0)
-			Construction.note_storage_deposit(crate, player_b)
+	if crate != null and QuestRegistry:
+		for need in QuestRegistry.store_needs():
+			crate.inventory.add_or_stack(Items.catalog().make_instance(str(need.get("def_id", "")), int(need.get("qty", 1))))
+		Construction.note_storage_deposit(crate, player_b)
 	var plan := [
 		["wood_foundation", Vector3(0.0, 0.1, -10.0)],
 		["wood_foundation", Vector3(2.1, 0.1, -10.0)],
@@ -641,11 +647,14 @@ func _build_construction() -> void:
 	crate.name = "ProjectCrate"
 	crate.entity_id = "outpost_stores"
 	crate.prompt_text = "Open project stores"
+	crate.grid_width = 12
+	crate.grid_height = 12
 	crate.position = Vector3(2.2, 0.0, -3.4)
 	host.add_child(crate)
 	var pad := Node3D.new()
 	pad.name = "SettlementPad"
-	pad.position = Vector3(0.0, 0.02, -10.0)
+	# Raw floor tiles are 10 cm tall. Sink them so the top sits just above the grass and stays the visible surface.
+	pad.position = Vector3(0.0, -0.096, -10.0)
 	host.add_child(pad)
 	var floor_scene := load("res://art/world/building/floor.glb") as PackedScene
 	if floor_scene:
@@ -701,6 +710,31 @@ func _build_resources() -> void:
 		node.position = spec.at
 		host.add_child(node)
 		index += 1
+
+
+func _build_town_npcs() -> void:
+	var host := Node3D.new()
+	host.name = "TownNpcs"
+	add_child(host)
+	var specs := [
+		{"name": "Mara", "npc_id": "quartermaster", "style": "choices", "model": "regular_female", "skin": "fair", "hair": "female_bob", "at": Vector3(-3.2, 0.0, 1.6), "bank": false},
+		{"name": "Bram", "npc_id": "surveyor", "style": "pages", "model": "regular_male", "skin": "dark", "hair": "none", "at": Vector3(-4.6, 0.0, 0.2), "bank": false},
+		{"name": "Iris", "npc_id": "banker", "style": "topics", "model": "regular_female", "skin": "dark", "hair": "female_long", "at": Vector3(3.4, 0.0, 1.2), "bank": true},
+	]
+	var script := load("res://scenes/npc/town_npc.gd")
+	for spec in specs:
+		var npc := Node3D.new()
+		npc.set_script(script)
+		npc.name = str(spec.name)
+		npc.display_name = str(spec.name)
+		npc.npc_id = str(spec.npc_id)
+		npc.dialogue_style = str(spec.style)
+		npc.model_id = str(spec.model)
+		npc.skin_id = str(spec.skin)
+		npc.hair_id = str(spec.hair)
+		npc.opens_bank = bool(spec.bank)
+		npc.position = spec.at
+		host.add_child(npc)
 
 
 func _build_enemies() -> void:
