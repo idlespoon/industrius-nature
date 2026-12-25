@@ -23,7 +23,12 @@ var _slot_icons: Array[TextureRect] = []
 var _slot_keys: Array[Label] = []
 var _slot_qty: Array[Label] = []
 var _gather_overlay := false
+var _hp_color := UiTheme.OK
 var _crosshair: Control
+var _hurt: ColorRect
+var _hurt_left := 0.0
+var _hp_seen := -1.0
+var _waiting_toasts: Array[String] = []
 
 
 func _ready() -> void:
@@ -35,13 +40,13 @@ func _ready() -> void:
 	_status.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_status.position = Vector2(12, 12)
 	_status.custom_minimum_size = Vector2(240, 0)
-	_status.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.52))
+	_status.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.6))
 	add_child(_status)
 	var status_box := VBoxContainer.new()
 	status_box.add_theme_constant_override("separation", 4)
 	_status.add_child(status_box)
 	_level_label = Label.new()
-	UiTheme.apply_label(_level_label, 13, UiTheme.ACCENT)
+	UiTheme.apply_title(_level_label, 13, UiTheme.ACCENT)
 	status_box.add_child(_level_label)
 	_hp_label = Label.new()
 	UiTheme.apply_label(_hp_label, 12)
@@ -49,7 +54,7 @@ func _ready() -> void:
 	_hp_bar = ProgressBar.new()
 	_hp_bar.custom_minimum_size = Vector2(220, 14)
 	_hp_bar.max_value = 100
-	UiTheme.apply_bar(_hp_bar, UiTheme.DANGER)
+	UiTheme.apply_bar(_hp_bar, UiTheme.OK)
 	status_box.add_child(_hp_bar)
 	_xp_bar = ProgressBar.new()
 	_xp_bar.custom_minimum_size = Vector2(220, 10)
@@ -57,8 +62,18 @@ func _ready() -> void:
 	UiTheme.apply_bar(_xp_bar, UiTheme.CYAN)
 	status_box.add_child(_xp_bar)
 	_ammo = Label.new()
-	UiTheme.apply_label(_ammo, 12, UiTheme.MUTED)
+	UiTheme.apply_title(_ammo, 15, UiTheme.TEXT)
 	status_box.add_child(_ammo)
+
+	_hurt = ColorRect.new()
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.visible = false
+	var edge := ShaderMaterial.new()
+	edge.shader = load("res://scenes/ui/hurt_edge.gdshader")
+	_hurt.material = edge
+	add_child(_hurt)
+	move_child(_hurt, 0)
 
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -84,13 +99,13 @@ func _ready() -> void:
 	_prompt.anchor_right = 0.5
 	_prompt.anchor_top = 1.0
 	_prompt.anchor_bottom = 1.0
-	_prompt.offset_left = -180
-	_prompt.offset_right = 180
+	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_prompt.add_theme_stylebox_override("normal", UiTheme.glass_panel_style(0.72))
 	_prompt.offset_top = -148
 	_prompt.offset_bottom = -124
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.visible = false
-	UiTheme.apply_label(_prompt, 14, UiTheme.TEXT)
+	UiTheme.apply_label(_prompt, 15, UiTheme.TEXT)
 	add_child(_prompt)
 
 	_hotbar = HBoxContainer.new()
@@ -116,7 +131,7 @@ func _ready() -> void:
 		var key := Label.new()
 		key.text = str(i + 1)
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.apply_label(key, 11, UiTheme.MUTED)
+		UiTheme.apply_title(key, 11, UiTheme.MUTED)
 		box.add_child(key)
 		var icon := TextureRect.new()
 		icon.custom_minimum_size = Vector2(40, 40)
@@ -142,8 +157,8 @@ func _ready() -> void:
 	_harvest_box.offset_right = 140
 	_harvest_box.set_meta("center_left", -140)
 	_harvest_box.set_meta("center_right", 140)
-	_harvest_box.offset_top = -188
-	_harvest_box.offset_bottom = -152
+	_harvest_box.offset_top = -212
+	_harvest_box.offset_bottom = -174
 	_harvest_box.visible = false
 	add_child(_harvest_box)
 	_harvest_label = Label.new()
@@ -182,8 +197,8 @@ func _fit() -> void:
 		_hotbar.offset_top = -(slot_h + 44.0)
 		_hotbar.offset_bottom = -12.0
 	if _prompt:
-		_prompt.offset_top = -148.0 if not compact else -136.0
-		_prompt.offset_bottom = -124.0 if not compact else -114.0
+		_prompt.offset_top = -164.0 if not compact else -152.0
+		_prompt.offset_bottom = -132.0 if not compact else -120.0
 
 
 func _process(delta: float) -> void:
@@ -193,12 +208,28 @@ func _process(delta: float) -> void:
 			_toast.text = ""
 			if _toast_panel:
 				_toast_panel.visible = false
+			if not _waiting_toasts.is_empty():
+				_show_toast(_waiting_toasts.pop_front())
+	_hurt_left = maxf(0.0, _hurt_left - delta * 1.6)
+	var low := clampf(1.0 - _hp_bar.value / maxf(1.0, _hp_bar.max_value * 0.35), 0.0, 1.0)
+	var glow := maxf(_hurt_left, low * (0.45 + 0.15 * sin(Time.get_ticks_msec() * 0.005)))
+	_hurt.visible = glow > 0.01
+	if _hurt.visible:
+		(_hurt.material as ShaderMaterial).set_shader_parameter("strength", glow)
 
 
 func _refresh(hp: float, max_hp: float, level: int, xp: int, need: int, _equip_name: String, ammo: int, mag: int) -> void:
 	_hp_bar.max_value = maxf(1.0, max_hp)
 	_hp_bar.value = clampf(hp, 0.0, max_hp)
 	_hp_label.text = "Health %d / %d" % [int(hp), int(max_hp)]
+	if hp < _hp_seen - 0.5:
+		_hurt_left = 0.8
+	_hp_seen = hp
+	var part := hp / maxf(1.0, max_hp)
+	var color := UiTheme.DANGER if part < 0.35 else (UiTheme.ACCENT if part < 0.65 else UiTheme.OK)
+	if color != _hp_color:
+		_hp_color = color
+		UiTheme.apply_bar(_hp_bar, color)
 	_level_label.text = "Level %d" % level
 	var shown_xp := xp
 	var shown_need := need
@@ -255,8 +286,16 @@ func set_hotbar(slots: Array, equipped_uid: String = "") -> void:
 func set_prompt(text: String, shown: bool) -> void:
 	if _prompt == null:
 		return
-	_prompt.text = text
+	if _prompt.text != text:
+		_prompt.text = text
+		_prompt.reset_size()
+		_prompt.position.x = (get_viewport().get_visible_rect().size.x - _prompt.size.x) * 0.5
 	_prompt.visible = shown and not text.is_empty()
+
+
+## The number keys choose what to build while building, so the hotbar gives way.
+func set_hotbar_shown(shown: bool) -> void:
+	_hotbar.visible = shown and not _gather_overlay
 
 
 func set_crosshair(shown: bool) -> void:
@@ -264,9 +303,21 @@ func set_crosshair(shown: bool) -> void:
 		_crosshair.visible = shown
 
 
+## Short messages wait for each other, so that a reward is not hidden by the next line.
 func toast(message: String) -> void:
+	if message.is_empty() or message == _toast.text or _waiting_toasts.has(message):
+		return
+	if _toast_time > 0.0 and _toast_panel.visible:
+		if _waiting_toasts.size() < 4:
+			_waiting_toasts.append(message)
+		_toast_time = minf(_toast_time, 1.1)
+		return
+	_show_toast(message)
+
+
+func _show_toast(message: String) -> void:
 	_toast.text = message
-	_toast_time = 2.2
+	_toast_time = 2.2 + message.length() * 0.02
 	if _toast_panel:
 		_toast_panel.visible = not message.is_empty()
 
@@ -304,4 +355,4 @@ func set_harvest_progress(progress: float, active: bool) -> void:
 	if not active:
 		return
 	_harvest_bar.value = clampf(progress, 0.0, 1.0)
-	_harvest_label.text = "Harvesting  %d%%" % int(round(clampf(progress, 0.0, 1.0) * 100.0))
+	_harvest_label.text = "HARVESTING  %d%%" % int(round(clampf(progress, 0.0, 1.0) * 100.0))

@@ -161,7 +161,7 @@ func show_art() -> void:
 			_orb(Vector3(0, 3.2, 0), 0.28, Color(1.0, 0.7, 0.3))
 			_glow(Vector3(0, 2.0, 0), Color(1.0, 0.7, 0.3), 14.0)
 		"lamp":
-			Art.place_sized(_art, Art.KIT + "Column_Astra.gltf", 5.0 + float(spec.get("lift", 0.0)), Vector3(0, -float(spec.get("lift", 0.0)), 0))
+			Art.place_sized(_art, Art.KIT + "Column_Astra.gltf", 6.0 + float(spec.get("lift", 0.0)), Vector3(0, -1.0 - float(spec.get("lift", 0.0)), 0))
 			_orb(Vector3(0, 5.5, 0), 0.7, spec.color)
 			_glow(Vector3(0, 5.5, 0), spec.color, 20.0)
 		"cache":

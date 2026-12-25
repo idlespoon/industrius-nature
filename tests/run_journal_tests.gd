@@ -39,6 +39,9 @@ func _run() -> void:
 	_test_trade()
 	_test_crafting()
 	_test_way_to_the_core()
+	_test_gear()
+	_test_anomaly_waits()
+	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -561,3 +564,74 @@ func _make_all(cid: String, state: Dictionary, item: String, count: int, jobs: A
 			jobs[1] += 1
 		_journal.note_craft(cid, recipe)
 		jobs[0] += 1
+
+
+## Quests hand out weapons and armor through the weapons system.
+func _test_gear() -> void:
+	var quality: GDScript = load("res://game/combat/quality.gd")
+	for qid: String in Story.GEAR:
+		_check(Story.QUESTS.has(qid), qid + " with gear exists")
+		for entry: Array in Story.GEAR[qid]:
+			_check(quality.applies(str(entry[0])) and _item(str(entry[0])), "%s is a weapon or armor" % entry[0])
+	for qid: String in Story.GEAR_AMMO:
+		for id: String in Story.GEAR_AMMO[qid]:
+			_check(_item(id), id + " exists")
+	_empty_bag()
+	var kit: Node = _player.get_node("Kit")
+	_journal._gear(_cid, "red_ledger", 100)
+	var found: Array = _player.inventory.items.values().map(func(slot: Dictionary) -> ItemInstance: return slot.item).filter(func(i: ItemInstance) -> bool: return i.def_id == "arc_revolver")
+	_check(found.size() == 1 and quality.of(found[0].traits) == 2, "a quest gives a refined revolver")
+	_check(_player.inventory.count_def("energy_cell") == 60, "with cells for it")
+	for level in [1, 8, 20]:
+		for i in 30:
+			var crate: Dictionary = Crafting.arms_crate(level)
+			_check(quality.applies(str(crate.id)), "an arms crate holds equipment")
+	_check(kit != null, "the player has a combat kit")
+
+
+## Every camp of the story and every anomaly wave fills with enemies that exist and stand on something.
+func _test_camps() -> void:
+	var bestiary: GDScript = load("res://game/combat/bestiary.gd")
+	var lists := {}
+	for id: String in Story.CAMPS:
+		lists[id] = Story.CAMPS[id].members
+	for site: String in _journal.anomalies.SITES:
+		lists["anomaly on " + site] = _journal.anomalies.SITES[site].wave
+	for id: String in lists:
+		for entry: String in lists[id]:
+			_check(bestiary.KINDS.has(entry.get_slice(":", 0)) and (not entry.contains(":") or bestiary.RANKS.has(entry.get_slice(":", 1))), "%s: %s is in the bestiary" % [id, entry])
+	var camps := get_nodes_in_group("encounter")
+	_check(camps.size() >= Story.CAMPS.size() + _journal.anomalies.SITES.size(), "%d camps stand in the world" % camps.size())
+	await physics_frame
+	await physics_frame
+	var fallen_through := []
+	for camp: Node3D in camps:
+		if camp.members.is_empty():
+			continue
+		camp.fill()
+		_check(camp._alive.size() == camp.members.size(), "%s fills" % camp.name)
+		for enemy: Node3D in camp._alive.values():
+			var ray := PhysicsRayQueryParameters3D.create(enemy.global_position + Vector3.UP * 2.0, enemy.global_position + Vector3.DOWN * 4.0, 1)
+			if root.world_3d.direct_space_state.intersect_ray(ray).is_empty():
+				fallen_through.append("%s %s at %s" % [camp.name, enemy.kind_id, enemy.global_position])
+		for enemy: Node in camp._alive.values():
+			enemy.queue_free()
+		camp._alive.clear()
+	_check(fallen_through.is_empty(), "ground under every enemy: %s" % ", ".join(fallen_through))
+
+
+## The quarter hour ends while somebody stands in the ring.
+func _test_anomaly_waits() -> void:
+	var anomalies: Node = _journal.anomalies
+	anomalies.now_override = 9000000.0
+	anomalies.step(0.1)
+	var spot: Dictionary = anomalies.here.cinder
+	_check(spot.has("at"), "an anomaly for the waiting test")
+	_player.global_position = spot.at
+	anomalies.now_override += anomalies.SLOT_SEC
+	anomalies.step(0.1)
+	_check(anomalies.here.cinder.at == spot.at, "it stays while somebody works on it")
+	_player.global_position = spot.at + Vector3(400, 0, 0)
+	anomalies.step(0.1)
+	_check(int(anomalies.here.cinder.slot) == anomalies.slot_of("cinder"), "and moves on when they leave")
+	anomalies.now_override = -1.0

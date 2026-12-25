@@ -10,6 +10,7 @@ const TAKEOVER_MSEC := 2500
 ## A client that hears nothing from the server for this long goes back to the menu.
 const SERVER_QUIET_SEC := 15.0
 const KEEPALIVE_SEC := 0.25
+const WARM_MSEC := 8000
 
 var players := {}
 var _cursor := 0
@@ -225,6 +226,29 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 		Construction.sync_peer(peer_id)
 	if Fleet:
 		Fleet.welcome(peer_id, not blob.is_empty())
+
+
+## Entering a world blocks this computer for a moment, which leaves both ends thinking the network is
+## seconds slow. A quick exchange right after brings that estimate down, so lost messages are resent fast.
+func warm_link() -> void:
+	var stop := Time.get_ticks_msec() + WARM_MSEC
+	while is_inside_tree() and Time.get_ticks_msec() < stop:
+		var peer := multiplayer.multiplayer_peer
+		if peer == null or multiplayer.is_server() or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+			return
+		warm.rpc_id(1)
+		await get_tree().create_timer(0.04).timeout
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func warm() -> void:
+	if multiplayer.is_server():
+		warmed.rpc_id(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "reliable", "call_remote")
+func warmed() -> void:
+	pass
 
 
 ## Falls back to a spawn marker when a saved position is outside the active world bounds

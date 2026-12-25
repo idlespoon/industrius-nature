@@ -12,6 +12,19 @@ const FACTIONS := {
 	"wayfinders": {"name": "Wayfinders", "color": Color(0.72, 0.52, 1.0), "note": "Explorers and archivists. They would rather know than own."},
 }
 const REP_STEPS := [0, 100, 300, 700, 1400]
+## Equipment that comes on top of a quest's reward: [item, quality 0 to 4], and what it needs to be useful.
+const GEAR := {
+	"honest_work": [["pulse_pistol", 1]], "dead_station": [["armor_nomad_chest", 1]], "cinder_song": [["pulse_rifle", 1]],
+	"meridian_price": [["armor_aegis_chest", 1]], "red_ledger": [["arc_revolver", 2]], "ice_remembers": [["cryo_scatter", 2]],
+	"last_relay": [["arc_blade_violet", 3]], "the_answer": [["armor_voidwalker_chest", 4]],
+	"cold_eyes": [["shock_baton", 1]], "bone_yard": [["scatter_cannon", 2]], "small_warmth": [["armor_lifeline_chest", 2]],
+	"garden_of_light": [["armor_luminar_chest", 2]], "cartographer": [["rail_lance", 3]], "cove_cleaning": [["plasma_smg", 2]],
+	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]],
+}
+const GEAR_AMMO := {
+	"honest_work": {"energy_cell": 80}, "cinder_song": {"energy_cell": 120}, "red_ledger": {"energy_cell": 60}, "ice_remembers": {"scatter_shell": 30},
+	"bone_yard": {"scatter_shell": 30}, "cartographer": {"rail_slug": 20}, "cove_cleaning": {"energy_cell": 150},
+}
 const REP_NAMES := ["Stranger", "Known", "Trusted", "Allied", "Honored"]
 
 const SHARDS := ["shard_industria", "shard_cinder", "shard_rustfall", "shard_frost", "shard_glow"]

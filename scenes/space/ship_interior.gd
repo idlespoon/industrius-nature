@@ -92,7 +92,8 @@ func _build_solid() -> void:
 	_box(Vector3(0, -0.5, middle), Vector3(wide * 2 + 4, 1, length + 4))
 	_box(Vector3(0, top + 0.5, middle), Vector3(wide * 2 + 4, 1, length + 4))
 	_box(Vector3(0, top * 0.5, Layout.COCKPIT_FRONT - 0.4), Vector3(16, top, 1.0))
-	_box(Vector3(0, top * 0.5, back + 0.4), Vector3(16, top, 1.0))
+	# As thick as the airlock door in front of it, or the camera ends up inside the door.
+	_box(Vector3(0, top * 0.5, back + 0.15), Vector3(16, top, 1.5))
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * 6.45, top * 0.5, (Layout.COCKPIT_FRONT + Layout.BAY_FRONT) * 0.5), Vector3(1.0, top, 8.0))
 		_box(Vector3(side * (wide + 0.45), top * 0.5, (Layout.BAY_FRONT + bay_back) * 0.5), Vector3(1.0, top, bay_back - Layout.BAY_FRONT))
@@ -145,24 +146,21 @@ func _build_art() -> void:
 	var window := ["WallAstra_Straight_Flat_Window", "TopAstra_Straight"]
 	var dark := ["WallPipe_Straight", "TopCables_Straight"]
 	var blue := ["WallWideBand_Straight", "TopSimple_Straight"]
-	# Cockpit: glass all across the front.
-	var front := ["WallWindow_Straight", "TopWindow_Straight"]
-	# An open pane in the middle, so the pilot has a clear view ahead.
-	var sill := MeshInstance3D.new()
-	sill.mesh = BoxMesh.new()
-	sill.mesh.size = Vector3(4.0, 0.9, 0.5)
-	sill.position = Vector3(0, 0.45, Layout.COCKPIT_FRONT + 0.25)
-	sill.material_override = _plain(Color(0.09, 0.11, 0.15))
-	_art.add_child(sill)
-	for x in [-2.0, 2.0]:
-		var post := MeshInstance3D.new()
-		post.mesh = BoxMesh.new()
-		post.mesh.size = Vector3(0.22, Layout.HEIGHT, 0.4)
-		post.position = Vector3(x, Layout.HEIGHT * 0.5, Layout.COCKPIT_FRONT + 0.25)
-		post.material_override = sill.material_override
-		_art.add_child(post)
+	# Cockpit: one open pane across the whole front with slim struts, so the pilot sees out.
+	var metal := _plain(Color(0.09, 0.11, 0.15))
+	for bar: Array in [
+		[Vector3(12, 0.62, 0.5), Vector3(0, 0.31, 0)], [Vector3(12, 0.3, 0.4), Vector3(0, Layout.HEIGHT - 0.15, 0)],
+		[Vector3(0.25, Layout.HEIGHT, 0.4), Vector3(-5.9, Layout.HEIGHT * 0.5, 0)], [Vector3(0.25, Layout.HEIGHT, 0.4), Vector3(5.9, Layout.HEIGHT * 0.5, 0)],
+		[Vector3(0.07, Layout.HEIGHT, 0.16), Vector3(-3.4, Layout.HEIGHT * 0.5, 0)], [Vector3(0.07, Layout.HEIGHT, 0.16), Vector3(3.4, Layout.HEIGHT * 0.5, 0)],
+	]:
+		var strut := MeshInstance3D.new()
+		strut.mesh = BoxMesh.new()
+		strut.mesh.size = bar[0]
+		strut.position = bar[1] + Vector3(0, 0, Layout.COCKPIT_FRONT + 0.25)
+		strut.material_override = metal
+		_art.add_child(strut)
 	_make.room(Vector2(-6, Layout.COCKPIT_FRONT), Vector2i(3, 2), ["Platform_Metal2", "Platform_CenterPlate"], "Platform_DarkPlates",
-		{"N": [front, null, front], "W": [window, blue], "E": [window, blue], "S": [blue, null, blue]})
+		{"N": [null, null, null], "W": [window, blue], "E": [window, blue], "S": [blue, null, blue]})
 	# Build bay, kept clear so there is room for a base.
 	var west := []
 	var east := []
