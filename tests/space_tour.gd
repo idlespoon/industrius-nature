@@ -131,7 +131,7 @@ func part_furnish() -> void:
 	mode.piece_index = 4
 	mode.finish = 6
 	for yaw: float in [PI * 0.7, PI * 0.35, PI * 1.35, PI * 1.6]:
-		look(yaw, 0.6)
+		look(yaw, 0.6 if yaw < 5.0 else 0.2)
 		await wait(0.4)
 		print("at aim ", yaw, " ", mode.last_position - deck, " ", mode.last_error)
 		if mode.last_valid:
