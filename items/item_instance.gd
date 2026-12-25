@@ -5,6 +5,8 @@ var uid := ""
 var def_id := ""
 var quantity := 1
 var rotated := false
+## Quality, bonuses and upgrades of this one item. See game/combat/quality.gd. Empty for ordinary items.
+var traits := {}
 
 
 func footprint(catalog: Object) -> Vector2i:
@@ -33,12 +35,15 @@ func total_weight(catalog: Object) -> float:
 
 
 func to_dict() -> Dictionary:
-	return {
+	var out := {
 		"uid": uid,
 		"def_id": def_id,
 		"quantity": quantity,
 		"rotated": rotated,
 	}
+	if not traits.is_empty():
+		out["traits"] = traits.duplicate(true)
+	return out
 
 
 static func from_dict(data: Dictionary) -> ItemInstance:
@@ -47,6 +52,8 @@ static func from_dict(data: Dictionary) -> ItemInstance:
 	item.def_id = str(data.get("def_id", ""))
 	item.quantity = maxi(1, int(data.get("quantity", 1)))
 	item.rotated = bool(data.get("rotated", false))
+	if data.get("traits") is Dictionary:
+		item.traits = (data.traits as Dictionary).duplicate(true)
 	return item
 
 

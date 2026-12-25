@@ -1,5 +1,7 @@
 extends Node
 
+const Arsenal = preload("res://game/combat/arsenal.gd")
+
 ## Hand and station kits for placeable objects. Server consumes inputs and grants the kit.
 
 
@@ -38,4 +40,6 @@ func _register_defaults() -> void:
 		{"id": "bench_storage_container", "station_type": "workbench", "duration_sec": 0.0, "inputs": [{"def_id": "iron_plate", "qty": 3}, {"def_id": "steel_component", "qty": 1}], "outputs": [{"def_id": "storage_container_kit", "qty": 1}]},
 		{"id": "fab_fabricator_kit", "station_type": "fabricator", "duration_sec": 0.0, "inputs": [{"def_id": "machine_frame", "qty": 1}, {"def_id": "iron_plate", "qty": 2}], "outputs": [{"def_id": "fabricator_kit", "qty": 1}]},
 	]:
+		_recipes[str(data.id)] = data
+	for data in Arsenal.craft_recipes():
 		_recipes[str(data.id)] = data

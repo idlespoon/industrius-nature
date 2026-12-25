@@ -1,0 +1,229 @@
+extends Control
+
+## Trade terminal and shipyard. It only shows what the server sent and asks for orders.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const Market = preload("res://game/market.gd")
+const Furnishings = preload("res://game/furnishings.gd")
+const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const CYAN := Color(0.45, 0.9, 1.0)
+const GOLD := Color(1.0, 0.8, 0.4)
+const GREEN := Color(0.4, 1.0, 0.7)
+
+var view: Node3D
+var action := ""
+var state := {}
+var tab := ""
+var _title: Label
+var _money: Label
+var _said: Label
+var _tabs: HBoxContainer
+var _list: VBoxContainer
+var _tab_buttons := {}
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var shade := ColorRect.new()
+	shade.color = Color(0.0, 0.02, 0.04, 0.55)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(800, 480)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.015, 0.045, 0.07, 0.96)
+	style.border_color = Color(CYAN, 0.6)
+	style.set_border_width_all(1)
+	style.border_width_top = 3
+	style.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+	var head := HBoxContainer.new()
+	column.add_child(head)
+	_title = _text(head, "", 22, CYAN)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_money = _text(head, "", 18, GOLD)
+	_tabs = HBoxContainer.new()
+	column.add_child(_tabs)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 5)
+	scroll.add_child(_list)
+	var foot := HBoxContainer.new()
+	column.add_child(foot)
+	_said = _text(foot, "", 14, GREEN)
+	_said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(foot, "Close  [Esc]", close)
+
+
+func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size_px)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+
+func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
+	var button: Button = view.map._button(parent, text)
+	button.disabled = not enabled
+	button.pressed.connect(what)
+	return button
+
+
+func open(what: String, now: Dictionary) -> void:
+	state = now
+	if action != what or not visible:
+		tab = "goods" if what == "market" else "upgrades"
+		view.play("computerNoise_000", -16.0)
+	action = what
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+
+
+func close() -> void:
+	visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func order(kind: String, id: String, qty := 1) -> void:
+	view.play("computerNoise_003", -18.0)
+	Fleet.request_trade.rpc_id(1, kind, id, qty)
+
+
+func _refresh() -> void:
+	var data: Dictionary = Fleet.ship(int(state.slot))
+	if data.is_empty():
+		close()
+		return
+	var place := str(Galaxy.SITES[str(state.site)].name)
+	_title.text = ("%s  TRADE TERMINAL" if action == "market" else "%s  SHIPYARD") % place.to_upper()
+	_money.text = "%d credits" % int(state.credits)
+	_said.text = str(state.said)
+	for child in _tabs.get_children() + _list.get_children():
+		child.free()
+	var tabs := {"goods": "Trade goods", "supplies": "Supplies"} if action == "market" else {"upgrades": "Upgrades", "hulls": "Hulls", "paint": "Hull finish", "trim": "Interior finish"}
+	for id: String in tabs:
+		var button := _button(_tabs, tabs[id], func() -> void:
+			tab = id
+			_refresh())
+		button.custom_minimum_size = Vector2(150, 34)
+		if id == tab:
+			button.add_theme_color_override("font_color", GREEN)
+	call("_show_" + tab, data)
+
+
+func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.09, 0.13, 0.9)
+	style.border_color = Color(CYAN, 0.25)
+	style.border_width_left = 3
+	style.set_content_margin_all(7)
+	panel.add_theme_stylebox_override("panel", style)
+	_list.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 0)
+	row.add_child(words)
+	_text(words, title, 15, color)
+	_text(words, note, 12, Color(0.6, 0.74, 0.82))
+	return row
+
+
+func _show_goods(data: Dictionary) -> void:
+	var cargo: Dictionary = data.get("cargo", {})
+	var room := Market.freight_room(str(data.hull_id), Fleet.upgrade(data, "cargo"))
+	_text(_list, "Freight bay: %d of %d. Buy low, fly it to a world that wants it, sell high." % [Market.freight_used(cargo), room], 13, Color(0.75, 0.86, 0.92))
+	for id: String in Market.GOODS:
+		var good: Dictionary = Market.GOODS[id]
+		var buy := Market.price(str(state.site), id, int(state.bucket))
+		var have := int(cargo.get(id, 0))
+		var wanted: Array = good.wants.map(func(site: String) -> String: return str(Galaxy.SITES[site].name))
+		var note := "Made here. " if str(state.site) in good.home else ("In demand here. " if str(state.site) in good.wants else "")
+		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)))
+		_text(row, "Buy %d" % buy, 14, GOLD)
+		_button(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
+		_button(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
+		_text(row, "Sell %d" % Market.sell_price(buy), 14, GOLD)
+		_button(row, "-1", order.bind("sell_good", id, 1), have > 0)
+		_button(row, "All", order.bind("sell_good", id, have), have > 0)
+
+
+func _show_supplies(_data: Dictionary) -> void:
+	_text(_list, "Building and crafting materials, straight to and from your bag.", 13, Color(0.75, 0.86, 0.92))
+	for id: String in Market.SUPPLIES:
+		var price := int(Market.SUPPLIES[id])
+		var have := int(state.bag.get(id, 0))
+		var row := _row(Items.catalog().get_def(id).display_name, "You carry %d" % have)
+		_text(row, "Buy %d" % price, 14, GOLD)
+		_button(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
+		_button(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
+		_text(row, "Sell %d" % Market.supply_sell_price(id), 14, GOLD)
+		_button(row, "-1", order.bind("sell_item", id, 1), have > 0)
+		_button(row, "All", order.bind("sell_item", id, have), have > 0)
+
+
+func _show_upgrades(data: Dictionary) -> void:
+	for id: String in Market.UPGRADES:
+		var level: int = Fleet.upgrade(data, id)
+		var spec: Dictionary = Market.UPGRADES[id]
+		var row := _row("%s   %s%s" % [spec.name, "■".repeat(level), "□".repeat(Market.UPGRADE_LEVELS - level)], str(spec.note))
+		if level >= Market.UPGRADE_LEVELS:
+			_text(row, "Fully upgraded", 14, GREEN)
+			continue
+		var price := Market.upgrade_price(id, level + 1)
+		_button(row, "Level %d for %d" % [level + 1, price], order.bind("upgrade", id), int(state.credits) >= price)
+
+
+func _show_hulls(data: Dictionary) -> void:
+	_text(_list, "Everything built aboard moves with you. Hulls you have bought stay yours.", 13, Color(0.75, 0.86, 0.92))
+	for id: String in Galaxy.HULL_ORDER:
+		var spec: Dictionary = Galaxy.HULLS[id]
+		var row := _row(str(spec.name), "%s\nHull %d   Shield %d   Speed %d%%   Guns %d%%   Bay %d x %d m   Freight %d" % [spec.note, spec.hull, spec.shield, spec.speed * 100, spec.damage * 100, spec.bay_cols * 4, spec.bay_rows * 4, Market.FREIGHT[id]])
+		if str(data.hull_id) == id:
+			_text(row, "You fly this", 14, GREEN)
+		elif id in data.get("hulls", []):
+			_button(row, "Switch to it", order.bind("hull", id))
+		else:
+			_button(row, "Buy for %d" % int(spec.price), order.bind("hull", id), int(state.credits) >= int(spec.price))
+
+
+func _show_paint(data: Dictionary) -> void:
+	_show_finishes(data, "paint")
+
+
+func _show_trim(data: Dictionary) -> void:
+	_show_finishes(data, "trim")
+
+
+func _show_finishes(data: Dictionary, kind: String) -> void:
+	for i in Furnishings.FINISHES.size():
+		var look := Furnishings.finish(i)
+		var price := 0 if i == 0 else int(Market.PAINT_PRICE[int(look.tier)])
+		var row := _row(str(look.name), "Tier %d" % look.tier)
+		var swatch := ColorRect.new()
+		swatch.color = look.color
+		swatch.custom_minimum_size = Vector2(90, 26)
+		row.add_child(swatch)
+		if int(data.get(kind, 0)) == i:
+			_text(row, "Fitted", 14, GREEN)
+		else:
+			_button(row, "Apply for %d" % price if price > 0 else "Apply", order.bind(kind, str(i)), int(state.credits) >= price)

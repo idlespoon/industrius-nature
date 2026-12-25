@@ -11,6 +11,8 @@ const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const Console = preload("res://scenes/space/ship_console.gd")
+const Art = preload("res://game/art.gd")
 
 ## Landing pads north of the outpost gate: middle of the deck.
 const VALLEY_PADS: Array[Vector3] = [Vector3(-15, 1.5, 34), Vector3(17, 1.7, 34), Vector3(-37, 1.5, 38), Vector3(37, 2.0, 40)]
@@ -45,10 +47,12 @@ func _ready() -> void:
 			site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
 		if kind == "planet":
 			_add_vehicles(site)
+	_add_terminals()
 	Fleet.start(self)
 	Fleet.ships_changed.connect(_refresh_ships)
 	super()
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		load("res://scenes/world/colony.gd").dress(self)
 		_view = load("res://scenes/space/space_view.gd").new()
 		_view.name = "SpaceView"
 		add_child(_view)
@@ -123,6 +127,8 @@ func _refresh_ships() -> void:
 		hull.rotation.y = 0.0 if _hatch_side(str(data.site)) > 0.0 else PI
 		hull.visible = parked
 		hull.set_title(str(data.name))
+		hull.set_finish(int(data.get("paint", 0)))
+		inside.set_finish(int(data.get("trim", 0)))
 	for child in _ships.get_children():
 		if not Fleet.ships.has(int(child.slot)):
 			child.queue_free()
@@ -170,7 +176,33 @@ func ground_height(site: String, x: float, z: float) -> float:
 	return node.position.y + node.height(x - node.position.x, z - node.position.z)
 
 
+## A trade terminal beside the first pad of every world. Meridian has its own market hall.
+func _add_terminals() -> void:
+	for site: String in Galaxy.SITES:
+		if str(Galaxy.SITES[site].kind) == "station":
+			continue
+		var at := pad_position(site, 0) + Vector3(-6.4, 0, 5.6 * _hatch_side(site))
+		var desk: Node3D = Console.make("Terminal_" + site, -1, "market", "Trade terminal", Vector3(1.2, 1.8, 1.0), at + Vector3(0, 0.9, 0))
+		add_child(desk)
+		if DisplayServer.get_name() == "headless":
+			continue
+		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if _hatch_side(site) > 0.0 else 180.0))
+		var sign := Label3D.new()
+		sign.text = "TRADE"
+		sign.position = Vector3(0, 1.25, 0)
+		sign.pixel_size = 0.006
+		sign.font_size = 56
+		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sign.modulate = Color(1.0, 0.8, 0.4)
+		desk.add_child(sign)
+
+
 # --- client view -------------------------------------------------------------------------------
+
+func open_service(action: String, state: Dictionary) -> void:
+	if _view != null:
+		_view.services.open(action, state)
+
 
 func open_star_map(slot: int) -> void:
 	if _view != null:

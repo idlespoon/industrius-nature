@@ -3,7 +3,7 @@ extends RefCounted
 ## Every quest, character, place and record of the story. Data only: net/journal.gd runs it on the server.
 ##
 ## Objective types: harvest, craft, build, kill, talk, use (a spot), visit (get near a spot), land (at a site),
-## warp (to a system), raider, mine, scan, bring (items handed to the character named in "to").
+## warp (to a system), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
 ## "target" may be empty for anything, and "site" limits where it counts.
 
 const FACTIONS := {
@@ -18,20 +18,24 @@ const SHARDS := ["shard_industria", "shard_cinder", "shard_rustfall", "shard_fro
 
 ## Characters this system adds. "anchor" is where a place made by hand wants them, "at" is used without one.
 const NPCS := {
-	"oriel": {"name": "Oriel Tann", "role": "Wayfinder pathkeeper", "faction": "wayfinders", "site": "cinder", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "model": "regular_female", "skin": "dark", "hair": "female_long",
+	"oriel": {"name": "Oriel Tann", "role": "Wayfinder pathkeeper", "faction": "wayfinders", "site": "cinder", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "look": "F_Adventurer",
 		"greet": "Listen. No wind up here, no weather, nothing alive. And still the pylons hum when a ship comes down."},
-	"dax": {"name": "Dax Brannock", "role": "Compact mine foreman", "faction": "compact", "site": "cinder", "anchor": "vendor", "at": Vector2(-9, 3), "yaw": 180, "model": "regular_male", "skin": "fair", "hair": "none",
+	"dax": {"name": "Dax Brannock", "role": "Compact mine foreman", "faction": "compact", "site": "cinder", "anchor": "vendor", "at": Vector2(-9, 3), "yaw": 180, "look": "M_Worker",
 		"greet": "Good iron, bad air. Well. No air. You looking for work or just looking?", "shop": "compact"},
-	"sable": {"name": "Sable Vance", "role": "Freehold broker", "faction": "freehold", "site": "meridian", "anchor": "giver", "at": Vector2(-7.5, -9.5), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_bob",
+	"sable": {"name": "Sable Vance", "role": "Freehold broker", "faction": "freehold", "site": "meridian", "anchor": "giver", "at": Vector2(-7.5, -9.5), "yaw": 180, "look": "F_Suit",
 		"greet": "Everything on Meridian has a price, and I know most of them. Sit down. Sitting is free.", "shop": "freehold"},
-	"quill": {"name": "Quill", "role": "Wayfinder archivist", "faction": "wayfinders", "site": "meridian", "anchor": "vendor", "at": Vector2(7.5, -9.5), "yaw": 180, "model": "regular_male", "skin": "dark", "hair": "none",
+	"quill": {"name": "Quill", "role": "Wayfinder archivist", "faction": "wayfinders", "site": "meridian", "anchor": "vendor", "at": Vector2(7.5, -9.5), "yaw": 180, "look": "M_Casual_Hoodie",
 		"greet": "Bring me records and I will bring you context. That is the whole bargain.", "shop": "wayfinders"},
-	"juno": {"name": "Juno Kade", "role": "Salvage captain", "faction": "freehold", "site": "rustfall", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "model": "regular_female", "skin": "dark", "hair": "female_bob",
+	"juno": {"name": "Juno Kade", "role": "Salvage captain", "faction": "freehold", "site": "rustfall", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "look": "F_Punk",
 		"greet": "First Survey Fleet. Eleven ships. My grandmother flew the twelfth, the one that turned back."},
-	"maren": {"name": "Dr. Ilse Maren", "role": "Cryologist", "faction": "wayfinders", "site": "frosthollow", "anchor": "giver", "at": Vector2(-9, 2), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_long",
+	"maren": {"name": "Dr. Ilse Maren", "role": "Cryologist", "faction": "wayfinders", "site": "frosthollow", "anchor": "giver", "at": Vector2(-9, 2), "yaw": 180, "look": "F_SciFi",
 		"greet": "Step softly. The ice carries sound for kilometres, and something out there is listening back."},
-	"tamsin": {"name": "Tamsin Roe", "role": "Hermit of Glowmire", "faction": "wayfinders", "site": "glowmire", "anchor": "giver", "at": Vector2(10, 0), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_bob",
+	"tamsin": {"name": "Tamsin Roe", "role": "Hermit of Glowmire", "faction": "wayfinders", "site": "glowmire", "anchor": "giver", "at": Vector2(10, 0), "yaw": 180, "look": "F_Casual",
 		"greet": "You came by ship, so it already knows your name. Mine it took years to learn."},
+	"naila": {"name": "Naila Brook", "role": "Harbour master", "faction": "freehold", "site": "tidewater", "anchor": "giver", "at": Vector2(-7, 62), "yaw": 180, "look": "F_Soldier",
+		"greet": "Welcome to Tidewater. The harbour is free, the boats are fast, and nobody has ever once obeyed the speed limit."},
+	"perrin": {"name": "Perrin Hale", "role": "Salvage diver", "faction": "wayfinders", "site": "tidewater", "anchor": "vendor", "at": Vector2(7, 68), "yaw": 180, "look": "M_Adventurer",
+		"greet": "Mind the wet deck. Everything here is a wet deck.", "shop": "wayfinders"},
 }
 
 ## Talk about the world. Shown under quests in every conversation.
@@ -49,12 +53,22 @@ const TOPICS := {
 	"quill": [["What do your records say about the Quiet?", "Three accounts. The Compact says sabotage. The Freeholds say overload. The third is a single line in an engineer's hand: 'We asked it to stop and it was kind enough to agree.'"]],
 	"juno": [["What killed the fleet?", "Nothing shot at them. They were flying by Lattice when the Lattice went dark. Eleven good crews, blind, at landing speed."]],
 	"maren": [["What are the crystals?", "Storage. The relay grew them on purpose. Strike one and it plays back forty-year-old weather. Strike the right five and it plays back a voice."]],
+	"naila": [["Who built the harbour?", "Whoever was here before us left the piers. We added the lights and the arguments."], ["How do the races work?", "Drive through the first ring in the right craft and the clock starts. Gold, silver or bronze by time. Every run pays something, and a better medal pays more."]],
+	"perrin": [["What is down there?", "Freighters, mostly. They were coming in to land on the night of the Quiet and the sea was closer than the port. And lights, some nights. I do not dive on those nights."], ["How do I dive?", "Take the Deep Diver from the pier. Ctrl goes down, Space comes up. Hold close to anything interesting and the grabber does the rest."]],
 	"tamsin": [["Is the relay here really awake?", "It never slept. It has been sitting in the dark, being polite."]],
 }
 
 const CODEX := {
 	"quiet": {"title": "The Quiet", "group": "History", "text": "On the night of the Quiet every Lattice relay stopped within one second. Ships lost their bearings, banks lost their ledgers and whole worlds lost each other. Nobody agrees on why."},
 	"lattice": {"title": "The Lattice", "group": "History", "text": "A chain of relays that carried voices, maps and money between stars without delay. It was built to carry messages. Late in its life it began to finish them."},
+	"drowned_wreck": {"title": "The Long Tide", "group": "Places", "text": "A freighter lying on her side in the sand. Her landing lights are still set to 'on'. She came down gently, by hand, in the dark, and only missed the port by four hundred metres."},
+	"drowned_relay": {"title": "The drowned relay", "group": "Places", "text": "A relay on no chart, built on the sea floor on purpose. Three lamps stand around it at different depths. A plate says: 'Light the deepest first. It is the one that is most afraid of the dark.'"},
+	"keepers_light": {"title": "Keeper's Light", "group": "Places", "text": "The lamp still turns. Nobody has a record of who winds it."},
+	"high_shelf": {"title": "The High Shelf", "group": "Places", "text": "Islands that forgot to fall. The old surveyors wrote 'magnetic' in the margin, then crossed it out and wrote 'polite'."},
+	"quiet_array": {"title": "The Quiet Array", "group": "Places", "text": "Twelve dishes, all pointing at the same patch of empty sea. There is nothing there on the chart. The chart was printed by the same office that paid for the dishes."},
+	"light_log": {"title": "Lighthouse log", "group": "Relay records", "text": "'Kept the light on for the freighters. Counted nine go past the lamp and one not. Went on counting until morning in case I had the number wrong.'"},
+	"array_log": {"title": "Array console", "group": "Relay records", "text": "One recording, eleven years long. It is a man reading aloud, very faintly, from under the sea. Now and then a second voice asks him what a word means."},
+	"drowned_voice": {"title": "What the sea kept", "group": "Relay records", "text": "The keeper's log, sealed in glass. 'They sent the order here too. I wrote back that the breakers had been opened. They had not. It asked me why I lied. I said the sea is deep and nobody will check. We talked for eleven more years.'"},
 	"station_log": {"title": "Station log, last week", "group": "Relay records", "text": "Traffic is normal, but the relay is answering calls nobody placed. Tonight it told Hask his daughter was fine, eleven minutes before the call from the hospital came in. Hask asked me not to report it. I have not."},
 	"station_order": {"title": "Order 0", "group": "Relay records", "text": "To every relay house: at the stroke of the hour, open the breakers together. Do not warn it. Below, in pencil: 'It already knows. It says it will not hold the doors.'"},
 	"station_shard": {"title": "What the relay kept", "group": "Memory shards", "text": "A shard of dark glass, warm to the touch. Held to the ear it plays a room full of people counting down, quietly, some of them crying."},
@@ -148,6 +162,28 @@ const SPOTS := {
 	"glo_echo_2": {"site": "glowmire", "kind": "echo", "at": Vector2(66, 96), "title": "Echo mark", "hidden": true, "text": "Rain on wide leaves. A long silence between two friends who do not mind it."},
 	"glo_echo_3": {"site": "glowmire", "kind": "echo", "at": Vector2(-112, 4), "title": "Echo mark", "hidden": true, "text": "'What happens when I am gone?' asks Tamsin. 'I will be quiet,' it says. 'I have practised.'"},
 	"glo_cache": {"site": "glowmire", "kind": "cache", "at": Vector2(108, 20), "title": "Overgrown pod", "hidden": true, "loot": [["lumen_resin", 6], ["cryo_lens", 1], ["fuel_cell", 1]]},
+	# Tidewater
+	"tid_board": {"site": "tidewater", "kind": "board", "at": Vector2(-7, 50), "yaw": 180, "title": "Contract board"},
+	"tid_wreck": {"site": "tidewater", "kind": "landmark", "anchor": "secret_1", "at": Vector2(136, 141), "title": "The Long Tide", "codex": "drowned_wreck"},
+	"tid_relay": {"site": "tidewater", "kind": "landmark", "anchor": "landmark_1", "at": Vector2(-130, 224), "title": "The Drowned Relay", "codex": "drowned_relay"},
+	"tid_light": {"site": "tidewater", "kind": "landmark", "anchor": "landmark_2", "at": Vector2(-60, 269), "title": "Keeper's Light", "codex": "keepers_light"},
+	"tid_shelf": {"site": "tidewater", "kind": "landmark", "anchor": "landmark_3", "at": Vector2(-140, -41), "title": "The High Shelf", "codex": "high_shelf"},
+	"tid_array": {"site": "tidewater", "kind": "landmark", "anchor": "landmark_4", "at": Vector2(-255, -147), "title": "The Quiet Array", "codex": "quiet_array"},
+	"tid_lightlog": {"site": "tidewater", "kind": "terminal", "anchor": "terminal_1", "at": Vector2(-55, 272), "title": "Lighthouse log", "codex": "light_log"},
+	"tid_arraylog": {"site": "tidewater", "kind": "terminal", "anchor": "terminal_2", "at": Vector2(-255, -158), "title": "Array console", "codex": "array_log"},
+	"tid_lamp_1": {"site": "tidewater", "kind": "lamp", "at": Vector2(-104, 232), "title": "Sunken lamp", "lift": 9.0, "color": Color(1.0, 0.75, 0.35)},
+	"tid_lamp_2": {"site": "tidewater", "kind": "lamp", "at": Vector2(-150, 190), "title": "Sunken lamp", "color": Color(1.0, 0.75, 0.35)},
+	"tid_lamp_3": {"site": "tidewater", "kind": "lamp", "at": Vector2(-158, 232), "title": "Sunken lamp", "lift": 4.5, "color": Color(1.0, 0.75, 0.35)},
+	"tid_log": {"site": "tidewater", "kind": "salvage", "at": Vector2(-122, 206), "title": "The keeper's log", "codex": "drowned_voice", "needs": "lamps"},
+	"tid_crate_1": {"site": "tidewater", "kind": "salvage", "at": Vector2(108, 168), "title": "Sunken cargo", "loot": [["steel_ingot", 3], ["copper_coil", 1]]},
+	"tid_crate_2": {"site": "tidewater", "kind": "salvage", "at": Vector2(10, 205), "title": "Sunken cargo", "loot": [["fuel_cell", 2], ["copper_wire", 6]]},
+	"tid_crate_3": {"site": "tidewater", "kind": "salvage", "at": Vector2(190, 60), "title": "Sunken cargo", "loot": [["power_cell", 1], ["circuit_board", 2]]},
+	"tid_crate_4": {"site": "tidewater", "kind": "salvage", "at": Vector2(-190, -40), "title": "Sunken cargo", "loot": [["cobalt_ingot", 3], ["repair_kit", 2]]},
+	"tid_crate_5": {"site": "tidewater", "kind": "salvage", "at": Vector2(180, -200), "title": "Sunken cargo", "loot": [["alloy_plate", 1], ["cryo_lens", 1]]},
+	"tid_echo_1": {"site": "tidewater", "kind": "echo", "anchor": "secret_2", "at": Vector2(-60, 275), "title": "Echo mark", "hidden": true, "text": "A pilot talks her ship down in the dark. She thanks it when it stops."},
+	"tid_echo_2": {"site": "tidewater", "kind": "echo", "anchor": "secret_3", "at": Vector2(265, -70), "title": "Echo mark", "hidden": true, "text": "Two keepers bet a week's pudding on whether the relay can tell a joke. It can. It is about pudding."},
+	"tid_echo_3": {"site": "tidewater", "kind": "echo", "anchor": "own", "at": Vector2(70, -290), "title": "Echo mark", "hidden": true, "text": "Waves. Then a man's voice, very calm: 'Breakers open. Relay dark. Nothing further to report.' Then someone else, laughing quietly."},
+	"tid_cache": {"site": "tidewater", "kind": "cache", "anchor": "vault", "at": Vector2(-235, 150), "title": "Smuggler's locker", "hidden": true, "loot": [["fuel_cell", 3], ["cobalt_ingot", 2], ["ration_pack", 3]]},
 	# Meridian Station
 	"mer_board": {"site": "meridian", "kind": "board", "at": Vector2(3.4, -6.0), "yaw": 180, "title": "Contract board"},
 	"mer_window": {"site": "meridian", "kind": "landmark", "at": Vector2(0, 42), "title": "The window on the deck", "codex": "meridian_window"},
@@ -167,6 +203,7 @@ const CAMPS := {
 	"rus_pack": {"site": "rustfall", "at": Vector2(84, 70), "members": ["raptor", "raptor", "raptor:elite"], "level": 6, "radius": 8.0},
 	"fro_pack": {"site": "frosthollow", "at": Vector2(46, -66), "members": ["gnasher", "gnasher", "gnasher:elite", "drifter_moth"], "level": 8, "radius": 8.0},
 	"fro_syndicate": {"site": "frosthollow", "at": Vector2(-72, 66), "members": ["enforcer", "syndicate_trooper", "syndicate_trooper"], "level": 9, "radius": 8.0},
+	"tid_smugglers": {"site": "tidewater", "at": Vector2(215, 215), "members": ["raider", "raider_gunner", "raider", "raider:elite"], "level": 5, "radius": 8.0},
 	"glo_brood": {"site": "glowmire", "at": Vector2(82, -36), "members": ["brood_giant", "gnasher", "gnasher", "drifter_moth"], "level": 11, "radius": 9.0},
 	"glo_adepts": {"site": "glowmire", "at": Vector2(-62, -98), "members": ["void_adept", "void_adept", "void_adept:elite"], "level": 13, "radius": 8.0},
 	"glo_warden": {"site": "glowmire", "at": Vector2(40, 96), "members": ["trilobite:boss"], "level": 14, "radius": 4.0, "respawn": 600.0},
@@ -183,6 +220,7 @@ const DEPOSITS := {
 const PUZZLES := {
 	"pylons": {"type": "order", "answer": ["violet", "white", "cyan", "amber"], "solved": "The four notes lock together. In the middle, something small begins to shine."},
 	"crystals": {"type": "race", "count": 5, "seconds": 70.0, "solved": "Five notes hang in the air at once. The ice cracks open."},
+	"lamps": {"type": "depth", "solved": "Three lights in the deep. On the sea floor something that was shut for a long time opens."},
 	"vault": {"type": "rings", "symbols": ["Anvil", "Heron", "Crown", "Thorn", "Wave"], "answer": ["Heron", "Anvil", "Thorn"], "solved": "The third ring turns by itself. Behind the field lie a ledger bound in red and a shard of glass."},
 	"choir": {"type": "questions", "solved": "'Thank you,' says the relay, in no voice you could describe. 'You read all of it. Take what I kept.'",
 		"questions": [
@@ -340,16 +378,60 @@ const QUESTS := {
 		"stages": [{"text": "Fuel cells are made at a workbench.", "do": [{"type": "bring", "target": "fuel_cell", "need": 4, "to": "sable", "title": "Bring fuel cells to Sable"}]}],
 		"done": "And now the needles are telling the truth. How novel.",
 		"reward": {"xp": 450, "credits": 520, "rep": {"freehold": 110}}},
+	"sea_legs": {"title": "Sea Legs", "kind": "side", "giver": "naila", "finish": "naila", "after": ["wake_up"],
+		"summary": "Naila does not talk business with people who cannot handle a boat.",
+		"offer": "Before we talk about anything else, take a Wave Runner round the harbour course. The rings show the way. Finish in time for any medal and I will know you will not sink my pier.",
+		"stages": [
+			{"text": "Boats are moored at the pier, south of the harbour. E gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Wave Runner"}]},
+			{"text": "Drive through the first ring to start the clock.", "do": [{"type": "race", "target": "tidewater_harbor_run", "medal": 1, "need": 1, "title": "Win a medal in the Harbor Run"}]}],
+		"done": "You clipped two gates and frightened a fisherman. Perfect. You will fit right in.",
+		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
+	"above_it_all": {"title": "Above It All", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"],
+		"summary": "Two more courses circle the island, one in the air and one along the shore.",
+		"offer": "You can float. Can you fly? The jet stands west of the landing pads, the hover bike down by the harbour. Bring me a medal from each and I will put your name on the board.",
+		"stages": [{"text": "Hover Jet: Space climbs, Ctrl sinks. The Shoreline Dash is for anything that drives on land.", "do": [{"type": "race", "target": "tidewater_high_circuit", "medal": 1, "need": 1, "title": "Win a medal on the High Circuit"}, {"type": "race", "target": "tidewater_shoreline", "medal": 1, "need": 1, "title": "Win a medal on the Shoreline Dash"}]}],
+		"done": "Air, land and sea. There are pilots who were born here and never managed that.",
+		"reward": {"xp": 600, "credits": 480, "items": [["power_cell", 1]], "rep": {"freehold": 110}}},
+	"cove_cleaning": {"title": "Uninvited Guests", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"], "camp": "tid_smugglers",
+		"summary": "Raiders have moved onto the big islet south-east of the harbour.",
+		"offer": "The big islet out there has campers. Armed ones. They have started charging my fishermen a toll. Take a boat over and explain the harbour rules.",
+		"stages": [{"text": "The camp is on top of the south-east islet.", "do": [{"type": "kill", "target": "", "site": "tidewater", "need": 4, "title": "Drive the raiders off the islet"}]}],
+		"done": "Quiet water again. The fishermen have named a boat after you. It leaks, but it is the thought.",
+		"reward": {"xp": 520, "credits": 380, "rep": {"freehold": 90, "compact": 40}}},
+	"long_patience": {"title": "The Long Tide", "kind": "side", "giver": "perrin", "finish": "perrin", "after": ["wake_up"],
+		"summary": "Freighters went down off Tidewater on the night of the Quiet. Their cargo is still there.",
+		"offer": "Four hundred metres short of the port. Every one of them. Take the Deep Diver down to the first wreck and bring up three crates. Keep what is in them. I only want to know that somebody went.",
+		"stages": [
+			{"text": "The Deep Diver is moored by the pier. Ctrl dives, Space rises.", "do": [{"type": "ride", "target": "deep_diver", "need": 1, "title": "Board the Deep Diver"}, {"type": "visit", "target": "tid_wreck", "need": 1, "title": "Dive to the wreck"}]},
+			{"text": "Crates glow on the sea floor all around the island. Pass close and the grabber takes them.", "do": [{"type": "use", "target": "*salvage", "need": 3, "title": "Recover sunken cargo"}]}],
+		"done": "Her name was the Long Tide. I will put that on the harbour wall. Thank you for going.",
+		"reward": {"xp": 420, "credits": 260, "rep": {"wayfinders": 90}}},
+	"most_afraid": {"title": "Afraid of the Dark", "kind": "side", "giver": "perrin", "finish": "perrin", "after": ["long_patience"],
+		"summary": "On some nights there are lights in the trench south-west of the harbour, where no chart shows anything.",
+		"offer": "South-west of the pier, where the floor drops away into a trench. I have seen lights down there and I have turned round every time. You seem less sensible than me.",
+		"stages": [
+			{"text": "Take the Deep Diver south-west, down into the trench.", "do": [{"type": "visit", "target": "tid_relay", "need": 1, "title": "Find the source of the lights"}]},
+			{"text": "Three lamps stand around it. The plate says: light the deepest first.", "do": [{"type": "solve", "target": "lamps", "need": 1, "title": "Light the three lamps", "spot": "tid_relay"}, {"type": "use", "target": "tid_log", "need": 1, "title": "Take the keeper's log"}]}],
+		"done": "He lied to all of them, to keep it company. Eleven years. I think I will dive on those nights from now on.",
+		"reward": {"xp": 760, "credits": 340, "items": [["cryo_lens", 1]], "rep": {"wayfinders": 140}}},
+	"what_it_heard": {"title": "What the Dishes Heard", "kind": "side", "giver": "quill", "finish": "quill", "after": ["wake_up"],
+		"summary": "Quill has an invoice for twelve listening dishes on Tidewater, and no record of what they were for.",
+		"offer": "Somebody pointed twelve dishes at an empty sea and then lost the paperwork. Go and see what they heard. The lighthouse keeper of the time may have left a log as well.",
+		"stages": [
+			{"text": "The array stands on the north-west island. Fly, or take a boat and climb.", "do": [{"type": "visit", "target": "tid_array", "need": 1, "title": "Reach the Quiet Array"}, {"type": "use", "target": "tid_arraylog", "need": 1, "title": "Read the array console"}]},
+			{"text": "The lighthouse is on the small southern islet.", "do": [{"type": "use", "target": "tid_lightlog", "need": 1, "title": "Read the lighthouse log"}]}],
+		"done": "So the sea was reading bedtime stories. I am filing this under 'not our finest hour' and also under 'our finest hour'.",
+		"reward": {"xp": 540, "credits": 300, "rep": {"wayfinders": 100}}},
 	# ----- found, not given -----
 	"echoes": {"title": "Can You Hear Me?", "kind": "secret", "finish": "",
 		"summary": "Small cubes of light are hidden on every world, each holding one remembered moment. Someone wanted them found.",
-		"stages": [{"text": "There are three on every world and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 18, "title": "Find echo marks"}]}],
+		"stages": [{"text": "There are three on every world, and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 21, "title": "Find echo marks"}]}],
 		"done": "The last echo joins the others, and all of them play at once.",
 		"reward": {"xp": 3000, "credits": 2000, "codex": ["echo_all"], "items": [["resonance_core", 1]], "rep": {"wayfinders": 300}}},
 	"buried_past": {"title": "Finders, Keepers", "kind": "secret", "finish": "",
 		"summary": "Someone has been hiding supplies on every world, always just off the path.",
-		"stages": [{"text": "Hidden caches answer to a survey pulse.", "do": [{"type": "use", "target": "*cache", "need": 5, "title": "Find hidden caches"}]}],
-		"done": "Inside the last one is a note: 'If you found all five, you are the crew I was looking for. Shame about the timing.'",
+		"stages": [{"text": "Hidden caches answer to a survey pulse.", "do": [{"type": "use", "target": "*cache", "need": 6, "title": "Find hidden caches"}]}],
+		"done": "Inside the last one is a note: 'If you found all six, you are the crew I was looking for. Shame about the timing.'",
 		"reward": {"xp": 1200, "credits": 1200, "rep": {"freehold": 200}, "items": [["fuel_cell", 4]]}},
 }
 
@@ -381,3 +463,6 @@ const GREETINGS := {
 	"surveyor": "Mind the wind up on the hill. And mind the drones past the pass, they mind you.",
 	"banker": "Your belongings are safer with me than with you. No offence. It is simply arithmetic.",
 }
+
+## Clothes for the valley's own characters.
+const VALLEY_LOOKS := {"quartermaster": "F_Worker", "surveyor": "M_Adventurer", "banker": "F_Suit"}

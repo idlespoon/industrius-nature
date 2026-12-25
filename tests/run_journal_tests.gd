@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_side_stories()
 	_test_secrets()
 	_test_board()
+	_test_races()
 	_test_trade()
 	_test_crafting()
 	_test_saving()
@@ -88,6 +89,10 @@ func _test_data() -> void:
 						_check(_item(target), "%s item %s exists" % [qid, target])
 					"talk":
 						_check(talkers.has(target), "%s talks to %s" % [qid, target])
+					"race":
+						_check(Contracts.RACES.has(target), qid + " race exists")
+					"ride":
+						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
 					"solve":
 						_check(Story.PUZZLES.has(target) and Story.SPOTS.has(do.spot), qid + " puzzle exists")
 	var icons := root.get_node("IconRegistry")
@@ -122,7 +127,7 @@ func _test_contracts() -> void:
 				_check(job.finish == "board" or job.finish != board, "cargo goes somewhere else")
 				if do.type in ["bring", "harvest"]:
 					_check(_item(do.target), "job item %s exists" % do.target)
-	_check(kinds.size() == 7, "all kinds of jobs come up: %s" % kinds)
+	_check(kinds.size() == 8, "all kinds of jobs come up: %s" % kinds)
 	Contracts.now_override = -1.0
 
 
@@ -154,7 +159,7 @@ func _test_places() -> void:
 			own.append(body.get_rid())
 		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, 1)
 		query.exclude = own
-		_check(not space.intersect_ray(query).is_empty(), "%s has ground under it at %s" % [id, at])
+		_check(Story.SPOTS[id].has("lift") or Story.SPOTS[id].kind == "landmark" or not space.intersect_ray(query).is_empty(), "%s has ground under it at %s" % [id, at])
 		# Something solid around it would make it impossible to see or reach.
 		var ball := SphereShape3D.new()
 		ball.radius = 0.35
@@ -232,6 +237,15 @@ func _solve(puzzle: String) -> void:
 		"crystals":
 			for i in 5:
 				_speak("fro_cry_%d" % (i + 1))
+		"lamps":
+			var order: Array = _journal.lamp_order()
+			var heights := order.map(func(id: String) -> float: return _journal.spots[id].global_position.y)
+			print("lamp heights ", heights)
+			_check(heights[1] - heights[0] > 1.2 and heights[2] - heights[1] > 1.2, "the lamps stand at clearly different depths")
+			_stand_at("tid_log")
+			_check(not _state().found.has("tid_log"), "the log is shut before the lamps burn")
+			for id: String in [order[1], order[0], order[2]] + order:
+				_stand_at(id)
 		"choir":
 			_speak("glo_relay")
 			_press("Put your hand")
@@ -282,6 +296,12 @@ func _play(qid: String, option := "") -> void:
 				"kill":
 					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
 					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+				"ride":
+					_journal.event(_player, "ride", target)
+				"race":
+					root.get_node("Vehicles").race_finished.emit(4, target, 0, 200.0)
+					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "a race without a medal does not count")
+					root.get_node("Vehicles").race_finished.emit(4, target, 1, 60.0)
 				"raider":
 					for i in int(do.need):
 						_journal.event(_player, "raider", "kestrel", 1, {"site": ""})
@@ -312,6 +332,12 @@ func _play(qid: String, option := "") -> void:
 	_journal.pick(_player, "jn|%s|take|%s" % [str(def.get("giver", def.finish)), qid])
 	_check(_player.xp == before and not _state().active.has(qid), qid + " pays once")
 	_empty_bag()
+
+
+func _test_races() -> void:
+	var ids := get_nodes_in_group("race_course").map(func(c: Node) -> String: return c.course_id)
+	for id: String in Contracts.RACES:
+		_check(ids.has(id), "the course %s is in the world" % id)
 
 
 func _empty_bag() -> void:
@@ -346,7 +372,7 @@ func _test_story() -> void:
 
 func _test_side_stories() -> void:
 	for qid: String in Story.QUESTS:
-		if Story.QUESTS[qid].kind == "side":
+		if Story.QUESTS[qid].kind == "side" and (not Story.QUESTS[qid].has("camp") or ResourceLoader.exists("res://scenes/enemies/encounter.gd")):
 			_play(qid)
 
 

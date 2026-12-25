@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Arsenal = preload("res://game/combat/arsenal.gd")
+
 ## Places imported 3D assets in place of primitive block meshes.
 
 
@@ -115,6 +117,9 @@ static func _mesh_xform(model: Node3D, mesh: MeshInstance3D, use_global: bool, i
 
 
 static func item_path(def_id: String) -> String:
+	var arms := Arsenal.model_path(def_id)
+	if not arms.is_empty() and ResourceLoader.exists(arms):
+		return arms
 	match def_id:
 		"wood", "tool_handle":
 			return "res://art/props/survival/resource-wood.glb"
@@ -159,6 +164,8 @@ static func item_path(def_id: String) -> String:
 
 
 static func item_length(def_id: String) -> float:
+	if Arsenal.WEAPONS.has(def_id):
+		return float(Arsenal.WEAPONS[def_id].get("length", 0.9))
 	match def_id:
 		"primitive_axe", "iron_axe", "steel_axe", "primitive_pickaxe", "iron_pickaxe", "steel_pickaxe", "iron_hammer", "wrench":
 			return 0.46

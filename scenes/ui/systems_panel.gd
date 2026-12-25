@@ -254,7 +254,7 @@ func _build_skills() -> void:
 
 func _build_class() -> void:
 	var note := Label.new()
-	note.text = "Choose a class presentation. Combat values stay unchanged in this prototype."
+	note.text = "Each class has its own strengths and three powers. The first time you pick one, it comes with gear. N shows your class and armor."
 	UiTheme.apply_label(note, 12, UiTheme.MUTED)
 	_body.add_child(note)
 	if ClassRegistry == null:
