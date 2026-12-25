@@ -26,6 +26,8 @@ func _initialize() -> void:
 
 func _count_frame() -> void:
 	var now := Time.get_ticks_usec()
+	if _last_frame > 0 and now - _last_frame > 400000 and OS.has_environment("TRACE"):
+		say("  frame: process %d ms, physics %d ms, last node at %d ms (%s), pipelines %d" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, (_seen_at - _last_frame) / 1000, _seen_name, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) + RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE) + RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION) + RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH)])
 	if _last_frame > 0:
 		frames.append((now - _last_frame) / 1000.0)
 		if now - _last_frame > 400000:
@@ -202,6 +204,16 @@ func part_aboard() -> void:
 	await wait(0.3)
 
 
+func pieces_aboard() -> int:
+	var count := 0
+	for piece: Dictionary in root.get_node("Construction").piece_records():
+		var at: Variant = piece.get("position", piece.get("pos"))
+		var point: Vector3 = at if at is Vector3 else Vector3(at[0], at[1], at[2])
+		if int(fleet.ship_at(point).get("slot", -1)) == int(mine().slot):
+			count += 1
+	return count
+
+
 func part_furnish() -> void:
 	var origin: Vector3 = fleet.origin(mine())
 	note(await walk_to(origin + Vector3(0, 0, 4)), "walked into the bay")
@@ -210,6 +222,17 @@ func part_furnish() -> void:
 	await wait(0.6)
 	note(me._build.active, "B opens build mode")
 	await shot("build")
+	var before := pieces_aboard()
+	var tried := PackedStringArray()
+	for step in 4:
+		await press("attack")
+		if await until(func() -> bool: return pieces_aboard() > before, 1.5):
+			break
+		tried.append(str(me._build.last_error))
+		look(0.35 * (step + 1), -0.5)
+		await wait(0.3)
+	note(pieces_aboard() > before, "a click places furniture, %d aboard, refused: %s, scrap left %d" % [pieces_aboard(), tried, me.inventory.count_def("scrap_metal")])
+	await shot("furnished")
 	await press("build")
 	speed("in the bay")
 
@@ -378,12 +401,13 @@ func part_return() -> void:
 
 
 func _state() -> Dictionary:
+	var pieces := pieces_aboard()
 	var bag := {}
 	for uid: String in me.inventory.items:
 		var item: ItemInstance = me.inventory.items[uid].item
 		bag[item.def_id] = int(bag.get(item.def_id, 0)) + item.quantity
 	var data := mine()
-	return {"character": root.get_node("Session").character_id, "bag": bag, "credits": me.credits, "level": me.level, "ship": data.name, "system": data.system, "site": data.site, "hull": int(data.hp), "fuel": int(data.fuel)}
+	return {"furniture": pieces, "character": root.get_node("Session").character_id, "bag": bag, "credits": me.credits, "level": me.level, "ship": data.name, "system": data.system, "site": data.site, "hull": int(data.hp), "fuel": int(data.fuel)}
 
 
 func part_wait() -> void:

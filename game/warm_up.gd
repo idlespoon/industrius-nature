@@ -30,7 +30,7 @@ static func start(world: String, model_id: String, hair_id: String) -> void:
 		for file in ResourceLoader.list_directory(Art.SOUNDS):
 			if file.ends_with(".ogg"):
 				_add(Art.SOUNDS + file)
-		for tune in ["Airy", "Hover"]:
+		for tune in ["Airy", "Pulse"]:
 			_add(Art.MUSIC + tune + ".mp3")
 		for piece in PROPS:
 			_add(Art.ESSENTIALS + piece + ".gltf")

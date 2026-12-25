@@ -6,7 +6,10 @@ extends Node
 const MANIFEST_PATH := "res://assets/audio/audio_manifest.json"
 const PRIVATE_MANIFEST_PATH := "res://assets/audio_private/audio_manifest_private.json"
 const SCENE_MUSIC := "res://assets/scifi_runtime/music/%s.mp3"
-const SCENE_MUSIC_DB := -3.0
+## The sci-fi tracks are mastered 20 to 30 dB quieter than the valley ones, each by a different amount.
+## These bring them to about the same loudness without clipping.
+const SCENE_MUSIC_DB := {"Title": 19.0, "Airy": 22.0, "Pulse": 12.0, "Sector": 20.0, "Transmission": 15.0, "Urgent": 23.0, "Victory": 15.0}
+const VALLEY_MUSIC_DB := -4.0
 const SFX_POOL_SIZE := 10
 const SPATIAL_POOL_SIZE := 16
 const SPATIAL_MAX_DISTANCE := 42.0
@@ -194,7 +197,7 @@ func play_footstep(running: bool = false, at: Vector3 = Vector3.ZERO) -> void:
 	_play_spatial_id(pick, pos, sfx_volume_db + (-2.0 if running else 0.0))
 
 
-## Plays one of the sci-fi tracks in place of the valley music, such as "Title" or "Hover". An empty name
+## Plays one of the sci-fi tracks in place of the valley music, such as "Title" or "Pulse". An empty name
 ## goes back to the valley music. Only one track is ever heard, at the player's music volume.
 func set_scene_music(track: String) -> void:
 	if track == _scene_track or not _can_audibly_play():
@@ -214,9 +217,8 @@ func set_scene_music(track: String) -> void:
 	_swap_music(stream)
 
 
-## The sci-fi tracks are mastered much louder than the valley ones.
 func _music_level() -> float:
-	return music_volume_db + (SCENE_MUSIC_DB if not _scene_track.is_empty() else 0.0)
+	return music_volume_db + float(SCENE_MUSIC_DB.get(_scene_track, VALLEY_MUSIC_DB))
 
 
 func _swap_music(stream: AudioStream) -> void:

@@ -151,6 +151,7 @@ var _quest_tracker: CanvasLayer
 var _quest_reward: CanvasLayer
 var _quest_sig := ""
 var _quest_seen_msec := 0
+var _quest_next_msec := 0
 var _build_seq := 0
 var _settlement_label: Label
 var _chat: CanvasLayer
@@ -403,7 +404,12 @@ func _process(_delta: float) -> void:
 			_handle_structure_keys()
 			_handle_system_keys()
 		_refresh_settlement_label()
-		_refresh_quest_tracker()
+		# Reading every quest and building piece is slow, so the list follows a few times a second.
+		if Time.get_ticks_msec() >= _quest_next_msec:
+			_quest_next_msec = Time.get_ticks_msec() + 250
+			_refresh_quest_tracker()
+		elif _quest_tracker != null and _panel_open():
+			_quest_tracker.visible = false
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
 		_rebuild_visual()
 	if _shown_name != display_name:
@@ -844,7 +850,7 @@ func handle_cancel() -> bool:
 
 func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("ration_pack", 2))
-	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
+	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 15)) # enough for a first few pieces of furniture
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_axe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_pickaxe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("basic_melee", 1))
