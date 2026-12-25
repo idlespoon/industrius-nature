@@ -3,6 +3,7 @@ extends Node
 ## Data-driven icon lookup (autoload: IconRegistry).
 ## Loads assets/ui/icons/icon_manifest.json and resolves Texture2D lazily.
 
+const Arsenal = preload("res://game/combat/arsenal.gd")
 const MANIFEST_PATH := "res://assets/ui/icons/icon_manifest.json"
 const FALLBACK_PATH := "res://assets/ui/icons/general/fallback.png"
 const FALLBACK_ID := "general.fallback"
@@ -14,6 +15,9 @@ var _fallback: Texture2D
 
 func _ready() -> void:
 	_load_manifest()
+	# Weapons and armor, drawn from their models by tools/arms/make_icons.gd.
+	for data: Dictionary in Arsenal.item_dicts():
+		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % data.id}
 	_fallback = _load_texture_path(FALLBACK_PATH)
 	if _fallback:
 		_textures[FALLBACK_ID] = _fallback

@@ -68,6 +68,8 @@ func _ready() -> void:
 		Session.write_report("LISTENING")
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		if not await Session.freshen_connection() or not is_inside_tree():
+			return
 		if Session.playtest_join:
 			$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential, Session.discriminator)
 		else:

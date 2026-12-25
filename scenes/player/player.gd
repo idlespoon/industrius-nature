@@ -7,6 +7,9 @@ const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
 const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
+const CombatKit = preload("res://scenes/combat/combat_kit.gd")
+const CombatControl = preload("res://scenes/combat/combat_control.gd")
+const GearVisual = preload("res://scenes/player/gear_visual.gd")
 
 @export var locomotion := 0
 @export var model_id := "regular_male"
@@ -17,6 +20,10 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 @export var held_def := ""
 @export var harvest_left := 0.0
 @export var harvest_total := 0.0
+## Worn armor sets, active effects and movement speed, set by the combat kit on the server.
+@export var gear_look := ""
+@export var combat_flags := 0
+@export var move_scale := 1.0
 
 const HARVEST_SECONDS := 2.4
 ## Clip length and the moment the tool lands, measured from the Quaternius clips.
@@ -81,6 +88,7 @@ var _shown_model := ""
 var _shown_skin := ""
 var _shown_hair := ""
 var _shown_held := ""
+var _shown_gear := "-"
 var _shown_name := ""
 var _anim: AnimationPlayer
 var _seen_players := 0
@@ -113,6 +121,7 @@ var strength := 1
 var endurance := 1
 var magazine := 0
 var _health: Health
+var _kit: CombatKit
 var _inv_ui: CanvasLayer
 var _trade_ui: CanvasLayer
 var _prod_ui: CanvasLayer
@@ -188,6 +197,9 @@ func _ready() -> void:
 	add_child(_health)
 	_health.setup(100.0)
 	_health.died.connect(_on_player_died)
+	_kit = CombatKit.new()
+	_kit.name = "Kit"
+	add_child(_kit)
 	_ensure_capsule()
 	_build_body()
 	_build_animations()
@@ -214,6 +226,7 @@ func _ready() -> void:
 		_setup_hud()
 		_setup_build_mode()
 		_setup_social_ui()
+		add_child(CombatControl.new())
 		if model_id == "regular_male" and skin_id == "dark" and hair_id == "none":
 			model_id = CharacterCatalog.sanitize_model(Session.model_id)
 			skin_id = CharacterCatalog.sanitize_skin(Session.skin_id if not Session.skin_id.is_empty() else CharacterCatalog.default_skin_for_peer(owner_peer_id))
@@ -261,10 +274,10 @@ func _physics_process(delta: float) -> void:
 			_climb = _detect_climb()
 			_stance = _resolved_stance(_stance)
 			var result: Dictionary = Movement.step(
-				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb
+				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 			)
 			_swim(result)
-			velocity = result.velocity
+			velocity = _kit.steer(result.velocity, delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
@@ -389,7 +402,7 @@ func _process(_delta: float) -> void:
 		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
 		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack"):
+		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack") and not _kit.handles(_equipped_def()):
 			request_attack.rpc_id(1, _client_aim_point())
 		if not ui_open and not building and Input.is_action_just_pressed("reload"):
 			request_reload.rpc_id(1)
@@ -406,6 +419,9 @@ func _process(_delta: float) -> void:
 		_refresh_quest_tracker()
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
 		_rebuild_visual()
+	elif _shown_gear != gear_look:
+		_shown_gear = gear_look
+		GearVisual.apply(self, gear_look)
 	if _shown_name != display_name:
 		_refresh_nameplate()
 	if not multiplayer.is_server() and not is_local_owner():
@@ -847,22 +863,23 @@ func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_axe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_pickaxe", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("basic_melee", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("basic_firearm", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("ammo_ball", 18))
+	inventory.add_or_stack(Items.catalog().make_instance("arc_blade_azure", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("pulse_pistol", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("energy_cell", 120))
+	_kit.wear_starter()
 	# Hotbar: 1 blade, 2 sidearm, 3 axe, 4 pickaxe. Start with blade equipped + mag loaded.
 	var by_def := {}
 	for uid in inventory.items.keys():
 		var item: ItemInstance = inventory.items[uid].item
 		by_def[item.def_id] = uid
 	hotbar = [
-		str(by_def.get("basic_melee", "")),
-		str(by_def.get("basic_firearm", "")),
+		str(by_def.get("arc_blade_azure", "")),
+		str(by_def.get("pulse_pistol", "")),
 		str(by_def.get("primitive_axe", "")),
 		str(by_def.get("primitive_pickaxe", "")),
 		"",
 	]
-	equipped_uid = str(by_def.get("basic_melee", hotbar[0]))
+	equipped_uid = hotbar[0]
 	_autoload_magazine()
 	call_deferred("_sync_loadout_to_owner")
 
@@ -998,7 +1015,7 @@ func server_push_stats() -> void:
 func server_add_xp(amount: int) -> void:
 	if not multiplayer.is_server() or amount <= 0:
 		return
-	xp += amount
+	xp += _kit.gain_xp(amount)
 	_apply_level_ups(true)
 	_push_stats()
 	_mark_persist_dirty()
@@ -1011,7 +1028,7 @@ func _apply_level_ups(announce: bool) -> bool:
 		strength += 1
 		endurance += 1
 		if _health:
-			_health.max_health = 100.0 + float(endurance) * 10.0
+			_health.max_health = 100.0 + float(endurance) * 10.0 + (_kit.hp_bonus if _kit else 0.0)
 			_health.current = _health.max_health
 		raised = true
 		if announce:
@@ -1023,7 +1040,7 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 	if not multiplayer.is_server() or not is_alive():
 		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
-	_health.apply_damage(mitigated, source_id)
+	_health.apply_damage(_kit.absorb(mitigated), source_id)
 	AudioHooks.play("player_hurt", global_position)
 	_push_stats()
 
@@ -1046,6 +1063,9 @@ func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 	if not is_alive() or _attack_cd > 0.0 or harvest_left > 0.0:
 		return
 	var def := _equipped_def()
+	if _kit.handles(def):
+		_kit.use(def, aim_point)
+		return
 	if def == null or def.damage <= 0.0:
 		return
 	_attack_cd = def.attack_cooldown
@@ -1073,6 +1093,9 @@ func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 @rpc("any_peer", "reliable", "call_remote")
 func request_reload() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
+		return
+	if _kit.handles(_equipped_def()):
+		_kit.reload()
 		return
 	if not _autoload_magazine():
 		return
@@ -1469,6 +1492,7 @@ func to_persist_blob() -> Dictionary:
 		"bank": bank.to_dict(),
 		"class_id": class_id,
 		"skill_ranks": skill_ranks.duplicate(true),
+		"gear": _kit.to_dict() if _kit else {},
 		"health": _health.to_dict() if _health else {},
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
 		"yaw": _yaw,
@@ -1508,6 +1532,8 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
+	if _kit:
+		_kit.from_dict(blob.get("gear", {}))
 	if _apply_level_ups(false):
 		_mark_persist_dirty()
 	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
@@ -2522,6 +2548,8 @@ func _rebuild_visual() -> void:
 	if _anim:
 		CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, false)
 	CharacterVisual.align_soles(self)
+	_shown_gear = gear_look
+	GearVisual.apply(self, gear_look)
 	_refresh_held_visual()
 
 
@@ -2545,6 +2573,8 @@ func _start_ui_capture() -> void:
 	var capture_script := "res://scenes/ui/ui_capture.gd"
 	if Session.ui_capture_dir.contains("0_1_0b") or Session.ui_capture_dir.contains("0_1_0c"):
 		capture_script = "res://scenes/ui/ui_capture_b.gd"
+	if Session.ui_capture_dir.contains("arms_"):
+		capture_script = "res://tools/arms/live_check.gd"
 	var capture: Node = load(capture_script).new()
 	capture.name = "UiCapture"
 	add_child(capture)
@@ -2717,10 +2747,10 @@ func _predict_local(delta: float) -> void:
 	_climb = _detect_climb()
 	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
-		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb
+		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 	)
 	_swim(result)
-	velocity = result.velocity
+	velocity = _kit.steer(result.velocity, delta)
 	_yaw = float(result.yaw)
 	move_and_slide()
 	_try_step_up()
@@ -3007,8 +3037,6 @@ func _handle_system_keys() -> void:
 		_open_systems("craft")
 	elif Input.is_action_just_pressed("skills"):
 		_open_systems("skills")
-	elif Input.is_action_just_pressed("class_menu"):
-		_open_systems("class")
 	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
@@ -3268,6 +3296,7 @@ func request_select_class(next_class: String) -> void:
 		return
 	if ClassRegistry and ClassRegistry.class_ids().has(next_class):
 		class_id = next_class
+		_kit.class_changed()
 		_mark_persist_dirty()
 		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 
