@@ -139,7 +139,7 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 	_text(body, "Fabrication rank %d: %s" % [rank, Crafting.RANK_NAMES[rank - 1]], 15, UiTheme.ACCENT)
 	var low := int(Crafting.RANK_XP[rank - 1])
 	_bar(body, 1.0 if top else float(xp - low) / float(int(Crafting.RANK_XP[rank]) - low), UiTheme.ACCENT)
-	_text(body, "Every finished job teaches you something, and harder recipes teach more.", 12, UiTheme.MUTED)
+	_text(body, "Every finished job teaches you something. Harder recipes teach more, and the first time you make a thing teaches four times as much.", 12, UiTheme.MUTED)
 	for need: int in Crafting.PERKS:
 		_text(body, "%s Rank %d: %s" % ["✓" if rank >= need else "·", need, Crafting.PERKS[need]], 12, UiTheme.OK if rank >= need else UiTheme.MUTED)
 	var supplies := false

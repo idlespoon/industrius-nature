@@ -46,6 +46,10 @@ func _ready() -> void:
 	if has_node("OverviewCamera"):
 		$OverviewCamera.look_at(Vector3(0, 0, 4))
 	if Session.mode == "server":
+		# The first frames build every collision shape and can take many seconds. Someone who joins during
+		# that time gets a connection that resends lost messages far too late, and is dropped.
+		for i in 3:
+			await get_tree().process_frame
 		var err := Session.start_server()
 		if err != OK:
 			push_error("Server could not listen on UDP port %d: %s" % [Session.port, error_string(err)])
@@ -64,6 +68,8 @@ func _ready() -> void:
 		Session.write_report("LISTENING")
 		return
 	if multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		if not await Session.freshen_connection() or not is_inside_tree():
+			return
 		if Session.playtest_join:
 			$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential, Session.discriminator)
 		else:
