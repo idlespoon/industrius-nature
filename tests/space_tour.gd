@@ -365,6 +365,61 @@ func part_ride() -> void:
 
 
 ## Flies to the system's belt, mines a rock and fights the raiders there, all through the pilot's own controls.
+## Hangs a print in a fresh ship, then builds a small base outside.
+func part_base() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var build := root.get_node("Construction")
+	var mode: Node = me.get("_build")
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0), Vector3(-3.2, 0, 0)])
+	mode.enter_mode()
+	mode.select_category(3)
+	mode.piece_index = 4
+	mode.finish = 6
+	var said := {}
+	for pitch: float in [0.0, 0.15, 0.3, 0.45]:
+		for yaw: float in [PI * 0.5, PI * 0.4, PI * 0.6]:
+			if not mode.last_valid or said.is_empty():
+				look(yaw, pitch)
+				await wait(0.3)
+				said["%.2f %.2f" % [yaw, pitch]] = mode.last_error
+	note(mode.last_valid, "a print fits on the wall, tried %s" % said)
+	var before: int = build.piece_records().size()
+	mode.request_place()
+	await wait(1.0)
+	note(build.piece_records().size() == before + 1, "hung it on the wall")
+	await shot("wall")
+	mode.exit_mode()
+	await _walk_to(deck, [Vector3(0, 0, 0), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 6.0), "walked out")
+	var pad: Vector3 = current_scene.pad_position("industria", int(ship().pad))
+	var site := pad + Vector3(0, 0, 24)
+	await _walk([pad + Vector3(0, 0, 17)])
+	var plan := [
+		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(9, 0, 6), 30, 5], ["solar_array", Vector3(-7, 0, -3), 0, 0],
+		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 5), 0, 0], ["cargo_stack", Vector3(4, 0, 1.5), 15, 2],
+		["bench", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
+	]
+	await _walk([site])
+	before = build.piece_records().size()
+	for i in plan.size():
+		var row: Array = plan[i]
+		var at: Vector3 = site + row[1]
+		at.y = me.global_position.y
+		var had: int = build.piece_records().size()
+		build.request_place.rpc_id(1, row[0], at.x, at.y, at.z, float(row[2]), "base-%d" % i, int(row[3]))
+		var stands := await until(func() -> bool: return build.piece_records().size() > had, 3.0)
+		print("at piece ", row[0], " ", "stands" if stands else "refused: %s" % str([me._hud._toast.text, me._hud._waiting_toasts]))
+	note(build.piece_records().size() - before >= plan.size() - 1, "built %d of %d outside" % [build.piece_records().size() - before, plan.size()])
+	await _walk([site + Vector3(0, 0, -5)])
+	for row: Array in [["base_a", PI], ["base_b", PI * 0.75], ["base_c", PI * 1.25]]:
+		look(row[1], -0.12)
+		await wait(0.6)
+		await shot(row[0])
+
+
 func part_signals() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	note(await until(func() -> bool: return not fleet.signals.open_to(ship()).is_empty(), 5.0), "signals are known")
