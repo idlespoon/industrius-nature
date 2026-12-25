@@ -100,6 +100,7 @@ func setup(galaxy_world: Node3D) -> void:
 	_effect = AudioStreamPlayer.new()
 	add_child(_effect)
 	Fleet.ship_event.connect(_on_ship_event)
+	Fleet.signals.log_found.connect(func(system: String, count: int) -> void: hud.show_log(system, count))
 	Fleet.combat.shot_fired.connect(_on_shot)
 	Fleet.combat.burst.connect(_on_burst)
 
@@ -334,6 +335,13 @@ func _draw_space(data: Dictionary) -> void:
 				continue
 			seen["rock %d" % i] = true
 			_set_out(_rock(i, rocks[i]), rocks[i].at, 1.0, Quaternion(Vector3(0.3, 1, 0.2).normalized(), i * 1.7 + Time.get_ticks_msec() * 0.00002 * (1 + i % 4)))
+		for id: String in Fleet.signals.found:
+			var entry: Dictionary = Fleet.signals.found[id]
+			if str(entry.system) == system:
+				var key := "signal " + id
+				seen[key] = true
+				var turn: Quaternion = entry.turn
+				_set_out(_derelict(key, entry), entry.pos, 1.0, turn * Quaternion(Vector3.UP, Time.get_ticks_msec() * 0.00003))
 		for id: int in Fleet.combat.raiders:
 			var raider: Dictionary = Fleet.combat.raiders[id]
 			if str(raider.system) == system:
@@ -472,6 +480,37 @@ func _vessel(key: String, model: String, size: float) -> Node3D:
 	return _keep(key, holder)
 
 
+## A dead ship: scorched, dark and with one lamp still blinking.
+func _derelict(key: String, entry: Dictionary) -> Node3D:
+	if _drawn.has(key):
+		return _drawn[key]
+	var kind: Dictionary = Fleet.signals.KINDS[str(entry.kind)]
+	var holder := Node3D.new()
+	_space.add_child(holder)
+	var hull: Node3D = ShipHull.model(holder, str(entry.model), float(kind.size))
+	if hull != null and str(entry.kind) != "distress":
+		for mesh: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+			for i in mesh.mesh.get_surface_count():
+				var base := mesh.get_active_material(i) as BaseMaterial3D
+				if base != null:
+					var burnt := base.duplicate() as BaseMaterial3D
+					burnt.albedo_color = Color(0.42, 0.44, 0.5) if str(entry.kind) == "lost" else Color(0.34, 0.27, 0.23)
+					burnt.emission_enabled = false
+					mesh.set_surface_override_material(i, burnt)
+	var color: Color = {"wreck": Color(1.0, 0.6, 0.3), "cache": Color(0.4, 1.0, 0.7), "distress": Color(1.0, 0.25, 0.2), "lost": Color(0.8, 0.6, 1.0)}[str(entry.kind)]
+	var lamp := MeshInstance3D.new()
+	lamp.mesh = SphereMesh.new()
+	lamp.mesh.radius = float(kind.size) * 0.035
+	lamp.mesh.height = float(kind.size) * 0.07
+	lamp.position.y = float(kind.size) * 0.2
+	lamp.material_override = Art.tint(color, 6.0)
+	holder.add_child(lamp)
+	var blink := lamp.create_tween().set_loops()
+	blink.tween_property(lamp, "scale", Vector3.ONE * 0.05, 0.7).set_delay(0.5)
+	blink.tween_property(lamp, "scale", Vector3.ONE, 0.12)
+	return _keep(key, holder)
+
+
 func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 	for x in [-0.075, 0.075]:
 		var flame := MeshInstance3D.new()
@@ -528,6 +567,9 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	var flying := piloting() and place == "ship"
 	if flying:
 		me.set("held_by", "ship")
+		# Every frame, because new gear shows the body again.
+		if me.has_node("Visual"):
+			me.get_node("Visual").visible = false
 	elif str(me.held_by) == "ship":
 		me.set("held_by", "")
 	if flying != _was_pilot:
@@ -564,6 +606,8 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			_throttle = 0.0
 		if Input.is_action_just_pressed("build_lock"):
 			order("land")
+		if Input.is_action_just_pressed("pickup_object"):
+			order("salvage")
 		if Input.is_action_just_pressed("crouch"):
 			chase = not chase
 		if Input.is_action_just_pressed("star_map"):

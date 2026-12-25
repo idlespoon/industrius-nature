@@ -2609,7 +2609,7 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 	for node in get_tree().get_nodes_in_group("player"):
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
-			plate.visible = show_plates and (node != self or riding == null)
+			plate.visible = show_plates and (node != self or (riding == null and held_by != "ship"))
 			var shown := str(node.get("display_name"))
 			plate.text = shown if not shown.is_empty() else "Player"
 

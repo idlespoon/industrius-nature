@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 func step(delta: float) -> void:
 	for site: String in SITES:
 		var slot := slot_of(site)
-		if not here.has(site) or int(here[site].slot) != slot:
+		if not here.has(site) or int(here[site].slot) != slot and not _busy(site, slot):
 			_open(site, slot)
 		var spot: Dictionary = here[site]
 		if spot.is_empty() or bool(spot.get("done", true)):
@@ -94,6 +94,12 @@ func step(delta: float) -> void:
 			_hold(site, spot, close, delta)
 		else:
 			_catch(site, spot, close, delta)
+
+
+## An anomaly does not slip away from under somebody who is working on it. It waits one more turn at most.
+func _busy(site: String, slot: int) -> bool:
+	var spot: Dictionary = here[site]
+	return not bool(spot.done) and slot - int(spot.slot) == 1 and not _people(spot.at, SHARE_RANGE).is_empty()
 
 
 func _people(at: Vector3, reach: float) -> Array:

@@ -9,6 +9,9 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Contracts = preload("res://game/quests/contracts.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
+const Quality = preload("res://game/combat/quality.gd")
+## A quest teaches the class you play about as much as it teaches you.
+const MASTERY_SHARE := 0.5
 const Anomalies = preload("res://net/anomalies.gd")
 
 ## This client's own state changed.
@@ -289,6 +292,7 @@ func _finish(cid: String, qid: String, option: String) -> void:
 		state.tracked = _next_to_track(state)
 	var lines := PackedStringArray()
 	lines.append_array(_reward(cid, def.get("reward", {}), contract))
+	lines.append_array(_gear(cid, qid, int((def.get("reward", {}) as Dictionary).get("xp", 0))))
 	for entry: Dictionary in def.get("options", []):
 		if str(entry.id) == option:
 			lines.append_array(_reward(cid, entry.get("reward", {}), false))
@@ -308,6 +312,23 @@ func _next_to_track(state: Dictionary) -> String:
 
 
 ## Pays out and says what was paid.
+## Equipment, and practice for the player's class. The weapons system hands it out.
+func _gear(cid: String, qid: String, xp: int) -> PackedStringArray:
+	var said := PackedStringArray()
+	var player := _player_of(cid)
+	if player == null or not player.has_node("Kit"):
+		return said
+	var pieces := []
+	for entry: Array in Story.GEAR.get(qid, []):
+		pieces.append({"id": entry[0], "quality": entry[1]})
+		said.append("%s %s" % [Quality.NAMES[int(entry[1])], Story.item_name(str(entry[0]))])
+	var ammo: Dictionary = Story.GEAR_AMMO.get(qid, {})
+	for id: String in ammo:
+		said.append("%s x%d" % [Story.item_name(id), int(ammo[id])])
+	player.get_node("Kit").grant({"gear": pieces, "items": ammo, "mastery": int(xp * MASTERY_SHARE)})
+	return said
+
+
 func _reward(cid: String, reward: Dictionary, contract: bool) -> PackedStringArray:
 	var said := PackedStringArray()
 	var state: Dictionary = states[cid]
@@ -551,7 +572,7 @@ func _look_around() -> void:
 		var ship: Dictionary = Fleet.ship_at(at)
 		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
 		if not site.is_empty() and site != str(_was_at.get(cid, "")) and anomalies.here.get(site, {}).has("at") and not bool(anomalies.here[site].done):
-			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it.")
+			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
 		_was_at[cid] = site
 		if not system.is_empty() and not state.systems.has(system):
 			state.systems.append(system)
@@ -1257,7 +1278,7 @@ func scan(player: Node3D) -> Array:
 		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
 	var loose: Dictionary = anomalies.here.get(site, {})
 	if loose.has("at") and not bool(loose.done):
-		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly"})
+		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly, level %d" % int(anomalies.SITES[site].level)})
 	if not site.is_empty():
 		var far := true
 		for old: Array in state.scans:
