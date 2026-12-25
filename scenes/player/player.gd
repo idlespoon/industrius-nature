@@ -131,8 +131,6 @@ var _net_accum := 0.0
 var _attack_cd := 0.0
 var _last_input_msec := 0
 var _respawn_at := Vector3.ZERO
-## Set while something else moves this character, such as the pilot seat of a ship. Movement stops then.
-var held_by := ""
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
@@ -257,11 +255,6 @@ func _physics_process(delta: float) -> void:
 			_finish_pending_action()
 		_action_clip = ""
 	if multiplayer.is_server():
-		if not held_by.is_empty():
-			velocity = Vector3.ZERO
-			locomotion = 0
-			$Visual.rotation.y = 0.0
-			return
 		if _health and _health.alive:
 			_climb = _detect_climb()
 			_stance = _resolved_stance(_stance)
@@ -284,8 +277,7 @@ func _physics_process(delta: float) -> void:
 	if is_local_owner():
 		_send_local_input(delta)
 		_interrupt_inventory_motion()
-		if held_by.is_empty():
-			_predict_local(delta)
+		_predict_local(delta)
 		if Session.drive:
 			_drive_probe()
 		elif Session.watch:
@@ -351,7 +343,7 @@ func _process(_delta: float) -> void:
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or held_by == "ship" or (Fleet and Fleet.blocks_input()):
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()):
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -478,9 +478,9 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"world_items": world_items,
 		"buildings": buildings,
 		"settlement": settlement,
+		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
 		"vehicles": Vehicles.capture(),
 		"races": Vehicles.records.duplicate(true),
-		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
 	}
 
 
@@ -616,10 +616,10 @@ func _active_world_id(scene_root: Node = null) -> String:
 		return "terrain_hill"
 	if path.contains("outpost"):
 		return "outpost"
-	if path.contains("tidewater"):
-		return "tidewater"
 	if path.contains("world/galaxy"):
 		return "galaxy"
+	if path.contains("tidewater"):
+		return "tidewater"
 	if path.contains("world/valley"):
 		return "valley"
 	if path.contains("facility"):
