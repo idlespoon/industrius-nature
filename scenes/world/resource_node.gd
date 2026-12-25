@@ -160,6 +160,8 @@ func _respawn() -> void:
 
 
 func _spawn_model() -> void:
+	if not has_node("Model") and preload("res://scenes/world/deposit_model.gd").build(self, resource_id):
+		return
 	var path := "res://art/world/tree_default.glb"
 	match resource_id:
 		"rock":
