@@ -1,0 +1,198 @@
+extends RefCounted
+
+## The journal inside the menu on J: quests, codex, standing with the factions, and fabrication.
+
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Story = preload("res://game/quests/story.gd")
+const Crafting = preload("res://game/quests/crafting.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+
+static var page := "Quests"
+
+
+static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	for name in ["Quests", "Codex", "Standing", "Fabrication"]:
+		var tab := _button(name, func() -> void:
+			page = name
+			panel.refresh())
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if name == page:
+			tab.add_theme_color_override("font_color", UiTheme.ACCENT)
+		row.add_child(tab)
+	var state: Dictionary = Journal.mine
+	if state.is_empty():
+		_text(body, "Your journal is still loading.", 13, UiTheme.MUTED)
+		return
+	match page:
+		"Codex":
+			_codex(body, state)
+		"Standing":
+			_standing(body, state)
+		"Fabrication":
+			_fabrication(panel, body, state, player)
+		_:
+			_quests(panel, body, state, player)
+
+
+static func _quests(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = "Hide the tracked quest when nothing changes"
+	toggle.button_pressed = bool(Session.quest_autohide)
+	toggle.toggled.connect(func(on: bool) -> void: panel.tracker_autohide_changed.emit(on))
+	body.add_child(toggle)
+	if (state.active as Dictionary).is_empty():
+		_text(body, "Nothing on your list. Talk to people or read a contract board.", 13, UiTheme.MUTED)
+	for group: Array in [["main", "Main story"], ["side", "Side stories"], ["secret", "Mysteries"], ["contract", "Contracts"]]:
+		var shown := false
+		for qid: String in state.active:
+			var def: Dictionary = Journal.quest_def(state, qid)
+			if str(def.get("kind", "")) != str(group[0]):
+				continue
+			if not shown:
+				_text(body, str(group[1]), 13, UiTheme.ACCENT)
+				shown = true
+			_quest_card(panel, body, state, qid, def, player)
+	var done: Array = (state.done as Dictionary).keys()
+	if not done.is_empty():
+		_text(body, "Finished", 13, UiTheme.ACCENT)
+		for qid: String in done:
+			if not Story.QUESTS.has(qid):
+				continue
+			var line := str(Story.QUESTS[qid].title)
+			for option: Dictionary in Story.QUESTS[qid].get("options", []):
+				if str(option.id) == str(state.done[qid]):
+					line += ". You chose: %s" % str(option.label)
+			_text(body, "✓ " + line, 12, UiTheme.OK)
+
+
+static func _quest_card(panel: Node, body: VBoxContainer, state: Dictionary, qid: String, def: Dictionary, player: Node) -> void:
+	var card := PanelContainer.new()
+	var tracked := str(state.tracked) == qid
+	var style := UiTheme.glass_panel_style(0.5)
+	if tracked:
+		style.border_color = UiTheme.ACCENT
+	card.add_theme_stylebox_override("panel", style)
+	body.add_child(card)
+	var box := VBoxContainer.new()
+	card.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := _text(head, str(def.title), 14, UiTheme.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if str(def.kind) == "contract":
+		head.add_child(_button("Give up", func() -> void: Journal.request_drop.rpc_id(1, qid)))
+	var track := _button("Tracked" if tracked else "Track", func() -> void: Journal.request_track.rpc_id(1, qid))
+	track.disabled = tracked
+	head.add_child(track)
+	var view: Dictionary = Journal.quest_view(qid, player.inventory)
+	_text(box, str(view.summary), 12, UiTheme.MUTED)
+	for row: Dictionary in view.objectives:
+		_text(box, "%s %s  %d/%d" % ["✓" if row.done else "·", row.title, row.have, row.need], 12, UiTheme.OK if row.done else UiTheme.TEXT)
+
+
+static func _codex(body: VBoxContainer, state: Dictionary) -> void:
+	var landmarks := Story.spots_of("landmark")
+	var seen := landmarks.filter(func(id: String) -> bool: return state.found.has(id)).size()
+	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of 18.  Hidden caches %d of 5." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Journal._count_found(state, "cache")], 12, UiTheme.CYAN)
+	if (state.codex as Array).is_empty():
+		_text(body, "Read old screens, find landmarks and use your scanner (U). What you learn is kept here.", 13, UiTheme.MUTED)
+	for group in ["Relay records", "Memory shards", "Mystery", "People", "Places", "History"]:
+		var shown := false
+		for id: String in state.codex:
+			if not Story.CODEX.has(id) or str(Story.CODEX[id].group) != group:
+				continue
+			if not shown:
+				_text(body, group, 13, UiTheme.ACCENT)
+				shown = true
+			_text(body, str(Story.CODEX[id].title), 13, UiTheme.TEXT)
+			_text(body, str(Story.CODEX[id].text), 12, UiTheme.MUTED)
+	var heard := false
+	for id: String in Story.spots_of("echo"):
+		if state.found.has(id):
+			if not heard:
+				_text(body, "Echoes", 13, UiTheme.ACCENT)
+				heard = true
+			_text(body, "%s: %s" % [str(Galaxy.SITES[Story.SPOTS[id].site].name), str(Story.SPOTS[id].text)], 12, UiTheme.MUTED)
+
+
+static func _standing(body: VBoxContainer, state: Dictionary) -> void:
+	_text(body, "Quests and contracts raise your standing. Traders sell more to people they trust. Contracts finished: %d." % int(state.contract_count), 12, UiTheme.MUTED)
+	for id: String in Story.FACTIONS:
+		var spec: Dictionary = Story.FACTIONS[id]
+		var points := int(state.rep.get(id, 0))
+		var rank := Story.rep_rank(points)
+		var top: bool = rank >= Story.REP_STEPS.size() - 1
+		var low := int(Story.REP_STEPS[rank])
+		var high := int(Story.REP_STEPS[rank]) + 1 if top else int(Story.REP_STEPS[rank + 1])
+		_text(body, "%s: %s" % [spec.name, Story.REP_NAMES[rank]], 15, spec.color)
+		_text(body, str(spec.note), 12, UiTheme.MUTED)
+		_bar(body, 1.0 if top else float(points - low) / float(high - low), spec.color)
+		_text(body, "%d points" % points if top else "%d of %d points to %s" % [points, high, Story.REP_NAMES[rank + 1]], 11, UiTheme.MUTED)
+
+
+static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
+	var xp := int(state.craft_xp)
+	var rank := Crafting.rank(xp)
+	var top: bool = rank >= Crafting.RANK_XP.size()
+	_text(body, "Fabrication rank %d: %s" % [rank, Crafting.RANK_NAMES[rank - 1]], 15, UiTheme.ACCENT)
+	var low := int(Crafting.RANK_XP[rank - 1])
+	_bar(body, 1.0 if top else float(xp - low) / float(int(Crafting.RANK_XP[rank]) - low), UiTheme.ACCENT)
+	_text(body, "Every finished job teaches you something, and harder recipes teach more.", 12, UiTheme.MUTED)
+	for need: int in Crafting.PERKS:
+		_text(body, "%s Rank %d: %s" % ["✓" if rank >= need else "·", need, Crafting.PERKS[need]], 12, UiTheme.OK if rank >= need else UiTheme.MUTED)
+	var supplies := false
+	for def_id in ["fuel_cell", "ration_pack"]:
+		var held: int = player.inventory.count_def(def_id)
+		if held <= 0:
+			continue
+		if not supplies:
+			_text(body, "Supplies", 13, UiTheme.ACCENT)
+			supplies = true
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var label := _text(row, "%s x%d. %s" % [Story.item_name(def_id), held, "Adds 25 fuel to your ship." if def_id == "fuel_cell" else "Restores 35 health."], 12, UiTheme.TEXT)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(_button("Use", func() -> void:
+			Journal.request_use.rpc_id(1, def_id)
+			panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)))
+	_text(body, "Blueprints", 13, UiTheme.ACCENT)
+	for id: String in Crafting.BLUEPRINTS:
+		var known: bool = state.blueprints.has(id)
+		_text(body, "%s %s%s" % ["✓" if known else "·", Crafting.BLUEPRINTS[id].title, "" if known else ". Source: %s" % Crafting.BLUEPRINTS[id].hint], 12, UiTheme.OK if known else UiTheme.MUTED)
+	_text(body, "Advanced recipes", 13, UiTheme.ACCENT)
+	for row: Dictionary in Crafting.RECIPES:
+		var why: String = Journal.recipe_block(state, str(row.id))
+		var parts := PackedStringArray()
+		for entry: Array in row["in"]:
+			parts.append("%d %s" % [int(entry[1]), Story.item_name(str(entry[0]))])
+		_text(body, "%s  (%s: %s)%s" % [Story.item_name(str(row.out[0])), str(row.station_type).capitalize(), ", ".join(parts), "" if why.is_empty() else "  " + why], 12, UiTheme.TEXT if why.is_empty() else UiTheme.MUTED)
+
+
+static func _text(parent: Node, text: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_label(label, size, color)
+	parent.add_child(label)
+	return label
+
+
+static func _button(text: String, pressed: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	UiTheme.apply_button(button)
+	button.pressed.connect(pressed)
+	return button
+
+
+static func _bar(parent: Node, share: float, color: Color) -> void:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 8)
+	bar.max_value = 1.0
+	bar.step = 0.001
+	bar.value = clampf(share, 0.0, 1.0)
+	UiTheme.apply_bar(bar, color)
+	parent.add_child(bar)

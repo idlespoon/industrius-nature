@@ -3,6 +3,7 @@ extends CanvasLayer
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
+const JournalPages = preload("res://scenes/quests/journal_pages.gd")
 
 signal craft_requested(recipe_id: String)
 signal class_requested(class_id: String)
@@ -82,7 +83,14 @@ func _ready() -> void:
 
 
 func bind_player(player: Node) -> void:
+	if not Journal.changed.is_connected(_on_journal):
+		Journal.changed.connect(_on_journal)
 	_player = player
+
+
+func _on_journal() -> void:
+	if visible and _page == "quests":
+		refresh()
 
 
 func _fit_window() -> void:
@@ -140,6 +148,9 @@ func refresh() -> void:
 
 
 func _build_quests() -> void:
+	if Journal.active and _player != null:
+		JournalPages.build(self, _body, _player)
+		return
 	if Session:
 		_tracker_autohide = bool(Session.quest_autohide)
 	var toggle := CheckButton.new()
@@ -324,6 +335,10 @@ func _recipe_card(recipe: Dictionary) -> Control:
 	button.disabled = not _can_craft(recipe) or not near
 	if not near:
 		button.text = "Need %s" % station.capitalize()
+	var why: String = Journal.recipe_block(Journal.mine, str(recipe.get("id", "")))
+	if not why.is_empty():
+		button.disabled = true
+		button.text = why
 	UiTheme.apply_button(button)
 	button.pressed.connect(func() -> void: craft_requested.emit(str(recipe.get("id", ""))))
 	row.add_child(button)

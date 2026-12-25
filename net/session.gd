@@ -500,6 +500,8 @@ static func _normalize_world_scene(value: String) -> String:
 			return "res://scenes/development/terrain_hill.tscn"
 		"outpost":
 			return "res://scenes/world/outpost.tscn"
+		"tidewater":
+			return "res://scenes/world/tidewater/tidewater.tscn"
 		"galaxy", "space":
 			return "res://scenes/world/galaxy.tscn"
 		"valley":

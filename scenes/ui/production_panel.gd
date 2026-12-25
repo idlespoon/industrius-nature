@@ -207,7 +207,7 @@ func _recipe_locked(recipe: Dictionary) -> bool:
 	var level := 1
 	if owner_player != null and owner_player.get("level") != null:
 		level = int(owner_player.get("level"))
-	return level < int(recipe.get("min_level", 1))
+	return level < int(recipe.get("min_level", 1)) or not Journal.recipe_block(Journal.mine, str(recipe.get("id", ""))).is_empty()
 
 
 func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: bool) -> Control:
@@ -247,6 +247,9 @@ func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: b
 		str(recipe.get("station_type", "")),
 		int(recipe.get("min_level", 1)),
 	]
+	var why: String = Journal.recipe_block(Journal.mine, recipe_id)
+	if not why.is_empty():
+		title.text += "\n" + why
 	UiTheme.apply_label(title, 12)
 	title.tooltip_text = "%s. %s" % [state_text, _ingredient_text(station, recipe)]
 	header.add_child(title)

@@ -3,10 +3,14 @@ extends Node
 ## Local construction preview. Placement requests go to the server; this node never consumes materials.
 
 const ConstructionRules = preload("res://game/construction_rules.gd")
+const Furnishings = preload("res://game/furnishings.gd")
+const FurnitureModels = preload("res://game/furniture_models.gd")
+const Galaxy = preload("res://game/galaxy.gd")
 
 var active := false
 var category_index := 0
 var piece_index := 0
+var finish := 0
 var yaw_deg := 0.0
 var _player: Node3D
 var _preview: MeshInstance3D
@@ -77,11 +81,28 @@ func cycle(step: int) -> void:
 func select_category(index: int) -> void:
 	if not active:
 		return
-	var cats: PackedStringArray = BuildingRegistry.categories()
+	var cats := categories()
 	if index < 0 or index >= cats.size():
 		return
 	category_index = index
 	piece_index = 0
+
+
+func step_category(step: int) -> void:
+	if active:
+		select_category(posmod(category_index + step, categories().size()))
+
+
+func cycle_finish() -> void:
+	if active:
+		finish = (finish + 1) % Furnishings.FINISHES.size()
+
+
+## A ship already has walls and floors, so only furniture and equipment are offered aboard.
+func categories() -> PackedStringArray:
+	if _player != null and _player.is_inside_tree() and Fleet and Fleet.active and Galaxy.ship_slot_at(_player.global_position) >= 0:
+		return PackedStringArray(Furnishings.CATEGORIES.filter(func(c: String) -> bool: return c != "outpost") + ["utility", "industrial"])
+	return BuildingRegistry.categories()
 
 
 func request_place() -> void:
@@ -96,9 +117,9 @@ func request_place() -> void:
 	var def_id := current_id()
 	var peer := _player.multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
-		Construction.request_place_local(int(_player.owner_peer_id), def_id, last_aim, yaw_deg, request_id)
+		Construction.request_place_local(int(_player.owner_peer_id), def_id, last_aim, yaw_deg, request_id, finish)
 		return
-	Construction.request_place.rpc_id(1, def_id, last_aim.x, last_aim.y, last_aim.z, yaw_deg, request_id)
+	Construction.request_place.rpc_id(1, def_id, last_aim.x, last_aim.y, last_aim.z, yaw_deg, request_id, finish)
 
 
 func current_id() -> String:
@@ -126,6 +147,8 @@ func _update_preview() -> void:
 	last_position = plan.position
 	var yaw := float(plan.yaw)
 	var problem := str(plan.problem)
+	if problem.is_empty() and str(def.get("role", "")) == "decor" and not Construction._is_supported(plan.position, def, float(plan.yaw)):
+		problem = Construction.support_text(def)
 	if problem.is_empty() and not _free_build() and not _has_materials(def):
 		problem = "Missing construction materials."
 	last_valid = problem.is_empty()
@@ -133,17 +156,19 @@ func _update_preview() -> void:
 	_preview.global_position = last_position
 	_preview.rotation_degrees.y = yaw
 	var size: Vector3 = def.get("size", Vector3.ONE)
-	_show_preview_model(def_id, size)
+	_show_preview_model(def, size)
 	_snap_mark.global_position = last_position + Vector3(0.0, size.y * 0.5 + 0.15, 0.0)
 	_snap_mark.visible = true
 	var costs := _cost_text(def)
 	var status := "Valid" if last_valid else problem
 	_set_icon(str(def.get("icon_id", "")))
-	_refresh_label("%s\nMaterials: %s\nPlacement: %s\nRotation: %d deg\n[1-6] Category   [Wheel] Cycle   [R] Rotate   [LMB] Place   [Esc] Exit" % [
-		str(def.get("display_name", def_id)),
-		costs,
-		status,
-		int(yaw),
+	var cats := categories()
+	var category := cats[clampi(category_index, 0, cats.size() - 1)]
+	var look := Furnishings.finish(finish)
+	_refresh_label("%s  (%d of %d)\n%s  %d/%d\nFinish: %s, tier %d\nMaterials: %s\nPlacement: %s\n[Q/E] Category   [Wheel] Piece   [F] Finish   [R] Rotate   [LMB] Place   [Esc] Exit" % [
+		str(Furnishings.LABELS.get(category, category)), clampi(category_index, 0, cats.size() - 1) + 1, cats.size(),
+		str(def.get("display_name", def_id)), piece_index + 1, _ids().size(),
+		look.name, look.tier, costs, status,
 	])
 
 
@@ -159,7 +184,17 @@ func _aim_point() -> Vector3:
 		query.collision_mask = 1
 		query.exclude = [_player.get_rid()]
 		var hit := space.intersect_ray(query)
+		if str(BuildingRegistry.get_def(current_id()).get("mount", "")) == "ceiling":
+			# Point at the floor or at the ceiling: the piece hangs above that spot.
+			var under: Vector3 = hit.position if not hit.is_empty() else to
+			if hit.is_empty() or hit.normal.y > -0.5:
+				under += (hit.normal as Vector3) * 0.3 if not hit.is_empty() else Vector3.ZERO
+				hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(under, under + Vector3.UP * 9.0, 1))
+			return hit.position if not hit.is_empty() else under
 		if not hit.is_empty():
+			var flat_normal := Vector2(hit.normal.x, hit.normal.z)
+			if flat_normal.length() > 0.7 and str(BuildingRegistry.get_def(current_id()).get("mount", "")) == "wall":
+				yaw_deg = fposmod(snappedf(rad_to_deg(atan2(flat_normal.x, flat_normal.y)), 15.0), 360.0)
 			return hit.position
 	var flat := -camera.global_transform.basis.z
 	flat.y = 0.0
@@ -169,7 +204,7 @@ func _aim_point() -> Vector3:
 
 
 func _ids() -> PackedStringArray:
-	var cats: PackedStringArray = BuildingRegistry.categories()
+	var cats := categories()
 	if cats.is_empty():
 		return PackedStringArray()
 	return BuildingRegistry.ids_in_category(cats[clampi(category_index, 0, cats.size() - 1)])
@@ -185,7 +220,7 @@ func _has_materials(def: Dictionary) -> bool:
 	var kit_id := str(def.get("kit_id", ""))
 	if not kit_id.is_empty() and _player.inventory.count_def(kit_id) > 0:
 		return true
-	for cost in def.get("costs", []):
+	for cost in Furnishings.costs(def, finish):
 		if _player.inventory.count_def(str(cost.get("def_id", ""))) < int(cost.get("qty", 0)):
 			return false
 	return true
@@ -197,7 +232,7 @@ func _cost_text(def: Dictionary) -> String:
 		var kit: ItemDef = Items.catalog().get_def(kit_id)
 		return "%s kit ready" % (kit.display_name if kit else kit_id)
 	var parts: PackedStringArray = []
-	for cost in def.get("costs", []):
+	for cost in Furnishings.costs(def, finish):
 		var def_id := str(cost.get("def_id", ""))
 		var need := int(cost.get("qty", 0))
 		var have := 0
@@ -231,8 +266,19 @@ func _build_preview() -> void:
 	add_child(_snap_mark)
 
 
-func _show_preview_model(def_id: String, size: Vector3) -> void:
+func _show_preview_model(def: Dictionary, size: Vector3) -> void:
 	var WorldModels = load("res://game/world_models.gd")
+	var def_id := str(def.get("id", ""))
+	if str(def.get("role", "")) == "decor":
+		# The real look in the chosen finish, with a tint that says whether it fits.
+		var piece: Node3D = FurnitureModels.show_piece(_preview, def)
+		FurnitureModels.paint(piece, finish)
+		for mesh: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+			mesh.material_overlay = _overlay()
+		return
+	var old := _preview.get_node_or_null("AssetModel")
+	if old != null and old.has_meta("piece"):
+		old.free()
 	var model: Node3D = WorldModels.show_fitted(_preview, WorldModels.piece_path(def_id), size, Vector3(0.0, -size.y * 0.5, 0.0), WorldModels.piece_yaw(def_id))
 	if model == null:
 		return
@@ -247,6 +293,11 @@ func _show_preview_model(def_id: String, size: Vector3) -> void:
 		mesh.material_override = mat
 
 
+func _overlay() -> StandardMaterial3D:
+	_material.albedo_color = Color(0.2, 0.85, 0.3, 0.22) if last_valid else Color(0.95, 0.15, 0.12, 0.5)
+	return _material
+
+
 func _build_hud() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 18
@@ -256,8 +307,8 @@ func _build_hud() -> void:
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
 	panel.offset_left = 12
-	panel.offset_right = 420
-	panel.offset_top = -176
+	panel.offset_right = 500
+	panel.offset_top = -196
 	panel.offset_bottom = -16
 	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	_layer.add_child(panel)

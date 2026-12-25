@@ -57,6 +57,9 @@ func apply_quest(quest: Dictionary) -> void:
 		_progress.text = "Complete  %d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
 	else:
 		_progress.text = "%d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	if quest.has("hint"):
+		_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_progress.text = str(quest.hint)
 	var shown := str(quest.get("objectives", []))
 	if shown == _shown:
 		return

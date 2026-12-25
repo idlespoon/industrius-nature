@@ -186,7 +186,7 @@ func snapshots() -> Array:
 func restore(saved: Array) -> void:
 	ships.clear()
 	for entry in saved:
-		if typeof(entry) != TYPE_DICTIONARY:
+		if typeof(entry) != TYPE_DICTIONARY or not typeof(entry.get("slot")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var slot := int(entry.get("slot", -1))
 		var system := str(entry.get("system", Galaxy.HOME_SYSTEM))
@@ -422,7 +422,7 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		if data.is_empty():
 			return {"problem": "There is nothing to build on here."}
 		var deck := Galaxy.ship_origin(slot)
-		if not Layout.in_bay(hull_spec(data), aim - deck, 0.3):
+		if not Layout.in_bay(hull_spec(data), aim - deck - Vector3(0, 0.1, 0), 0.5):
 			return {"base_y": deck.y - 0.25, "problem": "Build in the ship's bay."}
 		var pads := []
 		for cell in Layout.build_cells(hull_spec(data)):
@@ -435,7 +435,7 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		return {"problem": "There is nothing to build on here."}
 	if str(Galaxy.SITES[site].kind) == "station":
 		return {"problem": "Meridian security does not allow building here."}
-	if str(Galaxy.SITES[site].kind) != "planet" or world == null:
+	if str(Galaxy.SITES[site].kind) == "valley" or world == null:
 		return {}
 	# A base takes its height from its first foundation, so it stays level on rolling ground.
 	var best := 14.0
@@ -459,9 +459,11 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 		var size: Vector3 = def.get("size", Vector3.ONE)
 		if not str(def.get("role", "")) in ["decor", "storage", "station"]:
 			return "A ship already has walls and floors. Place furniture and equipment instead."
-		if data.is_empty() or not Layout.in_bay(hull_spec(data), at - Galaxy.ship_origin(slot)):
+		if data.is_empty() or not Layout.in_bay(hull_spec(data), at - Galaxy.ship_origin(slot), 0.4 if def.get("mount", "floor") == "wall" else 0.0):
 			return "Build in the ship's bay."
-		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT:
+		if bool(def.get("ground", false)):
+			return "That belongs on the ground."
+		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT + 0.05:
 			return "That is too tall for the bay."
 		return ""
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
@@ -484,6 +486,8 @@ func _take_seat(data: Dictionary, player: Node3D) -> void:
 		return
 	data.pilot = peer_id
 	player.set("held_by", "ship")
+	if player.has_node("Visual"):
+		player.get_node("Visual").rotation.y = 0.0
 	move_player(player, origin(data) + Layout.SEAT, 0.0)
 	_broadcast()
 
@@ -625,7 +629,7 @@ func _free_pad(site: String, slot: int) -> int:
 		var data: Dictionary = ships[other]
 		if other != slot and str(data.site) == site and str(data.mode) in [DOCKED, LANDING, LAUNCHING]:
 			taken[int(data.pad)] = true
-	for i in Galaxy.PADS_PER_SITE:
+	for i in Galaxy.pads(site):
 		if not taken.has(i):
 			return i
 	return -1
