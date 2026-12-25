@@ -82,7 +82,8 @@ func _process(delta: float) -> void:
 	if not _connected():
 		return
 	_age += delta
-	if not _asked_class and _age > 2.0 and not _scripted():
+	# Wait for the server's word, so that nobody who already has a class is asked again.
+	if not _asked_class and _age > 2.0 and player._kit.synced and not _scripted():
 		_asked_class = true
 		if player._kit.granted.is_empty():
 			panel.open("class")

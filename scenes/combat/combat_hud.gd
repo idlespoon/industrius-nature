@@ -130,7 +130,8 @@ func hit(crit: bool, dead: bool) -> void:
 
 func _process(delta: float) -> void:
 	var hud: CanvasLayer = player._hud
-	visible = hud != null and hud.visible and not bool(hud.get("_gather_overlay"))
+	var building: bool = player._build != null and bool(player._build.get("active"))
+	visible = hud != null and hud.visible and not building and player.held_by != "ship" and not bool(hud.get("_gather_overlay"))
 	var kit: Node = player._kit
 	_shield.visible = kit.max_shield > 0.0
 	_shield.max_value = maxf(1.0, kit.max_shield)

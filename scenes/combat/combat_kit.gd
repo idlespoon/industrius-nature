@@ -41,6 +41,8 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 var mastery := {}
 var power_ranks := {}
 var bonus_points := 0
+## True on the owner's side once the server has sent the first state.
+var synced := false
 var buffs := {}
 var aiming := false
 
@@ -288,6 +290,7 @@ func receive_state(state: Array) -> void:
 	buffs = state[5]
 	worn = state[6]
 	granted = state[7]
+	synced = true
 	mastery = state[9]
 	power_ranks = state[10]
 	bonus_points = state[11]
