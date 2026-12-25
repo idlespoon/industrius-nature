@@ -59,7 +59,8 @@ func open_dialogue(payload: Dictionary) -> void:
 	_page = 0
 	visible = true
 	_name.text = str(payload.get("name", "NPC"))
-	_style.text = str(payload.get("role", "Dialogue style: %s" % str(payload.get("style", "choices"))))
+	_style.text = str(payload.get("role", ""))
+	_style.visible = not _style.text.is_empty()
 	_refresh()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

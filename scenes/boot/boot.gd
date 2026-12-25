@@ -1,9 +1,14 @@
 extends Node
 
+const WarmUp = preload("res://game/warm_up.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+## What a server or client started from a command line uses when it names no world.
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
-## Packaged builds have no launcher to pick a world, so client and server both use this one.
-const LOOK_WIDTH := 360.0
-const PACKAGED_WORLD := "res://scenes/world/outpost.tscn"
+## The game itself: what the start menu and packaged builds play, on client and server alike.
+const GAME_WORLD := "res://scenes/world/galaxy.tscn"
+const FORM_WIDTH := 440.0
+const LOOK_WIDTH := 330.0
+const FRESH_SURE := "Give up my character"
 
 var _status: Label
 var _address: LineEdit
@@ -19,12 +24,18 @@ var _host: Button
 var _host_deadline := 0.0
 var _waiting := false
 var _columns: BoxContainer
+var _backdrop: ColorRect
+var _fresh: Button
+var _loading: ProgressBar
+## World being read from disk in the background, so that joining does not freeze the window.
+var _loading_path := ""
+var _loading_then_connect := false
 
 
 func _world_path() -> String:
 	if not Session.world_scene.is_empty():
 		return Session.world_scene
-	return PACKAGED_WORLD if OS.has_feature("template") else WORLD
+	return GAME_WORLD if OS.has_feature("template") or Session.mode == "menu" else WORLD
 
 
 func _ready() -> void:
@@ -36,6 +47,7 @@ func _ready() -> void:
 	if Session.mode == "server":
 		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
+	UiTheme.install()
 	# A lost game can end while it still holds the mouse.
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if Session.mode == "menu":
@@ -52,9 +64,36 @@ func _ready() -> void:
 	if Session.mode == "client":
 		_connect_once()
 	Session.restore_window()
+	AudioManager.set_scene_music("Title")
+
+
+## The server describes its world to a player as soon as they connect, so the world has to be read from
+## disk before that.
+func _load_world() -> void:
+	if _loading_path == _world_path():
+		return
+	_loading_path = _world_path()
+	WarmUp.start(_loading_path, Session.model_id, Session.hair_id)
+	# A running 3D picture makes the renderer redo its work after every file read, ten times the reading itself.
+	if _preview != null:
+		_preview.pause(true)
+	_loading.value = 0.0
+	_loading.visible = Session.mode == "menu"
 
 
 func _process(_delta: float) -> void:
+	var read := 1.0
+	if not _loading_path.is_empty():
+		read = WarmUp.step()
+		_loading.value = read
+	if _loading_then_connect and read >= 1.0:
+		_loading_then_connect = false
+		_status.text = "Boarding your ship..."
+		# Let the message reach the screen, because building the world takes a moment.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_connect_now()
+		return
 	if _host_deadline > 0.0:
 		_wait_for_host()
 		return
@@ -84,11 +123,15 @@ func _build_ui(show_form: bool) -> void:
 	root.name = "LoginRoot"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.16, 0.16, 0.17, 1)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(backdrop)
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0.01, 0.02, 0.04, 1)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if DisplayServer.get_name() != "headless":
+		var space := ShaderMaterial.new()
+		space.shader = load("res://scenes/boot/space_backdrop.gdshader")
+		_backdrop.material = space
+	root.add_child(_backdrop)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
@@ -98,144 +141,173 @@ func _build_ui(show_form: bool) -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	center.add_child(scroll)
 	_columns = BoxContainer.new()
-	_columns.add_theme_constant_override("separation", 24)
+	_columns.add_theme_constant_override("separation", 20)
+	_columns.alignment = BoxContainer.ALIGNMENT_CENTER
+	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_columns)
 	_fit_login_scroll(scroll)
 	call_deferred("_fit_login_scroll", scroll)
 	get_viewport().size_changed.connect(_fit_login_scroll.bind(scroll))
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(420, 0)
-	box.add_theme_constant_override("separation", 4)
+	box.custom_minimum_size = Vector2(FORM_WIDTH, 0)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_theme_constant_override("separation", 6)
 	_columns.add_child(box)
 	var title := Label.new()
-	title.text = "Industrius Nature"
+	title.text = "INDUSTRIUS NATURE"
+	UiTheme.apply_title(title, 32, Color.WHITE)
 	box.add_child(title)
-	var version := Label.new()
-	version.text = "Build %s" % BuildInfo.VERSION
-	box.add_child(version)
+	var tagline := Label.new()
+	tagline.text = "Your ship.  Your trade.  Five star systems."
+	UiTheme.apply_label(tagline, 14, UiTheme.CYAN)
+	box.add_child(tagline)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(420, 0)
-	_status.text = "Not connected." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
-	_status.add_theme_color_override("font_color", Color(0.95, 0.78, 0.36))
+	_status.custom_minimum_size = Vector2(FORM_WIDTH, 0)
+	_status.text = "Choose a name and press Play." if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
+	UiTheme.apply_label(_status, 14, UiTheme.ACCENT)
 	box.add_child(_status)
-	if show_form:
-		var hint := Label.new()
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.custom_minimum_size = Vector2(420, 0)
-		hint.text = "Pick a username, then play on this PC or enter a friend's address and press Connect. The 4-digit number is optional. Your characters are saved on this computer."
-		box.add_child(hint)
-		box.add_child(_label("Server address"))
-		_address = LineEdit.new()
-		_address.placeholder_text = "hostname or IP"
-		var cfg := ConfigFile.new()
-		if cfg.load(Session.settings_path()) == OK:
-			_address.text = str(cfg.get_value("client", "address", ""))
-		box.add_child(_address)
-		var port_name := HBoxContainer.new()
-		port_name.add_theme_constant_override("separation", 8)
-		box.add_child(port_name)
-		var port_col := VBoxContainer.new()
-		port_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		port_col.add_theme_constant_override("separation", 4)
-		port_name.add_child(port_col)
-		port_col.add_child(_label("Server port"))
-		_port = LineEdit.new()
-		_port.text = str(Session.port)
-		port_col.add_child(_port)
-		var name_col := VBoxContainer.new()
-		name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_col.add_theme_constant_override("separation", 4)
-		port_name.add_child(name_col)
-		name_col.add_child(_label("Username"))
-		_name = LineEdit.new()
-		var saved_identity := Session.split_public_name(Session.display_name)
-		_name.text = str(saved_identity.get("username", Session.display_name))
-		name_col.add_child(_name)
-		var tag_col := VBoxContainer.new()
-		tag_col.custom_minimum_size = Vector2(92, 0)
-		tag_col.add_theme_constant_override("separation", 4)
-		port_name.add_child(tag_col)
-		tag_col.add_child(_label("Number"))
-		_tag = LineEdit.new()
-		_tag.placeholder_text = "7447"
-		_tag.max_length = 4
-		_tag.text = Session.discriminator
-		if _tag.text.is_empty() and str(saved_identity.get("discriminator", "")).length() == 4:
-			_tag.text = str(saved_identity.get("discriminator", ""))
-		tag_col.add_child(_tag)
-		var side := VBoxContainer.new()
-		side.custom_minimum_size = Vector2(LOOK_WIDTH, 0)
-		side.add_theme_constant_override("separation", 4)
-		_columns.add_child(side)
-		var look := HBoxContainer.new()
-		look.add_theme_constant_override("separation", 8)
-		side.add_child(look)
-		var model_col := VBoxContainer.new()
-		model_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		model_col.add_theme_constant_override("separation", 4)
-		look.add_child(model_col)
-		model_col.add_child(_label("Character model"))
-		_model = OptionButton.new()
-		var catalog := load("res://game/character_catalog.gd")
-		for model_id in catalog.model_ids():
-			_model.add_item(str(catalog.MODEL_LABELS[model_id]))
-			_model.set_item_metadata(_model.item_count - 1, model_id)
-			if str(model_id) == catalog.sanitize_model(Session.model_id):
-				_model.select(_model.item_count - 1)
-		model_col.add_child(_model)
-		var skin_col := VBoxContainer.new()
-		skin_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		skin_col.add_theme_constant_override("separation", 4)
-		look.add_child(skin_col)
-		skin_col.add_child(_label("Skin tone"))
-		_skin = OptionButton.new()
-		for tone_id in catalog.TONES:
-			_skin.add_item(str(catalog.TONES[tone_id]))
-			_skin.set_item_metadata(_skin.item_count - 1, tone_id)
-			if str(tone_id) == catalog.sanitize_skin(Session.skin_id):
-				_skin.select(_skin.item_count - 1)
-		skin_col.add_child(_skin)
-		var hair_col := VBoxContainer.new()
-		hair_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hair_col.add_theme_constant_override("separation", 4)
-		look.add_child(hair_col)
-		hair_col.add_child(_label("Hair"))
-		_hair = OptionButton.new()
-		hair_col.add_child(_hair)
-		_model.item_selected.connect(func(_index: int) -> void: _refresh_hair_and_preview())
-		_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
-		_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
-		_refresh_hair_and_preview()
-		var preview_script := load("res://scenes/player/character_preview.gd")
-		_preview = preview_script.new()
-		_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_preview.custom_minimum_size.y = 260
-		side.add_child(_preview)
-		call_deferred("_refresh_preview")
-		_host = Button.new()
-		_host.text = "Play on this PC"
-		_host.tooltip_text = "Starts a game here and joins it. Friends can join at your address while you play."
-		_host.pressed.connect(_on_host_pressed)
-		box.add_child(_host)
-		_connect = Button.new()
-		_connect.text = "Connect to the address above"
-		_connect.pressed.connect(_on_connect_pressed)
-		_connect.disabled = false
-		box.add_child(_connect)
-		var actions := HBoxContainer.new()
-		actions.add_theme_constant_override("separation", 8)
-		box.add_child(actions)
-		var fresh := Button.new()
-		fresh.text = "New character"
-		fresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		fresh.pressed.connect(_on_new_character)
-		actions.add_child(fresh)
-		var quit := Button.new()
-		quit.text = "Quit"
-		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		quit.pressed.connect(func() -> void: get_tree().quit())
-		actions.add_child(quit)
+	_loading = ProgressBar.new()
+	_loading.custom_minimum_size = Vector2(FORM_WIDTH - 10.0, 8)
+	_loading.max_value = 1.0
+	_loading.visible = false
+	UiTheme.apply_bar(_loading, UiTheme.CYAN)
+	box.add_child(_loading)
+	if not show_form:
+		return
+	var saved_identity := Session.split_public_name(Session.display_name)
+	var you := _section(box, "PILOT")
+	var name_row := _row(you)
+	_name = _field(name_row, "Username", str(saved_identity.get("username", Session.display_name)), "2 to 24 letters")
+	_name.max_length = 24
+	_tag = _field(name_row, "Number (optional)", Session.discriminator, "7447", 128)
+	_tag.max_length = 4
+	if _tag.text.is_empty() and str(saved_identity.get("discriminator", "")).length() == 4:
+		_tag.text = str(saved_identity.get("discriminator", ""))
+	_host = Button.new()
+	_host.text = "PLAY"
+	_host.custom_minimum_size.y = 42
+	_host.tooltip_text = "Starts a game on this PC and joins it. Friends can join at your address while you play."
+	_host.pressed.connect(_on_host_pressed)
+	UiTheme.apply_primary(_host)
+	you.add_child(_host)
+	var friend := _section(box, "JOIN A FRIEND")
+	var where := _row(friend)
+	var cfg := ConfigFile.new()
+	var saved_address := str(cfg.get_value("client", "address", "")) if cfg.load(Session.settings_path()) == OK else ""
+	_address = _field(where, "Their address", saved_address, "hostname or IP")
+	_port = _field(where, "Port", str(Session.port), "7777", 84)
+	_connect = Button.new()
+	_connect.text = "Connect"
+	_connect.pressed.connect(_on_connect_pressed)
+	friend.add_child(_connect)
+	var actions := _row(box)
+	_fresh = Button.new()
+	_fresh.text = "New character"
+	_fresh.tooltip_text = "Your next game starts from the beginning. The old character can not be brought back."
+	_fresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fresh.pressed.connect(_on_new_character)
+	actions.add_child(_fresh)
+	var quit := Button.new()
+	quit.text = "Quit"
+	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quit.pressed.connect(func() -> void: get_tree().quit())
+	actions.add_child(quit)
+	var version := Label.new()
+	version.text = "Build %s" % BuildInfo.VERSION
+	UiTheme.apply_label(version, 11, UiTheme.MUTED)
+	box.add_child(version)
+	_columns.add_child(_appearance_panel())
+	call_deferred("_refresh_preview")
+
+
+func _appearance_panel() -> Control:
+	var holder := VBoxContainer.new()
+	holder.custom_minimum_size = Vector2(LOOK_WIDTH, 0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var side := _section(holder, "APPEARANCE")
+	var catalog := load("res://game/character_catalog.gd")
+	var preview_script := load("res://scenes/player/character_preview.gd")
+	_preview = preview_script.new()
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview.custom_minimum_size.y = 250
+	side.add_child(_preview)
+	var look := _row(side)
+	_model = _choice(look, "Body")
+	for model_id in catalog.model_ids():
+		_model.add_item(str(catalog.MODEL_LABELS[model_id]))
+		_model.set_item_metadata(_model.item_count - 1, model_id)
+		if str(model_id) == catalog.sanitize_model(Session.model_id):
+			_model.select(_model.item_count - 1)
+	var tone := _row(side)
+	_skin = _choice(tone, "Skin tone")
+	for tone_id in catalog.TONES:
+		_skin.add_item(str(catalog.TONES[tone_id]))
+		_skin.set_item_metadata(_skin.item_count - 1, tone_id)
+		if str(tone_id) == catalog.sanitize_skin(Session.skin_id):
+			_skin.select(_skin.item_count - 1)
+	_hair = _choice(tone, "Hair")
+	_model.item_selected.connect(func(_index: int) -> void: _refresh_hair_and_preview())
+	_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+	_refresh_hair_and_preview()
+	return holder
+
+
+## A titled plate. Returns the box to put things in.
+func _section(parent: Node, caption: String) -> VBoxContainer:
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.66))
+	parent.add_child(plate)
+	var inside := VBoxContainer.new()
+	inside.add_theme_constant_override("separation", 6)
+	plate.add_child(inside)
+	var label := Label.new()
+	label.text = caption
+	UiTheme.apply_title(label, 12, UiTheme.CYAN)
+	inside.add_child(label)
+	return inside
+
+
+func _row(parent: Node) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	return row
+
+
+## Room under a caption. A width of 0 takes the space that is left.
+func _cell(parent: Node, caption: String, width := 0.0) -> VBoxContainer:
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 2)
+	if width > 0.0:
+		cell.custom_minimum_size.x = width
+	else:
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(cell)
+	var label := Label.new()
+	label.text = caption
+	UiTheme.apply_label(label, 12, UiTheme.MUTED)
+	cell.add_child(label)
+	return cell
+
+
+func _field(parent: Node, caption: String, value: String, hint: String, width := 0.0) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = value
+	edit.placeholder_text = hint
+	UiTheme.apply_line_edit(edit)
+	_cell(parent, caption, width).add_child(edit)
+	return edit
+
+
+func _choice(parent: Node, caption: String) -> OptionButton:
+	var button := OptionButton.new()
+	button.clip_text = true
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_dropdown(button)
+	_cell(parent, caption).add_child(button)
+	return button
 
 
 func _fit_login_scroll(scroll: ScrollContainer) -> void:
@@ -244,26 +316,30 @@ func _fit_login_scroll(scroll: ScrollContainer) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if view.x < 64.0 or view.y < 64.0:
 		return
-	var wide := 420.0 + LOOK_WIDTH + 64.0
+	if _backdrop != null and _backdrop.material is ShaderMaterial:
+		(_backdrop.material as ShaderMaterial).set_shader_parameter("aspect", view.x / view.y)
+	var wide := FORM_WIDTH + LOOK_WIDTH + 48.0
 	_columns.vertical = view.x < wide
-	var width := minf(460.0 if _columns.get_child_count() < 2 or _columns.vertical else wide, maxf(320.0, view.x - 32.0))
-	var height := minf(view.y - 24.0, maxf(240.0, view.y - 24.0))
-	scroll.custom_minimum_size = Vector2(width, height)
+	var width := minf(FORM_WIDTH + 24.0 if _columns.get_child_count() < 2 or _columns.vertical else wide, maxf(320.0, view.x - 32.0))
+	_columns.custom_minimum_size.y = view.y - 28.0
+	scroll.custom_minimum_size = Vector2(width, maxf(240.0, view.y - 24.0))
 
 
-func _label(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	return label
-
-
+## Starting over can not be undone, so it takes two presses.
 func _on_new_character() -> void:
+	if _fresh.text != FRESH_SURE:
+		_fresh.text = FRESH_SURE
+		_status.text = "This gives up your saved character for good. Press again if you are sure."
+		await get_tree().create_timer(6.0).timeout
+		_fresh.text = "New character"
+		return
+	_fresh.text = "New character"
 	var address := _address.text.strip_edges()
 	Session.address = address if not address.is_empty() else Session.DEFAULT_ADDRESS
 	if Session.validate_port_text(_port.text).is_empty():
 		Session.port = int(_port.text.strip_edges())
 	Session.clear_local_identity()
-	_status.text = "The next game at %s starts with a new character." % Session.address
+	_status.text = "Your next game starts with a new character."
 
 
 func _on_host_pressed() -> void:
@@ -280,6 +356,7 @@ func _on_host_pressed() -> void:
 	if Session.start_hosted_server(_world_path()) != OK:
 		_on_failed("The game could not start its server.")
 		return
+	_load_world()
 	_host_deadline = Time.get_ticks_msec() / 1000.0 + Session.HOST_START_TIMEOUT_SEC
 
 
@@ -387,6 +464,12 @@ func _connect_once() -> void:
 		if not credential_problem.is_empty():
 			_on_failed(credential_problem)
 			return
+	_load_world()
+	_status.text = "Loading the galaxy..."
+	_loading_then_connect = true
+
+
+func _connect_now() -> void:
 	_waiting = true
 	var err := Session.start_client()
 	if err != OK:
@@ -399,9 +482,11 @@ func _connect_once() -> void:
 
 func _on_connected() -> void:
 	_waiting = false
-	if _status:
-		_status.text = "Connected. Joining..."
-	get_tree().call_deferred("change_scene_to_file", _world_path())
+	var world := WarmUp.world(_world_path())
+	if world != null:
+		get_tree().change_scene_to_packed.call_deferred(world)
+	else:
+		get_tree().change_scene_to_file.call_deferred(_world_path())
 
 
 func _refresh_hair_and_preview() -> void:
@@ -437,6 +522,12 @@ func _refresh_preview() -> void:
 
 func _on_failed(reason: String) -> void:
 	_waiting = false
+	_loading_then_connect = false
+	_loading_path = ""
+	if _preview != null:
+		_preview.pause(false)
+	if _loading:
+		_loading.visible = false
 	Session.last_fail_reason = reason
 	_set_busy(false)
 	if _status:
