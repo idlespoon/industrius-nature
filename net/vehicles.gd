@@ -39,6 +39,13 @@ var records := {}
 func _ready() -> void:
 	process_physics_priority = -10
 	multiplayer.peer_disconnected.connect(_on_peer_left)
+	Session.client_connected.connect(_ask_again)
+
+
+## The connection is opened again once the world has loaded.
+func _ask_again() -> void:
+	if is_instance_valid(_host):
+		request_vehicles.rpc_id(1)
 
 
 func all() -> Array[Node]:

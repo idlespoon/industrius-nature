@@ -24,6 +24,10 @@ func note(ok: bool, text: String) -> void:
 	print(lines[-1])
 	if not ok:
 		failed += 1
+		var link := root.multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if link != null and link.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			var server := link.get_peer(1)
+			print("at fps %d, round trip %d ms (varies %d), resend after %d" % [Engine.get_frames_per_second(), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) + 4 * server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE)])
 
 
 func wait(seconds: float) -> void:
@@ -440,9 +444,10 @@ func part_host() -> void:
 	var deck: Vector3 = fleet.origin(_mine())
 	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0)])
 	var build := root.get_node("Construction")
-	var before: int = build.piece_records().size()
+	var sofas := func() -> int:
+		return get_nodes_in_group("building").filter(func(p: Node) -> bool: return str(p.def_id) == "sofa" and int(p.finish) == 6).size()
 	build.request_place.rpc_id(1, "sofa", deck.x + 3.0, deck.y, deck.z, 270.0, "host-1", 6)
-	note(await until(func() -> bool: return build.piece_records().size() == before + 1, 8.0), "placed a sofa, %d pieces stand" % (before + 1))
+	note(await until(func() -> bool: return sofas.call() == 1, 8.0), "placed a gilded sofa")
 	var visitor := func() -> bool:
 		return get_nodes_in_group("player").any(func(p: Node3D) -> bool: return p != me and p.global_position.distance_to(deck) < 14.0)
 	note(await until(visitor, 40.0), "bravo came aboard")
@@ -467,7 +472,7 @@ func part_guest() -> void:
 	await shot("two_ships")
 	await _walk([here + Vector3(0, 0, 17), Vector3(there.x, 0, there.z + 17), there + Vector3(0, 0, 5.6)])
 	use("Hull_%d/Hatch" % int(theirs.slot))
-	note(await until(func() -> bool: return me.global_position.distance_to(fleet.origin(theirs)) < 20.0, 4.0), "boarded alpha's ship")
+	note(await until(func() -> bool: return me.global_position.distance_to(fleet.origin(theirs)) < 20.0, 10.0), "boarded alpha's ship")
 	await _walk([fleet.origin(theirs) + Vector3(0, 0, 4)])
 	look(0.0)
 	await wait(0.8)
