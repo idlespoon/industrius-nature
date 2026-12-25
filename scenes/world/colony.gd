@@ -49,6 +49,7 @@ static func dress(world: Node3D) -> void:
 			_repaint(child)
 	_alien_trees(world)
 	_sky_worlds(world)
+	_townspeople(world)
 	var skyline := Node3D.new()
 	skyline.name = "Skyline"
 	outpost.add_child(skyline)
@@ -161,21 +162,55 @@ static func _alien_trees(world: Node3D) -> void:
 
 ## Neighbours in the sky over the valley.
 static func _sky_worlds(world: Node3D) -> void:
-	for row: Array in [[ESS + "Prop_Planet_Ringed.gltf", Vector3(-300, 330, -560), 260.0], [ESS + "Prop_Planet_Icy.gltf", Vector3(330, 300, -480), 60.0]]:
-		if not ResourceLoader.exists(row[0]):
+	for row: Array in [
+		[Vector3(-250, 250, -600), 105.0, Color(0.72, 0.5, 0.36), Color(0.98, 0.88, 0.7), 1.0], [Vector3(330, 270, -520), 26.0, Color(0.5, 0.62, 0.75), Color(0.95, 0.97, 1.0), 0.0],
+	]:
+		var ball := MeshInstance3D.new()
+		ball.mesh = SphereMesh.new()
+		ball.mesh.radius = row[1]
+		ball.mesh.height = row[1] * 2.0
+		ball.position = row[0]
+		ball.rotation_degrees = Vector3(14, 0, 18)
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material := ShaderMaterial.new()
+		material.shader = load("res://scenes/world/day_planet.gdshader")
+		material.set_shader_parameter("low", row[2])
+		material.set_shader_parameter("high", row[3])
+		material.set_shader_parameter("bands", row[4])
+		ball.material_override = material
+		world.get_node("Outpost").add_child(ball)
+		if float(row[4]) > 0.0:
+			var ring := MeshInstance3D.new()
+			ring.mesh = TorusMesh.new()
+			ring.mesh.inner_radius = float(row[1]) * 1.35
+			ring.mesh.outer_radius = float(row[1]) * 1.95
+			ring.mesh.rings = 96
+			ring.scale.y = 0.004
+			ring.rotation_degrees.x = 10
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var dust := StandardMaterial3D.new()
+			dust.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			dust.albedo_color = Color(0.95, 0.88, 0.75, 0.4)
+			dust.disable_fog = true
+			ring.material_override = dust
+			ball.add_child(ring)
+
+
+## Townspeople in work clothes. Who they are and what they say does not change.
+static func _townspeople(world: Node3D) -> void:
+	var clothes := {"quartermaster": "F_SciFi", "banker": "M_Suit"}
+	var spare := ["M_Worker", "F_Worker", "M_Adventurer", "F_Soldier", "M_Punk"]
+	var index := 0
+	for someone in world.get_node("TownNpcs").get_children():
+		var file := "res://assets/scifi_runtime/worlds/people/%s.gltf" % str(clothes.get(str(someone.get("npc_id")), spare[index % spare.size()]))
+		index += 1
+		var holder := someone.get_node_or_null("Visual") as Node3D
+		if holder == null or not ResourceLoader.exists(file):
 			continue
-		var spot := Node3D.new()
-		spot.position = row[1]
-		spot.rotation_degrees = Vector3(18, 0, 14)
-		world.get_node("Outpost").add_child(spot)
-		var model: Node3D = Models.show_prop(spot, row[0], row[2])
-		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for i in mesh.mesh.get_surface_count():
-				var base := mesh.get_active_material(i) as BaseMaterial3D
-				if base != null:
-					var far := base.duplicate() as BaseMaterial3D
-					far.disable_fog = true
-					far.metallic = 0.0
-					far.roughness = 1.0
-					mesh.set_surface_override_material(i, far)
+		for old in holder.get_children():
+			holder.remove_child(old)
+			old.queue_free()
+		var body := Art.place(holder, file, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+		someone.set("_anim", null)
+		load("res://scenes/places/place.gd").animate(body, ["Idle", "Idle_Neutral"])
