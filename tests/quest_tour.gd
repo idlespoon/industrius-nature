@@ -182,11 +182,89 @@ func part_anomaly() -> void:
 	var far := way.length() - 16.0
 	for i in ceili(far / 25.0):
 		legs.append(me.global_position + way.normalized() * minf(far, (i + 1) * 25.0))
-	await _walk(legs)
+	await _hike(legs)
 	look(atan2(-way.x, -way.z))
 	await wait(0.5)
 	await shot("near")
-	await _walk([spot.at] if spot.kind == "hold" else [spot.lights[0], spot.lights[1]])
+	await _hike([spot.at] if spot.kind == "hold" else Array(spot.lights))
 	await wait(4.0)
 	await shot("inside")
 	note(float(journal.anomalies.here[site].charge) > 0.0, "being there moves it along, %.2f" % float(journal.anomalies.here[site].charge))
+	await _fight(site)
+
+
+## Hold the ground: shoot whatever comes until the anomaly is settled or time runs out.
+func _fight(site: String) -> void:
+	var purse: int = me.inventory.count_def("choir_fragment")
+	var xp_before: Array = [me.level, me.xp]
+	var most := 0
+	var fallen := {}
+	var pictures := 0
+	Input.action_press("hotbar_2")
+	await wait(0.1)
+	Input.action_release("hotbar_2")
+	var stop := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < stop and not bool(journal.anomalies.here[site].done) and me.is_alive():
+		var near := 45.0
+		var foe: Node3D = null
+		var count := 0
+		for enemy: Node3D in get_nodes_in_group("enemy"):
+			var gap := enemy.global_position.distance_to(me.global_position)
+			if gap > 60.0:
+				continue
+			if enemy.health.current <= 0.0:
+				fallen[enemy.get_instance_id()] = true
+				continue
+			count += 1
+			if gap < near:
+				near = gap
+				foe = enemy
+		most = maxi(most, count)
+		if foe != null:
+			var eye: Vector3 = root.get_camera_3d().global_position
+			var way := foe.global_position + Vector3.UP * 0.9 - eye
+			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			if pictures < 2 and near < 16.0:
+				pictures += 1
+				await wait(0.1)
+				await shot("fight_%d" % pictures)
+			Input.action_press("attack")
+			await wait(0.12)
+			Input.action_release("attack")
+		await wait(0.1)
+	var spot: Dictionary = journal.anomalies.here[site]
+	note(most > 0, "%d enemies came" % most)
+	note(not fallen.is_empty(), "%d fell" % fallen.size())
+	note(me.is_alive(), "still standing")
+	note(bool(spot.done), "the anomaly is calm, %.2f" % float(spot.charge))
+	await wait(1.0)
+	await shot("calm")
+	note(me.inventory.count_def("choir_fragment") > purse, "it left %d fragments" % (me.inventory.count_def("choir_fragment") - purse))
+	print("at xp ", xp_before, " to ", [me.level, me.xp])
+
+
+## Walks like a person: jumps when something low is in the way, and steps aside when that does not help.
+func _hike(goals: Array) -> bool:
+	for goal: Vector3 in goals:
+		var stop := Time.get_ticks_msec() + 25000
+		var last := me.global_position
+		var stuck := 0
+		var gap := 99.0
+		while gap > 0.8 and Time.get_ticks_msec() < stop:
+			var away := goal - me.global_position
+			away.y = 0
+			gap = away.length()
+			look(atan2(-away.x, -away.z) + (0.9 if stuck > 3 else 0.0))
+			Input.action_press("move_forward")
+			await wait(0.2)
+			stuck = stuck + 1 if me.global_position.distance_to(last) < 0.25 else maxi(0, stuck - 1)
+			last = me.global_position
+			if stuck > 0:
+				Input.action_press("jump")
+				await wait(0.1)
+				Input.action_release("jump")
+		Input.action_release("move_forward")
+		if gap > 0.8:
+			note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
+			return false
+	return true
