@@ -117,7 +117,7 @@ func _try_harvest(peer_id: int) -> bool:
 	durability = maxf(0.0, durability - def.hit_damage)
 	AudioHooks.play("item_pickup", global_position)
 	_sync_state()
-	var qty := randi_range(def.yield_min, def.yield_max)
+	var qty := randi_range(def.yield_min, def.yield_max) + Journal.harvest_bonus(player)
 	var granted := false
 	if player.has_method("server_grant_item"):
 		granted = player.server_grant_item(def.yield_def_id, qty)
@@ -125,6 +125,7 @@ func _try_harvest(peer_id: int) -> bool:
 		_spawn_drop(def.yield_def_id, qty)
 	if player.has_method("server_add_xp"):
 		player.server_add_xp(def.xp_reward)
+	Journal.note_harvest(player, def.yield_def_id, qty)
 	if durability <= 0.0:
 		_deplete(def)
 	_busy = false
@@ -164,10 +165,12 @@ func _spawn_model() -> void:
 	match resource_id:
 		"rock":
 			path = "res://art/world/rock_largeA.glb"
-		"iron_deposit", "copper_deposit":
+		"iron_deposit", "copper_deposit", "lunite_deposit", "cobalt_deposit", "cryo_deposit":
 			path = "res://art/world/rock_largeA.glb"
 		"scrap_pile":
 			path = "res://art/props/survival/barrel.glb"
+		"lumen_growth":
+			path = "res://assets/scifi_runtime/spacekit/env/Tree_Light_2.gltf" if ResourceLoader.exists("res://assets/scifi_runtime/spacekit/env/Tree_Light_2.gltf") else path
 		_:
 			path = "res://art/props/tree_default.glb" if ResourceLoader.exists("res://art/props/tree_default.glb") else path
 	var packed := load(path) as PackedScene
@@ -183,6 +186,8 @@ func _spawn_model() -> void:
 	model.name = "Model"
 	add_child(model)
 	PropColors.apply(model)
+	if resource_id in ["lunite_deposit", "cobalt_deposit", "cryo_deposit"]:
+		_tint_model(model)
 	var box: AABB = WorldModels.parent_aabb(model)
 	var target_height := 3.8
 	match resource_id:
@@ -190,11 +195,31 @@ func _spawn_model() -> void:
 			target_height = 1.15
 		"iron_deposit", "copper_deposit":
 			target_height = 0.95
+		"lunite_deposit", "cobalt_deposit", "cryo_deposit":
+			target_height = 1.3
+		"lumen_growth":
+			target_height = 2.4
 		"scrap_pile":
 			target_height = 1.2
 	if box.size.y > 0.001:
 		model.scale *= target_height / box.size.y
 	WorldModels.ground(model)
+
+
+## Rare ores shine a little in their own colour, so they can be told from plain rock.
+func _tint_model(model: Node3D) -> void:
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if def == null:
+		return
+	var look := StandardMaterial3D.new()
+	look.albedo_color = def.color
+	look.metallic = 0.5
+	look.roughness = 0.35
+	look.emission_enabled = true
+	look.emission = def.color
+	look.emission_energy_multiplier = 0.25
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = look
 
 
 func _reset_from_def() -> void:
