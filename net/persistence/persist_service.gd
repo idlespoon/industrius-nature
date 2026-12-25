@@ -384,6 +384,7 @@ func load_world_into_scene(scene_root: Node) -> void:
 		return
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
+	Vehicles.restore(state.get("vehicles", []))
 	# Storages
 	var storages: Dictionary = state.get("storages", {})
 	for node in scene_root.get_tree().get_nodes_in_group("storage_container"):
@@ -473,6 +474,7 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"world_items": world_items,
 		"buildings": buildings,
 		"settlement": settlement,
+		"vehicles": Vehicles.capture(),
 	}
 
 
@@ -608,6 +610,8 @@ func _active_world_id(scene_root: Node = null) -> String:
 		return "terrain_hill"
 	if path.contains("outpost"):
 		return "outpost"
+	if path.contains("tidewater"):
+		return "tidewater"
 	if path.contains("world/valley"):
 		return "valley"
 	if path.contains("facility"):
