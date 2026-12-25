@@ -1,0 +1,865 @@
+extends Node
+
+## Player starships. The server owns every ship and simulates its flight; clients send requests and
+## stick input, and draw what the server reports. Only active in the galaxy world.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const Layout = preload("res://game/ship_layout.gd")
+const SpaceCombat = preload("res://net/space_combat.gd")
+
+signal ships_changed
+## Short messages for the pilot display and sound: kind is "launch", "warp", "arrive", "land", "docked", "alert".
+signal ship_event(slot: int, kind: String, text: String)
+
+const CRUISE := 170.0
+const BOOST := 3.4
+const TURN := Vector3(1.15, 0.95, 1.9)
+const LAUNCH_SEC := 3.5
+const LAND_SEC := 4.0
+const WARP_SEC := 6.0
+const LAND_RANGE := 750.0
+const SYNC_SEC := 0.05
+const INPUT_TIMEOUT_MSEC := 700
+const DOCKED_FUEL_FLOOR := 45.0
+
+const DOCKED := "docked"
+const LAUNCHING := "launching"
+const FLYING := "flying"
+const WARPING := "warping"
+const LANDING := "landing"
+
+var active := false
+var world: Node3D
+var ships := {} # slot -> Dictionary
+var combat: Node
+var _next_name := 0
+var _sync_left := 0.0
+var _seen := {} # request keys
+
+
+func _ready() -> void:
+	combat = SpaceCombat.new()
+	combat.name = "Combat"
+	add_child(combat)
+	combat.setup(self)
+	set_physics_process(false)
+
+
+func start(galaxy_world: Node3D) -> void:
+	active = true
+	world = galaxy_world
+	ships.clear()
+	combat.reset()
+	set_physics_process(true)
+	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
+		multiplayer.peer_disconnected.connect(_on_peer_left)
+
+
+func stop() -> void:
+	active = false
+	world = null
+	ships.clear()
+	combat.reset()
+	set_physics_process(false)
+
+
+# --- lookups -----------------------------------------------------------------------------------
+
+func ship(slot: int) -> Dictionary:
+	return ships.get(slot, {})
+
+
+func ship_of(character_id: String) -> Dictionary:
+	for slot: int in ships:
+		if str(ships[slot].owner) == character_id:
+			return ships[slot]
+	return {}
+
+
+func ship_at(point: Vector3) -> Dictionary:
+	return ship(Galaxy.ship_slot_at(point)) if active else {}
+
+
+func piloted_by(peer_id: int) -> Dictionary:
+	for slot: int in ships:
+		if int(ships[slot].pilot) == peer_id:
+			return ships[slot]
+	return {}
+
+
+func origin(data: Dictionary) -> Vector3:
+	return Galaxy.ship_origin(int(data.slot))
+
+
+func in_space(data: Dictionary) -> bool:
+	return str(data.get("mode", DOCKED)) in [FLYING, WARPING, LAUNCHING, LANDING]
+
+
+func hull_spec(data: Dictionary) -> Dictionary:
+	return Galaxy.HULLS.get(str(data.get("hull_id", "wayfarer")), Galaxy.HULLS.wayfarer)
+
+
+func max_hp(data: Dictionary) -> float:
+	return float(hull_spec(data).hull) * (1.0 + 0.25 * upgrade(data, "plating"))
+
+
+func max_shield(data: Dictionary) -> float:
+	return float(hull_spec(data).shield) * (1.0 + 0.3 * upgrade(data, "shield"))
+
+
+func upgrade(data: Dictionary, id: String) -> int:
+	return int((data.get("upgrades", {}) as Dictionary).get(id, 0))
+
+
+func top_speed(data: Dictionary) -> float:
+	return CRUISE * float(hull_spec(data).speed) * (1.0 + 0.15 * upgrade(data, "engine"))
+
+
+## The nearest body with a landing site in reach, or "".
+func landable(data: Dictionary) -> String:
+	var bodies: Dictionary = Galaxy.SYSTEMS[str(data.system)].bodies
+	var best := ""
+	var best_d := LAND_RANGE
+	for id: String in bodies:
+		if str(bodies[id].get("site", "")).is_empty():
+			continue
+		var gap: float = (data.pos as Vector3).distance_to(bodies[id].at) - float(bodies[id].radius)
+		if gap < best_d:
+			best_d = gap
+			best = id
+	return best
+
+
+func blocks_input() -> bool:
+	return active and world != null and world.has_method("blocks_input") and bool(world.blocks_input())
+
+
+func handle_cancel() -> bool:
+	return active and world != null and world.has_method("handle_cancel") and bool(world.handle_cancel())
+
+
+# --- creating and saving -----------------------------------------------------------------------
+
+func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", site := Galaxy.HOME_SITE) -> Dictionary:
+	var slot := -1
+	for i in Galaxy.SHIP_SLOTS:
+		if not ships.has(i):
+			slot = i
+			break
+	if slot < 0:
+		return {}
+	var data := {
+		"slot": slot, "owner": owner_id, "name": ship_name, "hull_id": hull_id,
+		"system": str(Galaxy.SITES[site].system), "site": site, "pad": 0, "last_site": site,
+		"mode": DOCKED, "timer": 0.0, "target": "", "course": "",
+		"pos": Vector3.ZERO, "rot": Quaternion.IDENTITY, "speed": 0.0, "throttle": 0.0,
+		"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
+		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "upgrades": {},
+	}
+	data["hp"] = max_hp(data)
+	data["shield"] = max_shield(data)
+	ships[slot] = data
+	var pad := _free_pad(site, slot)
+	if pad >= 0:
+		data.pad = pad
+	else:
+		_put_in_orbit(data)
+	return data
+
+
+func snapshots() -> Array:
+	var out := []
+	for slot: int in ships:
+		var data: Dictionary = ships[slot]
+		var flying := str(data.mode) != DOCKED
+		var rot: Quaternion = data.rot
+		out.append({
+			"slot": slot, "owner": data.owner, "name": data.name, "hull_id": data.hull_id, "system": data.system,
+			"site": "" if flying else data.site, "pad": data.pad, "last_site": data.last_site,
+			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
+			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked,
+			"upgrades": (data.upgrades as Dictionary).duplicate(),
+		})
+	return out
+
+
+func restore(saved: Array) -> void:
+	ships.clear()
+	for entry in saved:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var slot := int(entry.get("slot", -1))
+		var system := str(entry.get("system", Galaxy.HOME_SYSTEM))
+		if slot < 0 or slot >= Galaxy.SHIP_SLOTS or ships.has(slot):
+			continue
+		if not Galaxy.SYSTEMS.has(system):
+			system = Galaxy.HOME_SYSTEM
+		var hull_id := str(entry.get("hull_id", "wayfarer"))
+		var site := str(entry.get("site", ""))
+		var last := str(entry.get("last_site", Galaxy.HOME_SITE))
+		var data := {
+			"slot": slot, "owner": str(entry.get("owner", "")), "name": str(entry.get("name", "Starship")),
+			"hull_id": hull_id if Galaxy.HULLS.has(hull_id) else "wayfarer", "system": system,
+			"site": site if Galaxy.SITES.has(site) else "", "pad": int(entry.get("pad", 0)),
+			"last_site": last if Galaxy.SITES.has(last) else Galaxy.HOME_SITE,
+			"mode": DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0,
+			"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
+			"pilot": 0, "fuel": clampf(float(entry.get("fuel", 100.0)), 0.0, 200.0), "locked": bool(entry.get("locked", false)),
+			"upgrades": (entry.get("upgrades", {}) as Dictionary).duplicate(),
+			"pos": _vector(entry.get("pos", [])), "rot": _quaternion(entry.get("rot", [])),
+		}
+		data["hp"] = clampf(float(entry.get("hp", 100.0)), 1.0, max_hp(data))
+		data["shield"] = clampf(float(entry.get("shield", 0.0)), 0.0, max_shield(data))
+		if str(data.site).is_empty():
+			data.mode = FLYING
+		ships[slot] = data
+	ships_changed.emit()
+
+
+func _vector(raw: Variant) -> Vector3:
+	return Vector3(float(raw[0]), float(raw[1]), float(raw[2])) if raw is Array and raw.size() == 3 else Vector3.ZERO
+
+
+func _quaternion(raw: Variant) -> Quaternion:
+	if raw is Array and raw.size() == 4:
+		var rot := Quaternion(float(raw[0]), float(raw[1]), float(raw[2]), float(raw[3]))
+		if rot.length() > 0.5:
+			return rot.normalized()
+	return Quaternion.IDENTITY
+
+
+## Called by the spawner once a character is in the world. New characters wake up aboard their own ship.
+func welcome(peer_id: int, has_save: bool) -> void:
+	if not active or not multiplayer.is_server():
+		return
+	var player := player_of(peer_id)
+	if player == null:
+		return
+	var cid := str(player.character_id)
+	var mine := ship_of(cid)
+	if mine.is_empty():
+		var label := str(player.display_name).get_slice("#", 0).strip_edges()
+		mine = create_ship(cid, "%s's Wayfarer" % (label if not label.is_empty() else "Nomad"))
+		Persist.mark_world_dirty()
+	_broadcast()
+	combat.sync_peer(peer_id)
+	if mine.is_empty():
+		tell(peer_id, "Every ship berth is taken.")
+		return
+	if not has_save:
+		board(player, mine)
+		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
+	else:
+		# A save inside a ship that no longer exists would drop the player through the sky.
+		var slot := Galaxy.ship_slot_at(player.global_position)
+		if slot >= 0 and not ships.has(slot):
+			board(player, mine)
+		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
+
+
+# --- moving people -----------------------------------------------------------------------------
+
+func player_of(peer_id: int) -> Node3D:
+	for node in get_tree().get_nodes_in_group("player"):
+		if int(node.get("owner_peer_id")) == peer_id:
+			return node
+	return null
+
+
+func board(player: Node3D, data: Dictionary) -> void:
+	move_player(player, origin(data) + Layout.spawn_point(hull_spec(data)), 0.0)
+
+
+func move_player(player: Node3D, to: Vector3, yaw: float) -> void:
+	player.global_position = to
+	player.set("velocity", Vector3.ZERO)
+	player.reset_physics_interpolation()
+	if player.has_method("_mark_persist_dirty"):
+		player._mark_persist_dirty()
+	var peer_id := int(player.owner_peer_id)
+	if _remote(peer_id):
+		_face.rpc_id(peer_id, to, yaw)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _face(to: Vector3, yaw: float) -> void:
+	var player := player_of(multiplayer.get_unique_id())
+	if player == null:
+		return
+	player.global_position = to
+	player.set("velocity", Vector3.ZERO)
+	player.set("_predicted", to)
+	if player.has_node("CameraRig"):
+		player.get_node("CameraRig").rotation.y = yaw
+
+
+func tell(peer_id: int, text: String) -> void:
+	var player := player_of(peer_id)
+	if player == null:
+		return
+	if _remote(peer_id):
+		player.client_build_message.rpc_id(peer_id, text)
+	else:
+		player.show_build_message(text)
+
+
+func _remote(peer_id: int) -> bool:
+	return peer_id > 1 and multiplayer.has_multiplayer_peer() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer) and multiplayer.get_peers().has(peer_id)
+
+
+# --- consoles ----------------------------------------------------------------------------------
+
+## Every fixed control in a ship or on its hull ends up here, on the server.
+func use_console(slot: int, action: String, peer_id: int) -> void:
+	var player := player_of(peer_id)
+	if player != null and slot < 0:
+		station_service(player, action)
+		return
+	var data := ship(slot)
+	if data.is_empty() or player == null:
+		return
+	match action:
+		"pilot":
+			_take_seat(data, player)
+		"airlock":
+			if str(data.mode) != DOCKED:
+				tell(peer_id, "The airlock is sealed while the ship is in flight.")
+				return
+			leave(player, data)
+		"hatch":
+			if bool(data.locked) and str(player.character_id) != str(data.owner):
+				tell(peer_id, "%s is locked." % data.name)
+				return
+			board_at_airlock(player, data)
+		"map":
+			if _remote(peer_id):
+				_open_map.rpc_id(peer_id, slot)
+		"repair":
+			_repair(data, player)
+		"lock":
+			if str(player.character_id) != str(data.owner):
+				tell(peer_id, "Only the owner can lock this ship.")
+				return
+			data.locked = not bool(data.locked)
+			tell(peer_id, "Hatch locked." if data.locked else "Hatch unlocked. Anyone may board.")
+			_broadcast()
+
+
+## Services on Meridian. They work on the player's own ship while it is docked there.
+func station_service(player: Node3D, action: String) -> void:
+	var peer_id := int(player.owner_peer_id)
+	var data := ship_of(str(player.character_id))
+	if data.is_empty() or str(data.mode) != DOCKED or str(data.site) != "meridian":
+		tell(peer_id, "Your ship must be docked at Meridian.")
+		return
+	if action == "refuel":
+		var need := ceili(Galaxy.MAX_FUEL - float(data.fuel))
+		var pay := mini(need, Economy.credits_of(peer_id))
+		if need <= 0 and float(data.hp) >= max_hp(data):
+			tell(peer_id, "Your ship is fuelled and in good repair.")
+			return
+		Economy.add_credits(peer_id, -pay)
+		data.fuel = float(data.fuel) + pay
+		data.hp = max_hp(data)
+		player._push_credits()
+		player._mark_persist_dirty()
+		Persist.mark_world_dirty()
+		tell(peer_id, "Hull repaired, %d fuel taken on for %d credits." % [pay, pay])
+		_broadcast()
+		return
+	if _remote(peer_id):
+		_open_service.rpc_id(peer_id, action)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _open_service(action: String) -> void:
+	if world != null and world.has_method("open_service"):
+		world.open_service(action)
+
+
+func board_at_airlock(player: Node3D, data: Dictionary) -> void:
+	move_player(player, origin(data) + Layout.airlock_point(hull_spec(data)), 0.0)
+
+
+func leave(player: Node3D, data: Dictionary) -> void:
+	if world == null or not world.has_method("pad_exit"):
+		return
+	var way: Dictionary = world.pad_exit(str(data.site), int(data.pad))
+	move_player(player, way.position, float(way.yaw))
+
+
+func _repair(data: Dictionary, player: Node3D) -> void:
+	var peer_id := int(player.owner_peer_id)
+	if float(data.hp) >= max_hp(data) - 0.5:
+		tell(peer_id, "Hull integrity is already full.")
+		return
+	if not player.inventory.consume_def("scrap_metal", 2):
+		tell(peer_id, "Hull patching needs 2 scrap metal.")
+		return
+	data.hp = minf(max_hp(data), float(data.hp) + 35.0)
+	player._push_inventory()
+	player._mark_persist_dirty()
+	Persist.mark_world_dirty()
+	tell(peer_id, "Hull patched to %d%%." % int(100.0 * float(data.hp) / max_hp(data)))
+	_broadcast()
+
+
+@rpc("authority", "reliable", "call_remote")
+func _open_map(slot: int) -> void:
+	if world != null and world.has_method("open_star_map"):
+		world.open_star_map(slot)
+
+
+# --- building ----------------------------------------------------------------------------------
+
+## The height to build at, and for a ship its deck as ready-made foundations.
+func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
+	var slot := Galaxy.ship_slot_at(aim)
+	if slot >= 0:
+		var data := ship(slot)
+		if data.is_empty():
+			return {"problem": "There is nothing to build on here."}
+		var deck := Galaxy.ship_origin(slot)
+		if not Layout.in_bay(hull_spec(data), aim - deck, 0.3):
+			return {"base_y": deck.y - 0.25, "problem": "Build in the ship's bay."}
+		var pads := []
+		for cell in Layout.build_cells(hull_spec(data)):
+			var at := deck + Vector3(cell.x, -0.125, cell.y)
+			if at.distance_to(aim) < 9.0:
+				pads.append({"entity_id": "", "def_id": "deck", "role": "foundation", "position": at, "yaw": 0, "size": Vector3(2, 0.25, 2)})
+		return {"base_y": deck.y - 0.25, "pads": pads}
+	var site := Galaxy.site_at(aim)
+	if site.is_empty():
+		return {"problem": "There is nothing to build on here."}
+	if str(Galaxy.SITES[site].kind) == "station":
+		return {"problem": "Meridian security does not allow building here."}
+	if str(Galaxy.SITES[site].kind) != "planet" or world == null:
+		return {}
+	# A base takes its height from its first foundation, so it stays level on rolling ground.
+	var best := 14.0
+	var base_y := INF
+	for piece: Dictionary in pieces:
+		if str(piece.role) == "foundation":
+			var d := Vector2(piece.position.x - aim.x, piece.position.z - aim.z).length()
+			if d < best:
+				best = d
+				base_y = piece.position.y - 0.125
+	if base_y == INF:
+		base_y = world.ground_height(site, aim.x, aim.z)
+	return {"base_y": base_y}
+
+
+## Keeps bays walkable and landing pads clear.
+func build_problem(def: Dictionary, at: Vector3) -> String:
+	var slot := Galaxy.ship_slot_at(at)
+	if slot >= 0:
+		var data := ship(slot)
+		var size: Vector3 = def.get("size", Vector3.ONE)
+		if not str(def.get("role", "")) in ["decor", "storage", "station"]:
+			return "A ship already has walls and floors. Place furniture and equipment instead."
+		if data.is_empty() or not Layout.in_bay(hull_spec(data), at - Galaxy.ship_origin(slot)):
+			return "Build in the ship's bay."
+		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT:
+			return "That is too tall for the bay."
+		return ""
+	if world != null and world.has_method("near_pad") and world.near_pad(at):
+		return "Keep the landing pads clear."
+	return ""
+
+
+# --- pilot -------------------------------------------------------------------------------------
+
+func _take_seat(data: Dictionary, player: Node3D) -> void:
+	var peer_id := int(player.owner_peer_id)
+	if int(data.pilot) == peer_id:
+		_leave_seat(data)
+		return
+	if int(data.pilot) > 0 and player_of(int(data.pilot)) != null:
+		tell(peer_id, "Someone is already in the pilot seat.")
+		return
+	if bool(data.locked) and str(player.character_id) != str(data.owner):
+		tell(peer_id, "The owner has locked the controls.")
+		return
+	data.pilot = peer_id
+	player.set("held_by", "ship")
+	move_player(player, origin(data) + Layout.SEAT, 0.0)
+	_broadcast()
+
+
+func _leave_seat(data: Dictionary) -> void:
+	var player := player_of(int(data.pilot))
+	data.pilot = 0
+	data.stick = Vector3.ZERO
+	data.firing = false
+	data.boost = false
+	if player != null:
+		player.set("held_by", "")
+		move_player(player, origin(data) + Layout.SEAT_EXIT, 0.0)
+	_broadcast()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_leave_seat() -> void:
+	if multiplayer.is_server():
+		var data := piloted_by(multiplayer.get_remote_sender_id())
+		if not data.is_empty():
+			_leave_seat(data)
+
+
+## stick is pitch, yaw, roll in -1..1.
+@rpc("any_peer", "unreliable_ordered", "call_remote")
+func pilot_input(stick: Vector3, throttle: float, boost: bool, firing: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	apply_pilot_input(multiplayer.get_remote_sender_id(), stick, throttle, boost, firing)
+
+
+func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: bool, firing: bool) -> void:
+	var data := piloted_by(peer_id)
+	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
+		return
+	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
+	data.input_msec = Time.get_ticks_msec()
+	data.boost = boost
+	data.firing = firing
+	if str(data.course).is_empty():
+		data.throttle = clampf(throttle, 0.0, 1.0)
+	elif stick.length() > 0.35:
+		data.course = ""
+		tell(peer_id, "Autopilot off.")
+		_broadcast()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_flight(order: String, target: String) -> void:
+	if not multiplayer.is_server():
+		return
+	flight_order(multiplayer.get_remote_sender_id(), order, target)
+
+
+## Orders from the pilot, or from a crew member at the star map.
+func flight_order(peer_id: int, order: String, target: String = "") -> String:
+	var player := player_of(peer_id)
+	if player == null:
+		return "missing"
+	var data := ship_at(player.global_position)
+	if data.is_empty():
+		return "missing"
+	if bool(data.locked) and str(player.character_id) != str(data.owner):
+		tell(peer_id, "The owner has locked the controls.")
+		return "locked"
+	var problem := _order(data, order, target)
+	if not problem.is_empty():
+		tell(peer_id, problem)
+		_event(data, "alert", problem)
+	else:
+		Persist.mark_world_dirty()
+		_broadcast()
+	return problem
+
+
+func _order(data: Dictionary, order: String, target: String) -> String:
+	var mode := str(data.mode)
+	match order:
+		"launch":
+			if mode != DOCKED:
+				return "The ship is already in flight."
+			data.last_site = data.site
+			_set_mode(data, LAUNCHING, LAUNCH_SEC)
+			_event(data, "launch", "Launching from %s" % Galaxy.SITES[str(data.site)].name)
+		"land":
+			if mode != FLYING:
+				return "The ship is not in open space."
+			var body_id := landable(data)
+			if body_id.is_empty():
+				return "Nothing to land on nearby. Fly closer to a planet or station."
+			var site := str(Galaxy.body(str(data.system), body_id).site)
+			var pad := _free_pad(site, int(data.slot))
+			if pad < 0:
+				return "Every landing pad at %s is taken." % Galaxy.SITES[site].name
+			data.site = site
+			data.pad = pad
+			data.course = ""
+			_set_mode(data, LANDING, LAND_SEC)
+			_event(data, "land", "Descending to %s" % Galaxy.SITES[site].name)
+		"course":
+			if mode != FLYING:
+				return "Launch before setting a course."
+			if Galaxy.body(str(data.system), target).is_empty():
+				return "That is not in this system."
+			data.course = target
+			_event(data, "course", "Autopilot set for %s" % Galaxy.body(str(data.system), target).name)
+		"stop":
+			data.course = ""
+			data.throttle = 0.0
+		"jump":
+			if mode == DOCKED:
+				return "Launch before you jump."
+			if mode != FLYING:
+				return "The jump drive is busy."
+			if not Galaxy.SYSTEMS.has(target) or target == str(data.system):
+				return "Choose another star system."
+			var cost := Galaxy.jump_cost(str(data.system), target)
+			if float(data.fuel) < cost:
+				return "That jump needs %d fuel. You have %d." % [int(cost), int(data.fuel)]
+			data.fuel = float(data.fuel) - cost
+			data.target = target
+			data.course = ""
+			_set_mode(data, WARPING, WARP_SEC)
+			_event(data, "warp", "Jumping to %s" % Galaxy.SYSTEMS[target].name)
+		_:
+			return "Unknown order."
+	return ""
+
+
+func _set_mode(data: Dictionary, mode: String, seconds := 0.0) -> void:
+	data.mode = mode
+	data.timer = seconds
+
+
+func _free_pad(site: String, slot: int) -> int:
+	var taken := {}
+	for other: int in ships:
+		var data: Dictionary = ships[other]
+		if other != slot and str(data.site) == site and str(data.mode) in [DOCKED, LANDING, LAUNCHING]:
+			taken[int(data.pad)] = true
+	for i in Galaxy.PADS_PER_SITE:
+		if not taken.has(i):
+			return i
+	return -1
+
+
+func _put_in_orbit(data: Dictionary) -> void:
+	var site: Dictionary = Galaxy.SITES.get(str(data.site), Galaxy.SITES[str(data.last_site)])
+	data.system = str(site.system)
+	data.pos = Galaxy.orbit_point(str(site.system), str(site.body), int(data.slot))
+	var to_body: Vector3 = Galaxy.body(str(site.system), str(site.body)).at - (data.pos as Vector3)
+	# Leaves with the planet behind and below.
+	data.rot = Quaternion(Basis.looking_at(-to_body.normalized() + Vector3(0, 0.15, 0), Vector3.UP))
+	data.site = ""
+	data.speed = 60.0
+	data.throttle = 0.25
+	data.mode = FLYING
+
+
+# --- simulation --------------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if not active or not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+		return
+	for slot: int in ships:
+		step_ship(ships[slot], delta)
+	combat.step(delta)
+	_sync_left -= delta
+	if _sync_left <= 0.0:
+		_sync_left = SYNC_SEC
+		_send_motion()
+
+
+func step_ship(data: Dictionary, delta: float) -> void:
+	match str(data.mode):
+		DOCKED:
+			data.speed = 0.0
+			if float(data.fuel) < DOCKED_FUEL_FLOOR:
+				data.fuel = minf(DOCKED_FUEL_FLOOR, float(data.fuel) + delta * 0.5)
+			data.shield = minf(max_shield(data), float(data.shield) + delta * 12.0)
+			return
+		LAUNCHING:
+			data.timer = float(data.timer) - delta
+			if float(data.timer) <= 0.0:
+				_put_in_orbit(data)
+				_event(data, "arrive", "In orbit. Helm is yours.")
+				_broadcast()
+			return
+		LANDING:
+			data.timer = float(data.timer) - delta
+			data.speed = move_toward(float(data.speed), 40.0, delta * 80.0)
+			if float(data.timer) <= 0.0:
+				data.mode = DOCKED
+				data.last_site = data.site
+				data.speed = 0.0
+				data.throttle = 0.0
+				_event(data, "docked", "Docked at %s" % Galaxy.SITES[str(data.site)].name)
+				Persist.mark_world_dirty()
+				_broadcast()
+			return
+		WARPING:
+			data.timer = float(data.timer) - delta
+			if float(data.timer) <= 0.0:
+				data.system = data.target
+				data.target = ""
+				data.pos = Galaxy.arrival_point(str(data.system), int(data.slot))
+				data.rot = Quaternion.IDENTITY
+				data.speed = 90.0
+				data.throttle = 0.4
+				data.mode = FLYING
+				_event(data, "arrive", "Arrived in %s" % Galaxy.SYSTEMS[str(data.system)].name)
+				Persist.mark_world_dirty()
+				_broadcast()
+			return
+	_fly(data, delta)
+	data.shield = minf(max_shield(data), float(data.shield) + delta * 2.5)
+
+
+func _fly(data: Dictionary, delta: float) -> void:
+	var stick: Vector3 = data.stick
+	if Time.get_ticks_msec() - int(data.input_msec) > INPUT_TIMEOUT_MSEC:
+		stick = Vector3.ZERO
+		data.boost = false
+		data.firing = false
+	var rot: Quaternion = data.rot
+	var goal := top_speed(data) * float(data.throttle)
+	if not str(data.course).is_empty():
+		var target := Galaxy.orbit_point(str(data.system), str(data.course), int(data.slot))
+		var way := target - (data.pos as Vector3)
+		if way.length() < 60.0:
+			var there := str(Galaxy.body(str(data.system), str(data.course)).name)
+			data.course = ""
+			data.throttle = 0.0
+			goal = 0.0
+			_event(data, "arrive", "Holding at %s" % there)
+			_broadcast()
+		else:
+			var wanted := Quaternion(Basis.looking_at(way.normalized(), Vector3.UP if absf(way.normalized().y) < 0.95 else Vector3.RIGHT))
+			var angle := rot.angle_to(wanted)
+			if angle > 0.001:
+				rot = rot.slerp(wanted, minf(1.0, 0.9 * delta / angle))
+			goal = clampf(way.length() * 0.7, 40.0, top_speed(data) * BOOST) if angle < 0.4 else top_speed(data) * 0.3
+			stick = Vector3.ZERO
+	elif bool(data.boost) and float(data.throttle) > 0.05:
+		goal = top_speed(data) * BOOST
+	data.spin = (data.spin as Vector3).lerp(stick * TURN, 1.0 - exp(-7.0 * delta))
+	var spin: Vector3 = data.spin
+	rot = (rot * Quaternion(Vector3.RIGHT, spin.x * delta) * Quaternion(Vector3.UP, spin.y * delta) * Quaternion(Vector3.BACK, spin.z * delta)).normalized()
+	data.rot = rot
+	data.speed = move_toward(float(data.speed), goal, delta * (260.0 if goal > float(data.speed) else 380.0))
+	var pos: Vector3 = (data.pos as Vector3) + rot * Vector3.FORWARD * float(data.speed) * delta
+	data.pos = _keep_clear(data, pos)
+
+
+## Pushes the ship out of planets and turns it back at the edge of a system.
+func _keep_clear(data: Dictionary, pos: Vector3) -> Vector3:
+	var bodies: Dictionary = Galaxy.SYSTEMS[str(data.system)].bodies
+	for id: String in bodies:
+		if str(bodies[id].kind) == "belt":
+			continue
+		var at: Vector3 = bodies[id].at
+		var floor_r := float(bodies[id].radius) + 40.0
+		var gap := pos - at
+		if gap.length() < floor_r:
+			pos = at + (gap.normalized() if gap.length() > 0.01 else Vector3.UP) * floor_r
+			data.speed = minf(float(data.speed), 80.0)
+	return pos.limit_length(16000.0)
+
+
+## Damage from weapons and collisions. Ships are never lost: a wreck is towed back to its last port.
+func damage_ship(data: Dictionary, amount: float) -> void:
+	if str(data.mode) != FLYING:
+		return
+	var through := maxf(0.0, amount - float(data.shield))
+	data.shield = maxf(0.0, float(data.shield) - amount)
+	data.hp = float(data.hp) - through
+	if float(data.hp) > 0.0:
+		return
+	data.hp = max_hp(data) * 0.35
+	data.site = data.last_site
+	data.system = str(Galaxy.SITES[str(data.site)].system)
+	data.course = ""
+	data.speed = 0.0
+	data.throttle = 0.0
+	var pad := _free_pad(str(data.site), int(data.slot))
+	if pad >= 0:
+		data.pad = pad
+		data.mode = DOCKED
+	else:
+		_put_in_orbit(data)
+	_event(data, "wreck", "Hull failure. Rescue tugs towed you to %s." % Galaxy.SITES[str(data.last_site)].name)
+	Persist.mark_world_dirty()
+	_broadcast()
+
+
+# --- telling clients ---------------------------------------------------------------------------
+
+func _event(data: Dictionary, kind: String, text: String) -> void:
+	ship_event.emit(int(data.slot), kind, text)
+	if _online():
+		_receive_event.rpc(int(data.slot), kind, text)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_event(slot: int, kind: String, text: String) -> void:
+	ship_event.emit(slot, kind, text)
+
+
+func _online() -> bool:
+	return active and multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
+
+
+func broadcast() -> void:
+	_broadcast()
+
+
+func _broadcast() -> void:
+	ships_changed.emit()
+	if _online():
+		_receive_ships.rpc(ships.values())
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_ships(list: Array) -> void:
+	if not active:
+		return
+	var seen := {}
+	for entry: Dictionary in list:
+		var slot := int(entry.slot)
+		seen[slot] = true
+		if ships.has(slot):
+			ships[slot].merge(entry, true)
+		else:
+			ships[slot] = entry
+	for slot: int in ships.keys():
+		if not seen.has(slot):
+			ships.erase(slot)
+	ships_changed.emit()
+
+
+func _send_motion() -> void:
+	if not _online():
+		return
+	var packed := []
+	for slot: int in ships:
+		var data: Dictionary = ships[slot]
+		if str(data.mode) == DOCKED:
+			continue
+		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer])
+	if not packed.is_empty():
+		_receive_motion.rpc(packed)
+
+
+@rpc("authority", "unreliable_ordered", "call_remote")
+func _receive_motion(packed: Array) -> void:
+	for row: Array in packed:
+		if not ships.has(int(row[0])):
+			continue
+		var data: Dictionary = ships[int(row[0])]
+		data.pos = row[1]
+		data.rot = row[2]
+		data.speed = row[3]
+		data.throttle = row[4]
+		data.hp = row[5]
+		data.shield = row[6]
+		data.fuel = row[7]
+		data.timer = row[8]
+
+
+func _on_peer_left(peer_id: int) -> void:
+	if not active or not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+		return
+	var data := piloted_by(peer_id)
+	if data.is_empty():
+		return
+	data.pilot = 0
+	data.stick = Vector3.ZERO
+	data.throttle = 0.0
+	data.firing = false
+	_broadcast()

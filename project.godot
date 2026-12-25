@@ -37,6 +37,7 @@ CraftRegistry="*res://game/craft_registry.gd"
 QuestRegistry="*res://game/quest_registry.gd"
 ClassRegistry="*res://game/class_registry.gd"
 Social="*res://net/social.gd"
+Fleet="*res://net/fleet.gd"
 
 [display]
 

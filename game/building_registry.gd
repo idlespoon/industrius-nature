@@ -4,7 +4,8 @@ extends Node
 
 const GRID := 2.0
 const PLACE_RANGE := 6.0
-const STRUCTURE_LIMIT := 128
+const STRUCTURE_LIMIT := 2000
+const OWNER_LIMIT := 400
 const REFUND_RATIO := 0.5
 
 var _defs := {}

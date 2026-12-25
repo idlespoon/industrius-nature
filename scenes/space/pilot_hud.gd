@@ -1,0 +1,168 @@
+extends Control
+
+## The helm display: speed, hull, targets and messages, drawn over the view from the cockpit.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const CYAN := Color(0.45, 0.9, 1.0)
+const DIM := Color(0.45, 0.9, 1.0, 0.35)
+const WARN := Color(1.0, 0.55, 0.25)
+const BAD := Color(1.0, 0.3, 0.25)
+const GOOD := Color(0.4, 1.0, 0.7)
+
+var view: Node3D
+var _message := ""
+var _message_left := 0.0
+var _message_bad := false
+var _flash := 0.0
+var _font: Font
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_font = ThemeDB.fallback_font
+
+
+func say(text: String, bad := false) -> void:
+	_message = text
+	_message_bad = bad
+	_message_left = 4.0
+
+
+func flash() -> void:
+	_flash = 1.0
+
+
+func _process(delta: float) -> void:
+	_message_left = maxf(0.0, _message_left - delta)
+	_flash = maxf(0.0, _flash - delta * 3.0)
+	if visible:
+		queue_redraw()
+
+
+func _text(at: Vector2, text: String, color: Color, size := 13, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	draw_string_outline(_font, at, text, align, width, size, 4, Color(0, 0.04, 0.08, 0.75 * color.a))
+	draw_string(_font, at, text, align, width, size, color)
+
+
+func _center(at: Vector2, text: String, color: Color, size := 13) -> void:
+	_text(at - Vector2(300, 0), text, color, size, HORIZONTAL_ALIGNMENT_CENTER, 600)
+
+
+func _bar(at: Vector2, wide: float, part: float, color: Color, label: String, value: String) -> void:
+	_text(at - Vector2(0, 5), label, Color(color, 0.85), 11)
+	_text(at - Vector2(0, 5), value, color, 11, HORIZONTAL_ALIGNMENT_RIGHT, wide)
+	draw_rect(Rect2(at, Vector2(wide, 7)), Color(0, 0.05, 0.1, 0.6))
+	var ticks := 20
+	for i in ticks:
+		if float(i) / ticks < part:
+			draw_rect(Rect2(at + Vector2(i * wide / ticks, 1), Vector2(wide / ticks - 2.0, 5)), color)
+
+
+func _draw() -> void:
+	var data: Dictionary = view.ship()
+	if data.is_empty():
+		return
+	var area := size
+	var mid := area * 0.5
+	var mode := str(data.mode)
+	if _flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, area), Color(1.0, 0.25, 0.1, _flash * 0.16))
+	# Left: engines. Right: ship condition.
+	var low := area.y - 34.0
+	for x in [10.0, area.x - 228.0]:
+		draw_rect(Rect2(x, low - 96, 218, 118), Color(0.0, 0.03, 0.06, 0.72))
+		draw_line(Vector2(x, low - 96), Vector2(x + 218, low - 96), DIM, 1.5)
+	var throttle := float(data.throttle)
+	_bar(Vector2(24, low - 34), 190, throttle, CYAN, "THROTTLE", "%d%%" % int(throttle * 100))
+	_bar(Vector2(24, low), 190, float(data.fuel) / Galaxy.MAX_FUEL, WARN if float(data.fuel) < 25.0 else CYAN, "JUMP FUEL", "%d" % int(data.fuel))
+	_text(Vector2(24, low - 62), "%d" % int(data.speed), CYAN, 30)
+	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if float(data.speed) > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
+	var hull: float = float(data.hp) / Fleet.max_hp(data)
+	var right := area.x - 214.0
+	_bar(Vector2(right, low - 34), 190, float(data.shield) / maxf(1.0, Fleet.max_shield(data)), Color(0.45, 0.7, 1.0), "SHIELD", "%d" % int(data.shield))
+	_bar(Vector2(right, low), 190, hull, BAD if hull < 0.35 else GOOD, "HULL", "%d%%" % int(hull * 100))
+	_text(Vector2(right, low - 62), "%s   %s" % [str(data.name), str(Galaxy.SYSTEMS[str(data.system)].name).to_upper()], CYAN, 12, HORIZONTAL_ALIGNMENT_RIGHT, 190)
+	if _message_left > 0.0:
+		_center(Vector2(mid.x, 74), _message, Color(BAD if _message_bad else CYAN, minf(1.0, _message_left)), 18)
+	match mode:
+		Fleet.DOCKED:
+			_center(Vector2(mid.x, area.y - 92), "DOCKED AT %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
+			_keys([["Space", "Launch"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+			return
+		Fleet.LAUNCHING, Fleet.LANDING, Fleet.WARPING:
+			_center(Vector2(mid.x, area.y - 92), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
+			return
+	_draw_targets(data, area)
+	# Steering: ring, and a line showing how hard the ship is turning.
+	draw_arc(mid, 34.0, 0, TAU, 48, DIM, 1.2, true)
+	draw_arc(mid, 3.0, 0, TAU, 16, CYAN, 1.6, true)
+	var stick: Vector2 = view.stick() * 90.0
+	if stick.length() > 4.0:
+		draw_line(mid + stick.normalized() * 6.0, mid + stick, DIM, 1.4, true)
+		draw_circle(mid + stick, 4.0, CYAN)
+	var near: String = Fleet.landable(data)
+	if not near.is_empty():
+		_center(Vector2(mid.x, area.y - 92), "[L]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
+	elif not str(data.course).is_empty():
+		_center(Vector2(mid.x, area.y - 92), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
+	_keys([["Mouse", "Steer"], ["W S", "Throttle"], ["A D", "Roll"], ["Shift", "Boost"], ["Click", "Fire"], ["Space", "Stop"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+
+
+func _keys(list: Array) -> void:
+	var parts := PackedStringArray()
+	for pair: Array in list:
+		parts.append("[%s] %s" % pair)
+	_center(Vector2(size.x * 0.5, size.y - 14), "   ".join(parts), Color(CYAN, 0.6), 11)
+
+
+func _draw_targets(data: Dictionary, area: Vector2) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var system := str(data.system)
+	var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
+	for id: String in bodies:
+		var spot := _spot(camera, bodies[id].at)
+		if not spot.seen:
+			continue
+		var at: Vector2 = spot.at
+		var gap := maxf(0.0, float(spot.far) - float(bodies[id].radius))
+		var lands := not str(bodies[id].get("site", "")).is_empty()
+		var color := GOOD if lands else Color(0.75, 0.85, 0.95, 0.8)
+		var r := 7.0
+		draw_polyline([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)], color, 1.5, true)
+		_center(at + Vector2(0, -26), str(bodies[id].name), color, 13)
+		_center(at + Vector2(0, -13), "%s%s" % [_far(gap), "  landing site" if lands else ("  asteroids" if str(bodies[id].kind) == "belt" else "")], Color(color, 0.65), 11)
+	for id: int in Fleet.combat.raiders:
+		var raider: Dictionary = Fleet.combat.raiders[id]
+		if str(raider.system) != system:
+			continue
+		var spot := _spot(camera, raider.pos)
+		if not spot.seen or float(spot.far) > 3500.0:
+			continue
+		var at: Vector2 = spot.at
+		var r := clampf(9000.0 / maxf(1.0, float(spot.far)), 10.0, 40.0)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			draw_line(at + corner * r, at + corner * r - Vector2(corner.x * 7, 0), BAD, 1.6)
+			draw_line(at + corner * r, at + corner * r - Vector2(0, corner.y * 7), BAD, 1.6)
+		_center(at + Vector2(0, -r - 6), "RAIDER  %s" % _far(float(spot.far)), BAD, 11)
+		draw_rect(Rect2(at + Vector2(-16, r + 5), Vector2(32.0 * clampf(float(raider.hp) / float(raider.max_hp), 0.0, 1.0), 3)), BAD)
+	for other: int in Fleet.ships:
+		var mate: Dictionary = Fleet.ships[other]
+		if other == int(data.slot) or str(mate.system) != system or str(mate.mode) != Fleet.FLYING:
+			continue
+		var spot := _spot(camera, mate.pos)
+		if spot.seen:
+			draw_arc(spot.at, 12.0, 0, TAU, 24, CYAN, 1.4, true)
+			_center(spot.at + Vector2(0, -18), "%s  %s" % [mate.name, _far(float(spot.far))], CYAN, 12)
+
+
+static func _far(metres: float) -> String:
+	return "%.1f km" % (metres / 1000.0) if metres >= 1000.0 else "%d m" % int(metres)
+
+
+func _spot(camera: Camera3D, at: Vector3) -> Dictionary:
+	var away: Vector3 = view.rot.inverse() * (at - view.pos)
+	var point: Vector3 = view._eye() + away.normalized() * 500.0
+	return {"seen": not camera.is_position_behind(point), "at": camera.unproject_position(point), "far": away.length()}

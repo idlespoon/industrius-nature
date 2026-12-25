@@ -45,3 +45,6 @@ assets/ui/icons/**/*.import
 !assets/ui/icons/general/fallback.png
 !assets/ui/icons/general/fallback.png.import
 
+
+# New sci-fi packs (Quaternius, Kenney sounds, music). Local only.
+assets/scifi_runtime/

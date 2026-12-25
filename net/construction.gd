@@ -24,6 +24,49 @@ func piece_records() -> Array:
 	return out
 
 
+## Where a piece would go and what stops it, worked out the same way by the preview and the server.
+func plan_place(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dictionary:
+	var all := piece_records()
+	var pieces: Array = ConstructionRules.near(all, aim)
+	var zone := _zone(aim, pieces)
+	pieces.append_array(zone.get("pads", []))
+	var base_y := float(zone.get("base_y", 0.0))
+	var pose: Dictionary = ConstructionRules.snap_pose(def, aim, yaw_deg, pieces, base_y)
+	var problem := str(zone.get("problem", ""))
+	if problem.is_empty() and all.size() >= BuildingRegistry.STRUCTURE_LIMIT:
+		problem = "The structure limit has been reached."
+	if problem.is_empty():
+		problem = ConstructionRules.validate(def, pose.position, float(pose.yaw), pieces, from, base_y)
+	if problem.is_empty() and Fleet and Fleet.active:
+		problem = Fleet.build_problem(def, pose.position)
+	return {"position": pose.position, "yaw": pose.yaw, "problem": problem}
+
+
+## Ground height, and in a ship the deck squares that act as foundations.
+func _zone(aim: Vector3, pieces: Array) -> Dictionary:
+	if Fleet and Fleet.active:
+		return Fleet.build_zone(aim, pieces)
+	return {}
+
+
+func owned_count(character_id: String) -> int:
+	var total := 0
+	for node in get_tree().get_nodes_in_group("building"):
+		if str(node.get("owner_character_id")) == character_id:
+			total += 1
+	return total
+
+
+func _is_supported(position: Vector3, def: Dictionary) -> bool:
+	var host := _host() as Node3D
+	if host == null or not host.is_inside_tree() or host.get_world_3d() == null:
+		return true
+	var foot := position - Vector3(0, (def.size as Vector3).y * 0.5, 0)
+	var query := PhysicsRayQueryParameters3D.create(foot + Vector3(0, 0.35, 0), foot - Vector3(0, 0.45, 0), 1)
+	query.hit_from_inside = true
+	return not host.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
 func snapshots() -> Array:
 	var out: Array = []
 	for node in get_tree().get_nodes_in_group("building"):
@@ -72,6 +115,8 @@ func pickup_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 	if not piece.can_modify(_character(player)):
 		return _fail("permission")
 	var role := str(piece.role)
+	if role == "decor":
+		return _pick_up_decor(player, piece)
 	if role != "storage" and role != "station":
 		return _fail("Only placed objects can be picked up.")
 	var blocked := str(piece.contents_block_dismantle())
@@ -95,6 +140,22 @@ func pickup_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 	_note_and_check(player, player.global_position)
 	_commit(player)
 	_push_inventory(player)
+	return {"ok": true, "reason": "picked_up", "entity_id": entity_id}
+
+
+## Furniture and other objects go back to all of their materials, so a base can be rearranged for free.
+func _pick_up_decor(player: Node, piece: Node) -> Dictionary:
+	var entity_id := str(piece.entity_id)
+	var costs: Array = BuildingRegistry.get_def(str(piece.def_id)).get("costs", [])
+	piece.remove_from_group("building")
+	var spawner := get_tree().get_first_node_in_group("building_spawner")
+	if spawner != null and spawner.has_method("despawn_piece"):
+		spawner.despawn_piece(piece)
+	else:
+		piece.queue_free()
+	if not (player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())):
+		_grant(player, costs)
+	_commit(player)
 	return {"ok": true, "reason": "picked_up", "entity_id": entity_id}
 
 
@@ -427,13 +488,18 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	if def.is_empty() or not BuildingRegistry.validate_def(def).is_empty():
 		return _fail("Unknown building.")
-	var pieces := piece_records()
-	var pose: Dictionary = ConstructionRules.snap_pose(def, aim, yaw_deg, pieces)
-	var position: Vector3 = pose.position
-	var yaw := int(pose.yaw)
-	var problem := ConstructionRules.validate(def, position, float(yaw), pieces, player.global_position)
+	if not aim.is_finite():
+		return _fail("Invalid placement.")
+	var plan := plan_place(def, aim, yaw_deg, player.global_position)
+	var position: Vector3 = plan.position
+	var yaw := int(plan.yaw)
+	var problem := str(plan.problem)
+	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def):
+		problem = "Objects must stand on something."
 	if not problem.is_empty():
 		return _fail(problem)
+	if owned_count(_character(player)) >= BuildingRegistry.OWNER_LIMIT:
+		return _fail("You have reached your structure limit.")
 	var free_build := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	var backup: Dictionary = player.inventory.to_dict()
 	var kit_id := str(def.get("kit_id", ""))

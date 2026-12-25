@@ -1,0 +1,237 @@
+extends SceneTree
+
+## A client that plays through a flight and takes pictures: board, launch, fly, land, jump.
+## Run a galaxy server first, then:
+##   godot --path . -s tests/space_tour.gd -- --client --world galaxy --port 7801 --character alpha
+##     --dev-token dev-alpha --result <report.txt> --ui-capture <picture folder>
+## TOUR in the environment picks the parts to play, in order, such as "inside,flight,cinder,jump".
+
+var out := ""
+var lines := PackedStringArray()
+var fleet: Node
+var me: Node3D
+var view: Node
+var failed := 0
+
+
+func _initialize() -> void:
+	change_scene_to_file("res://scenes/boot/boot.tscn")
+	_run()
+
+
+func note(ok: bool, text: String) -> void:
+	lines.append(("PASS " if ok else "FAIL ") + text)
+	print(lines[-1])
+	if not ok:
+		failed += 1
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func until(check: Callable, seconds: float) -> bool:
+	var stop := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < stop:
+		if check.call():
+			return true
+		await process_frame
+	return false
+
+
+func shot(label: String) -> void:
+	await RenderingServer.frame_post_draw
+	if DisplayServer.get_name() != "headless":
+		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
+
+
+func look(yaw: float, pitch := -0.15) -> void:
+	var rig := me.get_node("CameraRig")
+	rig.set("_yaw", yaw)
+	rig.set("_pitch", pitch)
+	rig.rotation.y = yaw
+
+
+func ship() -> Dictionary:
+	return fleet.ship(0)
+
+
+func use(path: String) -> void:
+	get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.get_path()).ends_with(path))[0].request_interact.rpc_id(1)
+
+
+func _run() -> void:
+	var session := root.get_node("Session")
+	fleet = root.get_node("Fleet")
+	await process_frame
+	var began := Time.get_ticks_msec()
+	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 30.0)
+	print("at world loaded after ms ", Time.get_ticks_msec() - began)
+	out = OS.get_environment("TOUR_OUT")
+	DirAccess.make_dir_recursive_absolute(out)
+	var here := func() -> bool:
+		me = fleet.player_of(root.multiplayer.get_unique_id())
+		return me != null and not fleet.ships.is_empty()
+	if not await until(here, 35.0):
+		note(false, "joined the world and got a ship")
+		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
+		_finish()
+		return
+	await wait(2.5)
+	view = current_scene.get_node_or_null("SpaceView")
+	print("at ", me.global_position, " ship ", ship())
+	var parts := OS.get_environment("TOUR")
+	for part in (parts if not parts.is_empty() else "inside,flight,land,jump").split(","):
+		await call("part_" + part)
+	_finish()
+
+
+func _finish() -> void:
+	var session := root.get_node("Session")
+	session.write_report("\n".join(lines) + "\n" + ("FAIL" if failed else "PASS"))
+	quit(1 if failed else 0)
+
+
+func part_inside() -> void:
+	note(fleet.ship_at(me.global_position).size() > 0, "a new player starts aboard their ship")
+	for i in 4:
+		look(i * PI * 0.5)
+		await wait(0.35)
+		await shot("inside_%d" % i)
+
+
+func _sit() -> void:
+	if int(ship().pilot) == 0:
+		me.global_position = fleet.origin(ship()) + Vector3(0, 0.1, -10.5)
+		fleet.move_player_for_test.rpc_id(1, Vector3(0, 0.1, -10.5)) if fleet.has_method("move_player_for_test") else null
+		await wait(0.2)
+
+
+func part_flight() -> void:
+	# Walk from the bay to the seat.
+	var origin: Vector3 = fleet.origin(ship())
+	for goal in [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)]:
+		var arrived := func() -> bool:
+			var away: Vector3 = origin + goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			Input.action_press("move_forward")
+			return away.length() < 0.5
+		note(await until(arrived, 12.0), "walked to %s" % goal)
+		Input.action_release("move_forward")
+	await shot("cockpit")
+	use("PilotSeat")
+	note(await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 3.0), "took the pilot seat")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await wait(0.6)
+	await shot("seat_docked")
+	fleet.request_flight.rpc_id(1, "launch", "")
+	note(await until(func() -> bool: return ship().mode == "flying", 8.0), "launched into orbit")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await wait(0.8)
+	await shot("orbit")
+	Input.action_press("move_forward")
+	await wait(2.0)
+	Input.action_release("move_forward")
+	note(float(ship().speed) > 40.0, "the throttle moves the ship, speed %.0f" % float(ship().speed))
+	view.chase = true
+	await wait(0.4)
+	await shot("chase")
+	view._stick = Vector2(0.9, 0.2)
+	var before: Quaternion = ship().rot
+	await wait(0.9)
+	note(before.angle_to(ship().rot) > 0.15, "the mouse turns the ship")
+	await shot("chase_turn")
+	view.chase = false
+	view.open_map(0)
+	await wait(0.3)
+	await shot("map")
+	view.map.close()
+
+
+func _travel(body: String) -> void:
+	fleet.request_flight.rpc_id(1, "course", body)
+	note(await until(func() -> bool: return fleet.landable(ship()) == body, 60.0), "autopilot reached %s" % body)
+	await wait(0.5)
+	await shot("near_" + body)
+	fleet.request_flight.rpc_id(1, "land", "")
+	note(await until(func() -> bool: return ship().mode == "docked", 10.0), "landed at %s" % ship().site)
+	await wait(0.8)
+	await shot("docked_" + body)
+	fleet.request_leave_seat.rpc_id(1)
+	await wait(0.4)
+	await _walk_out()
+
+
+func _walk(goals: Array) -> bool:
+	for goal: Vector3 in goals:
+		var arrived := func() -> bool:
+			var away := goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			Input.action_press("move_forward")
+			return away.length() < 0.6
+		if not await until(arrived, 14.0):
+			Input.action_release("move_forward")
+			note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
+			return false
+	Input.action_release("move_forward")
+	return true
+
+
+func _walk_out() -> void:
+	var origin: Vector3 = fleet.origin(ship())
+	var door: Vector3 = fleet.Layout.airlock_point(fleet.hull_spec(ship()))
+	if not await _walk([origin + Vector3(0, 0, -8), origin + door]):
+		return
+	use("Airlock")
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "walked out onto " + str(ship().site))
+	await wait(1.5)
+	for i in 4:
+		look(i * PI * 0.5 + 0.4)
+		await wait(0.5)
+		await shot("%s_%d" % [ship().site, i])
+	var pad: Vector3 = current_scene.pad_position(str(ship().site), int(ship().pad))
+	var way: float = current_scene._hatch_side(str(ship().site))
+	await _walk([pad + Vector3(0, 0, 16 * way)])
+	look(0.0 if way > 0.0 else PI, -0.1)
+	await wait(0.6)
+	await shot("%s_ship" % ship().site)
+	await _walk([pad + Vector3(0, 0, 5 * way)])
+	use("Hatch")
+	note(await until(func() -> bool: return me.global_position.y > 1000.0, 4.0), "boarded again at " + str(ship().site))
+	await _walk([origin + Vector3(0, 0, door.z - 1), origin + Vector3(0, 0, -10.6)])
+
+func _bodies_with_sites(system: String) -> Array:
+	var bodies: Dictionary = fleet.Galaxy.SYSTEMS[system].bodies
+	return bodies.keys().filter(func(id: String) -> bool: return not str(bodies[id].get("site", "")).is_empty() and str(bodies[id].site) != str(ship().site))
+
+
+func part_land() -> void:
+	if not OS.get_environment("TOUR_BODY").is_empty():
+		await _travel(OS.get_environment("TOUR_BODY"))
+		return
+	var list := _bodies_with_sites(str(ship().system))
+	if list.is_empty():
+		note(false, "somewhere to land in " + str(ship().system))
+		return
+	await _travel(list[0])
+
+
+func part_jump() -> void:
+	var goal := OS.get_environment("TOUR_SYSTEM")
+	if goal.is_empty():
+		goal = "kestrel"
+	if ship().mode == "docked":
+		if int(ship().pilot) == 0:
+			use("PilotSeat")
+			await wait(0.5)
+		fleet.request_flight.rpc_id(1, "launch", "")
+		await until(func() -> bool: return ship().mode == "flying", 8.0)
+	fleet.request_flight.rpc_id(1, "jump", goal)
+	await until(func() -> bool: return ship().mode == "warping", 3.0)
+	await wait(2.5)
+	await shot("warp")
+	note(await until(func() -> bool: return ship().mode == "flying" and ship().system == goal, 10.0), "jumped to " + goal)
+	await wait(1.0)
+	await shot("arrived_" + goal)
