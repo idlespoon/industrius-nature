@@ -161,6 +161,8 @@ var _debug_overlay := false
 var _pending_harvest: Node
 var _pending_container: Node
 var dev_cheat := false
+## Names the system that moves the player instead of walking, such as "vehicle". Empty while on foot.
+var held_by := ""
 ## The vehicle this character sits in.
 var riding: Node3D
 

@@ -79,6 +79,9 @@ func _run() -> void:
 	out["worst_step"] = worst_step
 	out["worst_ride"] = worst_ride
 	out["top"] = top
+	out["fps"] = Engine.get_frames_per_second()
+	out["draws"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	out["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	vehicles.scripted = Vector4(0, 0, -1, 0)
 	await create_timer(4.0 if str(craft.def.drive) != "flyer" else 9.0).timeout
 	out["at"] = [craft.global_position.x, craft.global_position.y, craft.global_position.z]

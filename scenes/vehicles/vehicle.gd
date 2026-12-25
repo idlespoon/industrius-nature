@@ -364,7 +364,10 @@ func _fly(delta: float) -> void:
 		climb = minf(climb, -2.0)
 	# Settle softly, and rise over hills in the way.
 	climb = maxf(climb, -gap * 5.0)
-	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 else 18.0) * delta)
+	var rise := _rise_ahead()
+	if rise > 0.0:
+		climb = maxf(climb, minf(rise * 2.0, 32.0))
+	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 or rise > 0.0 else 18.0) * delta)
 	_tilt = _tilt.lerp(ground.normal if parked else Vector3.UP, 1.0 - exp(-5.0 * delta)).normalized()
 	var fast := clampf(along / float(def.top), -1.0, 1.0)
 	_bank = lerpf(_bank, 0.0 if parked else -input.x * (0.2 + 0.5 * absf(fast)), 1.0 - exp(-4.0 * delta))
@@ -434,6 +437,24 @@ func _advance(_delta: float) -> void:
 		planar = Vector3(real.x, 0.0, real.z)
 		if vertical > 0.0 or not grounded:
 			vertical = real.y
+
+
+## How far a flyer must climb to clear the ground it is about to reach. Zero in open air.
+func _rise_ahead() -> float:
+	if planar.length() < 8.0:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var most := 0.0
+	for seconds: float in [0.5, 1.1]:
+		var at := global_position + planar * seconds
+		var top := Vector3(at.x, global_position.y + 45.0, at.z)
+		# Slopes that lean over, such as the underside of a floating island, must not pull a craft up into them.
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 3.0, Vector3(at.x, global_position.y + 3.0, at.z), 1, [get_rid()]))
+		if not wall.is_empty() and wall.normal.y > 0.0:
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 45.0, 1, [get_rid()]))
+			if not hit.is_empty():
+				most = maxf(most, hit.position.y + 4.0 - global_position.y)
+	return most
 
 
 ## Ground height, normal and forward slope under the vehicle, from four rays near its corners.

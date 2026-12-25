@@ -20,12 +20,18 @@ const LEVELS: Array[Array] = [
 	[Vector2(38, 14), 14.0, 4.0, 12.0],
 	[Vector2(-40, 6), 17.0, 4.0, 14.0],
 	[Vector2(0, 32), 12.0, 3.2, 12.0],
+	[Vector2(-130, 215), 26.0, -44.0, 28.0],
+	[Vector2(24, -90), 11.0, 40.0, 16.0],
+	[Vector2(-60, 275), 12.0, 4.0, 14.0],
+	[Vector2(-255, -165), 26.0, 22.0, 22.0],
+	[Vector2(265, -70), 18.0, 5.0, 14.0],
 ]
 ## Islets: middle, radius, height.
 const ISLETS: Array[Array] = [
 	[Vector2(-235, 150), 62.0, 7.0], [Vector2(215, 215), 74.0, 11.0], [Vector2(265, -70), 48.0, 5.0],
 	[Vector2(-255, -165), 85.0, 24.0], [Vector2(70, -290), 60.0, 14.0], [Vector2(-60, 275), 40.0, 4.0],
 ]
+const Places = preload("res://scenes/world/tidewater/tidewater_places.gd")
 const OPEN_ART := "res://art/vehicles/tidewater/"
 const LOCAL_ART := "res://assets/scifi_runtime/tidewater/"
 
@@ -50,6 +56,9 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		_paint_landing()
 	_dress()
+	var places := Places.new()
+	places.name = "Landmarks"
+	add_child(places)
 
 
 ## Height of the land before it is cut into cells.
@@ -300,6 +309,8 @@ func _dress() -> void:
 		var slope := absf(ground_at(at + Vector2(2, 0)) - ground) + absf(ground_at(at + Vector2(0, 2)) - ground)
 		var stony := ground < 2.6 or slope > 1.1 or pick % 5 == 0
 		if ground > -0.5 and ground < 1.2 or _on_level(at):
+			continue
+		if Places.near_course(at, 11.0):
 			continue
 		if stony and (slope > 2.6 or ground < -1.0 and i % 2 == 0):
 			continue
