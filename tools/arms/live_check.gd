@@ -11,7 +11,8 @@ var dir := ""
 
 func run(player: Node) -> void:
 	p = player
-	p.ui_capture_active = true
+	# Input goes to the server as in real play; only the mouse stays free.
+	p.set_meta("live_check", true)
 	dir = Session.ui_capture_dir
 	DirAccess.make_dir_recursive_absolute(dir)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -121,6 +122,27 @@ func _do_fight() -> void:
 		await shot(id + "_after")
 
 
+## The painted flashes, impacts and explosions, a few frames after they start.
+func _do_fx() -> void:
+	await pick("trooper")
+	await track(2.0, "move_forward", 8.0)
+	Input.action_press("attack")
+	for i in 4:
+		await track(0.21)
+		await shot("fire%d" % i)
+	Input.action_release("attack")
+	var Fx := load("res://scenes/combat/combat_fx.gd")
+	var ahead: Vector3 = p.global_position - (p.get_node("CameraRig") as Node3D).global_basis.z * 7.0
+	look_at_point(ahead + Vector3.UP * 0.6)
+	Fx.burst(p, ahead + Vector3.UP * 0.4, Color(1.0, 0.5, 0.15), 2.6)
+	for i in 5:
+		await shot("burst%d" % i)
+		await wait([0.05, 0.12, 0.3, 0.6, 0.1][i])
+	Fx.impact(p, ahead + Vector3.UP * 1.2, Color(0.2, 0.8, 1.0))
+	await get_tree().process_frame
+	await shot("impact")
+
+
 func _do_fight2() -> void:
 	for id: String in ["survivor", "medic"]:
 		await pick(id)
@@ -155,3 +177,60 @@ func _do_wait() -> void:
 	await pick("scout")
 	await wait(28.0)
 	await shot("watching")
+
+
+## Both hands on long guns while aiming, from the left side.
+func _do_hold() -> void:
+	await pick("trooper")
+	for id: String in ["pulse_rifle", "scatter_cannon", "rail_lance", "ranger_carbine", "rime_rifle", "bulwark_repeater", "longreach_rifle", "tesla_carbine", "arc_crossbow", "hornet_launcher", "hunting_rifle", "pump_shotgun"]:
+		p._kit.request_dev_weapon.rpc_id(1, id)
+		await wait(0.5)
+		look_at_point(p.global_position + Vector3(4, 1.4, 20))
+		Input.action_press("attack")
+		await wait(0.3)
+		var own := get_viewport().get_camera_3d()
+		var near := Camera3D.new()
+		near.fov = 50.0
+		add_child(near)
+		var face: Vector3 = p._aim_forward()
+		var hands: Vector3 = p.global_position + Vector3.UP * 1.4 + face * 0.45
+		near.look_at_from_position(hands + face.rotated(Vector3.UP, PI * 0.5) * 1.5 + Vector3.UP * 0.1, hands)
+		near.make_current()
+		await wait(0.08)
+		print("LIVE %s yaw %.2f visual %.2f shown %.2v aim_from_rig %.2v camera %.2v" % [id, p._yaw, p.get_node("Visual").rotation.y, p.get_node("Visual").global_basis.z, -own.global_basis.z, own.global_position - p.global_position])
+		await shot(id)
+		own.make_current()
+		near.queue_free()
+		Input.action_release("attack")
+
+
+## Every gun from the modular pack in hand and firing, seen from the side.
+func _do_guns() -> void:
+	await pick("trooper")
+	var Arsenal := load("res://game/combat/arsenal.gd")
+	for id: String in Arsenal.WEAPONS:
+		if not (Arsenal.WEAPONS[id] as Dictionary).has("modular"):
+			continue
+		p._kit.request_dev_weapon.rpc_id(1, id)
+		await wait(0.6)
+		look_at_point(p.global_position + Vector3(4, 1.4, 20))
+		await wait(0.35)
+		# A second camera close to the hands, then back to the player's own for the shot.
+		var own := get_viewport().get_camera_3d()
+		var near := Camera3D.new()
+		near.fov = 50.0
+		add_child(near)
+		var face: Vector3 = (p.get_node("Visual") as Node3D).global_basis.z.normalized()
+		var hands: Vector3 = p.global_position + Vector3.UP * 1.25 + face * 0.25
+		near.look_at_from_position(hands + face.rotated(Vector3.UP, -PI * 0.5) * 1.7 + Vector3.UP * 0.15, hands)
+		near.make_current()
+		await wait(0.1)
+		await shot(id + "_hold")
+		own.make_current()
+		near.queue_free()
+		await wait(0.1)
+		Input.action_press("attack")
+		await wait(0.12)
+		await shot(id + "_fire")
+		Input.action_release("attack")
+		await wait(0.2)

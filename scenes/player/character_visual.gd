@@ -6,6 +6,7 @@ const CharacterCatalog = preload("res://game/character_catalog.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
+const FrontGrip = preload("res://scenes/player/front_grip.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -83,6 +84,7 @@ const HOLD_OFFSETS := {
 	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
 }
 const FIREARMS := ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+const LONG_GUNS := ["hunting_rifle", "pump_shotgun"]
 const COMBAT_ACTIONS := {
 	"attack_b": "Sword_Regular_B", "attack_c": "Sword_Regular_C", "throw": "OverhandThrow", "slam": "Sword_GroundPound",
 	"power_push": "Spell_Double_Shoot", "power_cast": "Spell_Simple_Shoot", "dash": "Sword_Dash", "leap": "NinjaJump_Start",
@@ -405,6 +407,8 @@ static func arm_axis(skeleton: Skeleton3D) -> Vector3:
 static func _place_held(hold: Node3D, def_id: String) -> void:
 	if Arsenal.WEAPONS.has(def_id):
 		hold.transform = Arsenal.hold_transform(def_id, FIST, FIST_AXIS, KNUCKLES, BARREL, BARREL_UP)
+		if Arsenal.weapon(def_id).has("fore"):
+			_use_front_grip(hold, Vector3.ZERO, Arsenal.weapon(def_id).fore)
 		hold.set_meta("placed", true)
 		return
 	hold.transform = Transform3D.IDENTITY
@@ -437,6 +441,17 @@ static func _place_held(hold: Node3D, def_id: String) -> void:
 	var seat: Vector3 = FIST + (profile.get("position", Vector3.ZERO) as Vector3)
 	hold.transform = Transform3D(basis, seat - basis * grip)
 	hold.set_meta("placed", true)
+	if def_id in LONG_GUNS:
+		_use_front_grip(hold, grip, grip + along * 0.5)
+
+
+## Marks where the left hand belongs, in the model's own space.
+static func _use_front_grip(hold: Node3D, grip: Vector3, fore: Vector3) -> void:
+	hold.set_meta("grip", grip)
+	hold.set_meta("fore", fore)
+	var skeleton := hold.get_parent().get_parent() as Skeleton3D
+	if skeleton != null:
+		FrontGrip.ensure(skeleton)
 
 
 static func _frame(forward: Vector3, up_hint: Vector3) -> Basis:

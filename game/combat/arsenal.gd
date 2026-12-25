@@ -3,6 +3,7 @@ extends RefCounted
 ## Sci-fi weapons, throwables, field supplies and armor. Data only; combat_kit.gd runs them on the server.
 
 const GUNS := "res://assets/scifi_runtime/essentials/"
+const MODULAR := "res://assets/scifi_runtime/arms/guns/"
 const BLADES := "res://art/weapons/"
 const SLOTS := ["head", "chest", "arms", "legs"]
 const SLOT_LABELS := {"head": "Helmet", "chest": "Chest", "arms": "Gauntlets", "legs": "Greaves"}
@@ -15,7 +16,8 @@ const WHITE := Color(0.85, 0.95, 1.0)
 const RED := Color(1.0, 0.16, 0.14)
 const GOLD := Color(1.0, 0.78, 0.25)
 
-## muzzle and fore are measured from the pistol grip, in the gun model's own space (the barrel points along -X).
+## muzzle and fore are measured from the pistol grip, in the gun model's own space (the barrel points along -X,
+## or along +X for the modular pack).
 ## style: bolt (instant), rail (instant, pierces), orb and rocket (travel, then burst).
 const WEAPONS := {
 	"pulse_pistol": {"name": "Pulse Pistol", "text": "A reliable energy sidearm.", "model": "Gun_Pistol", "kind": "gun", "size": [3, 2], "weight": 1.1, "damage": 16.0, "cooldown": 0.24, "range": 45.0, "ammo": "energy_cell", "mag": 14, "color": CYAN, "sound": "laserSmall_000", "muzzle": Vector3(-0.38, 0.11, 0), "tier": 1},
@@ -30,6 +32,20 @@ const WEAPONS := {
 	"cryo_scatter": {"name": "Cryo Scatter", "text": "Freezing bolts slow whatever survives.", "model": "Gun_Shotgun_Red", "kind": "gun", "size": [4, 2], "weight": 3.2, "damage": 8.0, "cooldown": 0.85, "range": 18.0, "ammo": "scatter_shell", "mag": 6, "color": WHITE, "sound": "laserLarge_002", "muzzle": Vector3(-0.55, 0.1, 0), "fore": Vector3(-0.34, 0.02, 0), "pellets": 9, "spread": 6.0, "slow": 3.0, "tier": 3},
 	"rail_lance": {"name": "Rail Lance", "text": "A long rifle. Pierces everything in line. Right mouse for the scope.", "model": "Gun_Sniper", "kind": "gun", "size": [5, 2], "weight": 4.4, "damage": 95.0, "cooldown": 1.3, "range": 180.0, "ammo": "rail_slug", "mag": 4, "color": CYAN, "sound": "laserLarge_004", "muzzle": Vector3(-1.28, 0.09, 0), "fore": Vector3(-0.42, 0.01, 0), "style": "rail", "zoom": 16.0, "scale": 0.86, "tier": 3},
 	"nova_launcher": {"name": "Nova Launcher", "text": "Throws an unstable star. Mind the blast.", "model": "Gun_Sniper_Red", "kind": "gun", "size": [5, 2], "weight": 5.0, "damage": 70.0, "cooldown": 1.1, "range": 120.0, "ammo": "nova_core", "mag": 3, "color": ORANGE, "sound": "laserLarge_003", "muzzle": Vector3(-1.28, 0.09, 0), "fore": Vector3(-0.42, 0.01, 0), "style": "orb", "speed": 34.0, "splash": 5.0, "knock": 9.0, "zoom": 40.0, "scale": 0.8, "tier": 4},
+	"vector_pistol": {"name": "Vector Pistol", "text": "Two quick bolts with every pull.", "model": "Pistol_2", "modular": true, "kind": "gun", "size": [3, 2], "weight": 1.0, "damage": 11.0, "cooldown": 0.3, "range": 42.0, "ammo": "energy_cell", "mag": 20, "color": WHITE, "sound": "laserSmall_002", "muzzle": Vector3(0.82, 0.17, 0), "burst": 2, "spread": 0.8, "scale": 0.36, "tier": 1},
+	"wasp_smg": {"name": "Wasp SMG", "text": "Cheap, light and never quiet.", "model": "SMG_1", "modular": true, "kind": "gun", "size": [3, 3], "weight": 1.8, "damage": 6.5, "cooldown": 0.075, "range": 26.0, "ammo": "energy_cell", "mag": 40, "color": GOLD, "sound": "laserSmall_001", "muzzle": Vector3(0.67, 0.3, 0), "fore": Vector3(0.42, 0.0, 0), "auto": true, "spread": 3.2, "scale": 0.44, "tier": 1},
+	"ranger_carbine": {"name": "Ranger Carbine", "text": "The frontier's favourite. Steady at any range.", "model": "AR_4", "modular": true, "kind": "gun", "size": [4, 2], "weight": 2.6, "damage": 12.0, "cooldown": 0.15, "range": 60.0, "ammo": "energy_cell", "mag": 24, "color": GREEN, "sound": "laserSmall_004", "muzzle": Vector3(0.89, 0.29, 0), "fore": Vector3(0.6, 0.1, 0), "auto": true, "spread": 1.0, "zoom": 48.0, "scale": 0.5, "tier": 1},
+	"drum_cannon": {"name": "Drum Cannon", "text": "A hand cannon that throws small, angry charges.", "model": "Pistol_1", "modular": true, "kind": "gun", "size": [3, 2], "weight": 2.2, "damage": 42.0, "cooldown": 0.7, "range": 60.0, "ammo": "scatter_shell", "mag": 5, "color": ORANGE, "sound": "laserLarge_000", "muzzle": Vector3(0.82, 0.32, 0), "style": "orb", "speed": 46.0, "splash": 2.6, "knock": 5.0, "scale": 0.38, "tier": 2},
+	"longreach_rifle": {"name": "Longreach Rifle", "text": "One careful shot at a time. Right mouse for the scope.", "model": "Sniper_2", "modular": true, "kind": "gun", "size": [5, 2], "weight": 3.8, "damage": 58.0, "cooldown": 0.62, "range": 150.0, "ammo": "rail_slug", "mag": 6, "color": GOLD, "sound": "laserRetro_002", "muzzle": Vector3(1.63, 0.3, 0), "fore": Vector3(0.6, 0.08, 0), "spread": 0.1, "zoom": 20.0, "scale": 0.5, "tier": 2},
+	"arc_crossbow": {"name": "Arc Crossbow", "text": "Its bolt goes through a crowd and leaves everyone in it stunned.", "model": "Crossbow_1", "modular": true, "kind": "gun", "size": [4, 3], "weight": 2.4, "damage": 60.0, "cooldown": 1.0, "range": 70.0, "ammo": "rail_slug", "mag": 1, "color": CYAN, "sound": "laserRetro_004", "muzzle": Vector3(0.95, 0.25, 0), "fore": Vector3(0.45, 0.1, 0), "style": "rail", "stun": 1.4, "zoom": 45.0, "scale": 0.42, "tier": 2},
+	"siphon_pistol": {"name": "Siphon", "text": "Gives back a third of the harm it does as health.", "model": "Pistol_3", "modular": true, "kind": "gun", "size": [3, 2], "weight": 1.3, "damage": 17.0, "cooldown": 0.27, "range": 34.0, "ammo": "energy_cell", "mag": 12, "color": RED, "sound": "laserSmall_003", "muzzle": Vector3(0.59, 0.2, 0), "drain": 0.33, "scale": 0.4, "tier": 3},
+	"tesla_carbine": {"name": "Tesla Carbine", "text": "Every bolt looks for a second target.", "model": "SMG_2", "modular": true, "kind": "gun", "size": [4, 2], "weight": 2.5, "damage": 11.0, "cooldown": 0.13, "range": 40.0, "ammo": "energy_cell", "mag": 32, "color": VIOLET, "sound": "laserSmall_000", "muzzle": Vector3(1.27, 0.25, 0), "fore": Vector3(0.7, 0.0, 0), "auto": true, "spread": 1.6, "chain": 1, "scale": 0.42, "tier": 3},
+	"rime_rifle": {"name": "Rime Rifle", "text": "Automatic frost. What it hits slows to a crawl.", "model": "AR_6", "modular": true, "kind": "gun", "size": [5, 2], "weight": 3.0, "damage": 13.0, "cooldown": 0.14, "range": 60.0, "ammo": "energy_cell", "mag": 28, "color": WHITE, "sound": "laserSmall_004", "muzzle": Vector3(0.76, 0.28, 0), "fore": Vector3(0.45, 0.08, 0), "auto": true, "spread": 1.1, "slow": 1.6, "zoom": 45.0, "scale": 0.5, "tier": 3},
+	"bulwark_repeater": {"name": "Bulwark Repeater", "text": "Eighty rounds that push the enemy back.", "model": "AR_2", "modular": true, "kind": "gun", "size": [5, 3], "weight": 5.2, "damage": 14.0, "cooldown": 0.1, "range": 48.0, "ammo": "energy_cell", "mag": 80, "color": GOLD, "sound": "laserRetro_000", "muzzle": Vector3(0.5, 0.25, 0), "fore": Vector3(0.3, 0.05, 0), "auto": true, "spread": 2.8, "knock": 1.2, "scale": 0.58, "tier": 3},
+	"glacier_launcher": {"name": "Glacier Launcher", "text": "Freezes a whole room solid for a moment.", "model": "Grenade_3", "modular": true, "kind": "gun", "size": [5, 2], "weight": 4.4, "damage": 34.0, "cooldown": 1.1, "range": 90.0, "ammo": "nova_core", "mag": 4, "color": WHITE, "sound": "laserLarge_002", "muzzle": Vector3(0.57, 0.3, 0), "fore": Vector3(0.35, 0.05, 0), "style": "orb", "speed": 36.0, "splash": 5.0, "slow": 5.0, "stun": 1.6, "scale": 0.55, "tier": 3},
+	"helios_rifle": {"name": "Helios Rifle", "text": "Bolts of sunlight that burst into fire.", "model": "AR_5", "modular": true, "kind": "gun", "size": [5, 2], "weight": 3.6, "damage": 24.0, "cooldown": 0.24, "range": 75.0, "ammo": "energy_cell", "mag": 24, "color": ORANGE, "sound": "laserRetro_004", "muzzle": Vector3(0.52, 0.3, 0), "fore": Vector3(0.32, 0.08, 0), "auto": true, "spread": 0.8, "burn": 6.0, "splash": 1.8, "zoom": 42.0, "scale": 0.55, "tier": 4},
+	"storm_lance": {"name": "Storm Lance", "text": "Lightning on a leash. Pierces, then leaps to three more.", "model": "Sniper_1", "modular": true, "kind": "gun", "size": [5, 2], "weight": 4.2, "damage": 105.0, "cooldown": 1.4, "range": 170.0, "ammo": "rail_slug", "mag": 4, "color": VIOLET, "sound": "laserLarge_004", "muzzle": Vector3(1.53, 0.2, 0), "fore": Vector3(0.5, 0.05, 0), "style": "rail", "chain": 3, "stun": 0.8, "zoom": 16.0, "scale": 0.54, "tier": 4},
+	"hornet_launcher": {"name": "Hornet Launcher", "text": "Three small stars with one pull.", "model": "Grenade_2", "modular": true, "kind": "gun", "size": [5, 3], "weight": 5.4, "damage": 40.0, "cooldown": 1.2, "range": 100.0, "ammo": "nova_core", "mag": 9, "color": RED, "sound": "laserLarge_003", "muzzle": Vector3(1.25, 0.3, 0), "fore": Vector3(0.55, 0.08, 0), "style": "orb", "speed": 42.0, "splash": 3.0, "knock": 5.0, "burst": 3, "scale": 0.5, "tier": 4},
 	"arc_blade_azure": {"name": "Arc Blade, Azure", "text": "A blade of held light. Right mouse to guard and turn shots back.", "model": "arc_blade_azure", "kind": "blade", "size": [1, 4], "weight": 0.9, "damage": 34.0, "cooldown": 0.42, "range": 2.6, "color": Color(0.2, 0.55, 1.0), "guard": true, "tier": 3},
 	"arc_blade_verdant": {"name": "Arc Blade, Verdant", "text": "A calm green edge. Right mouse to guard and turn shots back.", "model": "arc_blade_verdant", "kind": "blade", "size": [1, 4], "weight": 0.9, "damage": 34.0, "cooldown": 0.42, "range": 2.6, "color": Color(0.2, 1.0, 0.35), "guard": true, "tier": 3},
 	"arc_blade_violet": {"name": "Arc Blade, Violet", "text": "Rare violet light. Right mouse to guard and turn shots back.", "model": "arc_blade_violet", "kind": "blade", "size": [1, 4], "weight": 0.9, "damage": 36.0, "cooldown": 0.42, "range": 2.6, "color": Color(0.7, 0.25, 1.0), "guard": true, "tier": 3},
@@ -187,7 +203,9 @@ static func model_path(def_id: String) -> String:
 	var w := weapon(def_id)
 	if w.is_empty():
 		return ""
-	return BLADES + str(w.model) + ".tscn" if w.kind == "blade" else GUNS + str(w.model) + ".gltf"
+	if w.kind == "blade":
+		return BLADES + str(w.model) + ".tscn"
+	return (MODULAR if w.has("modular") else GUNS) + str(w.model) + ".gltf"
 
 
 ## Where the model sits in the closed fist. Every model here has its grip at the origin.
@@ -198,7 +216,9 @@ static func hold_transform(def_id: String, fist: Vector3, axis: Vector3, knuckle
 	match str(w.kind):
 		"gun":
 			# Model -X is the barrel, +Y is up.
-			basis = Basis(-barrel.normalized(), barrel_up.normalized(), (-barrel).cross(barrel_up).normalized())
+			# The modular pack points the other way.
+			var along := barrel if w.has("modular") else -barrel
+			basis = Basis(along.normalized(), barrel_up.normalized(), along.cross(barrel_up).normalized())
 		"blade":
 			# Model +Y is the blade, +Z is the edge.
 			basis = Basis(axis.cross(knuckles).normalized(), axis.normalized(), knuckles.normalized())
