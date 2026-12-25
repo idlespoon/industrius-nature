@@ -197,7 +197,7 @@ func _refresh() -> void:
 	_name.text = def.label
 	_made_by.modulate.a = 1.0 if str(def.model).begins_with(Catalog.CARS) else 0.0
 	_about.text = def.about
-	_facts.text = "Top speed %d km/h     Seats %d     Hull %d" % [roundi(float(def.top) * 3.6), (def.seats as Array).size(), int(def.hull)]
+	_facts.text = "Top speed %d km/h     Seats %d     Hull %d" % [roundi(float(def.top) * 3.6), (def.seats as Array).size(), int(def.hull)] + ("     Armed" if def.has("gun") else "")
 	_go.text = "Bring it to the bay" if _has(_kind) else "Buy for %d credits" % int(def.price)
 	_go.disabled = not _has(_kind) and _credits < int(def.price)
 

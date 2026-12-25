@@ -29,6 +29,7 @@ func _run() -> void:
 		craft = found[0] if not found.is_empty() and me and found[0].global_position.distance_to(me.global_position) < 12.0 else null
 		if me and craft:
 			break
+	print("PROBE after %d ms: player %s, vehicle %s, vehicles %d, scene %s" % [Time.get_ticks_msec(), me, craft, vehicles.all().size(), current_scene])
 	if me == null or craft == null:
 		_report({"error": "no player or vehicle"})
 		return
@@ -44,6 +45,7 @@ func _run() -> void:
 		await create_timer(0.1).timeout
 		if me.riding == craft:
 			break
+	print("PROBE seated after %d ms: %s" % [Time.get_ticks_msec(), me.riding == craft])
 	var out := {"players": others, "seated": me.riding == craft, "seat": craft.seat_of(me.owner_peer_id)}
 	# Wait until both are aboard, then drive a set course.
 	for _i in 100:
@@ -52,6 +54,15 @@ func _run() -> void:
 		await create_timer(0.05).timeout
 	out["aboard"] = craft.seats.count(0) == craft.seats.size() - 2
 	await create_timer(0.5).timeout
+	# No class window over the pictures.
+	for node in me.find_children("*", "", true, false):
+		if "_asked_class" in node:
+			node._asked_class = true
+			node.panel.visible = false
+	if not OS.get_environment("VEHICLE_RACE").is_empty():
+		await _race(vehicles, craft)
+		return
+	vehicles.guns.scripted_fire = OS.get_environment("VEHICLE_FIRE") == "1"
 	var from := craft.global_position
 	var shots := OS.get_environment("VEHICLE_SHOTS")
 	# Saving a picture stalls this computer's copy, which then gets corrected. Measure steps without pictures.
@@ -89,6 +100,7 @@ func _run() -> void:
 	out["fps"] = Engine.get_frames_per_second()
 	out["draws"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 	out["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	vehicles.guns.scripted_fire = false
 	vehicles.scripted = Vector4(0, 0, -1, 0)
 	await create_timer(4.0 if str(craft.def.drive) != "flyer" else 9.0).timeout
 	out["at"] = [craft.global_position.x, craft.global_position.y, craft.global_position.z]
@@ -103,6 +115,42 @@ func _run() -> void:
 	out["out"] = me.riding == null and me.held_by == ""
 	out["beside"] = me.global_position.distance_to(craft.global_position)
 	_report(out)
+
+
+## Drives the course named in VEHICLE_RACE the way a player would, with pictures on the way.
+func _race(vehicles: Node, craft: Node3D) -> void:
+	var course: Node3D
+	for one: Node3D in get_nodes_in_group("race_course"):
+		if str(one.course_id) == OS.get_environment("VEHICLE_RACE"):
+			course = one
+	var out := {"started": 0.0, "gates": 0, "finish": ""}
+	var began := Time.get_ticks_msec()
+	var shots := [0.5, 14.0, 26.0]
+	while Time.get_ticks_msec() - began < 80000:
+		var t := (Time.get_ticks_msec() - began) / 1000.0
+		if out.started == 0.0 and course._next > 0:
+			out.started = t
+		out.gates = maxi(out.gates, course._next)
+		if is_instance_valid(course._hud) and course._hud._done:
+			out.finish = course._hud._clock.text + " | " + course._hud._line.text
+			await _shot("race_end")
+			break
+		var goal: Vector3 = course.next_gate() - craft.global_position
+		var off := wrapf(craft.yaw - atan2(-goal.x, -goal.z), -PI, PI)
+		vehicles.scripted = Vector4(clampf(off * 2.5, -1.0, 1.0), 1.0 if absf(off) < 0.5 else 0.4, 0.0, 0.0)
+		if t < 3.5:
+			vehicles.scripted = Vector4(0, 1, 0, 0) # clear of the pier first
+		if not shots.is_empty() and t > shots[0]:
+			shots.pop_front()
+			await _shot("race_%d" % shots.size())
+		await physics_frame
+	out["took"] = (Time.get_ticks_msec() - began) / 1000.0
+	_report(out)
+
+
+func _shot(label: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("VEHICLE_SHOTS").path_join(label + ".png"))
 
 
 func _report(data: Dictionary) -> void:

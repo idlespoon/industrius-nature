@@ -39,6 +39,8 @@ func _run() -> void:
 			await _try(vehicle)
 	if wanted.has("bought"):
 		await _check_bought()
+	if wanted.has("guns"):
+		await _check_guns()
 	if wanted.has("terminal"):
 		await _check_terminals()
 	if wanted.is_empty() or wanted.has("save"):
@@ -50,8 +52,8 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## What to test: vehicle kinds, "save", "swim", "bought" or "terminal". Without any, the parked vehicles,
-## saving and swimming. run_garage_tests.gd covers the other two.
+## What to test: vehicle kinds, "save", "swim", "bought", "guns" or "terminal". Without any, the parked vehicles,
+## saving and swimming. run_garage_tests.gd covers the others.
 func _parts() -> PackedStringArray:
 	return OS.get_cmdline_user_args()
 
@@ -122,10 +124,42 @@ func _check_bought() -> void:
 			await _steps(4)
 
 
+func _check_guns() -> void:
+	for kind: String in Catalog.kinds():
+		if not Catalog.def(kind).has("gun"):
+			continue
+		var gun: Dictionary = Catalog.def(kind).gun
+		var vehicle: Node3D = _vehicles.spawn_vehicle(kind, Vector3(-5, 4.2, 0) if str(Catalog.def(kind).domain) != "water" else Vector3(60, 0, 130), -PI * 0.5)
+		await _steps(60)
+		_player.global_position = vehicle.global_position + Vector3(0, 0, 4)
+		_check(_vehicles.server_enter(vehicle, PEER), "%s takes a gunner" % kind)
+		var ahead: Node3D = load("res://tests/fake_target.gd").new()
+		var behind: Node3D = load("res://tests/fake_target.gd").new()
+		_world.add_child(ahead)
+		_world.add_child(behind)
+		ahead.global_position = vehicle.global_position + Vector3(12, 0, 0)
+		behind.global_position = vehicle.global_position + Vector3(-12, 0, 0)
+		var chest := Vector3.UP * 0.7
+		var fired: bool = _vehicles.guns.server_fire(vehicle, ahead.global_position + chest)
+		var again: bool = _vehicles.guns.server_fire(vehicle, ahead.global_position + chest)
+		_check(fired, "%s fires" % kind)
+		_check(ahead.taken >= float(gun.damage) and ahead.by == PEER, "%s hits what is ahead (%.0f)" % [kind, ahead.taken])
+		_check(not again, "%s cannot fire faster than its gun" % kind)
+		await create_timer(float(gun.every) + 0.1, true, false, true).timeout
+		_vehicles.guns.server_fire(vehicle, behind.global_position + chest)
+		_check((behind.taken > 0.0) == bool(gun.get("turret", false)), "%s only shoots backwards with a turret (%.0f)" % [kind, behind.taken])
+		ahead.free()
+		behind.free()
+		_vehicles.server_leave(PEER, true)
+		await _steps(4)
+		_vehicles.remove_vehicle(vehicle)
+		await _steps(4)
+
+
 func _check_terminals() -> void:
 	var economy := root.get_node("Economy")
 	# Boats have to be in reach of someone standing on the pier.
-	for spot: Array in [["wave_runner", Vector3(1.8, 1, 90)], ["deep_diver", Vector3(-1.8, 1, 92)], ["cutter", Vector3(0, 1, 112)]]:
+	for spot: Array in [["wave_runner", Vector3(1.8, 1, 90)], ["deep_diver", Vector3(-1.8, 1, 92)], ["cutter", Vector3(-3.5, 1, 112)]]:
 		var boats: Array = _vehicles.all().filter(func(v: Node3D) -> bool: return v.kind == spot[0])
 		boats[0].place(boats[0].home.origin, boats[0].home.basis.get_euler().y)
 		await _steps(90)

@@ -13,6 +13,7 @@ const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
+const Guns = preload("res://net/vehicle_guns.gd")
 const Movement = preload("res://net/movement.gd")
 const HOST := "Vehicles"
 const SEND_EVERY := 2
@@ -39,10 +40,14 @@ var records := {}
 ## Vehicles people bought: character id -> [kind, ...]. Saved with the world. Free kinds are not listed.
 var owned := {}
 var _panel: CanvasLayer
+var guns: Node
 
 
 func _ready() -> void:
 	process_physics_priority = -10
+	guns = Guns.new()
+	guns.name = "Guns"
+	add_child(guns)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 

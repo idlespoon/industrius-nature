@@ -15,6 +15,7 @@ const SOUND := "res://art/vehicles/sounds/"
 
 ## drive: wheels, hover, flyer, boat or sub. turn_model: degrees that point the model's nose to -Z.
 ## body: collision box size. clear: gap between the box and the ground. ride: height of the origin above the ground.
+## gun: fired by the driver. A turret turns all the way round, other guns point ahead. `blast` hurts what stands near.
 ## seats: driver first, in metres from the origin. seated players are hidden when `closed`.
 const DEFS := {
 	"scout_rover": {
@@ -23,6 +24,7 @@ const DEFS := {
 		"body": Vector3(3.6, 2.2, 4.2), "clear": 0.7, "ride": 0.0,
 		"top": 21.0, "reverse": 8.0, "accel": 11.0, "brake": 24.0, "turn": 1.7, "grip": 6.0, "hull": 200.0,
 		"seats": [Vector3(-0.45, 1.3, -0.1), Vector3(0.45, 1.3, -0.1)], "closed": true, "camera": 9.0,
+		"gun": {"turret": true, "damage": 9.0, "every": 0.28, "reach": 90.0, "color": Color(1.0, 0.75, 0.3), "sound": "laserSmall_001"},
 		"sound": "spaceEngineSmall_001.ogg", "about": "Quick all-terrain rover for two.",
 	},
 	"hauler": {
@@ -31,6 +33,7 @@ const DEFS := {
 		"body": Vector3(5.0, 3.2, 7.6), "clear": 0.9, "ride": 0.0,
 		"top": 14.0, "reverse": 6.0, "accel": 6.0, "brake": 16.0, "turn": 1.05, "grip": 8.0, "hull": 420.0,
 		"seats": [Vector3(-0.8, 1.9, -1.4), Vector3(0.8, 1.9, -1.4), Vector3(-0.8, 1.9, 0.6), Vector3(0.8, 1.9, 0.6)], "closed": true, "camera": 14.0,
+		"gun": {"turret": true, "damage": 46.0, "every": 1.5, "reach": 110.0, "blast": 4.0, "width": 0.16, "color": Color(1.0, 0.45, 0.2), "sound": "laserLarge_002"},
 		"sound": "spaceEngineLow_001.ogg", "about": "Slow, tough six-wheeler for four.",
 	},
 	"hover_bike": {
@@ -47,6 +50,7 @@ const DEFS := {
 		"body": Vector3(4.2, 1.7, 6.6), "clear": 0.25, "ride": 0.2,
 		"top": 46.0, "reverse": 10.0, "accel": 20.0, "brake": 22.0, "turn": 1.5, "grip": 1.8, "climb": 13.0, "hull": 180.0,
 		"seats": [Vector3(0.0, 0.8, -0.6)], "closed": true, "camera": 13.0,
+		"gun": {"damage": 12.0, "every": 0.16, "reach": 170.0, "color": Color(0.4, 0.9, 1.0), "sound": "laserSmall_003"},
 		"sound": "spaceEngine_002.ogg", "about": "Fast single-seat jet that takes off straight up.",
 	},
 	"shuttle": {
@@ -71,6 +75,7 @@ const DEFS := {
 		"body": Vector3(5.6, 2.4, 11.0), "clear": 0.1, "ride": 0.1, "draft": 0.9,
 		"top": 14.0, "reverse": 5.0, "accel": 4.5, "brake": 5.0, "turn": 0.7, "grip": 1.6, "hull": 450.0,
 		"seats": [Vector3(0.0, 2.2, -1.0), Vector3(-1.0, 2.0, 3.0), Vector3(1.0, 2.0, 3.0), Vector3(0.0, 2.0, 4.0)], "closed": false, "camera": 18.0,
+		"gun": {"turret": true, "damage": 40.0, "every": 1.3, "reach": 140.0, "blast": 4.0, "width": 0.16, "color": Color(0.4, 1.0, 0.8), "sound": "laserLarge_000"},
 		"sound": "spaceEngineLow_002.ogg", "about": "Heavy work boat with room for a crew.",
 	},
 	"deep_diver": {
@@ -135,6 +140,7 @@ const DEFS := {
 		"body": Vector3(2.2, 1.1, 4.7), "clear": 0.1, "ride": 0.55,
 		"top": 36.0, "reverse": 8.0, "accel": 18.0, "brake": 18.0, "turn": 1.9, "grip": 3.2, "hull": 320.0,
 		"seats": [Vector3(-0.45, 0.4, 0.0), Vector3(0.45, 0.4, 0.0), Vector3(-0.45, 0.4, 1.0), Vector3(0.45, 0.4, 1.0)], "closed": true, "camera": 9.0,
+		"gun": {"damage": 11.0, "every": 0.2, "reach": 110.0, "color": Color(0.35, 0.6, 1.0), "sound": "laserSmall_000"},
 		"sound": "spaceEngineSmall_003.ogg", "about": "Armored, quick, and nobody asks where you got it.",
 	},
 	"interceptor": {
@@ -143,6 +149,7 @@ const DEFS := {
 		"body": Vector3(5.6, 2.0, 7.6), "clear": 0.3, "ride": 0.2,
 		"top": 68.0, "reverse": 8.0, "accel": 26.0, "brake": 26.0, "turn": 1.25, "grip": 2.2, "climb": 20.0, "hull": 260.0,
 		"seats": [Vector3(0.0, 0.9, -0.4)], "closed": true, "camera": 15.0,
+		"gun": {"damage": 17.0, "every": 0.13, "reach": 220.0, "color": Color(0.75, 0.5, 1.0), "sound": "laserSmall_004"},
 		"sound": "spaceEngineLarge_001.ogg", "about": "The fastest thing in any sky.",
 	},
 	"sky_skiff": {
