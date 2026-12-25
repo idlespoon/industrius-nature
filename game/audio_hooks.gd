@@ -7,6 +7,29 @@ signal played(event_id: String, at: Vector3)
 var enabled := true
 
 
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		get_tree().node_added.connect(_wire_button)
+
+
+## Every button in the game clicks, without each panel having to ask for it.
+func _wire_button(node: Node) -> void:
+	var button := node as BaseButton
+	if button == null or button.pressed.is_connected(_on_button_pressed):
+		return
+	button.pressed.connect(_on_button_pressed)
+	button.mouse_entered.connect(_on_button_hover.bind(button))
+
+
+func _on_button_pressed() -> void:
+	play_ui("ui_click")
+
+
+func _on_button_hover(button: BaseButton) -> void:
+	if not button.disabled and button.is_visible_in_tree():
+		play_ui("ui_hover")
+
+
 func play(event_id: String, at: Vector3 = Vector3.ZERO) -> void:
 	if not enabled:
 		return

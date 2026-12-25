@@ -1227,15 +1227,25 @@ func _grant_loadout(id: String) -> void:
 				_drop(rest)
 				left_out += 1
 		worn[slot] = _new_piece(piece)
-	# New weapons take the first hotbar slots. Whatever was there moves along.
-	var bar: Array[String] = []
+	# The axe and pickaxe stay where they are, since the first quests need them. New weapons take the
+	# first slots left, and whatever was there moves along.
+	var bar: Array[String] = ["", "", "", "", ""]
+	var queue: Array[String] = []
 	for uid in weapons:
 		if player.inventory.get_item(uid) != null:
-			bar.append(uid)
-	for uid: String in player.hotbar:
-		if not uid.is_empty() and not uid in bar:
-			bar.append(uid)
-	bar.resize(5)
+			queue.append(uid)
+	for i in player.hotbar.size():
+		var uid: String = player.hotbar[i]
+		if uid.is_empty() or uid in queue:
+			continue
+		var held: ItemInstance = player.inventory.get_item(uid)
+		if held != null and i < bar.size() and not Items.catalog().get_def(held.def_id).tool_type.is_empty():
+			bar[i] = uid
+		else:
+			queue.append(uid)
+	for i in bar.size():
+		if bar[i].is_empty() and not queue.is_empty():
+			bar[i] = queue.pop_front()
 	player.hotbar = bar
 	if not weapons.is_empty() and not bar[0].is_empty():
 		player.equipped_uid = bar[0]

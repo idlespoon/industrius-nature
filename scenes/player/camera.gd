@@ -41,9 +41,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if player != null and player.has_method("handle_cancel") and player.handle_cancel():
 			get_viewport().set_input_as_handled()
 			return
-	if event.is_action_pressed("free_cursor"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
-		return
 	# Recapture on RMB so LMB stays free for attack once looking.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

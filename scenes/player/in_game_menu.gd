@@ -53,8 +53,8 @@ func _ready() -> void:
 	shell.add_theme_constant_override("separation", 8)
 	margin.add_child(shell)
 	var title := Label.new()
-	title.text = "Menu"
-	UiTheme.apply_label(title, 20, UiTheme.ACCENT)
+	title.text = "INDUSTRIUS NATURE"
+	UiTheme.apply_title(title, 18, UiTheme.CYAN)
 	shell.add_child(title)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -90,7 +90,7 @@ func _ready() -> void:
 	var resume := Button.new()
 	resume.text = "Resume"
 	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_button(resume)
+	UiTheme.apply_primary(resume)
 	resume.pressed.connect(close)
 	footer.add_child(resume)
 	var disconnect := Button.new()
@@ -354,6 +354,8 @@ func _volume_slider(caption: String, node_name: String, callback: Callable) -> V
 
 func _show_tab(tab_name: String) -> void:
 	_active_tab = tab_name
+	for key: String in _tab_buttons:
+		UiTheme.mark_tab(_tab_buttons[key], key == tab_name)
 	for key in _pages.keys():
 		(_pages[key] as Control).visible = key == tab_name
 	if _scroll:

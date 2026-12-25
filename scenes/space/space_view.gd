@@ -46,8 +46,9 @@ var _fade: ColorRect
 var _was_pilot := false
 var _engine: AudioStreamPlayer
 var _effect: AudioStreamPlayer
-var _music: AudioStreamPlayer
-var _music_name := ""
+var _music_name := "none yet"
+var _danger_until := 0
+var _music_check := 0.0
 var _stick := Vector2.ZERO
 var _throttle := 0.0
 var _send_left := 0.0
@@ -98,10 +99,8 @@ func setup(galaxy_world: Node3D) -> void:
 	_engine = _player_for("spaceEngineLow_001", true, -60.0)
 	_effect = AudioStreamPlayer.new()
 	add_child(_effect)
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -22.0
-	add_child(_music)
 	Fleet.ship_event.connect(_on_ship_event)
+	Fleet.signals.log_found.connect(func(system: String, count: int) -> void: hud.show_log(system, count))
 	Fleet.combat.shot_fired.connect(_on_shot)
 	Fleet.combat.burst.connect(_on_burst)
 
@@ -118,9 +117,14 @@ func _player_for(sound: String, loop: bool, volume: float) -> AudioStreamPlayer:
 	return player
 
 
+## These sounds were set by ear at the usual effects volume, half way up the slider.
+func _loudness() -> float:
+	return AudioManager.sfx_volume_db + 6.0
+
+
 func play(sound: String, volume := -8.0) -> void:
 	_effect.stream = Art.sound(sound)
-	_effect.volume_db = volume
+	_effect.volume_db = volume + _loudness()
 	if _effect.stream != null:
 		_effect.play()
 
@@ -216,10 +220,19 @@ func _enter(next: String) -> void:
 	_choose_music()
 
 
+## Stays true a little after the last raider is gone, so the music does not flip back and forth.
+func _raider_near() -> bool:
+	for id: int in Fleet.combat.raiders:
+		var raider: Dictionary = Fleet.combat.raiders[id]
+		if str(raider.system) == str(ship().system) and (raider.pos as Vector3).distance_to(ship().pos) < 1300.0:
+			_danger_until = Time.get_ticks_msec() + 12000
+	return Time.get_ticks_msec() < _danger_until
+
+
 func _choose_music() -> void:
 	var wanted := ""
 	if place == "ship":
-		wanted = "Hover" if Fleet.in_space(ship()) else "Airy"
+		wanted = "Airy" if not Fleet.in_space(ship()) else ("Urgent" if _raider_near() else "Pulse")
 	elif place == "meridian":
 		wanted = "Sector"
 	elif place != "industria" and not place.is_empty():
@@ -227,15 +240,7 @@ func _choose_music() -> void:
 	if wanted == _music_name:
 		return
 	_music_name = wanted
-	_music.stop()
-	if wanted.is_empty():
-		return
-	var stream := Art.sound(wanted)
-	if stream is AudioStreamMP3:
-		stream.loop = true
-	_music.stream = stream
-	if stream != null:
-		_music.play()
+	AudioManager.set_scene_music(wanted)
 
 
 func _process(delta: float) -> void:
@@ -257,6 +262,10 @@ func _process(delta: float) -> void:
 		_draw_space(data)
 	_pilot(me, data, delta)
 	_sounds(data, delta)
+	_music_check -= delta
+	if _music_check <= 0.0:
+		_music_check = 1.0
+		_choose_music()
 	_step_bolts(delta)
 	if map.visible:
 		map.queue_redraw()
@@ -326,6 +335,13 @@ func _draw_space(data: Dictionary) -> void:
 				continue
 			seen["rock %d" % i] = true
 			_set_out(_rock(i, rocks[i]), rocks[i].at, 1.0, Quaternion(Vector3(0.3, 1, 0.2).normalized(), i * 1.7 + Time.get_ticks_msec() * 0.00002 * (1 + i % 4)))
+		for id: String in Fleet.signals.found:
+			var entry: Dictionary = Fleet.signals.found[id]
+			if str(entry.system) == system:
+				var key := "signal " + id
+				seen[key] = true
+				var turn: Quaternion = entry.turn
+				_set_out(_derelict(key, entry), entry.pos, 1.0, turn * Quaternion(Vector3.UP, Time.get_ticks_msec() * 0.00003))
 		for id: int in Fleet.combat.raiders:
 			var raider: Dictionary = Fleet.combat.raiders[id]
 			if str(raider.system) == system:
@@ -464,6 +480,37 @@ func _vessel(key: String, model: String, size: float) -> Node3D:
 	return _keep(key, holder)
 
 
+## A dead ship: scorched, dark and with one lamp still blinking.
+func _derelict(key: String, entry: Dictionary) -> Node3D:
+	if _drawn.has(key):
+		return _drawn[key]
+	var kind: Dictionary = Fleet.signals.KINDS[str(entry.kind)]
+	var holder := Node3D.new()
+	_space.add_child(holder)
+	var hull: Node3D = ShipHull.model(holder, str(entry.model), float(kind.size))
+	if hull != null and str(entry.kind) != "distress":
+		for mesh: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+			for i in mesh.mesh.get_surface_count():
+				var base := mesh.get_active_material(i) as BaseMaterial3D
+				if base != null:
+					var burnt := base.duplicate() as BaseMaterial3D
+					burnt.albedo_color = Color(0.42, 0.44, 0.5) if str(entry.kind) == "lost" else Color(0.34, 0.27, 0.23)
+					burnt.emission_enabled = false
+					mesh.set_surface_override_material(i, burnt)
+	var color: Color = {"wreck": Color(1.0, 0.6, 0.3), "cache": Color(0.4, 1.0, 0.7), "distress": Color(1.0, 0.25, 0.2), "lost": Color(0.8, 0.6, 1.0)}[str(entry.kind)]
+	var lamp := MeshInstance3D.new()
+	lamp.mesh = SphereMesh.new()
+	lamp.mesh.radius = float(kind.size) * 0.035
+	lamp.mesh.height = float(kind.size) * 0.07
+	lamp.position.y = float(kind.size) * 0.2
+	lamp.material_override = Art.tint(color, 6.0)
+	holder.add_child(lamp)
+	var blink := lamp.create_tween().set_loops()
+	blink.tween_property(lamp, "scale", Vector3.ONE * 0.05, 0.7).set_delay(0.5)
+	blink.tween_property(lamp, "scale", Vector3.ONE, 0.12)
+	return _keep(key, holder)
+
+
 func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 	for x in [-0.075, 0.075]:
 		var flame := MeshInstance3D.new()
@@ -520,6 +567,9 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	var flying := piloting() and place == "ship"
 	if flying:
 		me.set("held_by", "ship")
+		# Every frame, because new gear shows the body again.
+		if me.has_node("Visual"):
+			me.get_node("Visual").visible = false
 	elif str(me.held_by) == "ship":
 		me.set("held_by", "")
 	if flying != _was_pilot:
@@ -556,6 +606,8 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			_throttle = 0.0
 		if Input.is_action_just_pressed("build_lock"):
 			order("land")
+		if Input.is_action_just_pressed("pickup_object"):
+			order("salvage")
 		if Input.is_action_just_pressed("crouch"):
 			chase = not chase
 		if Input.is_action_just_pressed("star_map"):
@@ -712,7 +764,7 @@ func _sounds(data: Dictionary, delta: float) -> void:
 		pitch = 0.75 + power * 0.7
 	elif place == "ship":
 		goal = -34.0
-	_engine.volume_db = move_toward(_engine.volume_db, goal, delta * 40.0)
+	_engine.volume_db = move_toward(_engine.volume_db, goal + _loudness(), delta * 40.0)
 	_engine.pitch_scale = lerpf(_engine.pitch_scale, pitch, 1.0 - exp(-3.0 * delta))
 	if _engine.stream != null and not _engine.playing and goal > -55.0:
 		_engine.play()

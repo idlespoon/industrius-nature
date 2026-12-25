@@ -5,6 +5,7 @@ extends SceneTree
 var failed := 0
 var fleet: Node
 const Galaxy = preload("res://game/galaxy.gd")
+const Market = preload("res://game/market.gd")
 
 
 class World extends Node3D:
@@ -40,6 +41,7 @@ func _initialize() -> void:
 	fleet.set_physics_process(false)
 	_travel()
 	_combat(world)
+	_signals()
 	_saving()
 	_building()
 	_market()
@@ -108,6 +110,40 @@ func _combat(world: World) -> void:
 	_check(data.mode == fleet.DOCKED and float(data.hp) > 0.0, "a wrecked ship is towed to a dock")
 
 
+func _signals() -> void:
+	var data: Dictionary = fleet.ship_of("ann")
+	if str(data.mode) != fleet.FLYING:
+		fleet._order(data, "launch", "")
+		_run_ship(data, 4.0)
+	var signals: Node = fleet.signals
+	signals.step(0.1)
+	_check(signals.open_to(data).size() == signals.PER_SYSTEM + 1, "every system has signals and one lost ship")
+	data.cargo = {}
+	data.pos = Vector3(0, 3000, 0)
+	_check(not fleet._order(data, "salvage", "").is_empty(), "the drone needs something in reach")
+	var id: String = signals.add(str(data.system), "wreck", data.pos + Vector3(0, 0, -200))
+	data.speed = 200.0
+	_check(not fleet._order(data, "salvage", "").is_empty(), "the drone needs a slow ship")
+	data.speed = 0.0
+	_check(fleet._order(data, "salvage", "").is_empty() and data.has("work"), "the drone goes out")
+	for i in 80:
+		signals.step(0.1)
+	_check(not signals.found.has(id) and not data.has("work") and Market.freight_used(data.cargo) > 0, "a wreck gives freight and is gone")
+	data.pos = signals.LOST[str(data.system)].at + Vector3(0, 0, 150)
+	fleet._order(data, "salvage", "")
+	for i in 100:
+		signals.step(0.1)
+	_check(data.logs == [str(data.system)] and int(data.cargo.get("relics", 0)) == 1, "a lost ship gives its log")
+	_check(not fleet._order(data, "salvage", "").is_empty(), "a log is recovered once")
+	id = signals.add(str(data.system), "wreck", data.pos + Vector3(0, 900, 0))
+	data.pos += Vector3(0, 900, 100)
+	fleet._order(data, "salvage", "")
+	data.pos += Vector3(0, 500, 0)
+	signals.step(0.1)
+	_check(not data.has("work") and signals.found.has(id), "leaving calls the drone back")
+	data.cargo = {}
+
+
 func _saving() -> void:
 	var data: Dictionary = fleet.ship_of("ann")
 	data.fuel = 42.0
@@ -117,6 +153,7 @@ func _saving() -> void:
 	fleet.restore(saved)
 	var back: Dictionary = fleet.ship_of("ann")
 	_check(fleet.ships.size() == 2 and is_equal_approx(float(back.fuel), 42.0) and back.hull_id == "drover" and back.slot == data.slot, "ships survive a save")
+	_check(back.logs == data.logs and back.logs.size() == 1, "recovered logs are saved")
 	fleet.restore([{"slot": "x"}, 5, {"slot": 3, "hull_id": "nope", "site": "gone"}])
 	_check(fleet.ships.size() <= 1, "damaged saves do not break the server")
 	fleet.restore(saved)

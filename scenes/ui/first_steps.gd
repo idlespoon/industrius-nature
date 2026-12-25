@@ -1,0 +1,172 @@
+extends CanvasLayer
+
+## Walks a new player through their first minutes, one line at a time. Each step ends when the player has
+## done it, so nobody has to press "next". Finished steps are remembered on this computer.
+
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const CONFIG_SECTION := "first_steps"
+
+## key: what to press. done: checked every half second.
+var _steps: Array[Dictionary] = [
+	{"id": "move", "key": "W A S D", "text": "Walk around your ship. Hold Shift to run.", "done": func() -> bool: return _walked > 6.0},
+	{"id": "bag", "key": "Tab", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
+	{"id": "build", "key": "B", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
+	{"id": "outside", "key": "E", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
+	{"id": "talk", "key": "E", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
+	{"id": "quests", "key": "J", "text": "Open your journal. K shows your skills and N your class.", "done": func() -> bool: return _quests_seen},
+	{"id": "seat", "key": "E", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
+	{"id": "launch", "key": "Space", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
+	{"id": "map", "key": "M", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
+	{"id": "land", "key": "L", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
+]
+var _player: Node3D
+var _panel: PanelContainer
+var _key: Label
+var _text: Label
+var _count: Label
+var _at := 0
+var _left := 0.0
+var _hold := 0.0
+var _last_spot := Vector3.INF
+var _walked := 0.0
+var _bag_seen := false
+var _build_seen := false
+var _map_seen := false
+var _quests_seen := false
+var _talked := false
+var _outside := false
+var _flew := false
+
+
+func setup(player: Node3D) -> void:
+	_player = player
+
+
+func _ready() -> void:
+	layer = 17
+	_panel = PanelContainer.new()
+	# Under the health display. The top middle is for messages and the right side for quests.
+	_panel.position = Vector2(12, 122)
+	_panel.custom_minimum_size.x = 226
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.74))
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	_panel.add_child(box)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	_key = Label.new()
+	_key.add_theme_stylebox_override("normal", UiTheme.primary_style())
+	UiTheme.apply_title(_key, 14, Color.WHITE)
+	row.add_child(_key)
+	_count = Label.new()
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UiTheme.apply_label(_count, 11, UiTheme.MUTED)
+	row.add_child(_count)
+	_text = Label.new()
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_text, 14)
+	box.add_child(_text)
+	var cfg := ConfigFile.new()
+	if cfg.load(Session.settings_path()) == OK:
+		_at = clampi(int(cfg.get_value(CONFIG_SECTION, _who(), 0)), 0, _steps.size())
+	_show_step()
+
+
+## A new character starts the guide again.
+func _who() -> String:
+	return "step_%s" % str(Session.character_id).md5_text().left(12)
+
+
+func _process(delta: float) -> void:
+	if _player == null or _at >= _steps.size():
+		visible = false
+		set_process(false)
+		return
+	_watch()
+	UiTheme.shrink(_panel)
+	visible = _hold <= 0.0 and not _covered()
+	if _hold > 0.0:
+		_hold -= delta
+		return
+	_left -= delta
+	if _left > 0.0:
+		return
+	_left = 0.5
+	# Things done early count, so their steps are skipped when their turn comes.
+	var reached := _at
+	while reached < _steps.size() and (_steps[reached].done as Callable).call():
+		reached += 1
+	if reached == _at:
+		return
+	_at = reached
+	AudioHooks.play_ui("ui_confirm")
+	var cfg := ConfigFile.new()
+	cfg.load(Session.settings_path())
+	cfg.set_value(CONFIG_SECTION, _who(), _at)
+	cfg.save(Session.settings_path())
+	_hold = 0.8
+	_show_step()
+
+
+func _show_step() -> void:
+	if _at >= _steps.size():
+		return
+	_key.text = str(_steps[_at].key)
+	_text.text = str(_steps[_at].text)
+	_count.text = "%d / %d" % [_at + 1, _steps.size()]
+
+
+func _watch() -> void:
+	var here := _player.global_position
+	if _last_spot != Vector3.INF:
+		var step := here.distance_to(_last_spot)
+		if step < 3.0:
+			_walked += step
+	_last_spot = here
+	var ui: Node = _player.get("_ui")
+	_bag_seen = _bag_seen or (ui != null and int(ui.get("state")) == 1)
+	var build: Node = _player.get("_build")
+	_build_seen = _build_seen or (build != null and bool(build.get("active")))
+	_quests_seen = _quests_seen or Input.is_action_just_pressed("quests")
+	var dialogue: Node = _player.get("_dialogue")
+	_talked = _talked or (dialogue != null and bool(dialogue.get("visible")))
+	var fleet := get_node_or_null("/root/Fleet")
+	if fleet != null and fleet.blocks_input():
+		_map_seen = true
+	if _flight_mode() == "flying":
+		_flew = true
+	_outside = _outside or here.y < 1500.0
+
+
+func _ship() -> Dictionary:
+	var fleet := get_node_or_null("/root/Fleet")
+	if fleet == null or not fleet.has_method("ship_at"):
+		return {}
+	return fleet.ship_at(_player.global_position)
+
+
+func _flight_mode() -> String:
+	return str(_ship().get("mode", ""))
+
+
+func _in_seat() -> bool:
+	return int(_ship().get("pilot", 0)) == multiplayer.get_unique_id()
+
+
+func _has_landed() -> bool:
+	return _flew and (_flight_mode() == "docked" or _player.global_position.y < 1500.0)
+
+
+func _covered() -> bool:
+	var ui: Node = _player.get("_ui")
+	if ui != null and bool(ui.is_blocking()):
+		return true
+	for part in ["_menu", "_systems", "_dialogue"]:
+		var panel: Node = _player.get(part)
+		if panel != null and bool(panel.get("visible")):
+			return true
+	var fleet := get_node_or_null("/root/Fleet")
+	return fleet != null and bool(fleet.blocks_input())
