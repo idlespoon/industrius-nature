@@ -483,15 +483,19 @@ func talk_to(id: String) -> bool:
 	for npc in get_nodes_in_group("town_npc"):
 		if str(npc.npc_id) != id:
 			continue
-		await go(npc.global_position, 2.0)
+		await go(npc.global_position, 2.0, 80.0)
 		var way: Vector3 = npc.global_position - me.global_position
 		look(atan2(-way.x, -way.z), 0.0)
 		await wait(0.4)
 		if me._focus == null:
 			say("no prompt in front of %s from %.1f m" % [id, way.length()])
 			await shot("no_prompt_" + id)
+		var asked := Time.get_ticks_msec()
 		await press("interact")
-		return await until(func() -> bool: return me._dialogue.visible, 3.0)
+		var answered := await until(func() -> bool: return me._dialogue.visible, 15.0)
+		var link: ENetPacketPeer = root.multiplayer.multiplayer_peer.get_peer(1)
+		say("%s answered %s after %.1f s, round trip %d ms" % [id, answered, (Time.get_ticks_msec() - asked) / 1000.0, link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) if link else -1])
+		return answered
 	say("nobody called " + id)
 	return false
 
@@ -514,7 +518,7 @@ func gather(def_id: String, tool_slot: String, need: int, seconds := 90.0) -> bo
 		if best == null:
 			say("nothing left that gives " + def_id)
 			return false
-		if not await go(best.global_position, 2.0, 25.0):
+		if not await go(best.global_position, 2.0, 40.0):
 			say("could not reach %s at %s from %s" % [best.resource_id, best.global_position, me.global_position])
 			useless.append(best)
 			continue
@@ -535,7 +539,7 @@ func gather(def_id: String, tool_slot: String, need: int, seconds := 90.0) -> bo
 func craft(path: String, recipe: String, inputs: Dictionary, result: String, times := 1) -> bool:
 	var station := find_prop(path) as Node3D
 	if not me._ui.is_blocking():
-		await go(station.global_position + station.global_basis.z.normalized() * 1.9, 0.7, 25.0)
+		await go(station.global_position + station.global_basis.z.normalized() * 1.9, 0.7, 60.0)
 		var way := station.global_position - me.global_position
 		look(atan2(-way.x, -way.z), -0.1)
 		await wait(0.4)
@@ -639,12 +643,16 @@ func part_station() -> void:
 	await follow([Vector2(0, -141), Vector2(0, -146.5)], 1.0)
 	note(await use_spot("Station log", Vector2(-1.6, -149.2), Vector2(0, -149.2)), "read the station log")
 	await shot("station_log")
+	note(me._dialogue.visible, "the log opens as a note")
 	await follow([Vector2(7, -152), Vector2(10.4, -152)], 0.8)
 	note(await use_spot("Relay control", Vector2(12, -153.2), Vector2(12, -151.6)), "read the relay control screen")
+	note(me._dialogue.visible, "the control screen opens as a note")
 	await shot("station_order")
+	await leave_talk()
 	await follow([Vector2(10.4, -152), Vector2(7, -152), Vector2(-7, -156), Vector2(-10.4, -156)], 0.8)
 	note(await use_spot("dark glass", Vector2(-13.4, -157), Vector2(-12, -156)), "took the shard of dark glass")
 	await shot("station_shard")
+	await leave_talk()
 	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
 	speed("the dead station")
 	await follow([Vector2(-10.4, -156), Vector2(-7, -156), Vector2(0, -147), Vector2(0, -141)], 0.8)
@@ -689,7 +697,15 @@ func fend_off() -> void:
 		var way := foe.global_position + Vector3.UP * 0.7 - eye
 		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
 		await process_frame
-		await press("attack", 0.15)
+		if way.length() < 6.0:
+			Input.action_press("move_back")
+		else:
+			Input.action_release("move_back")
+		await press("attack", 0.25)
+		if me.magazine <= 0:
+			await press("reload")
+			await wait(1.0)
+	Input.action_release("move_back")
 	if fought:
 		say("fight over, my health %d, alive %s" % [me._health.current, me.is_alive()])
 
