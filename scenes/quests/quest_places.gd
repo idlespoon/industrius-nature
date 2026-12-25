@@ -107,11 +107,14 @@ func _add_spot(id: String) -> void:
 	node.setup(id)
 	var site := str(spec.site)
 	var names := [id]
-	if str(spec.kind) == "board":
+	if spec.has("anchor"):
+		names.append(str(spec.anchor))
+	elif str(spec.kind) == "board":
 		names.append("board")
 	elif str(spec.kind) == "echo":
 		names.append("secret_" + id.right(1))
 	_put(node, site, names, spec.at, float(spec.get("y", 2.0)))
+	node.position.y += float(spec.get("lift", 0.0))
 	_hosts[site].add_child(node)
 	Journal.spots[id] = node
 
