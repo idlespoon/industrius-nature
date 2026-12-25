@@ -3,6 +3,7 @@ extends Node
 ## Server-authoritative modular construction. Clients preview; only this node creates pieces.
 
 const ConstructionRules = preload("res://game/construction_rules.gd")
+const Furnishings = preload("res://game/furnishings.gd")
 
 var _next_id := 1
 var _seen := {}
@@ -57,11 +58,36 @@ func owned_count(character_id: String) -> int:
 	return total
 
 
-func _is_supported(position: Vector3, def: Dictionary) -> bool:
+func support_text(def: Dictionary) -> String:
+	match str(def.get("mount", "floor")):
+		"wall":
+			return "Aim at a wall."
+		"ceiling":
+			return "There is no ceiling above."
+	return "Objects must stand on something."
+
+
+func _is_supported(position: Vector3, def: Dictionary, yaw_deg := 0.0) -> bool:
 	var host := _host() as Node3D
 	if host == null or not host.is_inside_tree() or host.get_world_3d() == null:
 		return true
-	var foot := position - Vector3(0, (def.size as Vector3).y * 0.5, 0)
+	var size: Vector3 = def.size
+	if str(def.get("mount", "floor")) != "floor":
+		# Hung pieces must touch a wall or a ceiling.
+		var away := Vector3.UP * (size.y * 0.5 + 0.3)
+		if str(def.mount) == "wall":
+			away = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(yaw_deg)) * (size.z * 0.5 + 0.3)
+		var reach := PhysicsRayQueryParameters3D.create(position, position + away, 1)
+		reach.hit_from_inside = false
+		var found := host.get_world_3d().direct_space_state.intersect_ray(reach)
+		if found.is_empty():
+			return false
+		# A sofa or a crate is not a wall.
+		var owner_piece: Node = (found.collider as Node).get_parent()
+		if owner_piece != null and owner_piece.is_in_group("building") and str(owner_piece.get("role")) == "decor":
+			return false
+		return str(def.mount) != "wall" or absf((found.normal as Vector3).y) < 0.5
+	var foot := position - Vector3(0, size.y * 0.5, 0)
 	var query := PhysicsRayQueryParameters3D.create(foot + Vector3(0, 0.35, 0), foot - Vector3(0, 0.45, 0), 1)
 	query.hit_from_inside = true
 	return not host.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -82,16 +108,16 @@ func find_piece(entity_id: String) -> Node:
 	return null
 
 
-func request_place_local(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_id: String) -> Dictionary:
-	return _place(peer_id, def_id, aim, yaw_deg, request_id)
+func request_place_local(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_id: String, finish := 0) -> Dictionary:
+	return _place(peer_id, def_id, aim, yaw_deg, request_id, finish)
 
 
 @rpc("any_peer", "reliable", "call_remote")
-func request_place(def_id: String, ax: float, ay: float, az: float, yaw_deg: float, request_id: String) -> void:
+func request_place(def_id: String, ax: float, ay: float, az: float, yaw_deg: float, request_id: String, finish: int = 0) -> void:
 	if not multiplayer.is_server():
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
-	var result := _place(peer_id, def_id, Vector3(ax, ay, az), yaw_deg, request_id)
+	var result := _place(peer_id, def_id, Vector3(ax, ay, az), yaw_deg, request_id, finish)
 	_reply(peer_id, result)
 
 
@@ -146,7 +172,10 @@ func pickup_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 ## Furniture and other objects go back to all of their materials, so a base can be rearranged for free.
 func _pick_up_decor(player: Node, piece: Node) -> Dictionary:
 	var entity_id := str(piece.entity_id)
-	var costs: Array = BuildingRegistry.get_def(str(piece.def_id)).get("costs", [])
+	var blocked := str(piece.contents_block_dismantle())
+	if not blocked.is_empty():
+		return _fail(blocked)
+	var costs := Furnishings.costs(BuildingRegistry.get_def(str(piece.def_id)), int(piece.finish))
 	piece.remove_from_group("building")
 	var spawner := get_tree().get_first_node_in_group("building_spawner")
 	if spawner != null and spawner.has_method("despawn_piece"):
@@ -206,7 +235,7 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 	if role == "door":
 		_reply(peer_id, toggle_door_local(peer_id, str(piece.entity_id)))
 		return
-	if role == "storage" or role == "station":
+	if role == "storage" or role == "station" or BuildingRegistry.is_equipment(str(piece.def_id)):
 		if not piece.can_use(cid):
 			_tell(player, "You do not have access to that facility.")
 			return
@@ -295,7 +324,7 @@ func permission_for_owner(character_id: String, def_id: String) -> String:
 	if bool(access.get("build_open", false)):
 		return "SHARED"
 	var role := str(BuildingRegistry.get_def(def_id).get("role", ""))
-	if role in ["door", "storage", "station"] and bool(access.get("use_open", true)):
+	if (role in ["door", "storage", "station"] or BuildingRegistry.is_equipment(def_id)) and bool(access.get("use_open", true)):
 		return "PUBLIC"
 	return "PRIVATE"
 
@@ -479,12 +508,13 @@ func note_storage_deposit(container: Node, player: Node) -> void:
 		Persist.mark_world_dirty()
 
 
-func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_id: String) -> Dictionary:
+func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_id: String, finish := 0) -> Dictionary:
 	if not _accept(peer_id, request_id):
 		return _fail("duplicate")
 	var player := _player(peer_id)
 	if player == null:
 		return _fail("missing character")
+	finish = clampi(finish, 0, Furnishings.FINISHES.size() - 1)
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	if def.is_empty() or not BuildingRegistry.validate_def(def).is_empty():
 		return _fail("Unknown building.")
@@ -494,12 +524,13 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	var position: Vector3 = plan.position
 	var yaw := int(plan.yaw)
 	var problem := str(plan.problem)
-	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def):
-		problem = "Objects must stand on something."
+	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def, yaw):
+		problem = support_text(def)
 	if not problem.is_empty():
 		return _fail(problem)
 	if owned_count(_character(player)) >= BuildingRegistry.OWNER_LIMIT:
 		return _fail("You have reached your structure limit.")
+	var costs := Furnishings.costs(def, finish)
 	var free_build := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	var backup: Dictionary = player.inventory.to_dict()
 	var kit_id := str(def.get("kit_id", ""))
@@ -508,9 +539,9 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 			if not player.inventory.consume_def(kit_id, 1):
 				player.inventory.from_dict(backup)
 				return _fail("Missing placeable kit.")
-		elif not _has_costs(player.inventory, def.get("costs", [])):
+		elif not _has_costs(player.inventory, costs):
 			return _fail("Missing construction materials.")
-		elif not _consume_costs(player.inventory, def.get("costs", [])):
+		elif not _consume_costs(player.inventory, costs):
 			player.inventory.from_dict(backup)
 			return _fail("Missing construction materials.")
 	else:
@@ -528,6 +559,7 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 		"door_open": false,
 		"door_locked": false,
 		"built_unix": int(Time.get_unix_time_from_system()),
+		"finish": finish,
 		"x": position.x,
 		"y": position.y,
 		"z": position.z,
@@ -541,6 +573,19 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	_note_and_check(player, position)
 	_commit(player)
 	return {"ok": true, "reason": "placed", "entity_id": entity_id}
+
+
+## Puts a piece somewhere without a builder, such as the first furniture in a new ship.
+func furnish(owner_id: String, def_id: String, foot: Vector3, yaw: int, finish := 0) -> Node:
+	var def: Dictionary = BuildingRegistry.get_def(def_id)
+	var up := (def.size as Vector3).y * (-0.5 if str(def.get("mount", "floor")) == "ceiling" else 0.5)
+	var entity_id := "bldg_%d" % _next_id
+	_next_id += 1
+	return _spawn({
+		"entity_id": entity_id, "def_id": def_id, "owner_character_id": owner_id, "permission_mode": permission_for_owner(owner_id, def_id),
+		"health": float(def.max_health), "max_health": float(def.max_health), "yaw": yaw, "door_open": false, "door_locked": false,
+		"built_unix": int(Time.get_unix_time_from_system()), "finish": finish, "x": foot.x, "y": foot.y + up, "z": foot.z,
+	})
 
 
 func _spawn(data: Dictionary) -> Node:

@@ -1,0 +1,147 @@
+extends "res://tests/space_tour.gd"
+
+## Plays the start of the story as a real client and takes pictures. Use SCRIPT=quest_tour tests/tour.sh <port> <name> start,journal,board.
+
+var journal: Node
+
+
+func _ready_up() -> void:
+	journal = root.get_node("Journal")
+
+
+## Out of the airlock and over to Mara on foot, then through the first quest.
+func part_start() -> void:
+	_ready_up()
+	note(await until(func() -> bool: return not journal.mine.is_empty(), 5.0), "the journal reached the client")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await wait(0.5)
+	look(PI)
+	await shot("aboard")
+	var origin: Vector3 = fleet.origin(ship())
+	var door: Vector3 = fleet.Layout.airlock_point(fleet.hull_spec(ship()))
+	await _walk([origin + door])
+	use("Airlock")
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "left the ship")
+	await wait(1.0)
+	look(PI)
+	await wait(0.4)
+	await shot("valley_marker")
+	await _walk([Vector3(0, 0, 56), Vector3(0, 0, 74), Vector3(2, 0, 88), Vector3(2, 0, 97.6), Vector3(4.8, 0, 98.2)])
+	look(PI)
+	await wait(0.4)
+	await shot("near_mara")
+	_talk("quartermaster")
+	var panel: Node = me.get("_dialogue")
+	note(await until(func() -> bool: return panel.visible, 3.0), "Mara answers")
+	await wait(0.4)
+	await shot("mara")
+	await press("Finish: ")
+	note(await until(func() -> bool: return journal.mine.done.has("wake_up"), 3.0), "the first quest can be handed in")
+	await wait(0.8)
+	await shot("mara_done")
+	await press("Back")
+	await wait(0.4)
+	await press("Job: ")
+	await wait(0.4)
+	await shot("mara_offer")
+	await press("I will do it")
+	note(await until(func() -> bool: return journal.mine.active.has("honest_work"), 3.0), "the next quest was taken")
+	panel.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await wait(0.6)
+	await shot("after_mara")
+
+
+func part_journal() -> void:
+	_ready_up()
+	var pages: GDScript = load("res://scenes/quests/journal_pages.gd")
+	for page in ["Quests", "Codex", "Standing", "Fabrication"]:
+		pages.page = page
+		me._open_systems("quests")
+		await wait(0.3)
+		await shot("journal_" + page.to_lower())
+	me._systems.close_panel()
+
+
+func part_board() -> void:
+	_ready_up()
+	await _walk([Vector3(2, 0, 97.6), Vector3(2, 0, 88), Vector3(5.6, 0, 88.8)])
+	use("ind_board")
+	await wait(0.6)
+	await shot("board")
+	me._dialogue.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	journal.request_scan.rpc_id(1)
+	await wait(0.5)
+	await shot("scan")
+
+
+func _talk(id: String) -> void:
+	for npc in get_nodes_in_group("town_npc"):
+		if npc.npc_id == id:
+			npc.request_interact.rpc_id(1)
+
+
+func press(words: String) -> void:
+	for choice: Dictionary in me._dialogue._payload.get("choices", []):
+		if str(choice.label).begins_with(words):
+			me._dialogue._on_choice(str(choice.id))
+			await wait(0.4)
+			return
+	note(false, "a button that starts with '%s'" % words)
+
+
+## Tidewater, after part_jump: out on the pier, into a boat, round the course.
+func part_sea() -> void:
+	_ready_up()
+	fleet.request_flight.rpc_id(1, "course", "pelagos")
+	note(await until(func() -> bool: return fleet.landable(ship()) == "pelagos", 40.0), "autopilot reached Tidewater")
+	fleet.request_flight.rpc_id(1, "land", "")
+	note(await until(func() -> bool: return ship().mode == "docked", 10.0), "landed")
+	fleet.request_leave_seat.rpc_id(1)
+	await wait(0.4)
+	await _walk([fleet.origin(ship()) + fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Airlock")
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "walked out")
+	await wait(1.0)
+	var home: Vector3 = current_scene.sites.tidewater.position
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await _walk([home + Vector3(0, 0, 18), home + Vector3(0, 0, 44)])
+	look(PI)
+	await wait(0.4)
+	await shot("harbour")
+	await _walk([home + Vector3(0, 0, 70), home + Vector3(1.8, 0, 90)])
+	await shot("pier")
+	var vehicles := root.get_node("Vehicles")
+	var boat: Node3D = vehicles.all().filter(func(v: Node3D) -> bool: return v.kind == "wave_runner" and v.global_position.distance_to(me.global_position) < 60.0)[0]
+	note(boat.can_reach(me.global_position), "the boat can be reached from the pier, %s to %s" % [me.global_position - home, boat.global_position - home])
+	await _walk([Vector3(boat.global_position.x - 2.6, 0, boat.global_position.z)])
+	boat.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me.riding == boat, 3.0), "boarded the boat")
+	var course: Node3D = get_nodes_in_group("race_course").filter(func(c: Node) -> bool: return c.course_id == "tidewater_harbor_run")[0]
+	vehicles.use_scripted = true
+	var medals := []
+	journal.changed.connect(func() -> void: medals.append(1))
+	var began := false
+	var stop := Time.get_ticks_msec() + 60000
+	var seen := {}
+	while Time.get_ticks_msec() < stop:
+		var next: int = course._next
+		var to: Vector3 = course.next_gate() - boat.global_position
+		if not began and boat.global_position.z < home.z + 112:
+			to = home + Vector3(14, 0, 130) - boat.global_position
+		var turn := wrapf(atan2(-to.x, -to.z) - boat.yaw, -PI, PI)
+		vehicles.scripted = Vector4(clampf(-turn * 2.5, -1, 1), 1.0 if absf(turn) < 0.6 else 0.45, 0, 1.0 if absf(turn) < 0.25 else 0.0)
+		if next > 0:
+			began = true
+		elif began:
+			break
+		if not seen.has(next) and next in [0, 1, 4]:
+			seen[next] = true
+			shot("race_%d" % next)
+		await process_frame
+	vehicles.scripted = Vector4.ZERO
+	await wait(0.8)
+	await shot("race_done")
+	note(began and course._next == 0, "finished the race")
+	vehicles.use_scripted = false

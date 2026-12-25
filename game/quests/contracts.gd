@@ -1,0 +1,144 @@
+extends RefCounted
+
+## Repeatable work. Every board posts four jobs each half hour, the same ones for everybody. Bigger jobs and
+## better pay come with the player's level and with more dangerous worlds.
+
+const Crafting = preload("res://game/quests/crafting.gd")
+const Story = preload("res://game/quests/story.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road"}
+const MEDALS := ["", "Bronze", "Silver", "Gold"]
+
+const SLOT_SEC := 1800.0
+const BOARDS := {
+	"ind_board": {"faction": "compact", "danger": 1.0, "goods": ["iron_plate", "wood_plank", "stone_brick", "fastener", "iron_ingot", "concrete"], "ore": ["wood", "stone", "iron_ore", "copper_ore"]},
+	"cin_board": {"faction": "compact", "danger": 1.3, "goods": ["steel_component", "lunite_ingot", "iron_gear", "alloy_plate"], "ore": ["iron_ore", "stone", "lunite_ore"]},
+	"mer_board": {"faction": "freehold", "danger": 1.4, "goods": ["circuit_board", "copper_wire", "fuel_cell", "power_cell", "machine_frame"], "ore": []},
+	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board"], "ore": ["copper_ore", "cobalt_ore"]},
+	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens"], "ore": ["cryo_crystal", "iron_ore"]},
+	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel"], "ore": ["lumen_resin", "copper_ore"]},
+	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board"], "ore": []},
+}
+const EXTRA_VALUE := {"concrete": 5}
+
+## Tests set this. Otherwise it is the real clock.
+static var now_override := -1.0
+
+
+static func slot() -> int:
+	return int((now_override if now_override >= 0.0 else Time.get_unix_time_from_system()) / SLOT_SEC)
+
+
+## Which jobs were taken is only remembered for as long as they can still be on a board.
+static func prune(done: Dictionary) -> void:
+	for id: String in done.keys():
+		if int(id.get_slice("-", 2)) < slot() - 1:
+			done.erase(id)
+
+
+static func offers(board: String, level: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not BOARDS.has(board):
+		return out
+	var here: Dictionary = BOARDS[board]
+	var site := str(Story.SPOTS[board].site)
+	var kinds := ["supply", "bounty", "survey", "haul", "harvest", "raiders", "asteroids"]
+	if site == "meridian":
+		kinds = ["supply", "supply", "haul", "raiders", "asteroids"]
+	elif site == "tidewater":
+		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids"]
+	elif (here.ore as Array).is_empty():
+		kinds.erase("harvest")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s %d" % [board, slot()])
+	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
+	for i in range(kinds.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: String = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = swap
+	for i in 4:
+		out.append(_make(board, site, here, kinds[i], i, level, rng))
+	return out
+
+
+static func _make(board: String, site: String, here: Dictionary, kind: String, index: int, level: int, rng: RandomNumberGenerator) -> Dictionary:
+	var grow := 1.0 + clampi(level, 1, 20) * 0.06
+	var danger := float(here.danger)
+	var place := str(Galaxy.SITES[site].name)
+	var do := {}
+	var title := ""
+	var summary := ""
+	var pay := 0.0
+	var finish := "board"
+	var cargo := 0
+	match kind:
+		"supply":
+			var item := str(here.goods[rng.randi() % (here.goods as Array).size()])
+			var value := float(Crafting.VALUES.get(item, EXTRA_VALUE.get(item, 5)))
+			var need := clampi(roundi(rng.randf_range(70, 110) * grow / value), 1, 12)
+			var def: ItemDef = Items.catalog().get_def(item)
+			if def != null:
+				need = mini(need, def.max_stack * 2)
+			title = "Supply: %d %s" % [need, Story.item_name(item)]
+			summary = "%s is short of supplies. Bring %d %s to any contract board." % [place, need, Story.item_name(item)]
+			do = {"type": "bring", "target": item, "need": need, "to": "board", "title": "Bring %s" % Story.item_name(item)}
+			pay = 35.0 + value * need * 1.7
+		"harvest":
+			var ore := str(here.ore[rng.randi() % (here.ore as Array).size()])
+			var need := roundi(rng.randf_range(10, 18) * grow)
+			title = "Harvest: %d %s" % [need, Story.item_name(ore)]
+			summary = "Prove the deposits are worth a crew. Harvest %d %s. You keep what you dig." % [need, Story.item_name(ore)]
+			do = {"type": "harvest", "target": ore, "need": need, "title": "Harvest %s" % Story.item_name(ore)}
+			pay = 40.0 + need * float(Crafting.VALUES.get(ore, 2)) * 0.8
+		"bounty":
+			var need := rng.randi_range(4, 8)
+			title = "Bounty: %d hostiles" % need
+			summary = "Hostiles are pressing in around %s. Put down %d of them, any kind." % [place, need]
+			do = {"type": "kill", "target": "", "site": site, "need": need, "title": "Defeat hostiles at %s" % place}
+			pay = need * 17.0 * danger
+		"survey":
+			var need := rng.randi_range(3, 5)
+			title = "Survey: %d readings" % need
+			summary = "Take %d scanner readings (U) around %s, at least 50 metres apart." % [need, place]
+			do = {"type": "scan", "target": "", "site": site, "need": need, "title": "Survey %s" % place}
+			pay = need * 22.0 * danger
+		"haul":
+			var others := BOARDS.keys().filter(func(id: String) -> bool: return id != board)
+			finish = str(others[rng.randi() % others.size()])
+			var to_site := str(Story.SPOTS[finish].site)
+			var to := str(Galaxy.SITES[to_site].name)
+			cargo = 1
+			title = "Haul: cargo for %s" % to
+			summary = "Fly a sealed crate to the contract board at %s. Do not open it." % to
+			do = {"type": "bring", "target": "sealed_cargo", "need": 1, "to": finish, "title": "Deliver the cargo to %s" % to}
+			pay = 90.0 + 20.0 * Galaxy.distance_ly(str(Galaxy.SITES[site].system), str(Galaxy.SITES[to_site].system))
+		"race":
+			var ids := RACES.keys()
+			var id := str(ids[rng.randi() % ids.size()])
+			var medal := 2 if level > 3 else 1
+			title = "Race: %s" % RACES[id]
+			summary = "The crowd wants a show. Finish the %s with a %s medal or better." % [RACES[id], str(MEDALS[medal]).to_lower()]
+			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
+			pay = 80.0 + 45.0 * medal
+		"raiders":
+			var need := rng.randi_range(2, 4)
+			title = "Escort: %d raiders" % need
+			summary = "Raiders are hunting freighters. Destroy %d of their ships in any system." % need
+			do = {"type": "raider", "target": "", "need": need, "title": "Destroy raider ships"}
+			pay = need * 60.0
+		_:
+			var need := rng.randi_range(8, 16)
+			title = "Prospecting: %d ore from asteroids" % need
+			summary = "Shoot asteroids apart with your ship's guns and bring in %d units of anything." % need
+			do = {"type": "mine", "target": "", "need": need, "title": "Mine asteroids"}
+			pay = need * 11.0
+	pay = roundf(pay * grow / 5.0) * 5.0
+	var job := {
+		"id": "job-%s-%d-%d" % [board, slot(), index], "title": title, "kind": "contract", "summary": summary, "finish": finish,
+		"stages": [{"text": summary, "do": [do]}], "done": "Paid in full. Good work travels ahead of you.",
+		"reward": {"credits": int(pay), "xp": roundi(pay * 0.9), "rep": {str(here.faction): 15 + roundi(danger * 5.0)}},
+	}
+	if cargo > 0:
+		job["cargo"] = cargo
+	return job

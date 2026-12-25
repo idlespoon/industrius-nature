@@ -50,7 +50,7 @@ func _test_definitions() -> void:
 	var registry: Node = root.get_node("BuildingRegistry")
 	_check(registry != null, "BuildingRegistry autoload")
 	var ids: PackedStringArray = registry.all_ids()
-	_check(ids.size() == 19, "catalog has 19 buildings")
+	_check(ids.size() == 19 + load("res://game/furnishings.gd").PIECES.size(), "catalog has 19 buildings and all furniture")
 	for def_id in ids:
 		var def: Dictionary = registry.get_def(def_id)
 		_check(registry.validate_def(def).is_empty(), "definition %s validates" % def_id)
@@ -127,6 +127,19 @@ func _test_placement_and_transactions() -> void:
 	var piece: Node = construction.find_piece(str(wall.get("entity_id", "")))
 	_check(piece != null and str(piece.owner_character_id) == "alpha", "structure stores persistent owner")
 	_check(str(piece.permission_mode) == "PRIVATE", "walls start private")
+
+	# Furniture stands anywhere, keeps its finish, and gives everything back.
+	_grant(actor, "scrap_metal", 10)
+	_grant(actor, "circuit_board", 2)
+	var scrap := actor.inventory.count_def("scrap_metal")
+	var desk: Dictionary = construction.request_place_local(2, "desk_small", Vector3(3.3, 0.25, -7.1), 45.0, "t-desk", 6)
+	_check(bool(desk.get("ok", false)), "furniture can be placed: %s" % str(desk.get("reason", "")))
+	var desk_node: Node = construction.find_piece(str(desk.get("entity_id", "")))
+	_check(desk_node != null and int(desk_node.finish) == 6 and int(desk_node.snapshot().finish) == 6, "furniture keeps its finish")
+	_check(actor.inventory.count_def("circuit_board") == 1, "a tier 3 finish costs a circuit board")
+	if desk_node != null:
+		construction.pickup_local(2, str(desk_node.entity_id), "t-desk-up")
+	_check(actor.inventory.count_def("scrap_metal") == scrap and actor.inventory.count_def("circuit_board") == 2, "picking furniture up returns everything")
 
 	var stranger := Actor.new()
 	stranger.owner_peer_id = 3

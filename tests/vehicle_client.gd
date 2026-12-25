@@ -24,7 +24,9 @@ func _run() -> void:
 		await create_timer(0.05).timeout
 		me = vehicles.player_of(root.multiplayer.get_unique_id()) if current_scene and current_scene.has_node("Spawner") else null
 		var found: Array = vehicles.all().filter(func(v: Node) -> bool: return v.kind == kind)
-		craft = found[0] if not found.is_empty() else null
+		if me:
+			found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+		craft = found[0] if not found.is_empty() and me and found[0].global_position.distance_to(me.global_position) < 12.0 else null
 		if me and craft:
 			break
 	if me == null or craft == null:
@@ -66,7 +68,7 @@ func _run() -> void:
 		if not shots.is_empty() and shot < 4 and t > 0.3 + shot * 1.4:
 			shot += 1
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png(shots.path_join("%s_ride%d.png" % [kind, shot]))
+			root.get_texture().get_image().save_png(shots.path_join("%s_ride%d.png" % [kind + OS.get_environment("VEHICLE_TAG"), shot]))
 		await physics_frame
 		var motion := craft.global_position - last
 		last = craft.global_position
@@ -77,6 +79,9 @@ func _run() -> void:
 	out["worst_step"] = worst_step
 	out["worst_ride"] = worst_ride
 	out["top"] = top
+	out["fps"] = Engine.get_frames_per_second()
+	out["draws"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	out["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	vehicles.scripted = Vector4(0, 0, -1, 0)
 	await create_timer(4.0 if str(craft.def.drive) != "flyer" else 9.0).timeout
 	out["at"] = [craft.global_position.x, craft.global_position.y, craft.global_position.z]

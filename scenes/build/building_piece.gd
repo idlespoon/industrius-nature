@@ -14,6 +14,7 @@ var door_open := false
 var door_locked := false
 var built_unix := 0
 var role := ""
+var finish := 0
 
 var _body: StaticBody3D
 var _shape: CollisionShape3D
@@ -46,6 +47,7 @@ func apply_spawn(data: Dictionary) -> void:
 	door_open = bool(data.get("door_open", door_open))
 	door_locked = bool(data.get("door_locked", door_locked))
 	built_unix = int(data.get("built_unix", built_unix))
+	finish = int(data.get("finish", finish))
 	position = Vector3(float(data.get("x", position.x)), float(data.get("y", position.y)), float(data.get("z", position.z)))
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	role = str(def.get("role", ""))
@@ -69,6 +71,7 @@ func snapshot() -> Dictionary:
 		"door_open": door_open,
 		"door_locked": door_locked,
 		"built_unix": built_unix,
+		"finish": finish,
 		"x": global_position.x,
 		"y": global_position.y,
 		"z": global_position.z,
@@ -95,7 +98,11 @@ var prompt_text := "Inspect structure"
 func can_reach(from_position: Vector3) -> bool:
 	var delta := global_position - from_position
 	delta.y = 0.0
-	return delta.length() <= 3.4 and absf(global_position.y - from_position.y) <= 3.2
+	var reach := 3.4
+	if role == "decor":
+		var size: Vector3 = BuildingRegistry.get_def(def_id).get("size", Vector3.ONE)
+		reach = maxf(3.4, 2.6 + maxf(size.x, size.z) * 0.6)
+	return delta.length() <= reach and absf(global_position.y - from_position.y) <= 5.5 if role == "decor" else delta.length() <= reach and absf(global_position.y - from_position.y) <= 3.2
 
 
 func focus_point() -> Vector3:
@@ -192,7 +199,9 @@ func _ensure_visual() -> void:
 	_mesh.mesh = mesh
 	_material.albedo_color = color
 	_mesh.visible = false
-	if role == "doorway":
+	if role == "decor":
+		_show_furniture(def)
+	elif role == "doorway":
 		_build_doorway(size, color)
 	elif role == "stairs":
 		_build_stairs(size)
@@ -201,10 +210,40 @@ func _ensure_visual() -> void:
 	prompt_text = _prompt()
 
 
+func _show_furniture(def: Dictionary) -> void:
+	_shape.disabled = bool(def.get("soft", false))
+	if bool(def.get("hollow", false)) and ResourceLoader.exists(str(def.model)):
+		_shape.disabled = true
+		if not _body.has_node("Walls"):
+			_add_walls(def.size)
+	if DisplayServer.get_name() == "headless":
+		return
+	var Models = load("res://game/furniture_models.gd")
+	Models.paint(Models.show_piece(self, def), finish)
+	Models.add_light(self, def)
+
+
+## An open module can be walked into: floor, roof and three sides.
+func _add_walls(size: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.name = "Walls"
+	_body.add_child(holder)
+	for part: Array in [
+		[Vector3(0, -size.y * 0.5 + 0.3, 0), Vector3(size.x, 0.6, size.z)], [Vector3(0, size.y * 0.5 - 0.2, 0), Vector3(size.x, 0.4, size.z)],
+		[Vector3(-size.x * 0.5 + 0.2, 0, 0), Vector3(0.4, size.y, size.z)], [Vector3(size.x * 0.5 - 0.2, 0, 0), Vector3(0.4, size.y, size.z)],
+	]:
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = part[1]
+		shape.position = part[0]
+		_body.add_child(shape)
+
+
 func _show_piece_model(size: Vector3) -> void:
 	var WorldModels = load("res://game/world_models.gd")
 	var yaw: float = WorldModels.piece_yaw(def_id) + (90.0 if role == "door" and door_open else 0.0)
 	var model: Node3D = WorldModels.show_fitted(self, WorldModels.piece_path(def_id), size, Vector3(0.0, -size.y * 0.5, 0.0), yaw)
+	load("res://game/furniture_models.gd").paint(model, finish)
 
 
 func _build_stairs(size: Vector3) -> void:
@@ -277,6 +316,9 @@ func _apply_pose() -> void:
 func _ensure_facility() -> void:
 	if _facility != null or entity_id.is_empty():
 		return
+	if role == "decor":
+		_ensure_equipment()
+		return
 	if role == "storage":
 		_facility = STORAGE_SCENE.instantiate()
 		_facility.name = "Facility"
@@ -311,6 +353,30 @@ func _ensure_facility() -> void:
 		add_child(_facility)
 		if _mesh:
 			_mesh.visible = false
+
+
+## Lockers, crates and machines that stand anywhere. They reuse the storage and station scenes for their contents.
+func _ensure_equipment() -> void:
+	var def: Dictionary = BuildingRegistry.get_def(def_id)
+	var holds: Array = def.get("holds", [])
+	var station := str(def.get("station_type", ""))
+	if holds.is_empty() and station.is_empty():
+		return
+	_facility = (STATION_SCENE if holds.is_empty() else STORAGE_SCENE).instantiate()
+	_facility.name = "Facility"
+	_facility.entity_id = entity_id
+	_facility.prompt_text = str(def.display_name)
+	if holds.is_empty():
+		_facility.station_type = station
+	else:
+		_facility.grid_width = int(holds[0])
+		_facility.grid_height = int(holds[1])
+	_facility.position = Vector3(0.0, -(def.size as Vector3).y * 0.5, 0.0)
+	add_child(_facility)
+	for child in _facility.find_children("*", "VisualInstance3D", true, false):
+		child.visible = false
+	for child in _facility.find_children("*", "CollisionShape3D", true, false):
+		child.disabled = true
 
 
 func _refresh_door() -> void:
@@ -362,4 +428,6 @@ func _prompt() -> String:
 		return "%s door (%s)" % [state, lock]
 	if role == "storage" or role == "station":
 		return "Use %s" % title
+	if role == "decor":
+		return "Use %s" % title if BuildingRegistry.is_equipment(def_id) else title
 	return "Inspect %s  %d/%d" % [title, int(health), int(max_health)]
