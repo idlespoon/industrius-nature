@@ -5,6 +5,8 @@ extends Node
 
 const MANIFEST_PATH := "res://assets/audio/audio_manifest.json"
 const PRIVATE_MANIFEST_PATH := "res://assets/audio_private/audio_manifest_private.json"
+const SCENE_MUSIC := "res://assets/scifi_runtime/music/%s.mp3"
+const SCENE_MUSIC_DB := -3.0
 const SFX_POOL_SIZE := 10
 const SPATIAL_POOL_SIZE := 16
 const SPATIAL_MAX_DISTANCE := 42.0
@@ -127,6 +129,9 @@ var _spatial_root: Node3D
 var _world_emitters: Array[AudioStreamPlayer3D] = []
 var _footstep_cd := 0.0
 var _music_track := ""
+## Track asked for by the place the player is in. Empty means the valley's own rotation.
+var _scene_track := ""
+var _fade_tween: Tween
 var _started := false
 
 
@@ -146,7 +151,9 @@ func apply_volumes(sfx: float, music: float, ambience: float) -> void:
 	ambience_volume_db = linear_to_db(clampf(ambience, 0.0001, 1.0)) if ambience > 0.0 else -80.0
 	spatial_volume_db = sfx_volume_db
 	if _music:
-		_music.volume_db = music_volume_db
+		if _fade_tween != null:
+			_fade_tween.kill()
+		_music.volume_db = _music_level()
 	if _ambience:
 		_ambience.volume_db = ambience_volume_db
 
@@ -187,7 +194,49 @@ func play_footstep(running: bool = false, at: Vector3 = Vector3.ZERO) -> void:
 	_play_spatial_id(pick, pos, sfx_volume_db + (-2.0 if running else 0.0))
 
 
+## Plays one of the sci-fi tracks in place of the valley music, such as "Title" or "Hover". An empty name
+## goes back to the valley music. Only one track is ever heard, at the player's music volume.
+func set_scene_music(track: String) -> void:
+	if track == _scene_track or not _can_audibly_play():
+		return
+	_scene_track = track
+	if track.is_empty():
+		_music_track = ""
+		set_music_period("morning")
+		return
+	var path := SCENE_MUSIC % track
+	if not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = true
+	_music_track = path
+	_swap_music(stream)
+
+
+## The sci-fi tracks are mastered much louder than the valley ones.
+func _music_level() -> float:
+	return music_volume_db + (SCENE_MUSIC_DB if not _scene_track.is_empty() else 0.0)
+
+
+func _swap_music(stream: AudioStream) -> void:
+	if _music == null or stream == null:
+		return
+	if _fade_tween != null:
+		_fade_tween.kill()
+	_fade_tween = create_tween()
+	if _music.playing:
+		_fade_tween.tween_property(_music, "volume_db", -60.0, 0.9)
+	_fade_tween.tween_callback(func() -> void:
+		_music.stream = stream
+		_music.volume_db = -40.0
+		_music.play())
+	_fade_tween.tween_property(_music, "volume_db", _music_level(), 1.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
 func set_music_period(period: String) -> void:
+	if not _scene_track.is_empty():
+		return
 	var event := "music_morning"
 	match period:
 		"afternoon":
@@ -277,9 +326,7 @@ func _play_music_event(event_id: String) -> void:
 	var stream := _stream_for(asset_id)
 	if stream == null or _music == null:
 		return
-	_music.stream = stream
-	_music.volume_db = music_volume_db
-	_music.play()
+	_swap_music(stream)
 	_music_track = asset_id
 
 
@@ -453,6 +500,8 @@ func _install_default_world_beds() -> void:
 
 
 func _cycle_music() -> void:
+	if not _scene_track.is_empty():
+		return
 	match _music_track:
 		"music_post_apocalyptic_morning_bpm80":
 			set_music_period("afternoon")

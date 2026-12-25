@@ -2877,6 +2877,11 @@ func _setup_social_ui() -> void:
 	_quest_tracker = QuestTrackerScript.new()
 	_quest_tracker.name = "QuestTracker"
 	add_child(_quest_tracker)
+	if not Session.drive and not Session.watch and Session.ui_capture_dir.is_empty():
+		var guide: CanvasLayer = load("res://scenes/ui/first_steps.gd").new()
+		guide.name = "FirstSteps"
+		guide.setup(self)
+		add_child(guide)
 	_quest_reward = QuestRewardScript.new()
 	_quest_reward.name = "QuestReward"
 	_quest_reward.accepted.connect(_on_quest_reward_accepted)

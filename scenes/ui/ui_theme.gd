@@ -1,38 +1,99 @@
 extends RefCounted
 
-const BG := Color(0.06, 0.07, 0.09, 0.96)
-const BORDER := Color(0.42, 0.46, 0.50, 1)
-const TEXT := Color(0.92, 0.93, 0.90, 1)
-const MUTED := Color(0.66, 0.70, 0.72, 1)
-const ACCENT := Color(0.86, 0.68, 0.28, 1)
-const CYAN := Color(0.36, 0.78, 0.82, 1)
-const BUTTON := Color(0.12, 0.14, 0.16, 1)
-const BUTTON_HOVER := Color(0.18, 0.22, 0.24, 1)
-const SELECT := Color(0.86, 0.68, 0.28, 1)
-const HOVER := Color(0.36, 0.78, 0.82, 0.9)
-const DANGER := Color(0.86, 0.32, 0.28, 1)
-const OK := Color(0.42, 0.74, 0.46, 1)
+## The look of every menu and the on-screen display: dark glass plates with cut corners, cyan lines,
+## and amber for whatever is selected or needs attention.
+
+const BG := Color(0.027, 0.047, 0.071, 0.95)
+const BORDER := Color(0.20, 0.44, 0.52, 0.85)
+const TEXT := Color(0.88, 0.95, 0.97, 1)
+const MUTED := Color(0.56, 0.69, 0.75, 1)
+const ACCENT := Color(1.0, 0.72, 0.30, 1)
+const CYAN := Color(0.36, 0.86, 0.96, 1)
+const BUTTON := Color(0.055, 0.115, 0.155, 0.96)
+const BUTTON_HOVER := Color(0.08, 0.235, 0.29, 1)
+const SELECT := Color(1.0, 0.72, 0.30, 1)
+const HOVER := Color(0.36, 0.86, 0.96, 0.9)
+const DANGER := Color(0.95, 0.33, 0.30, 1)
+const OK := Color(0.42, 0.90, 0.62, 1)
+const WELL := Color(0.03, 0.06, 0.085, 0.92)
+## Condensed technical faces that come with the system, so no font file has to be shipped.
+const FONT_NAMES := ["Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI", "Noto Sans", "sans-serif"]
+
+static var _font: Font
+static var _wide: Font
 
 
-static func panel_style() -> StyleBoxFlat:
+static func font() -> Font:
+	if _font == null:
+		var made := SystemFont.new()
+		made.font_names = PackedStringArray(FONT_NAMES)
+		made.font_weight = 500
+		_font = made
+	return _font
+
+
+## Letter-spaced, for titles.
+static func title_font() -> Font:
+	if _wide == null:
+		var made := FontVariation.new()
+		made.base_font = font()
+		made.spacing_glyph = 2
+		made.variation_embolden = 0.3
+		_wide = made
+	return _wide
+
+
+## Gives every control this look, including plain ones that no panel styled. Call once at startup.
+static func install() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	ThemeDB.fallback_font = font()
+	var base := ThemeDB.get_default_theme()
+	base.default_font = font()
+	base.merge_with(make_theme())
+
+
+static func _flat(bg: Color, border: Color, margin: float, cut: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = BG
-	style.border_color = BORDER
+	style.bg_color = bg
+	style.border_color = border
 	style.set_border_width_all(1)
-	style.set_content_margin_all(8)
-	style.corner_radius_top_left = 3
-	style.corner_radius_top_right = 3
-	style.corner_radius_bottom_left = 3
-	style.corner_radius_bottom_right = 3
+	style.set_content_margin_all(margin)
+	# Two opposite corners are cut off, like a machined plate.
+	style.corner_detail = 1
+	style.corner_radius_top_left = cut
+	style.corner_radius_bottom_right = cut
 	return style
 
 
+static func panel_style() -> StyleBoxFlat:
+	return _flat(BG, BORDER, 8, 10)
+
+
 static func button_style(hover: bool = false) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = BUTTON_HOVER if hover else BUTTON
-	style.border_color = BORDER
-	style.set_border_width_all(1)
-	style.set_content_margin_all(4)
+	var style := _flat(BUTTON_HOVER if hover else BUTTON, CYAN if hover else BORDER, 4, 6)
+	style.border_width_left = 3
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	return style
+
+
+static func pressed_style() -> StyleBoxFlat:
+	var style := button_style(true)
+	style.bg_color = Color(0.10, 0.36, 0.43, 1)
+	return style
+
+
+static func disabled_style() -> StyleBoxFlat:
+	var style := button_style(false)
+	style.bg_color = Color(0.04, 0.06, 0.08, 0.7)
+	style.border_color = Color(BORDER, 0.35)
+	return style
+
+
+static func primary_style(hover: bool = false) -> StyleBoxFlat:
+	var style := button_style(true)
+	style.bg_color = Color(0.13, 0.50, 0.60, 1) if hover else Color(0.07, 0.34, 0.42, 1)
 	return style
 
 
@@ -41,26 +102,43 @@ static func apply_label(label: Label, size: int, color: Color = TEXT) -> void:
 	label.add_theme_color_override("font_color", color)
 
 
+static func apply_title(label: Label, size: int, color: Color = CYAN) -> void:
+	apply_label(label, size, color)
+	label.add_theme_font_override("font", title_font())
+
+
 static func apply_button(button: Button) -> void:
 	button.add_theme_stylebox_override("normal", button_style(false))
 	button.add_theme_stylebox_override("hover", button_style(true))
-	button.add_theme_stylebox_override("pressed", button_style(true))
-	button.add_theme_stylebox_override("disabled", button_style(false))
+	button.add_theme_stylebox_override("pressed", pressed_style())
+	button.add_theme_stylebox_override("disabled", disabled_style())
 	button.add_theme_color_override("font_color", TEXT)
-	button.add_theme_color_override("font_disabled_color", MUTED)
-	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_color_override("font_disabled_color", Color(MUTED, 0.6))
+	button.add_theme_font_size_override("font_size", 13)
+
+
+## For the one button on a screen that should be pressed first.
+static func apply_primary(button: Button) -> void:
+	apply_button(button)
+	button.add_theme_stylebox_override("normal", primary_style(false))
+	button.add_theme_stylebox_override("hover", primary_style(true))
+	button.add_theme_font_override("font", title_font())
+	button.add_theme_font_size_override("font_size", 16)
+
+
+## Shows which of a row of tabs is open.
+static func mark_tab(button: Button, selected: bool) -> void:
+	button.add_theme_stylebox_override("normal", primary_style(false) if selected else button_style(false))
+	button.add_theme_color_override("font_color", TEXT if selected else MUTED)
 
 
 static func apply_header(label: Label) -> void:
-	apply_label(label, 16, ACCENT)
+	apply_title(label, 16, ACCENT)
 
 
 static func slot_style(selected: bool = false) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.10, 0.12, 0.94)
-	style.border_color = SELECT if selected else BORDER
+	var style := _flat(Color(0.17, 0.13, 0.06, 0.92) if selected else Color(0.035, 0.065, 0.09, 0.82), SELECT if selected else BORDER, 4, 7)
 	style.set_border_width_all(2 if selected else 1)
-	style.set_content_margin_all(4)
 	return style
 
 
@@ -100,26 +178,24 @@ static func place_window(window: Control, view: Vector2, screen_size: Vector2, c
 
 
 static func apply_progress(bar: ProgressBar) -> void:
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.13, 0.15, 1)
-	bg.set_border_width_all(1)
-	bg.border_color = BORDER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = ACCENT
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", _bar_style(WELL, BORDER))
+	bar.add_theme_stylebox_override("fill", _bar_style(ACCENT, ACCENT))
 
 
 static func apply_bar(bar: ProgressBar, fill_color: Color = ACCENT) -> void:
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.10, 0.11, 0.13, 1)
-	bg.border_color = BORDER
-	bg.set_border_width_all(1)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = fill_color
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", _bar_style(WELL, Color(fill_color, 0.45)))
+	bar.add_theme_stylebox_override("fill", _bar_style(fill_color, fill_color.lightened(0.25)))
 	bar.show_percentage = false
+
+
+## Slanted ends.
+static func _bar_style(color: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.skew = Vector2(0.35, 0)
+	return style
 
 
 static func transparent_panel_style() -> StyleBoxFlat:
@@ -132,59 +208,59 @@ static func transparent_panel_style() -> StyleBoxFlat:
 
 
 static func glass_panel_style(alpha: float = 0.42) -> StyleBoxFlat:
-	var style := panel_style()
-	style.bg_color = Color(0.05, 0.06, 0.08, clampf(alpha, 0.12, 0.92))
-	style.border_color = Color(0.55, 0.62, 0.66, 0.55)
-	style.set_border_width_all(1)
-	return style
+	return _flat(Color(0.02, 0.045, 0.07, clampf(alpha, 0.12, 0.92)), Color(CYAN, 0.42), 9, 10)
 
 
 static func tooltip_style() -> StyleBoxFlat:
-	var style := panel_style()
-	style.bg_color = Color(0.08, 0.09, 0.11, 0.98)
-	style.border_color = CYAN
-	style.set_content_margin_all(6)
-	return style
+	return _flat(Color(0.03, 0.06, 0.09, 0.98), CYAN, 6, 6)
 
 
 static func notification_style() -> StyleBoxFlat:
-	var style := panel_style()
-	style.border_color = ACCENT
-	style.set_content_margin_all(8)
+	var style := _flat(Color(BG, 0.88), ACCENT, 8, 9)
+	style.border_width_left = 3
 	return style
 
 
 static func scrollbar_style(grabbed: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.16, 0.18, 0.20, 1) if grabbed else Color(0.11, 0.12, 0.14, 1)
+	style.bg_color = Color(0.10, 0.30, 0.36, 1) if grabbed else Color(0.05, 0.10, 0.13, 1)
 	style.border_color = CYAN if grabbed else BORDER
 	style.set_border_width_all(1)
-	style.set_content_margin_all(2)
+	style.set_content_margin_all(3)
 	return style
+
+
+static func _slider_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	return style
+
+
+static func _entry_style(focus: bool) -> StyleBoxFlat:
+	return _flat(Color(0.02, 0.045, 0.065, 1), CYAN if focus else BORDER, 5, 5)
 
 
 static func apply_dropdown(button: OptionButton) -> void:
 	apply_button(button)
-	button.add_theme_stylebox_override("hover", button_style(true))
 	button.add_theme_color_override("font_hover_color", TEXT)
 	button.add_theme_color_override("font_pressed_color", TEXT)
 
 
 static func apply_line_edit(edit: LineEdit) -> void:
-	var style := button_style(false)
-	style.bg_color = Color(0.08, 0.09, 0.11, 1)
-	edit.add_theme_stylebox_override("normal", style)
-	edit.add_theme_stylebox_override("focus", button_style(true))
+	edit.add_theme_stylebox_override("normal", _entry_style(false))
+	edit.add_theme_stylebox_override("focus", _entry_style(true))
 	edit.add_theme_color_override("font_color", TEXT)
 	edit.add_theme_color_override("font_placeholder_color", MUTED)
-	edit.add_theme_font_size_override("font_size", 13)
+	edit.add_theme_font_size_override("font_size", 14)
 
 
 static func apply_scroll(scroll: ScrollContainer) -> void:
 	var bar := scroll.get_v_scroll_bar()
 	if bar:
 		bar.add_theme_stylebox_override("scroll", scrollbar_style(false))
-		bar.add_theme_stylebox_override("grabber", scrollbar_style(false))
+		bar.add_theme_stylebox_override("grabber", scrollbar_style(true))
 		bar.add_theme_stylebox_override("grabber_highlight", scrollbar_style(true))
 		bar.add_theme_stylebox_override("grabber_pressed", scrollbar_style(true))
 
@@ -192,26 +268,37 @@ static func apply_scroll(scroll: ScrollContainer) -> void:
 static func make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.set_stylebox("panel", "PanelContainer", panel_style())
-	theme.set_stylebox("normal", "Button", button_style(false))
-	theme.set_stylebox("hover", "Button", button_style(true))
-	theme.set_stylebox("pressed", "Button", button_style(true))
-	theme.set_stylebox("disabled", "Button", button_style(false))
-	theme.set_color("font_color", "Button", TEXT)
-	theme.set_color("font_disabled_color", "Button", MUTED)
-	theme.set_font_size("font_size", "Button", 12)
+	for type: String in ["Button", "OptionButton"]:
+		theme.set_stylebox("normal", type, button_style(false))
+		theme.set_stylebox("hover", type, button_style(true))
+		theme.set_stylebox("pressed", type, pressed_style())
+		theme.set_stylebox("disabled", type, disabled_style())
+		theme.set_stylebox("focus", type, StyleBoxEmpty.new())
+		theme.set_color("font_color", type, TEXT)
+		theme.set_color("font_hover_color", type, Color.WHITE)
+		theme.set_color("font_disabled_color", type, Color(MUTED, 0.6))
+		theme.set_font_size("font_size", type, 13)
+	theme.set_stylebox("panel", "PopupMenu", tooltip_style())
+	theme.set_stylebox("hover", "PopupMenu", pressed_style())
+	theme.set_color("font_color", "PopupMenu", TEXT)
+	theme.set_color("font_color", "CheckButton", TEXT)
+	theme.set_stylebox("slider", "HSlider", _slider_style(WELL))
+	theme.set_stylebox("grabber_area", "HSlider", _slider_style(Color(0.16, 0.52, 0.62, 1)))
+	theme.set_stylebox("grabber_area_highlight", "HSlider", _slider_style(CYAN))
 	theme.set_stylebox("panel", "TooltipPanel", tooltip_style())
 	theme.set_color("font_color", "TooltipLabel", TEXT)
-	theme.set_font_size("font_size", "TooltipLabel", 12)
-	theme.set_stylebox("background", "ProgressBar", scrollbar_style(false))
-	theme.set_stylebox("fill", "ProgressBar", button_style(true))
+	theme.set_font_size("font_size", "TooltipLabel", 13)
+	theme.set_stylebox("background", "ProgressBar", _bar_style(WELL, BORDER))
+	theme.set_stylebox("fill", "ProgressBar", _bar_style(CYAN, CYAN))
 	theme.set_stylebox("scroll", "VScrollBar", scrollbar_style(false))
-	theme.set_stylebox("grabber", "VScrollBar", scrollbar_style(false))
+	theme.set_stylebox("grabber", "VScrollBar", scrollbar_style(true))
 	theme.set_stylebox("grabber_highlight", "VScrollBar", scrollbar_style(true))
 	theme.set_stylebox("grabber_pressed", "VScrollBar", scrollbar_style(true))
-	theme.set_stylebox("normal", "LineEdit", button_style(false))
+	theme.set_stylebox("normal", "LineEdit", _entry_style(false))
+	theme.set_stylebox("focus", "LineEdit", _entry_style(true))
 	theme.set_color("font_color", "LineEdit", TEXT)
 	theme.set_color("font_placeholder_color", "LineEdit", MUTED)
-	theme.set_font_size("font_size", "LineEdit", 13)
+	theme.set_font_size("font_size", "LineEdit", 14)
 	theme.set_color("font_color", "Label", TEXT)
 	return theme
 

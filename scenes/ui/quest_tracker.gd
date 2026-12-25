@@ -8,6 +8,8 @@ var _title: Label
 var _progress: Label
 var _list: VBoxContainer
 var transparent := true
+var _shown := ""
+const MAX_ROWS := 5
 
 
 func _ready() -> void:
@@ -19,14 +21,16 @@ func _ready() -> void:
 	_panel.offset_left = -300
 	_panel.offset_right = -12
 	_panel.offset_top = 12
-	_panel.offset_bottom = 430
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_panel.custom_minimum_size.x = 288
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	_panel.add_child(box)
 	_title = Label.new()
-	UiTheme.apply_label(_title, 13, UiTheme.ACCENT)
+	UiTheme.apply_title(_title, 13, UiTheme.ACCENT)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_title)
 	_progress = Label.new()
 	UiTheme.apply_label(_progress, 11, UiTheme.MUTED)
@@ -48,10 +52,23 @@ func apply_quest(quest: Dictionary) -> void:
 		_progress.text = "Complete  %d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
 	else:
 		_progress.text = "%d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	var shown := str(quest.get("objectives", []))
+	if shown == _shown:
+		return
+	_shown = shown
 	for child in _list.get_children():
+		_list.remove_child(child)
 		child.queue_free()
-	for objective in quest.get("objectives", []):
+	# What is left to do comes first. A long list would cover the view.
+	var open: Array = quest.get("objectives", []).filter(func(entry: Dictionary) -> bool: return not bool(entry.get("done", false)))
+	for objective: Dictionary in open.slice(0, MAX_ROWS):
 		_list.add_child(_row(objective))
+	if open.size() > MAX_ROWS:
+		var more := Label.new()
+		more.text = "and %d more  [J]" % (open.size() - MAX_ROWS)
+		UiTheme.apply_label(more, 11, UiTheme.MUTED)
+		_list.add_child(more)
+	_panel.reset_size.call_deferred()
 
 
 func _row(objective: Dictionary) -> Control:
@@ -67,8 +84,11 @@ func _row(objective: Dictionary) -> Control:
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var mark := "✓" if bool(objective.get("done", false)) else "·"
-	label.text = "%s %s  %d/%d" % [mark, str(objective.get("title", "")), int(objective.get("have", 0)), int(objective.get("need", 0))]
-	UiTheme.apply_label(label, 11, UiTheme.OK if bool(objective.get("done", false)) else UiTheme.TEXT)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = "%s %s" % [mark, str(objective.get("title", ""))]
+	if int(objective.get("need", 0)) > 1:
+		label.text += "  %d/%d" % [int(objective.get("have", 0)), int(objective.get("need", 0))]
+	UiTheme.apply_label(label, 12, UiTheme.OK if bool(objective.get("done", false)) else UiTheme.TEXT)
 	row.add_child(label)
 	return row
 
@@ -76,4 +96,4 @@ func _row(objective: Dictionary) -> Control:
 func _apply_style() -> void:
 	if _panel == null:
 		return
-	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.28))
+	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.5))
