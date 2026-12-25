@@ -123,10 +123,10 @@ func show_art() -> void:
 				"wreck":
 					_wreck()
 				"marker":
-					Art.place_sized(_art, Art.NATURE + "Rock_3.gltf", 1.5)
+					_slab()
 					_plate(Vector3(0, 1.0, 0.7), Color(1.0, 0.8, 0.4))
 				_:
-					Art.place_sized(_art, Art.KIT + "Prop_AccessPoint.gltf", 1.7)
+					_screen()
 					_glow(Vector3(0, 1.3, 0.6), Color(0.3, 0.85, 1.0), 4.0)
 		"board":
 			Art.place_sized(_art, Art.ESSENTIALS + "Prop_Screen.gltf", 1.9, Vector3(0, 0.6, 0))
@@ -153,7 +153,7 @@ func show_art() -> void:
 		"shard":
 			_spin = Node3D.new()
 			_art.add_child(_spin)
-			_crystal(Vector3(0, -0.35, 0), 0.8, 8.0, Color(0.55, 0.3, 0.9), _spin)
+			_gem()
 			_glow(Vector3(0, 1.0, 0), Color(0.7, 0.45, 1.0), 5.0)
 		"echo":
 			_spin = Node3D.new()
@@ -172,8 +172,54 @@ func _wreck() -> void:
 	var hull := Art.place_sized(_art, Art.SHIPS + ship + ".gltf", 13.0, Vector3(0, -1.0, -7.5), 35.0)
 	hull.rotation_degrees.z = 14.0
 	hull.rotation_degrees.x = -9.0
-	Art.place_sized(_art, Art.KIT + "Prop_AccessPoint.gltf", 1.7)
+	_screen()
 	_glow(Vector3(0, 1.3, 0.6), Color(1.0, 0.55, 0.25), 6.0)
+
+
+## A reading post: a small computer on a stand.
+func _screen() -> void:
+	Art.place_sized(_art, Art.ESSENTIALS + "Prop_Computer.gltf", 1.5)
+
+
+func _slab() -> void:
+	for part: Array in [[Vector3(1.3, 0.25, 0.7), Vector3(0, 0.1, 0), 0.0], [Vector3(0.95, 1.5, 0.2), Vector3(0, 0.95, 0), -4.0]]:
+		var stone := MeshInstance3D.new()
+		stone.mesh = BoxMesh.new()
+		stone.mesh.size = part[0]
+		stone.position = part[1]
+		stone.rotation_degrees.x = part[2]
+		var look := Art.tint(Color(0.23, 0.24, 0.27), 0.0)
+		look.roughness = 0.8
+		stone.material_override = look
+		_art.add_child(stone)
+
+
+## Dark glass cut to a point at both ends, with a light caught inside and splinters around it.
+func _gem() -> void:
+	var glass := Art.tint(Color(0.5, 0.3, 0.95, 0.8), 0.9)
+	glass.roughness = 0.05
+	glass.metallic = 0.3
+	for i in 5:
+		var size := 1.0 if i == 0 else 0.22
+		for end in [1.0, -1.0]:
+			var half := MeshInstance3D.new()
+			var mesh := CylinderMesh.new()
+			mesh.radial_segments = 5
+			mesh.rings = 1
+			mesh.top_radius = 0.0
+			mesh.bottom_radius = 0.17 * size
+			mesh.height = (0.5 if end > 0.0 else 0.28) * size
+			half.mesh = mesh
+			half.material_override = glass
+			half.rotation_degrees.x = 0.0 if end > 0.0 else 180.0
+			half.position = Vector3(0, mesh.height * 0.5 * end, 0) + (Vector3.ZERO if i == 0 else Vector3(sin(i * PI * 0.5) * 0.36, 0.12 * (i - 2.5), cos(i * PI * 0.5) * 0.36))
+			_spin.add_child(half)
+	var core := MeshInstance3D.new()
+	core.mesh = SphereMesh.new()
+	core.mesh.radius = 0.08
+	core.mesh.height = 0.16
+	core.material_override = Art.tint(Color(0.85, 0.65, 1.0), 4.0)
+	_spin.add_child(core)
 
 
 func _orb(at: Vector3, radius: float, color: Color) -> void:
