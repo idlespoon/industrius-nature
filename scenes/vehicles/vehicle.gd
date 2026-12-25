@@ -53,6 +53,9 @@ var _net_age := 0.0
 var _debt := Vector3.ZERO
 var _yaw_debt := 0.0
 var _still := 0.0
+## Last place with ground or water below, to turn back to from beyond the edge of a world.
+var _solid := Vector3.INF
+var _over_ground := false
 var _rammed := {}
 
 
@@ -361,7 +364,10 @@ func _fly(delta: float) -> void:
 		climb = minf(climb, -2.0)
 	# Settle softly, and rise over hills in the way.
 	climb = maxf(climb, -gap * 5.0)
-	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 else 18.0) * delta)
+	var rise := _rise_ahead()
+	if rise > 0.0:
+		climb = maxf(climb, minf(rise * 2.0, 32.0))
+	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 or rise > 0.0 else 18.0) * delta)
 	_tilt = _tilt.lerp(ground.normal if parked else Vector3.UP, 1.0 - exp(-5.0 * delta)).normalized()
 	var fast := clampf(along / float(def.top), -1.0, 1.0)
 	_bank = lerpf(_bank, 0.0 if parked else -input.x * (0.2 + 0.5 * absf(fast)), 1.0 - exp(-4.0 * delta))
@@ -414,6 +420,12 @@ func _dive(delta: float) -> void:
 
 
 func _advance(_delta: float) -> void:
+	if _over_ground:
+		_solid = global_position
+	elif _solid.is_finite():
+		var back := _solid - global_position
+		planar = Vector3(back.x, 0.0, back.z).limit_length(1.0) * 9.0
+		vertical = clampf(back.y, -4.0, 4.0)
 	velocity = planar + Vector3.UP * vertical
 	var face := heading()
 	var side := face.cross(_tilt).normalized()
@@ -427,12 +439,31 @@ func _advance(_delta: float) -> void:
 			vertical = real.y
 
 
+## How far a flyer must climb to clear the ground it is about to reach. Zero in open air.
+func _rise_ahead() -> float:
+	if planar.length() < 8.0:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var most := 0.0
+	for seconds: float in [0.5, 1.1]:
+		var at := global_position + planar * seconds
+		var top := Vector3(at.x, global_position.y + 45.0, at.z)
+		# Slopes that lean over, such as the underside of a floating island, must not pull a craft up into them.
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 3.0, Vector3(at.x, global_position.y + 3.0, at.z), 1, [get_rid()]))
+		if not wall.is_empty() and wall.normal.y > 0.0:
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 45.0, 1, [get_rid()]))
+			if not hit.is_empty():
+				most = maxf(most, hit.position.y + 4.0 - global_position.y)
+	return most
+
+
 ## Ground height, normal and forward slope under the vehicle, from four rays near its corners.
 func _probe(above: float, below: float = 60.0) -> Dictionary:
 	var half := (def.body as Vector3) * 0.4
 	var flat := Basis(Vector3.UP, yaw)
 	var space := get_world_3d().direct_space_state
 	var found: Array[Vector3] = []
+	_over_ground = false
 	for corner: Vector3 in [Vector3(-half.x, 0, -half.z), Vector3(half.x, 0, -half.z), Vector3(half.x, 0, half.z), Vector3(-half.x, 0, half.z)]:
 		# Follow the tilt, so that a corner on a slope still starts above the ground there.
 		var from := global_position + global_basis * corner
@@ -440,6 +471,7 @@ func _probe(above: float, below: float = 60.0) -> Dictionary:
 		# Off the grid, because rays exactly on terrain mesh edges can slip through.
 		from += Vector3(0.0041, 0.0, 0.0033)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (above + below), 1, [get_rid()]))
+		_over_ground = _over_ground or not hit.is_empty()
 		found.append(hit.position if not hit.is_empty() else Vector3(from.x, global_position.y - below, from.z))
 	var front := (found[0] + found[1]) * 0.5
 	var back := (found[2] + found[3]) * 0.5
