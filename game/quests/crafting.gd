@@ -6,6 +6,8 @@ extends RefCounted
 const RANK_XP := [0, 40, 120, 260, 480, 800, 1250, 1850, 2600, 3500]
 const RANK_NAMES := ["Tinkerer", "Hand", "Maker", "Smith", "Machinist", "Engineer", "Fabricator", "Artificer", "Master", "Grandmaster"]
 const TIER_XP := [5, 5, 12, 25, 40]
+## The first time somebody makes a thing teaches this many times as much.
+const FIRST_TIME := 4
 ## Rank needed for arms and armor of tier 1 to 4.
 const ARMS_RANK := [1, 1, 2, 4, 6]
 
@@ -80,7 +82,7 @@ const BLUEPRINTS := {
 const SHOPS := {
 	"compact": [["iron_plate", 14, 0], ["fastener", 3, 0], ["concrete", 6, 0], ["steel_ingot", 26, 1], ["machine_frame", 110, 1], ["alloy_plate", 70, 2], ["bp:alloy_tools", 600, 3]],
 	"freehold": [["ration_pack", 8, 0], ["scrap_metal", 4, 0], ["fuel_cell", 38, 0], ["circuit_board", 24, 1], ["bp:fuel", 220, 1], ["power_cell", 85, 2], ["lumen_gel", 160, 3]],
-	"wayfinders": [["copper_wire", 5, 0], ["repair_kit", 14, 0], ["cryo_crystal", 32, 1], ["bp:scanner", 420, 2], ["cryo_lens", 120, 2], ["lumen_resin", 34, 3]],
+	"wayfinders": [["copper_wire", 5, 0], ["repair_kit", 18, 0], ["cryo_crystal", 32, 1], ["bp:scanner", 420, 2], ["cryo_lens", 120, 2], ["lumen_resin", 34, 3]],
 }
 
 ## What one unit is worth. Traders buy at this price, and contracts pay more.
@@ -88,10 +90,10 @@ const FRAGMENT_TRADERS := ["quill", "tamsin"]
 const FRAGMENT_SHOP := [["fuel_cell", 1, 2], ["cryo_crystal", 1, 4], ["power_cell", 2, 1], ["lumen_gel", 3, 1], ["bp:scanner", 6, 1], ["bp:alloy_tools", 7, 1], ["gear", 8, 1], ["resonance_core", 14, 1]]
 
 const VALUES := {
-	"wood": 1, "stone": 1, "iron_ore": 3, "copper_ore": 3, "scrap_metal": 2, "charcoal": 2, "wildlife_hide": 5, "scavenger_parts": 5,
-	"wood_plank": 1, "stone_brick": 2, "iron_ingot": 8, "copper_ingot": 8, "iron_plate": 9, "copper_wire": 3, "iron_gear": 20, "circuit_board": 14,
-	"fastener": 2, "steel_component": 15, "machine_frame": 75, "copper_coil": 24, "steel_ingot": 15, "lunite_ore": 6, "lunite_ingot": 16,
-	"cobalt_ore": 7, "cobalt_ingot": 18, "cryo_crystal": 12, "lumen_resin": 10, "alloy_plate": 40, "power_cell": 48, "cryo_lens": 60, "lumen_gel": 55, "fuel_cell": 20,
+	"wood": 1, "stone": 1, "iron_ore": 2, "copper_ore": 2, "scrap_metal": 2, "charcoal": 2, "wildlife_hide": 5, "scavenger_parts": 5,
+	"wood_plank": 1, "stone_brick": 2, "iron_ingot": 6, "copper_ingot": 6, "iron_plate": 10, "copper_wire": 2, "iron_gear": 20, "circuit_board": 10,
+	"fastener": 2, "steel_component": 15, "machine_frame": 72, "copper_coil": 18, "steel_ingot": 15, "lunite_ore": 6, "lunite_ingot": 16,
+	"cobalt_ore": 7, "cobalt_ingot": 18, "cryo_crystal": 12, "lumen_resin": 10, "alloy_plate": 40, "power_cell": 48, "cryo_lens": 56, "lumen_gel": 55, "fuel_cell": 20,
 }
 
 

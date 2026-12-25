@@ -38,6 +38,7 @@ func _run() -> void:
 	_test_fragments()
 	_test_trade()
 	_test_crafting()
+	_test_way_to_the_core()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -489,7 +490,7 @@ func _test_trade() -> void:
 	_check(not _journal.use_item(_player, "fuel_cell"), "and is used up")
 	_journal.give(_player, "iron_plate", 5)
 	_journal.pick(_player, "jn|sable|sell|iron_plate")
-	_check(economy.credits_of(4) == 5 + 45 and _player.inventory.count_def("iron_plate") == 0, "selling pays by the piece")
+	_check(economy.credits_of(4) == 5 + 5 * int(Crafting.VALUES.iron_plate) and _player.inventory.count_def("iron_plate") == 0, "selling pays by the piece")
 	_player.global_position = Vector3(0, 2, 0)
 	_journal.pick(_player, "jn|sable|sell|iron_plate")
 	_journal.states["stranger"] = _journal.fresh_state()
@@ -528,3 +529,35 @@ func _test_saving() -> void:
 	_check(_state().active.has("wake_up"), "an old save without a journal starts the story")
 	_journal.load_blob(_cid, {"active": {"gone": {"stage": 4}, "honest_work": {"stage": 0.0, "have": [3.0]}}, "tracked": "gone"})
 	_check(not _state().active.has("gone") and _state().active.honest_work.have == [3, 0, 0], "damaged saves are repaired: %s" % _state().active)
+
+
+## The main story asks for a resonance core. Count the jobs a new maker needs before that is possible.
+func _test_way_to_the_core() -> void:
+	var cid := "core_maker"
+	var state: Dictionary = _journal.state_of(cid)
+	for id: String in Crafting.BLUEPRINTS:
+		_journal.teach(cid, id)
+	var jobs := [0, 0] # needed for the core, extra practice
+	_make_all(cid, state, "resonance_core", 1, jobs, 0)
+	print("a resonance core takes %d jobs and %d more for practice, ending at fabrication rank %d" % [jobs[0], jobs[1], Crafting.rank(int(state.craft_xp))])
+	_check(jobs[1] <= 12, "the core does not ask for much practice: %d jobs" % jobs[1])
+	_check(jobs[0] > 10, "but it is a project")
+
+
+func _make_all(cid: String, state: Dictionary, item: String, count: int, jobs: Array, depth: int) -> void:
+	var known: Node = root.get_node("RecipeRegistry")
+	var recipes := []
+	for id: String in known.all_ids():
+		if str(known.get_recipe(id).outputs[0].def_id) == item:
+			recipes.append(known.get_recipe(id))
+	if recipes.is_empty() or depth > 8:
+		return
+	var recipe: Dictionary = recipes[0]
+	for _i in ceili(float(count) / int(recipe.outputs[0].qty)):
+		for need: Dictionary in recipe.inputs:
+			_make_all(cid, state, str(need.def_id), int(need.qty), jobs, depth + 1)
+		while _journal.recipe_block(state, str(recipe.id)) != "" and jobs[1] < 500:
+			_journal.note_craft(cid, _recipes_for("iron_plate")[0])
+			jobs[1] += 1
+		_journal.note_craft(cid, recipe)
+		jobs[0] += 1

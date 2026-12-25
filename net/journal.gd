@@ -92,7 +92,7 @@ func _is_server() -> bool:
 # --- state ---------------------------------------------------------------------------------------
 
 func fresh_state() -> Dictionary:
-	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "blueprints": [],
+	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
 		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
 
 
@@ -453,7 +453,12 @@ func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
 	var out: Dictionary = recipe.outputs[0]
 	if station != null and randf() < Crafting.extra_chance(before) and str(out.def_id) != "resonance_core":
 		station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), 1))
-	state.craft_xp = int(state.craft_xp) + int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
+	var learned := int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
+	var made: Array = state.made
+	if not made.has(str(recipe.id)):
+		made.append(str(recipe.id))
+		learned *= Crafting.FIRST_TIME
+	state.craft_xp = int(state.craft_xp) + learned
 	var now := Crafting.rank(int(state.craft_xp))
 	if now > before:
 		var perk := str(Crafting.PERKS.get(now, ""))
