@@ -39,6 +39,7 @@ func _run() -> void:
 	_test_trade()
 	_test_crafting()
 	_test_way_to_the_core()
+	_test_gear()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -561,3 +562,26 @@ func _make_all(cid: String, state: Dictionary, item: String, count: int, jobs: A
 			jobs[1] += 1
 		_journal.note_craft(cid, recipe)
 		jobs[0] += 1
+
+
+## Quests hand out weapons and armor through the weapons system.
+func _test_gear() -> void:
+	var quality: GDScript = load("res://game/combat/quality.gd")
+	for qid: String in Story.GEAR:
+		_check(Story.QUESTS.has(qid), qid + " with gear exists")
+		for entry: Array in Story.GEAR[qid]:
+			_check(quality.applies(str(entry[0])) and _item(str(entry[0])), "%s is a weapon or armor" % entry[0])
+	for qid: String in Story.GEAR_AMMO:
+		for id: String in Story.GEAR_AMMO[qid]:
+			_check(_item(id), id + " exists")
+	_empty_bag()
+	var kit: Node = _player.get_node("Kit")
+	_journal._gear(_cid, "red_ledger", 100)
+	var found: Array = _player.inventory.items.values().map(func(slot: Dictionary) -> ItemInstance: return slot.item).filter(func(i: ItemInstance) -> bool: return i.def_id == "arc_revolver")
+	_check(found.size() == 1 and quality.of(found[0].traits) == 2, "a quest gives a refined revolver")
+	_check(_player.inventory.count_def("energy_cell") == 60, "with cells for it")
+	for level in [1, 8, 20]:
+		for i in 30:
+			var crate: Dictionary = Crafting.arms_crate(level)
+			_check(quality.applies(str(crate.id)), "an arms crate holds equipment")
+	_check(kit != null, "the player has a combat kit")

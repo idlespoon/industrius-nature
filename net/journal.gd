@@ -9,6 +9,9 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Contracts = preload("res://game/quests/contracts.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
+const Quality = preload("res://game/combat/quality.gd")
+## A quest teaches the class you play about as much as it teaches you.
+const MASTERY_SHARE := 0.5
 const Anomalies = preload("res://net/anomalies.gd")
 
 ## This client's own state changed.
@@ -289,6 +292,7 @@ func _finish(cid: String, qid: String, option: String) -> void:
 		state.tracked = _next_to_track(state)
 	var lines := PackedStringArray()
 	lines.append_array(_reward(cid, def.get("reward", {}), contract))
+	lines.append_array(_gear(cid, qid, int((def.get("reward", {}) as Dictionary).get("xp", 0))))
 	for entry: Dictionary in def.get("options", []):
 		if str(entry.id) == option:
 			lines.append_array(_reward(cid, entry.get("reward", {}), false))
@@ -308,6 +312,23 @@ func _next_to_track(state: Dictionary) -> String:
 
 
 ## Pays out and says what was paid.
+## Equipment, and practice for the player's class. The weapons system hands it out.
+func _gear(cid: String, qid: String, xp: int) -> PackedStringArray:
+	var said := PackedStringArray()
+	var player := _player_of(cid)
+	if player == null or not player.has_node("Kit"):
+		return said
+	var pieces := []
+	for entry: Array in Story.GEAR.get(qid, []):
+		pieces.append({"id": entry[0], "quality": entry[1]})
+		said.append("%s %s" % [Quality.NAMES[int(entry[1])], Story.item_name(str(entry[0]))])
+	var ammo: Dictionary = Story.GEAR_AMMO.get(qid, {})
+	for id: String in ammo:
+		said.append("%s x%d" % [Story.item_name(id), int(ammo[id])])
+	player.get_node("Kit").grant({"gear": pieces, "items": ammo, "mastery": int(xp * MASTERY_SHARE)})
+	return said
+
+
 func _reward(cid: String, reward: Dictionary, contract: bool) -> PackedStringArray:
 	var said := PackedStringArray()
 	var state: Dictionary = states[cid]
