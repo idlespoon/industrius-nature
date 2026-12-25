@@ -303,6 +303,7 @@ func _ready() -> void:
 	_bind_key("pickup_object", KEY_F)
 	_bind_key("dev_cheat", KEY_F9)
 	_bind_key("settlement_menu", KEY_O)
+	_bind_key("star_map", KEY_M)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -501,6 +502,8 @@ static func _normalize_world_scene(value: String) -> String:
 			return "res://scenes/development/terrain_hill.tscn"
 		"outpost":
 			return "res://scenes/world/outpost.tscn"
+		"galaxy", "space":
+			return "res://scenes/world/galaxy.tscn"
 		"valley":
 			return "res://scenes/world/valley.tscn"
 		"facility":

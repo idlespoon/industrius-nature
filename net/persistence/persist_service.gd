@@ -382,6 +382,9 @@ func load_world_into_scene(scene_root: Node) -> void:
 	var state: Dictionary = _store.get_document("world", "state")
 	if state.is_empty():
 		return
+	# Ships first: their cargo holds and the decks people built on must exist before what is in them.
+	if Fleet and Fleet.active:
+		Fleet.restore(state.get("ships", []))
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	# Storages
@@ -473,6 +476,7 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"world_items": world_items,
 		"buildings": buildings,
 		"settlement": settlement,
+		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
 	}
 
 
@@ -608,6 +612,8 @@ func _active_world_id(scene_root: Node = null) -> String:
 		return "terrain_hill"
 	if path.contains("outpost"):
 		return "outpost"
+	if path.contains("world/galaxy"):
+		return "galaxy"
 	if path.contains("world/valley"):
 		return "valley"
 	if path.contains("facility"):

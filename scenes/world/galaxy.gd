@@ -1,0 +1,171 @@
+extends "res://scenes/world/valley.gd"
+
+## The whole playable galaxy in one scene: the home valley, landing sites on other worlds, a station
+## and the interior of every starship. See game/galaxy.gd for how they are laid out.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const PlanetSite = preload("res://scenes/space/planet_site.gd")
+const StationSite = preload("res://scenes/space/station_site.gd")
+const LandingPad = preload("res://scenes/space/landing_pad.gd")
+const ShipInterior = preload("res://scenes/space/ship_interior.gd")
+const ShipHull = preload("res://scenes/space/ship_hull.gd")
+
+## Landing pads north of the outpost gate: middle of the deck.
+const VALLEY_PADS: Array[Vector3] = [Vector3(-15, 1.5, 34), Vector3(17, 1.7, 34), Vector3(-37, 1.5, 38), Vector3(37, 2.0, 40)]
+const GONE := Vector3(0, -4000, 0)
+
+var sites := {} # site id -> Node3D
+var _ships: Node3D
+var _view: Node
+
+
+func _ready() -> void:
+	play_bounds = Galaxy.PLAY_BOUNDS
+	_ships = Node3D.new()
+	_ships.name = "Ships"
+	add_child(_ships)
+	_clear_pads()
+	for i in VALLEY_PADS.size():
+		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
+	for id: String in Galaxy.SITES:
+		var kind := str(Galaxy.SITES[id].kind)
+		if kind == "valley":
+			continue
+		var site: Node3D = PlanetSite.new() if kind == "planet" else StationSite.new()
+		site.setup(id)
+		sites[id] = site
+		add_child(site)
+		for pad in Galaxy.PADS_PER_SITE:
+			site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
+	Fleet.start(self)
+	Fleet.ships_changed.connect(_refresh_ships)
+	super()
+	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		_view = load("res://scenes/space/space_view.gd").new()
+		_view.name = "SpaceView"
+		add_child(_view)
+		_view.setup(self)
+		_view.name = "SpaceView"
+
+
+func _exit_tree() -> void:
+	if Fleet.world == self:
+		Fleet.ships_changed.disconnect(_refresh_ships)
+		Fleet.stop()
+
+
+## Trees and rocks give way to the pads. Runs the same on the server and on clients.
+func _clear_pads() -> void:
+	for host in ["Trees", "NorthTrees", "Rocks", "Resources"]:
+		var parent := get_node_or_null(host)
+		if parent == null:
+			continue
+		for child in parent.get_children():
+			if not child is Node3D:
+				continue
+			for pad in VALLEY_PADS:
+				if Vector2(child.position.x - pad.x, child.position.z - pad.z).length() < 15.0:
+					child.free()
+					break
+
+
+# --- ships -------------------------------------------------------------------------------------
+
+func _refresh_ships() -> void:
+	for slot: int in Fleet.ships:
+		var data: Dictionary = Fleet.ships[slot]
+		var hull_id := str(data.hull_id)
+		var inside := _ships.get_node_or_null("Ship_%d" % slot)
+		if inside == null or str(inside.hull_id) != hull_id:
+			var cargo := {}
+			if inside != null:
+				cargo = inside.hold.snapshot()
+				_ships.remove_child(inside)
+				inside.queue_free()
+			inside = ShipInterior.new()
+			inside.setup(slot, hull_id, Fleet.hull_spec(data))
+			inside.position = Galaxy.ship_origin(slot)
+			_ships.add_child(inside)
+			if not cargo.is_empty():
+				inside.hold.apply_snapshot(cargo)
+		var hull := _ships.get_node_or_null("Hull_%d" % slot)
+		if hull == null or str(hull.hull_id) != hull_id:
+			if hull != null:
+				_ships.remove_child(hull)
+				hull.queue_free()
+			hull = ShipHull.new()
+			hull.setup(slot, hull_id)
+			_ships.add_child(hull)
+		var parked := str(data.mode) == Fleet.DOCKED and Galaxy.SITES.has(str(data.site))
+		hull.position = pad_position(str(data.site), int(data.pad)) if parked else GONE
+		hull.rotation.y = 0.0 if _hatch_side(str(data.site)) > 0.0 else PI
+		hull.visible = parked
+		hull.set_title(str(data.name))
+	for child in _ships.get_children():
+		if not Fleet.ships.has(int(child.slot)):
+			child.queue_free()
+
+
+func interior(slot: int) -> Node3D:
+	return _ships.get_node_or_null("Ship_%d" % slot)
+
+
+func cargo_hold(slot: int) -> Node3D:
+	var inside := interior(slot)
+	return inside.hold if inside != null else null
+
+
+func pad_position(site: String, pad: int) -> Vector3:
+	if sites.has(site):
+		return sites[site].position + sites[site].pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0)
+	return VALLEY_PADS[clampi(pad, 0, VALLEY_PADS.size() - 1)]
+
+
+## Where someone who walks out of a parked ship ends up, facing away from it.
+func pad_exit(site: String, pad: int) -> Dictionary:
+	var way := _hatch_side(site)
+	return {"position": pad_position(site, pad) + Vector3(0, 0.15, 6.4 * way), "yaw": PI if way > 0.0 else 0.0}
+
+
+## Ships face away from what there is to see: the outpost lies south of its pads, settlements north.
+func _hatch_side(site: String) -> float:
+	return -1.0 if sites.has(site) else 1.0
+
+
+func near_pad(at: Vector3) -> bool:
+	for id: String in Galaxy.SITES:
+		for pad in Galaxy.PADS_PER_SITE:
+			var spot := pad_position(id, pad)
+			if absf(at.x - spot.x) < 10.0 and absf(at.z - spot.z) < 15.0 and absf(at.y - spot.y) < 20.0:
+				return true
+	return false
+
+
+func ground_height(site: String, x: float, z: float) -> float:
+	if not sites.has(site):
+		return 0.0
+	var node: Node3D = sites[site]
+	return node.position.y + node.height(x - node.position.x, z - node.position.z)
+
+
+# --- client view -------------------------------------------------------------------------------
+
+func open_star_map(slot: int) -> void:
+	if _view != null:
+		_view.open_map(slot)
+
+
+## True while a full-screen panel of ours needs the mouse and keyboard.
+func blocks_input() -> bool:
+	return _view != null and _view.blocks_input()
+
+
+func handle_cancel() -> bool:
+	return _view != null and _view.handle_cancel()
+
+
+## The valley is hidden while the player is on another world, together with its terrain.
+func set_valley_visible(shown: bool) -> void:
+	for child in get_children():
+		if child is Node3D and child != _ships and child != _view and not sites.values().has(child) and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings"]:
+			child.visible = shown

@@ -5,11 +5,24 @@ extends RefCounted
 const GRID := 2.0
 
 
-static func snap_pose(def: Dictionary, raw: Vector3, yaw_deg: float, pieces: Array) -> Dictionary:
+## Free-standing objects snap to this instead of the grid.
+const FINE_GRID := 0.25
+const NEAR := 60.0
+
+
+## base_y is the height of the ground or deck under the building. Every other height is measured from it.
+static func snap_pose(def: Dictionary, raw: Vector3, yaw_deg: float, pieces: Array, base_y := 0.0) -> Dictionary:
+	if base_y != 0.0:
+		var low := snap_pose(def, raw - Vector3(0, base_y, 0), yaw_deg, lowered(pieces, base_y))
+		low.position.y += base_y
+		return low
 	var role := str(def.get("role", ""))
 	var yaw := _normalize_yaw(yaw_deg)
 	var snapped := Vector3(_snap(raw.x), raw.y, _snap(raw.z))
 	match role:
+		"decor":
+			var decor_size: Vector3 = def.get("size", Vector3.ONE)
+			snapped = Vector3(snappedf(raw.x, FINE_GRID), raw.y + decor_size.y * 0.5, snappedf(raw.z, FINE_GRID))
 		"foundation":
 			snapped.y = 0.125
 			var neighbor := _nearest_role(pieces, "foundation", raw, 3.1)
@@ -78,7 +91,21 @@ static func snap_position(def: Dictionary, raw: Vector3, yaw_deg: float, pieces:
 	return snap_pose(def, raw, yaw_deg, pieces).position
 
 
-static func validate(def: Dictionary, position: Vector3, yaw_deg: float, pieces: Array, player_position: Vector3) -> String:
+## The same pieces with heights measured from base_y.
+static func lowered(pieces: Array, base_y: float) -> Array:
+	return pieces.map(func(piece: Dictionary) -> Dictionary:
+		return piece.merged({"position": (piece.position as Vector3) - Vector3(0, base_y, 0)}, true))
+
+
+## Pieces close enough to matter. Bases elsewhere must not attract or block this one.
+static func near(pieces: Array, at: Vector3) -> Array:
+	return pieces.filter(func(piece: Dictionary) -> bool: return (piece.position as Vector3).distance_to(at) < NEAR)
+
+
+static func validate(def: Dictionary, position: Vector3, yaw_deg: float, pieces: Array, player_position: Vector3, base_y := 0.0) -> String:
+	if base_y != 0.0:
+		var down := Vector3(0, base_y, 0)
+		return validate(def, position - down, yaw_deg, lowered(pieces, base_y), player_position - down)
 	if def.is_empty():
 		return "Unknown building."
 	if player_position.distance_to(position) > BuildingRegistry.PLACE_RANGE:
@@ -136,6 +163,8 @@ static func foundations_connected(pieces: Array) -> int:
 static func _support_error(def: Dictionary, position: Vector3, pieces: Array) -> String:
 	var role := str(def.get("role", ""))
 	match role:
+		"decor":
+			return ""
 		"foundation":
 			if absf(position.y - 0.125) > 0.05:
 				return "Foundations must sit on the ground."
@@ -177,6 +206,10 @@ static func _overlaps(def: Dictionary, position: Vector3, yaw: int, pieces: Arra
 			continue
 		if role == "doorway" and other_role == "door":
 			continue
+		if role == "decor" or other_role == "decor":
+			if _decor_overlaps(position, size, piece, role == "decor" and other_role == "decor"):
+				return true
+			continue
 		if role in ["wall", "doorway", "door"] and other_role in ["foundation", "floor", "roof", "stairs", "storage", "station"]:
 			continue
 		if other_role in ["wall", "doorway", "door"] and role in ["foundation", "floor", "roof", "stairs", "storage", "station"]:
@@ -193,6 +226,17 @@ static func _overlaps(def: Dictionary, position: Vector3, yaw: int, pieces: Arra
 		if absf(delta.x) < (size.x + other.x) * 0.5 - 0.08 and absf(delta.z) < (size.z + other.z) * 0.5 - 0.08 and absf(delta.y) < (size.y + other.y) * 0.5 - 0.05:
 			return true
 	return false
+
+
+## Objects stand on floors, foundations and other objects, so only a real overlap counts.
+static func _decor_overlaps(position: Vector3, size: Vector3, piece: Dictionary, both_free: bool) -> bool:
+	var other: Vector3 = piece.get("size", Vector3.ONE)
+	var other_yaw := int(piece.get("yaw", 0))
+	if other_yaw == 90 or other_yaw == 270:
+		other = Vector3(other.z, other.y, other.x)
+	var slack := 0.12 if both_free else 0.2
+	var delta: Vector3 = position - piece.position
+	return absf(delta.x) < (size.x + other.x) * 0.5 - slack and absf(delta.z) < (size.z + other.z) * 0.5 - slack and absf(delta.y) < (size.y + other.y) * 0.5 - 0.08
 
 
 static func _door_taken(pieces: Array, position: Vector3) -> bool:

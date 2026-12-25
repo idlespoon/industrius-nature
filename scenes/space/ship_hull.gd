@@ -1,0 +1,65 @@
+extends Node3D
+
+## The outside of a parked ship, with the hatch that leads into its interior.
+
+const Art = preload("res://game/art.gd")
+const Console = preload("res://scenes/space/ship_console.gd")
+const LENGTHS := {"wayfarer": 13.0, "drover": 14.5, "corsair": 14.5, "leviathan": 19.0}
+
+var slot := 0
+var hull_id := ""
+var _label: Label3D
+
+
+func setup(ship_slot: int, hull: String) -> void:
+	slot = ship_slot
+	hull_id = hull
+	name = "Hull_%d" % slot
+
+
+func _ready() -> void:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(5.0, 3.0, 9.0)
+	shape.position = Vector3(0, 2.6, -2.0)
+	body.add_child(shape)
+	add_child(body)
+	add_child(Console.make("Hatch", slot, "hatch", "Board ship", Vector3(3.0, 2.6, 0.8), Vector3(0, 1.3, 3.0)))
+	if DisplayServer.get_name() == "headless":
+		return
+	model(self, hull_id, float(LENGTHS.get(hull_id, 13.0)), Vector3(0, 1.0, -2.0))
+	# Landing gear and boarding ramp.
+	for x in [-1.8, 1.8]:
+		for z in [-4.5, 0.6]:
+			Art.place(self, Art.KIT + "Column_SmallSupport.gltf", Art.at(Vector3(x, 0, z)))
+	Art.place(self, Art.KIT + "Platform_Ramp_2.gltf", Art.at(Vector3(0, 0, 4.0)))
+	var light := SpotLight3D.new()
+	light.position = Vector3(0, 3.2, 3.2)
+	light.rotation_degrees.x = -80
+	light.light_color = Color(0.6, 0.85, 1.0)
+	light.light_energy = 3.0
+	light.spot_range = 7.0
+	light.spot_angle = 50.0
+	add_child(light)
+	_label = Label3D.new()
+	_label.position = Vector3(0, 3.6, 3.4)
+	_label.pixel_size = 0.006
+	_label.font_size = 64
+	_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_label.modulate = Color(0.65, 0.92, 1.0)
+	add_child(_label)
+
+
+func set_title(text: String) -> void:
+	if _label != null:
+		_label.text = text
+
+
+## Ship models are drawn nose first along -Z, like the ships they stand for.
+static func model(parent: Node3D, hull: String, longest: float, at := Vector3.ZERO) -> Node3D:
+	var file := str(load("res://game/galaxy.gd").HULLS.get(hull, {}).get("model", hull))
+	return Art.place_sized(parent, Art.SHIPS + file + ".gltf", longest, at, 180.0)
