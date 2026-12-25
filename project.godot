@@ -38,6 +38,7 @@ QuestRegistry="*res://game/quest_registry.gd"
 ClassRegistry="*res://game/class_registry.gd"
 Social="*res://net/social.gd"
 Vehicles="*res://net/vehicles.gd"
+Fleet="*res://net/fleet.gd"
 
 [display]
 

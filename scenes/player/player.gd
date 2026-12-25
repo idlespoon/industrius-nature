@@ -131,6 +131,8 @@ var _net_accum := 0.0
 var _attack_cd := 0.0
 var _last_input_msec := 0
 var _respawn_at := Vector3.ZERO
+## Set while something else moves this character, such as the pilot seat of a ship. Movement stops then.
+var held_by := ""
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
@@ -161,8 +163,7 @@ var _debug_overlay := false
 var _pending_harvest: Node
 var _pending_container: Node
 var dev_cheat := false
-## Names the system that moves the player instead of walking, such as "vehicle". Empty while on foot.
-var held_by := ""
+## The vehicle this character sits in.
 var riding: Node3D
 
 
@@ -227,7 +228,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not held_by.is_empty():
+	if riding != null:
 		_held_step(delta)
 		return
 	_keep_local_pose()
@@ -256,6 +257,11 @@ func _physics_process(delta: float) -> void:
 			_finish_pending_action()
 		_action_clip = ""
 	if multiplayer.is_server():
+		if not held_by.is_empty():
+			velocity = Vector3.ZERO
+			locomotion = 0
+			$Visual.rotation.y = 0.0
+			return
 		if _health and _health.alive:
 			_climb = _detect_climb()
 			_stance = _resolved_stance(_stance)
@@ -278,7 +284,8 @@ func _physics_process(delta: float) -> void:
 	if is_local_owner():
 		_send_local_input(delta)
 		_interrupt_inventory_motion()
-		_predict_local(delta)
+		if held_by.is_empty():
+			_predict_local(delta)
 		if Session.drive:
 			_drive_probe()
 		elif Session.watch:
@@ -304,7 +311,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if held_by.is_empty():
+	if riding == null:
 		_keep_local_pose()
 		_smooth_remote(_delta)
 	elif is_instance_valid(riding):
@@ -328,7 +335,7 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open
+				_hud.visible = not ui_open and held_by != "ship"
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
 		if _inv_ui != null and _inv_ui.has_method("set_side_view"):
@@ -339,12 +346,12 @@ func _process(_delta: float) -> void:
 			var placing := _build != null and bool(_build.get("active"))
 			_hud.set_crosshair(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not placing and harvest_left <= 0.0)
 		if _hint_layer:
-			_hint_layer.visible = not ui_open
+			_hint_layer.visible = not ui_open and held_by != "ship"
 		_set_nameplates_visible(true)
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open:
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or held_by == "ship" or (Fleet and Fleet.blocks_input()):
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -630,7 +637,7 @@ func ui_blocks_driving() -> bool:
 
 
 func _update_focus() -> void:
-	if not held_by.is_empty():
+	if riding != null:
 		_focus = null
 		if _stance_message_left <= 0.0:
 			_show_prompt("")
@@ -816,6 +823,8 @@ func handle_cancel() -> bool:
 		return true
 	if _dialogue != null and bool(_dialogue.visible):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return true
+	if Fleet and Fleet.handle_cancel():
 		return true
 	if _systems != null and bool(_systems.visible):
 		_systems.close_panel()
@@ -3084,6 +3093,9 @@ func _on_quest_reward_accepted() -> void:
 
 func _refresh_quest_tracker() -> void:
 	if _quest_tracker == null:
+		return
+	if held_by == "ship":
+		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()
 	if bool(quest.get("complete", false)):

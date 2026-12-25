@@ -382,9 +382,13 @@ func load_world_into_scene(scene_root: Node) -> void:
 	var state: Dictionary = _store.get_document("world", "state")
 	if state.is_empty():
 		return
+	# Ships first: their cargo holds and the decks people built on must exist before what is in them.
+	if Fleet and Fleet.active:
+		Fleet.restore(state.get("ships", []))
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	Vehicles.restore(state.get("vehicles", []))
+	Vehicles.records = state.get("races", {})
 	# Storages
 	var storages: Dictionary = state.get("storages", {})
 	for node in scene_root.get_tree().get_nodes_in_group("storage_container"):
@@ -475,6 +479,8 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"buildings": buildings,
 		"settlement": settlement,
 		"vehicles": Vehicles.capture(),
+		"races": Vehicles.records.duplicate(true),
+		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
 	}
 
 
@@ -612,6 +618,8 @@ func _active_world_id(scene_root: Node = null) -> String:
 		return "outpost"
 	if path.contains("tidewater"):
 		return "tidewater"
+	if path.contains("world/galaxy"):
+		return "galaxy"
 	if path.contains("world/valley"):
 		return "valley"
 	if path.contains("facility"):

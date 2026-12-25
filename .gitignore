@@ -46,5 +46,5 @@ assets/ui/icons/**/*.import
 !assets/ui/icons/general/fallback.png.import
 
 
-# Quaternius sci-fi models used at run time. Local only.
+# New sci-fi packs (Quaternius, Kenney sounds, music). Local only.
 assets/scifi_runtime/

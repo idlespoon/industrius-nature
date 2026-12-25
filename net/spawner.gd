@@ -83,6 +83,8 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
 	if Construction:
 		Construction.sync_peer(peer_id)
+	if Fleet:
+		Fleet.welcome(peer_id, not blob.is_empty())
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -221,6 +223,8 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 	print("Spawned peer %d as character %s (save=%s)" % [peer_id, cid, str(not blob.is_empty())])
 	if Construction:
 		Construction.sync_peer(peer_id)
+	if Fleet:
+		Fleet.welcome(peer_id, not blob.is_empty())
 
 
 ## Falls back to a spawn marker when a saved position is outside the active world bounds
