@@ -59,7 +59,9 @@ func _process(delta: float) -> void:
 
 
 func can_reach(from_position: Vector3) -> bool:
-	return global_position.distance_to(from_position) <= max_range
+	# Along the ground: on a slope the node can sit a good way under the rock that shows.
+	var way := from_position - global_position
+	return absf(way.y) < 4.0 and Vector2(way.x, way.z).length() <= max_range
 
 
 func focus_point() -> Vector3:

@@ -11,12 +11,13 @@ var _steps: Array[Dictionary] = [
 	{"id": "move", "key": "W A S D", "text": "Walk around your ship. Hold Shift to run.", "done": func() -> bool: return _walked > 6.0},
 	{"id": "bag", "key": "Tab", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
 	{"id": "build", "key": "B", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
-	{"id": "seat", "key": "E", "text": "Go forward to the cockpit and take the pilot seat.", "done": func() -> bool: return _flight_mode() != "" and _in_seat()},
-	{"id": "launch", "key": "Space", "text": "Launch into orbit.", "done": func() -> bool: return _flight_mode() == "flying"},
+	{"id": "outside", "key": "E", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
+	{"id": "talk", "key": "E", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
+	{"id": "quests", "key": "J", "text": "Open your journal. K shows your skills and N your class.", "done": func() -> bool: return _quests_seen},
+	{"id": "seat", "key": "E", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
+	{"id": "launch", "key": "Space", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
 	{"id": "map", "key": "M", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
 	{"id": "land", "key": "L", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
-	{"id": "outside", "key": "E", "text": "Leave the seat, walk to the back of the ship and step outside.", "done": func() -> bool: return _outside},
-	{"id": "quests", "key": "J", "text": "Read your quests. K shows your skills and N your class.", "done": func() -> bool: return _quests_seen},
 ]
 var _player: Node3D
 var _panel: PanelContainer
@@ -32,6 +33,7 @@ var _bag_seen := false
 var _build_seen := false
 var _map_seen := false
 var _quests_seen := false
+var _talked := false
 var _outside := false
 var _flew := false
 
@@ -93,11 +95,10 @@ func _process(delta: float) -> void:
 	if _left > 0.0:
 		return
 	_left = 0.5
-	# Someone who already knows a later step skips the ones before it.
+	# Things done early count, so their steps are skipped when their turn comes.
 	var reached := _at
-	for i in range(_at, _steps.size()):
-		if (_steps[i].done as Callable).call():
-			reached = i + 1
+	while reached < _steps.size() and (_steps[reached].done as Callable).call():
+		reached += 1
 	if reached == _at:
 		return
 	_at = reached
@@ -129,14 +130,15 @@ func _watch() -> void:
 	_bag_seen = _bag_seen or (ui != null and int(ui.get("state")) == 1)
 	var build: Node = _player.get("_build")
 	_build_seen = _build_seen or (build != null and bool(build.get("active")))
-	var systems: Node = _player.get("_systems")
-	_quests_seen = _quests_seen or (systems != null and bool(systems.get("visible")))
+	_quests_seen = _quests_seen or Input.is_action_just_pressed("quests")
+	var dialogue: Node = _player.get("_dialogue")
+	_talked = _talked or (dialogue != null and bool(dialogue.get("visible")))
 	var fleet := get_node_or_null("/root/Fleet")
 	if fleet != null and fleet.blocks_input():
 		_map_seen = true
 	if _flight_mode() == "flying":
 		_flew = true
-	_outside = _outside or (_flew and _has_landed() and here.y < 1500.0)
+	_outside = _outside or here.y < 1500.0
 
 
 func _ship() -> Dictionary:

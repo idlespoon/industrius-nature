@@ -152,6 +152,10 @@ var _quest_reward: CanvasLayer
 var _quest_sig := ""
 var _quest_seen_msec := 0
 var _quest_next_msec := 0
+## How far beside the crosshair something may be, in radians, and still answer to E.
+const NEAR_CROSSHAIR := 0.38
+var _near_found: Node3D
+var _near_next_msec := 0
 var _build_seq := 0
 var _settlement_label: Label
 var _chat: CanvasLayer
@@ -643,12 +647,14 @@ func ui_blocks_driving() -> bool:
 
 
 func _update_focus() -> void:
-	if not held_by.is_empty():
+	if not held_by.is_empty() or (_dialogue != null and bool(_dialogue.visible)):
 		_focus = null
 		if _stance_message_left <= 0.0:
 			_show_prompt("")
 		return
 	_focus = _ray_interactable()
+	if _focus == null or not _focus.can_reach(global_position):
+		_focus = _near_crosshair()
 	if _stance_message_left > 0.0:
 		return
 	if _focus != null and _focus.can_reach(global_position):
@@ -705,6 +711,37 @@ func _ray_interactable() -> Node3D:
 			return _prefer_door(node as Node3D)
 		node = node.get_parent()
 	return null
+
+
+## The view sits past the shoulder, so the crosshair easily misses someone standing right in front.
+## Then the closest thing to the crosshair counts, if it is in reach and nothing is in the way.
+func _near_crosshair() -> Node3D:
+	if Time.get_ticks_msec() < _near_next_msec:
+		return _near_found if is_instance_valid(_near_found) and _near_found.can_reach(global_position) else null
+	_near_next_msec = Time.get_ticks_msec() + 100
+	_near_found = null
+	var camera := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	if camera == null:
+		return null
+	var from := camera.get_camera_transform().origin
+	var ahead := -camera.global_transform.basis.z
+	var best := NEAR_CROSSHAIR
+	for node: Node3D in get_tree().get_nodes_in_group("interactable"):
+		if not node.is_visible_in_tree() or node.global_position.distance_squared_to(global_position) > 36.0 or not node.has_method("can_reach") or not node.can_reach(global_position):
+			continue
+		var at: Vector3 = node.focus_point() if node.has_method("focus_point") else node.global_position + Vector3.UP
+		var off := ahead.angle_to(at - from)
+		if off >= best:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5, at)
+		query.collision_mask = 1
+		query.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and not node.is_ancestor_of(hit.collider) and hit.collider != node and (hit.position as Vector3).distance_to(at) > 0.6:
+			continue
+		best = off
+		_near_found = node
+	return _near_found
 
 
 func _prefer_door(node: Node3D) -> Node3D:
@@ -1170,7 +1207,8 @@ func _try_tool_harvest(def: ItemDef) -> void:
 	for node in get_tree().get_nodes_in_group("resource_node"):
 		if not node.has_method("can_reach") or not node.can_reach(global_position):
 			continue
-		var dist := global_position.distance_to((node as Node3D).global_position)
+		var way: Vector3 = (node as Node3D).global_position - global_position
+		var dist := Vector2(way.x, way.z).length()
 		if dist < best_dist:
 			best_dist = dist
 			best = node
@@ -3115,7 +3153,8 @@ func _refresh_quest_tracker() -> void:
 		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()
-	if bool(quest.get("complete", false)):
+	# The old outpost project stays in the journal. Between quests its long list only gets in the way.
+	if bool(quest.get("complete", false)) or (Journal.active and Journal.tracked_view(inventory).is_empty()):
 		_quest_tracker.visible = false
 		return
 	_quest_tracker.set_transparent(true)

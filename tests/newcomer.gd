@@ -412,3 +412,224 @@ func _state() -> Dictionary:
 
 func part_wait() -> void:
 	await wait(float(OS.get_environment("HOLD")) if not OS.get_environment("HOLD").is_empty() else 20.0)
+
+
+# --- the story, played on foot -------------------------------------------------------------------
+
+func journal() -> Node:
+	return root.get_node("Journal")
+
+
+func quest_state(id: String) -> String:
+	if journal().mine.get("done", {}).has(id):
+		return "done"
+	return "active" if journal().mine.get("active", {}).has(id) else "none"
+
+
+func tap(code: Key) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await wait(0.06)
+
+
+## Walks like a person who cannot see the map: round whatever blocks the way.
+func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
+	var stop := Time.get_ticks_msec() + int(seconds * 1000)
+	var side := 1.0
+	while Time.get_ticks_msec() < stop:
+		var from := me.global_position
+		if await walk_to(goal, 1.2, near):
+			return true
+		if from.distance_to(me.global_position) < 1.2:
+			# Stuck: step back and round, a little further each time.
+			var away := (goal - me.global_position).normalized()
+			var beside := Vector3(-away.z, 0, away.x) * side * 4.0 - away * 1.5
+			side = -side * 1.3
+			if absf(side) > 3.0:
+				side = 1.0
+			await press("jump")
+			await walk_to(me.global_position + beside, 1.0, 0.5)
+	return false
+
+
+## Picks an answer in a conversation with its number key.
+func choose(words: String) -> bool:
+	var panel: Node = me._dialogue
+	var choices: Array = panel._visible_choices()
+	for i in choices.size():
+		if str(choices[i].label).begins_with(words):
+			await tap(KEY_1 + i)
+			await wait(0.5)
+			return true
+	say("no answer starts with '%s', only %s" % [words, choices.map(func(c: Dictionary) -> String: return str(c.label))])
+	return false
+
+
+## Esc, but only when there is something to close.
+func leave_talk() -> void:
+	if me._dialogue.visible or me._ui.is_blocking():
+		await press("ui_cancel")
+		await wait(0.3)
+
+
+func talk_to(id: String) -> bool:
+	for npc in get_nodes_in_group("town_npc"):
+		if str(npc.npc_id) != id:
+			continue
+		await go(npc.global_position, 2.0)
+		var way: Vector3 = npc.global_position - me.global_position
+		look(atan2(-way.x, -way.z), 0.0)
+		await wait(0.4)
+		if me._focus == null:
+			say("no prompt in front of %s from %.1f m" % [id, way.length()])
+			await shot("no_prompt_" + id)
+		await press("interact")
+		return await until(func() -> bool: return me._dialogue.visible, 3.0)
+	say("nobody called " + id)
+	return false
+
+
+## Finds the nearest thing that gives this material and works it until there is enough.
+func gather(def_id: String, tool_slot: String, need: int, seconds := 90.0) -> bool:
+	var data := root.get_node("GameData")
+	var stop := Time.get_ticks_msec() + int(seconds * 1000)
+	var useless := []
+	await press(tool_slot)
+	await wait(0.4)
+	while me.inventory.count_def(def_id) < need and Time.get_ticks_msec() < stop:
+		var best: Node3D = null
+		for node: Node3D in get_nodes_in_group("resource_node"):
+			var def: Variant = data.get_resource(node.resource_id)
+			if node.depleted or def == null or def.yield_def_id != def_id or useless.has(node):
+				continue
+			if best == null or node.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position):
+				best = node
+		if best == null:
+			say("nothing left that gives " + def_id)
+			return false
+		if not await go(best.global_position, 2.0, 25.0):
+			say("could not reach %s at %s from %s" % [best.resource_id, best.global_position, me.global_position])
+			useless.append(best)
+			continue
+		var misses := 0
+		while is_instance_valid(best) and not best.depleted and me.inventory.count_def(def_id) < need and misses < 3:
+			var had: int = me.inventory.count_def(def_id)
+			await press("attack")
+			if not await until(func() -> bool: return me.inventory.count_def(def_id) > had or best.depleted, 4.5):
+				misses += 1
+		if misses >= 3:
+			say("%s at %.1f m did not answer, prompt '%s'" % [best.resource_id, best.global_position.distance_to(me.global_position), me._focus.prompt_text if me._focus else "none"])
+			await shot("no_harvest_" + def_id)
+			useless.append(best)
+	return me.inventory.count_def(def_id) >= need
+
+
+## Puts the ingredients in, starts the recipe and takes the result, through the station's own window.
+func craft(path: String, recipe: String, inputs: Dictionary, result: String, times := 1) -> bool:
+	var station := find_prop(path) as Node3D
+	if not me._ui.is_blocking():
+		await go(station.global_position, 2.4)
+		var way := station.global_position - me.global_position
+		look(atan2(-way.x, -way.z), -0.1)
+		await wait(0.4)
+		await press("interact")
+		if not await until(func() -> bool: return me._ui.is_blocking(), 3.0):
+			say("%s did not open, focus %s" % [path, me._focus])
+			await shot("no_station")
+			return false
+		await wait(0.4)
+	var panel: Node = find_child_with(me, "_start_recipe")
+	for def_id: String in inputs:
+		for uid: String in me.inventory.items.keys():
+			if me.inventory.items[uid].item.def_id == def_id:
+				panel._quick("bag", uid, int(inputs[def_id]) * times)
+				break
+		await wait(0.4)
+	await shot("station_" + recipe)
+	var had: int = me.inventory.count_def(result)
+	for i in times:
+		panel._start_recipe(recipe)
+		await wait(0.3)
+	var stop := Time.get_ticks_msec() + 45000
+	while me.inventory.count_def(result) < had + times and Time.get_ticks_msec() < stop:
+		for uid: String in station.output_inventory.items.keys():
+			panel._quick("output", uid)
+		await wait(0.5)
+	return me.inventory.count_def(result) >= had + times
+
+
+func find_child_with(parent: Node, method: String) -> Node:
+	for child in parent.get_children():
+		if child.has_method(method):
+			return child
+		var deeper := find_child_with(child, method)
+		if deeper != null:
+			return deeper
+	return null
+
+
+func part_story() -> void:
+	var began := Time.get_ticks_msec()
+	var origin: Vector3 = fleet.origin(mine())
+	var lock := find_prop("Ship_%d/Airlock" % int(mine().slot)) as Node3D
+	await go(origin, 1.0)
+	await go(lock.global_position + Vector3(0, 0, -2.0), 0.7)
+	look(PI, 0.0)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return me.global_position.y < 1500.0, 4.0), "left the ship")
+	await wait(1.5)
+	await shot("valley")
+	note(await talk_to("quartermaster"), "found Mara and she answers, %.0f s after leaving bed" % ((Time.get_ticks_msec() - began) / 1000.0))
+	await shot("mara")
+	await choose("Finish: ")
+	note(quest_state("wake_up") == "done", "handed in the first quest")
+	await shot("mara_paid")
+	await choose("Back")
+	await choose("Job: ")
+	await shot("mara_offer")
+	await choose("I will do it")
+	note(quest_state("honest_work") == "active", "took Honest Work")
+	await leave_talk()
+	await wait(0.3)
+	note(not me._dialogue.visible and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Esc ends the conversation")
+	note(await gather("wood", "hotbar_3", 12), "chopped wood, have %d" % me.inventory.count_def("wood"))
+	await shot("after_wood")
+	note(await gather("stone", "hotbar_4", 6), "mined stone, have %d" % me.inventory.count_def("stone"))
+	note(await gather("iron_ore", "hotbar_4", 8), "mined iron ore, have %d" % me.inventory.count_def("iron_ore"))
+	await shot("after_ore")
+	say("gathering done after %.0f s" % ((Time.get_ticks_msec() - began) / 1000.0))
+
+
+func part_forge() -> void:
+	note(await craft("Furnace", "furnace_charcoal", {"wood": 2}, "charcoal", 5), "burnt charcoal, have %d" % me.inventory.count_def("charcoal"))
+	note(await craft("Furnace", "furnace_iron_ingot", {"iron_ore": 2, "charcoal": 1}, "iron_ingot", 3), "smelted iron, have %d" % me.inventory.count_def("iron_ingot"))
+	await leave_talk()
+	await wait(0.3)
+	note(await craft("Workbench", "bench_iron_plate", {"iron_ingot": 2}, "iron_plate"), "pressed an iron plate")
+	await leave_talk()
+	await wait(0.3)
+	note(await talk_to("quartermaster"), "back at Mara")
+	await choose("Finish: ")
+	note(quest_state("honest_work") == "done", "finished Honest Work, level %d, %d credits" % [me.level, me.credits])
+	await shot("honest_done")
+	await leave_talk()
+
+
+func part_station() -> void:
+	note(await talk_to("surveyor"), "found Bram")
+	await shot("bram")
+	await choose("Job: ")
+	await choose("I will do it")
+	note(quest_state("dead_station") == "active", "took The Dead Station")
+	await leave_talk()
+	for at: Vector3 in [Vector3(2, 0, 60), Vector3(0, 0, 20), Vector3(0, 0, -30), Vector3(0, 0, -80), Vector3(0, 0, -120), Vector3(0, 0, -143)]:
+		if not await go(at, 5.0, 45.0):
+			say("could not get to %s, stopped at %s, health %d" % [at, me.global_position, me.health])
+			await shot("blocked")
+	await shot("dead_station")
+	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
