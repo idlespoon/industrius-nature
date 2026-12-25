@@ -374,6 +374,12 @@ func _process(_delta: float) -> void:
 				_build.rotate_piece()
 			if Input.is_action_just_pressed("attack"):
 				_build.request_place()
+			if Input.is_action_just_pressed("pickup_object"):
+				_build.cycle_finish()
+			if Input.is_action_just_pressed("interact"):
+				_build.step_category(1)
+			elif Input.is_action_just_pressed("inventory_drop"):
+				_build.step_category(-1)
 			for i in 6:
 				if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
 					_build.select_category(i)
@@ -2999,7 +3005,7 @@ func _handle_system_keys() -> void:
 		_open_systems("skills")
 	elif Input.is_action_just_pressed("class_menu"):
 		_open_systems("class")
-	elif Input.is_action_just_pressed("pickup_object"):
+	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
 			return
@@ -3024,7 +3030,7 @@ func _pickup_piece() -> Node:
 	if not piece.is_in_group("building"):
 		return null
 	var role := str(piece.get("role"))
-	if role == "storage" or role == "station":
+	if role in ["storage", "station", "decor"]:
 		return piece
 	return null
 

@@ -3,5 +3,5 @@ extends Node
 ## Shipped build identity. Protocol changes when client and server must match.
 
 const VERSION := "0.2.0a"
-const PROTOCOL := 18
+const PROTOCOL := 19
 const PRODUCT := "Industrius Nature"

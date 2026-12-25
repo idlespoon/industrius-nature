@@ -420,7 +420,7 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		if data.is_empty():
 			return {"problem": "There is nothing to build on here."}
 		var deck := Galaxy.ship_origin(slot)
-		if not Layout.in_bay(hull_spec(data), aim - deck, 0.3):
+		if not Layout.in_bay(hull_spec(data), aim - deck - Vector3(0, 0.1, 0), 0.5):
 			return {"base_y": deck.y - 0.25, "problem": "Build in the ship's bay."}
 		var pads := []
 		for cell in Layout.build_cells(hull_spec(data)):
@@ -433,7 +433,7 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		return {"problem": "There is nothing to build on here."}
 	if str(Galaxy.SITES[site].kind) == "station":
 		return {"problem": "Meridian security does not allow building here."}
-	if str(Galaxy.SITES[site].kind) != "planet" or world == null:
+	if str(Galaxy.SITES[site].kind) == "valley" or world == null:
 		return {}
 	# A base takes its height from its first foundation, so it stays level on rolling ground.
 	var best := 14.0
@@ -457,9 +457,11 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 		var size: Vector3 = def.get("size", Vector3.ONE)
 		if not str(def.get("role", "")) in ["decor", "storage", "station"]:
 			return "A ship already has walls and floors. Place furniture and equipment instead."
-		if data.is_empty() or not Layout.in_bay(hull_spec(data), at - Galaxy.ship_origin(slot)):
+		if data.is_empty() or not Layout.in_bay(hull_spec(data), at - Galaxy.ship_origin(slot), 0.4 if def.get("mount", "floor") == "wall" else 0.0):
 			return "Build in the ship's bay."
-		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT:
+		if bool(def.get("ground", false)):
+			return "That belongs on the ground."
+		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT + 0.05:
 			return "That is too tall for the bay."
 		return ""
 	if world != null and world.has_method("near_pad") and world.near_pad(at):

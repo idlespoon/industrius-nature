@@ -100,6 +100,71 @@ func part_inside() -> void:
 		await shot("inside_%d" % i)
 
 
+func part_furnish() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	await wait(0.5)
+	var build := root.get_node("Construction")
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0)])
+	var plan := [
+		["rug", Vector3(0, 0, 0), 0, 3], ["sofa", Vector3(-3.4, 0, 0), 90, 3], ["holo_map", Vector3(0, 0, -4.5), 0, 0],
+		["command_chair", Vector3(2.5, 0, -4), 270, 6], ["desk_corner", Vector3(4.2, 0, 1.6), 180, 7], ["shelf_tall", Vector3(5.2, 0, -2.5), 270, 4],
+		["locker", Vector3(5.2, 0, -0.8), 270, 5], ["planter", Vector3(-5.2, 0, -3), 90, 0], ["bunk", Vector3(-4.6, 0, 2.6), 0, 8],
+		["crew_fabricator", Vector3(-2.2, 0, -6.6), 0, 0], ["computer", Vector3(1.9, 0, -1.6), 0, 0], ["specimen_cyclop", Vector3(3.4, 0, -2.2), 0, 0],
+	]
+	var before: int = build.piece_records().size()
+	for i in plan.size():
+		var row: Array = plan[i]
+		var at: Vector3 = deck + row[1]
+		build.request_place.rpc_id(1, row[0], at.x, at.y, at.z, float(row[2]), "tour-%d-%d" % [Time.get_ticks_msec(), i], int(row[3]))
+		await wait(0.12)
+	await wait(1.0)
+	note(build.piece_records().size() == before + plan.size(), "placed %d of %d pieces aboard" % [build.piece_records().size() - before, plan.size()])
+	for i in 4:
+		look(i * PI * 0.5 + 0.3, -0.35)
+		await wait(0.4)
+		await shot("furnish_%d" % i)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var mode: Node = me.get("_build")
+	mode.enter_mode()
+	mode.select_category(3)
+	mode.piece_index = 4
+	mode.finish = 6
+	for yaw: float in [PI * 0.7, PI * 0.35, PI * 1.35, PI * 1.6]:
+		look(yaw, 0.6)
+		await wait(0.4)
+		print("at aim ", yaw, " ", mode.last_position - deck, " ", mode.last_error)
+		if mode.last_valid:
+			break
+	note(mode.last_valid, "a print fits on a wall: %s" % mode.last_error)
+	await shot("furnish_wall")
+	before = build.piece_records().size()
+	mode.request_place()
+	await wait(0.8)
+	note(build.piece_records().size() == before + 1, "hung it on the wall")
+	mode.select_category(2)
+	mode.piece_index = 1
+	look(2.0, -0.7)
+	await wait(0.4)
+	note(mode.last_valid, "a lamp fits on the ceiling: %s" % mode.last_error)
+	mode.request_place()
+	await wait(0.8)
+	await shot("furnish_ceiling")
+	mode.exit_mode()
+
+
+func _walk_to(origin: Vector3, goals: Array) -> void:
+	for goal: Vector3 in goals:
+		var arrived := func() -> bool:
+			var away: Vector3 = origin + goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			Input.action_press("move_forward")
+			return away.length() < 0.5
+		note(await until(arrived, 12.0), "walked to %s" % goal)
+		Input.action_release("move_forward")
+
+
 func _sit() -> void:
 	if int(ship().pilot) == 0:
 		me.global_position = fleet.origin(ship()) + Vector3(0, 0.1, -10.5)
@@ -110,15 +175,7 @@ func _sit() -> void:
 func part_flight() -> void:
 	# Walk from the bay to the seat.
 	var origin: Vector3 = fleet.origin(ship())
-	for goal in [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)]:
-		var arrived := func() -> bool:
-			var away: Vector3 = origin + goal - me.global_position
-			away.y = 0
-			look(atan2(-away.x, -away.z))
-			Input.action_press("move_forward")
-			return away.length() < 0.5
-		note(await until(arrived, 12.0), "walked to %s" % goal)
-		Input.action_release("move_forward")
+	await _walk_to(origin, [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)])
 	await shot("cockpit")
 	use("PilotSeat")
 	note(await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 3.0), "took the pilot seat")

@@ -127,3 +127,13 @@ func _building() -> void:
 	_check(not fleet.build_problem({"role": "wall", "size": Vector3.ONE}, inside).is_empty(), "walls are refused aboard")
 	_check(fleet.build_problem({"role": "decor", "size": Vector3.ONE}, inside).is_empty(), "furniture is allowed aboard")
 	_check(not fleet.build_problem({"role": "decor", "size": Vector3.ONE}, fleet.origin(data) + Vector3(0, 0.5, -14)).is_empty(), "the cockpit stays clear")
+	var furnishings = load("res://game/furnishings.gd")
+	for def: Dictionary in furnishings.definitions():
+		var model := str(def.model)
+		_check(model.begins_with("make:") or not DirAccess.dir_exists_absolute("res://assets/scifi_runtime/kit") or ResourceLoader.exists(model), "%s has a model" % def.id)
+		if bool(def.ground):
+			_check(not fleet.build_problem(def, inside).is_empty(), "%s stays on the ground" % def.id)
+	var desk: Dictionary = root.get_node("BuildingRegistry").get_def("desk_small")
+	_check(furnishings.costs(desk, 0) == desk.costs, "tier 1 finishes are free")
+	_check(furnishings.costs(desk, 8).size() == desk.costs.size() + 1, "tier 3 finishes cost a circuit board")
+	_check(furnishings.costs(desk, 99).size() == furnishings.costs(desk, 8).size(), "an unknown finish is clamped")
