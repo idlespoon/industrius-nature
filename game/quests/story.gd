@@ -18,19 +18,19 @@ const SHARDS := ["shard_industria", "shard_cinder", "shard_rustfall", "shard_fro
 
 ## Characters this system adds. "anchor" is where a place made by hand wants them, "at" is used without one.
 const NPCS := {
-	"oriel": {"name": "Oriel Tann", "role": "Wayfinder pathkeeper", "faction": "wayfinders", "site": "cinder", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "model": "regular_female", "skin": "dark", "hair": "female_long",
+	"oriel": {"name": "Oriel Tann", "role": "Wayfinder pathkeeper", "faction": "wayfinders", "site": "cinder", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "look": "F_Adventurer",
 		"greet": "Listen. No wind up here, no weather, nothing alive. And still the pylons hum when a ship comes down."},
-	"dax": {"name": "Dax Brannock", "role": "Compact mine foreman", "faction": "compact", "site": "cinder", "anchor": "vendor", "at": Vector2(-9, 3), "yaw": 180, "model": "regular_male", "skin": "fair", "hair": "none",
+	"dax": {"name": "Dax Brannock", "role": "Compact mine foreman", "faction": "compact", "site": "cinder", "anchor": "vendor", "at": Vector2(-9, 3), "yaw": 180, "look": "M_Worker",
 		"greet": "Good iron, bad air. Well. No air. You looking for work or just looking?", "shop": "compact"},
-	"sable": {"name": "Sable Vance", "role": "Freehold broker", "faction": "freehold", "site": "meridian", "anchor": "giver", "at": Vector2(-7.5, -9.5), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_bob",
+	"sable": {"name": "Sable Vance", "role": "Freehold broker", "faction": "freehold", "site": "meridian", "anchor": "giver", "at": Vector2(-7.5, -9.5), "yaw": 180, "look": "F_Suit",
 		"greet": "Everything on Meridian has a price, and I know most of them. Sit down. Sitting is free.", "shop": "freehold"},
-	"quill": {"name": "Quill", "role": "Wayfinder archivist", "faction": "wayfinders", "site": "meridian", "anchor": "vendor", "at": Vector2(7.5, -9.5), "yaw": 180, "model": "regular_male", "skin": "dark", "hair": "none",
+	"quill": {"name": "Quill", "role": "Wayfinder archivist", "faction": "wayfinders", "site": "meridian", "anchor": "vendor", "at": Vector2(7.5, -9.5), "yaw": 180, "look": "M_Casual_Hoodie",
 		"greet": "Bring me records and I will bring you context. That is the whole bargain.", "shop": "wayfinders"},
-	"juno": {"name": "Juno Kade", "role": "Salvage captain", "faction": "freehold", "site": "rustfall", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "model": "regular_female", "skin": "dark", "hair": "female_bob",
+	"juno": {"name": "Juno Kade", "role": "Salvage captain", "faction": "freehold", "site": "rustfall", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "look": "F_Punk",
 		"greet": "First Survey Fleet. Eleven ships. My grandmother flew the twelfth, the one that turned back."},
-	"maren": {"name": "Dr. Ilse Maren", "role": "Cryologist", "faction": "wayfinders", "site": "frosthollow", "anchor": "giver", "at": Vector2(-9, 2), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_long",
+	"maren": {"name": "Dr. Ilse Maren", "role": "Cryologist", "faction": "wayfinders", "site": "frosthollow", "anchor": "giver", "at": Vector2(-9, 2), "yaw": 180, "look": "F_SciFi",
 		"greet": "Step softly. The ice carries sound for kilometres, and something out there is listening back."},
-	"tamsin": {"name": "Tamsin Roe", "role": "Hermit of Glowmire", "faction": "wayfinders", "site": "glowmire", "anchor": "giver", "at": Vector2(10, 0), "yaw": 180, "model": "regular_female", "skin": "fair", "hair": "female_bob",
+	"tamsin": {"name": "Tamsin Roe", "role": "Hermit of Glowmire", "faction": "wayfinders", "site": "glowmire", "anchor": "giver", "at": Vector2(10, 0), "yaw": 180, "look": "F_Casual",
 		"greet": "You came by ship, so it already knows your name. Mine it took years to learn."},
 }
 
@@ -381,3 +381,6 @@ const GREETINGS := {
 	"surveyor": "Mind the wind up on the hill. And mind the drones past the pass, they mind you.",
 	"banker": "Your belongings are safer with me than with you. No offence. It is simply arithmetic.",
 }
+
+## Clothes for the valley's own characters.
+const VALLEY_LOOKS := {"quartermaster": "F_Worker", "surveyor": "M_Adventurer", "banker": "F_Suit"}

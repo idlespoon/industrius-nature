@@ -6,8 +6,11 @@ extends Node
 const Galaxy = preload("res://game/galaxy.gd")
 const Layout = preload("res://game/ship_layout.gd")
 const SpaceCombat = preload("res://net/space_combat.gd")
+const Market = preload("res://game/market.gd")
+const Furnishings = preload("res://game/furnishings.gd")
 
 signal ships_changed
+signal goods_sold(character_id: String, site: String, good: String, qty: int)
 ## Short messages for the pilot display and sound: kind is "launch", "warp", "arrive", "land", "docked", "alert".
 signal ship_event(slot: int, kind: String, text: String)
 
@@ -155,6 +158,7 @@ func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", sit
 		"pos": Vector3.ZERO, "rot": Quaternion.IDENTITY, "speed": 0.0, "throttle": 0.0,
 		"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
 		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "upgrades": {},
+		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0,
 	}
 	data["hp"] = max_hp(data)
 	data["shield"] = max_shield(data)
@@ -179,6 +183,7 @@ func snapshots() -> Array:
 			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
 			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked,
 			"upgrades": (data.upgrades as Dictionary).duplicate(),
+			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim,
 		})
 	return out
 
@@ -206,8 +211,19 @@ func restore(saved: Array) -> void:
 			"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
 			"pilot": 0, "fuel": clampf(float(entry.get("fuel", 100.0)), 0.0, 200.0), "locked": bool(entry.get("locked", false)),
 			"upgrades": (entry.get("upgrades", {}) as Dictionary).duplicate(),
+			"cargo": {}, "hulls": ["wayfarer"], "paint": clampi(int(entry.get("paint", 0)), 0, Furnishings.FINISHES.size() - 1),
+			"trim": clampi(int(entry.get("trim", 0)), 0, Furnishings.FINISHES.size() - 1),
 			"pos": _vector(entry.get("pos", [])), "rot": _quaternion(entry.get("rot", [])),
 		}
+		var goods: Dictionary = entry.get("cargo", {}) if entry.get("cargo") is Dictionary else {}
+		for id: String in goods:
+			if Market.GOODS.has(id) and int(goods[id]) > 0:
+				data.cargo[id] = int(goods[id])
+		for id in entry.get("hulls", []) if entry.get("hulls") is Array else []:
+			if Galaxy.HULLS.has(str(id)) and not data.hulls.has(str(id)):
+				data.hulls.append(str(id))
+		if not data.hulls.has(data.hull_id):
+			data.hulls.append(data.hull_id)
 		data["hp"] = clampf(float(entry.get("hp", 100.0)), 1.0, max_hp(data))
 		data["shield"] = clampf(float(entry.get("shield", 0.0)), 0.0, max_shield(data))
 		if str(data.site).is_empty():
@@ -240,6 +256,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	if mine.is_empty():
 		var label := str(player.display_name).get_slice("#", 0).strip_edges()
 		mine = create_ship(cid, "%s's Wayfarer" % (label if not label.is_empty() else "Nomad"))
+		_welcome_furniture(mine)
 		Persist.mark_world_dirty()
 	_broadcast()
 	combat.sync_peer(peer_id)
@@ -255,6 +272,17 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		if slot >= 0 and not ships.has(slot):
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
+
+
+## A new ship comes with a few things to sleep in, store in and move around.
+func _welcome_furniture(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	for row: Array in [
+		["bunk", Vector3(-4.75, 0, 6.25), 0, 0], ["locker", Vector3(-5.25, 0, 4.0), 90, 0], ["rug", Vector3(-2.0, 0, 5.75), 90, 1],
+		["planter", Vector3(5.25, 0, 5.5), 270, 0], ["supply_chest", Vector3(5.0, 0, 2.75), 270, 0], ["lamp_ceiling_warm", Vector3(0, Layout.HEIGHT, 4.5), 0, 0],
+	]:
+		Construction.furnish(str(data.owner), row[0], origin(data) + row[1], row[2], row[3])
 
 
 # --- moving people -----------------------------------------------------------------------------
@@ -349,8 +377,9 @@ func use_console(slot: int, action: String, peer_id: int) -> void:
 func station_service(player: Node3D, action: String) -> void:
 	var peer_id := int(player.owner_peer_id)
 	var data := ship_of(str(player.character_id))
-	if data.is_empty() or str(data.mode) != DOCKED or str(data.site) != "meridian":
-		tell(peer_id, "Your ship must be docked at Meridian.")
+	var here := Galaxy.site_at(player.global_position)
+	if data.is_empty() or str(data.mode) != DOCKED or str(data.site) != here:
+		tell(peer_id, "Your ship must be docked here first.")
 		return
 	if action == "refuel":
 		var need := ceili(Galaxy.MAX_FUEL - float(data.fuel))
@@ -367,14 +396,13 @@ func station_service(player: Node3D, action: String) -> void:
 		tell(peer_id, "Hull repaired, %d fuel taken on for %d credits." % [pay, pay])
 		_broadcast()
 		return
-	if _remote(peer_id):
-		_open_service.rpc_id(peer_id, action)
+	_show_service(player, action)
 
 
 @rpc("authority", "reliable", "call_remote")
-func _open_service(action: String) -> void:
+func _open_service(action: String, state: Dictionary) -> void:
 	if world != null and world.has_method("open_service"):
-		world.open_service(action)
+		world.open_service(action, state)
 
 
 func board_at_airlock(player: Node3D, data: Dictionary) -> void:
@@ -410,6 +438,168 @@ func _repair(data: Dictionary, player: Node3D) -> void:
 func _open_map(slot: int) -> void:
 	if world != null and world.has_method("open_star_map"):
 		world.open_star_map(slot)
+
+
+# --- trade and shipyard ------------------------------------------------------------------------
+
+## Opens a trade or shipyard panel for a player whose ship is parked where they stand.
+func _show_service(player: Node3D, action: String, said := "") -> void:
+	var peer_id := int(player.owner_peer_id)
+	if not _remote(peer_id):
+		return
+	var data := ship_of(str(player.character_id))
+	var bag := {}
+	for id: String in Market.SUPPLIES:
+		bag[id] = player.inventory.count_def(id)
+	_open_service.rpc_id(peer_id, action, {
+		"slot": data.slot, "site": data.site, "credits": Economy.credits_of(peer_id), "bucket": Market.bucket_now(), "bag": bag, "said": said,
+	})
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_trade(kind: String, id: String, qty: int) -> void:
+	if multiplayer.is_server():
+		trade(multiplayer.get_remote_sender_id(), kind, id, qty)
+
+
+## Every purchase and sale. Returns what to tell the player.
+func trade(peer_id: int, kind: String, id: String, qty: int) -> String:
+	var player := player_of(peer_id)
+	if player == null:
+		return ""
+	var data := ship_of(str(player.character_id))
+	var site := Galaxy.site_at(player.global_position)
+	if data.is_empty() or str(data.mode) != DOCKED or site.is_empty() or str(data.site) != site:
+		tell(peer_id, "Your ship must be docked here.")
+		return "not docked"
+	var yard := kind in ["hull", "upgrade", "paint", "trim"]
+	if yard and site != "meridian":
+		tell(peer_id, "Only Meridian has a shipyard.")
+		return "no yard"
+	qty = clampi(qty, 1, 500)
+	var said := _yard_order(peer_id, data, kind, id) if yard else _market_order(player, data, site, kind, id, qty)
+	player._push_credits()
+	player._mark_persist_dirty()
+	Persist.mark_world_dirty()
+	_broadcast()
+	_show_service(player, "shipyard" if yard else "market", said)
+	return said
+
+
+func _pay(peer_id: int, price: int) -> bool:
+	if Economy.credits_of(peer_id) < price:
+		return false
+	Economy.add_credits(peer_id, -price)
+	return true
+
+
+func _market_order(player: Node3D, data: Dictionary, site: String, kind: String, id: String, qty: int) -> String:
+	var peer_id := int(player.owner_peer_id)
+	var cargo: Dictionary = data.cargo
+	match kind:
+		"buy_good":
+			if not Market.GOODS.has(id):
+				return "Unknown goods."
+			var price := Market.price(site, id, Market.bucket_now())
+			qty = mini(qty, mini(freight_room(data) - Market.freight_used(cargo), Economy.credits_of(peer_id) / price))
+			if qty <= 0:
+				return "The freight bay is full." if freight_room(data) <= Market.freight_used(cargo) else "Not enough credits."
+			_pay(peer_id, price * qty)
+			cargo[id] = int(cargo.get(id, 0)) + qty
+			return "Bought %d %s for %d credits." % [qty, Market.GOODS[id].name, price * qty]
+		"sell_good":
+			qty = mini(qty, int(cargo.get(id, 0)))
+			if qty <= 0 or not Market.GOODS.has(id):
+				return "There is none aboard."
+			var worth := Market.sell_price(Market.price(site, id, Market.bucket_now())) * qty
+			cargo[id] = int(cargo[id]) - qty
+			if int(cargo[id]) <= 0:
+				cargo.erase(id)
+			Economy.add_credits(peer_id, worth)
+			goods_sold.emit(str(player.character_id), site, id, qty)
+			return "Sold %d %s for %d credits." % [qty, Market.GOODS[id].name, worth]
+		"buy_item":
+			if not Market.SUPPLIES.has(id):
+				return "Unknown goods."
+			var each := int(Market.SUPPLIES[id])
+			qty = mini(qty, Economy.credits_of(peer_id) / each)
+			if qty <= 0:
+				return "Not enough credits."
+			var stack: int = Items.catalog().get_def(id).max_stack
+			var got := 0
+			while got < qty:
+				var part := mini(stack, qty - got)
+				var left: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(id, part))
+				got += part - (left.quantity if left != null else 0)
+				if left != null:
+					break
+			_pay(peer_id, each * got)
+			player._push_inventory()
+			return "Bought %d for %d credits." % [got, each * got] if got > 0 else "No room in the bag."
+		"sell_item":
+			qty = mini(qty, player.inventory.count_def(id))
+			if qty <= 0 or not Market.SUPPLIES.has(id) or not player.inventory.consume_def(id, qty):
+				return "You have none to sell."
+			Economy.add_credits(peer_id, Market.supply_sell_price(id) * qty)
+			player._push_inventory()
+			return "Sold %d for %d credits." % [qty, Market.supply_sell_price(id) * qty]
+	return "Unknown order."
+
+
+func _yard_order(peer_id: int, data: Dictionary, kind: String, id: String) -> String:
+	match kind:
+		"upgrade":
+			if not Market.UPGRADES.has(id):
+				return "Unknown upgrade."
+			var level := upgrade(data, id) + 1
+			if level > Market.UPGRADE_LEVELS:
+				return "That is already the best there is."
+			if not _pay(peer_id, Market.upgrade_price(id, level)):
+				return "Not enough credits."
+			data.upgrades[id] = level
+			data.hp = max_hp(data)
+			data.shield = max_shield(data)
+			return "%s is now level %d." % [Market.UPGRADES[id].name, level]
+		"paint", "trim":
+			var index := int(id) if id.is_valid_int() else -1
+			if index < 0 or index >= Furnishings.FINISHES.size():
+				return "Unknown finish."
+			if int(data[kind]) == index:
+				return "Your ship already has that finish."
+			if index > 0 and not _pay(peer_id, int(Market.PAINT_PRICE[int(Furnishings.finish(index).tier)])):
+				return "Not enough credits."
+			data[kind] = index
+			return "%s finish applied." % Furnishings.finish(index).name
+		"hull":
+			return _change_hull(peer_id, data, id)
+	return "Unknown order."
+
+
+## Hulls stay yours once bought. The bay keeps everything built in it, so a smaller one must still hold it all.
+func _change_hull(peer_id: int, data: Dictionary, id: String) -> String:
+	if not Galaxy.HULLS.has(id) or str(data.hull_id) == id:
+		return "That is the ship you fly."
+	var spec: Dictionary = Galaxy.HULLS[id]
+	for node in get_tree().get_nodes_in_group("building"):
+		if Galaxy.ship_slot_at(node.global_position) == int(data.slot) and not Layout.in_bay(spec, node.global_position - origin(data), 0.4):
+			return "Some of what you built would not fit in the %s. Pick it up first." % spec.name
+	if Market.freight_used(data.cargo) > Market.freight_room(id, upgrade(data, "cargo")):
+		return "Your freight would not fit in the %s." % spec.name
+	if not data.hulls.has(id):
+		if not _pay(peer_id, int(spec.price)):
+			return "Not enough credits."
+		data.hulls.append(id)
+	data.hull_id = id
+	data.hp = max_hp(data)
+	data.shield = max_shield(data)
+	for player in get_tree().get_nodes_in_group("player"):
+		if Galaxy.ship_slot_at(player.global_position) == int(data.slot):
+			move_player(player, origin(data) + Layout.spawn_point(spec), 0.0)
+	return "The %s is yours. Everything aboard was moved over." % spec.name
+
+
+func freight_room(data: Dictionary) -> int:
+	return Market.freight_room(str(data.hull_id), upgrade(data, "cargo"))
 
 
 # --- building ----------------------------------------------------------------------------------
@@ -726,6 +916,7 @@ func _fly(data: Dictionary, delta: float) -> void:
 			_event(data, "arrive", "Holding at %s" % there)
 			_broadcast()
 		else:
+			way = _way_around(str(data.system), data.pos, target) - (data.pos as Vector3)
 			var wanted := Quaternion(Basis.looking_at(way.normalized(), Vector3.UP if absf(way.normalized().y) < 0.95 else Vector3.RIGHT))
 			var angle := rot.angle_to(wanted)
 			if angle > 0.001:
@@ -741,6 +932,31 @@ func _fly(data: Dictionary, delta: float) -> void:
 	data.speed = move_toward(float(data.speed), goal, delta * (260.0 if goal > float(data.speed) else 380.0))
 	var pos: Vector3 = (data.pos as Vector3) + rot * Vector3.FORWARD * float(data.speed) * delta
 	data.pos = _keep_clear(data, pos)
+
+
+## Where to steer so that the line to the target does not run through a planet.
+func _way_around(system: String, from: Vector3, target: Vector3) -> Vector3:
+	var line := target - from
+	var length := line.length()
+	var ahead := line / maxf(length, 0.01)
+	var goal := target
+	var nearest := INF
+	var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
+	for id: String in bodies:
+		if str(bodies[id].kind) == "belt":
+			continue
+		var at: Vector3 = bodies[id].at
+		var radius := float(bodies[id].radius)
+		var along := (at - from).dot(ahead)
+		if along <= 0.0 or along >= length or along > nearest:
+			continue
+		var off := from + ahead * along - at
+		if off.length() > radius + 90.0:
+			continue
+		nearest = along
+		var side := off.normalized() if off.length() > 1.0 else ahead.cross(Vector3.RIGHT if absf(ahead.y) > 0.9 else Vector3.UP).normalized()
+		goal = at + side * (radius * 1.3 + 220.0)
+	return goal
 
 
 ## Pushes the ship out of planets and turns it back at the edge of a system.

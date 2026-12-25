@@ -17,6 +17,7 @@ var hold: Node3D
 var _solid: StaticBody3D
 var _art: Node3D
 var _make: KitRoom
+var finish := 0
 
 
 func setup(ship_slot: int, hull: String, hull_spec: Dictionary) -> void:
@@ -55,10 +56,17 @@ func _add_probe(from: float, to: float, wide: float) -> void:
 	_art.add_child(probe)
 
 
+func set_finish(index: int) -> void:
+	finish = index
+	if _art != null and _art.get_child_count() > 0:
+		load("res://game/furniture_models.gd").paint(_art, finish)
+
+
 func set_art_visible(shown: bool) -> void:
 	if _art != null:
 		if shown and _art.get_child_count() == 0:
 			_build_art()
+			set_finish(finish)
 			var half := Layout.half_width(spec) * 2.0
 			_add_probe(Layout.COCKPIT_FRONT, Layout.BAY_FRONT, 12.0)
 			_add_probe(Layout.BAY_FRONT, Layout.bay_back(spec), half)

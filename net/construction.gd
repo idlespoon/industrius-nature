@@ -575,6 +575,19 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	return {"ok": true, "reason": "placed", "entity_id": entity_id}
 
 
+## Puts a piece somewhere without a builder, such as the first furniture in a new ship.
+func furnish(owner_id: String, def_id: String, foot: Vector3, yaw: int, finish := 0) -> Node:
+	var def: Dictionary = BuildingRegistry.get_def(def_id)
+	var up := (def.size as Vector3).y * (-0.5 if str(def.get("mount", "floor")) == "ceiling" else 0.5)
+	var entity_id := "bldg_%d" % _next_id
+	_next_id += 1
+	return _spawn({
+		"entity_id": entity_id, "def_id": def_id, "owner_character_id": owner_id, "permission_mode": permission_for_owner(owner_id, def_id),
+		"health": float(def.max_health), "max_health": float(def.max_health), "yaw": yaw, "door_open": false, "door_locked": false,
+		"built_unix": int(Time.get_unix_time_from_system()), "finish": finish, "x": foot.x, "y": foot.y + up, "z": foot.z,
+	})
+
+
 func _spawn(data: Dictionary) -> Node:
 	var spawner := get_tree().get_first_node_in_group("building_spawner")
 	if spawner != null and spawner.has_method("spawn_piece"):
