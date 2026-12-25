@@ -49,6 +49,8 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids"]
 	elif (here.ore as Array).is_empty():
 		kinds.erase("harvest")
+	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
+		kinds.append("anomaly")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
@@ -121,6 +123,12 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			summary = "The crowd wants a show. Finish the %s with a %s medal or better." % [RACES[id], str(MEDALS[medal]).to_lower()]
 			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
 			pay = 80.0 + 45.0 * medal
+		"anomaly":
+			var need := rng.randi_range(1, 2)
+			title = "Containment: %d anomal%s" % [need, "y" if need == 1 else "ies"]
+			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse (U) points the way." % [need, "y" if need == 1 else "ies"]
+			do = {"type": "anomaly", "target": "", "need": need, "title": "Calm anomalies"}
+			pay = need * 85.0 * danger
 		"raiders":
 			var need := rng.randi_range(2, 4)
 			title = "Escort: %d raiders" % need

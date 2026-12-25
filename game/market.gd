@@ -21,7 +21,7 @@ const GOODS := {
 ## Materials for building and crafting, bought into and sold from the backpack.
 const SUPPLIES := {
 	"scrap_metal": 3, "copper_wire": 4, "fastener": 2, "iron_ingot": 7, "copper_ingot": 7, "iron_plate": 11,
-	"circuit_board": 16, "steel_component": 22, "machine_frame": 60, "repair_kit": 24, "ammo_ball": 1,
+	"circuit_board": 16, "steel_component": 22, "machine_frame": 95, "repair_kit": 15, "ammo_ball": 1,
 	"iron_ore": 2, "copper_ore": 2, "wood_plank": 3, "stone_brick": 3,
 }
 
