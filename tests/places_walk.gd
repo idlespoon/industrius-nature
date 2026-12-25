@@ -9,7 +9,7 @@ const ROUTES := {
 	"rustfall": [["pads to the square", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -16), Vector2(-4, -20), Vector2(-4, -36), Vector2(0, -40), Vector2(0, -70)]],
 		["up the ramp into the Dawn", 0.0, Vector2(0, -74), [Vector2(-0.4, -78), Vector2(-3.2, -98), Vector2(-9, -98.8), Vector2(-20, -97.4), Vector2(-31, -97)]],
 		["through the hold", 0.0, Vector2(-0.4, -78), [Vector2(-3, -97), Vector2(4, -105.5), Vector2(9, -103), Vector2(20, -103.6), Vector2(30.5, -104.8)]],
-		["west gate to the vault", 0.0, Vector2(-14, -29), [Vector2(-13, -42), Vector2(-30, -41), Vector2(-36, -29)]]],
+		["west gate to the vault", 0.0, Vector2(-13, -42), [Vector2(-30, -41), Vector2(-36, -29)]]],
 	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
 		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)]],
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
@@ -27,7 +27,24 @@ func note(ok: bool, text: String) -> void:
 
 func _walk(goals: Array) -> bool:
 	for goal: Vector3 in goals:
-		if not await super([goal]):
+		var arrived := func() -> bool:
+			var away := goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			Input.action_press("move_forward")
+			return away.length() < 0.9 # a slow computer steps over anything smaller
+		var there := await until(arrived, 14.0)
+		Input.action_release("move_forward")
+		await wait(0.15)
+		if not there:
+			note(false, "could not walk to %s, stuck at %s" % [goal - base, me.global_position - base])
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = SphereShape3D.new()
+			query.shape.radius = 1.6
+			query.transform.origin = me.global_position + Vector3(0, 1.7, 0)
+			for hit in me.get_world_3d().direct_space_state.intersect_shape(query, 16):
+				if hit.collider != me:
+					print("at touching ", hit.collider.get_path(), " shape ", hit.shape, " ", (hit.collider.global_position - base).snapped(Vector3.ONE * 0.1))
 			return false
 		print("at ", (goal - base).snapped(Vector3.ONE * 0.1), " %.1f s" % (Time.get_ticks_msec() * 0.001))
 	return true
@@ -117,7 +134,7 @@ var _next_note := 0
 func _process(_delta: float) -> bool:
 	var now := Time.get_ticks_msec()
 	if me != null and now - _last_frame > 500 and _last_frame > 0:
-		print("at a halt of ", now - _last_frame, " ms near ", (me.global_position - base).snapped(Vector3.ONE * 0.1), "  %.1f s" % (now * 0.001))
+		print("at a halt of ", now - _last_frame, " ms (work ", roundi(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0), " physics ", roundi(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0), " video MB ", roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " pipelines ", Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH), ")", " ms near ", (me.global_position - base).snapped(Vector3.ONE * 0.1), "  %.1f s" % (now * 0.001))
 	if _gone_at == 0 and _last_frame > 0 and me != null and (root.multiplayer.multiplayer_peer == null or root.multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED):
 		_gone_at = now
 		print("at the moment the server went away: %.1f s" % (now * 0.001))

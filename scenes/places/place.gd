@@ -49,6 +49,12 @@ static var _templates := {}
 static var _paints := {}
 
 
+## How far outside a zone its models start loading.
+const AHEAD := 80.0
+static var _kept := {} # path -> model that has been loaded
+static var _paths := {} # piece -> path
+
+
 func _ready() -> void:
 	site = get_parent() as Node3D
 	headless = DisplayServer.get_name() == "headless"
@@ -81,10 +87,16 @@ func zone(label: String, at: Vector3, reach: float) -> void:
 	node.name = "Zone" + label
 	node.visible = false
 	add_child(node)
-	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "batches": {}, "ready": false}
+	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false}
 
 
 func _process(delta: float) -> void:
+	var start := Time.get_ticks_msec()
+	_tend(delta)
+	_slow("everything", "", start)
+
+
+func _tend(delta: float) -> void:
 	_look -= delta
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -95,12 +107,51 @@ func _process(delta: float) -> void:
 		var data: Dictionary = _zones[label]
 		var near: bool = is_visible_in_tree() and eye.distance_to(data.at) < data.reach
 		data.node.visible = near
-		if near and not data.ready:
+		if not data.needs.is_empty() and is_visible_in_tree() and eye.distance_to(data.at) < data.reach + AHEAD:
+			_fetch(data.needs)
+		if near and not data.ready and data.needs.is_empty():
 			while not data.jobs.is_empty() and Time.get_ticks_msec() < stop:
+				var began := Time.get_ticks_msec()
 				(data.jobs.pop_front() as Callable).call()
+				_slow("a job", label, began)
 			if data.jobs.is_empty():
+				var began := Time.get_ticks_msec()
 				_flush(data)
+				_slow("drawing", label, began)
 				data.ready = true
+
+
+## Models come off the disk in the background, so that arriving somewhere does not stop the game.
+## needs holds paths: false until asked for. Loaded ones are kept, and leave the list.
+static func _fetch(needs: Dictionary) -> void:
+	for path: String in needs.keys():
+		if _kept.has(path): # another zone got there first
+			needs.erase(path)
+			continue
+		if not needs[path]:
+			needs[path] = true
+			if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
+				needs.erase(path)
+			continue
+		var state := ResourceLoader.load_threaded_get_status(path)
+		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		if state == ResourceLoader.THREAD_LOAD_LOADED:
+			_kept[path] = ResourceLoader.load_threaded_get(path)
+		needs.erase(path)
+
+
+func _slow(what: String, label: String, began: int) -> void:
+	if Time.get_ticks_msec() - began > 250:
+		print("slow ms ", Time.get_ticks_msec() - began, " for ", what, " in ", name, " ", label)
+
+
+func _need(piece: String) -> void:
+	if headless:
+		return
+	if not _paths.has(piece):
+		_paths[piece] = path_of(piece)
+	_zones[_zone].needs[_paths[piece]] = false
 
 
 ## Makes everything at once. Tests and pictures use it.
@@ -207,6 +258,7 @@ static func _painted(material: Material, tone: Color, glow: float) -> Material:
 
 ## Draws a model that never moves.
 func art(piece: String, at: Transform3D, tone := Color.WHITE, glow := 0.0, shadow := true) -> void:
+	_need(piece)
 	job(func(data: Dictionary) -> void:
 		var parts := _template(piece, tone, glow)
 		for i in parts.size():
@@ -242,6 +294,7 @@ func on(x: float, z: float, up := 0.0) -> Vector3:
 
 ## A model of its own, for things that move. ready_call gets the node once it exists.
 func actor(piece: String, at: Transform3D, ready_call := Callable()) -> void:
+	_need(piece)
 	job(func(data: Dictionary) -> void:
 		var node := Art.place(data.node, path_of(piece), at)
 		if ready_call.is_valid():
