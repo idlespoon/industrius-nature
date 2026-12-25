@@ -24,6 +24,10 @@ func _terrain_ready() -> bool:
 
 
 func _start_server() -> void:
+	# The first frames build every collision shape and can take many seconds. Someone who joins during
+	# that time gets a connection that resends lost messages far too late, and is dropped.
+	for i in 3:
+		await get_tree().process_frame
 	var err := Session.start_server()
 	if err != OK:
 		Session.write_report("FAIL listen %s" % error_string(err))
@@ -44,6 +48,9 @@ func _prepare_world() -> void:
 
 
 func _request_player() -> void:
+	# Loading the world blocks this computer for a while, which the old connection takes for a slow network.
+	if not await Session.freshen_connection() or not is_inside_tree():
+		return
 	if Session.playtest_join:
 		$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential, Session.discriminator)
 	else:
