@@ -535,7 +535,7 @@ func gather(def_id: String, tool_slot: String, need: int, seconds := 90.0) -> bo
 func craft(path: String, recipe: String, inputs: Dictionary, result: String, times := 1) -> bool:
 	var station := find_prop(path) as Node3D
 	if not me._ui.is_blocking():
-		await go(station.global_position, 2.4)
+		await go(station.global_position + station.global_basis.z.normalized() * 1.9, 0.7, 25.0)
 		var way := station.global_position - me.global_position
 		look(atan2(-way.x, -way.z), -0.1)
 		await wait(0.4)
@@ -630,12 +630,90 @@ func part_station() -> void:
 	await choose("I will do it")
 	note(quest_state("dead_station") == "active", "took The Dead Station")
 	await leave_talk()
-	for at: Vector3 in [Vector3(2, 0, 60), Vector3(0, 0, 20), Vector3(0, 0, -30), Vector3(0, 0, -80), Vector3(0, 0, -120), Vector3(0, 0, -143)]:
-		if not await go(at, 5.0, 45.0):
+	var road := [Vector2(2, 60), Vector2(0, 40), Vector2(0, 20), Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -128), Vector2(0, -134)]
+	if not await follow(road, 3.0):
+		note(false, "walked the road to the dead station")
+		return
+	note(true, "walked the road to the dead station")
+	await shot("dead_station")
+	await follow([Vector2(0, -141), Vector2(0, -146.5)], 1.0)
+	note(await use_spot("Station log", Vector2(-1.6, -149.2), Vector2(0, -149.2)), "read the station log")
+	await shot("station_log")
+	await follow([Vector2(7, -152), Vector2(10.4, -152)], 0.8)
+	note(await use_spot("Relay control", Vector2(12, -153.2), Vector2(12, -151.6)), "read the relay control screen")
+	await shot("station_order")
+	await follow([Vector2(10.4, -152), Vector2(7, -152), Vector2(-7, -156), Vector2(-10.4, -156)], 0.8)
+	note(await use_spot("dark glass", Vector2(-13.4, -157), Vector2(-12, -156)), "took the shard of dark glass")
+	await shot("station_shard")
+	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
+	speed("the dead station")
+	await follow([Vector2(-10.4, -156), Vector2(-7, -156), Vector2(0, -147), Vector2(0, -141)], 0.8)
+	road.reverse()
+	note(await follow(road, 3.0), "walked back to the outpost")
+	note(await talk_to("surveyor"), "back at Bram")
+	await choose("Finish: ")
+	note(quest_state("dead_station") == "done", "finished The Dead Station, level %d, %d credits" % [me.level, me.credits])
+	await shot("dead_done")
+	await leave_talk()
+
+
+## Walks from point to point and fights whatever comes close on the way.
+func follow(points: Array, near: float) -> bool:
+	for at: Vector2 in points:
+		await fend_off()
+		if not await go(Vector3(at.x, 0, at.y), near, 40.0):
 			say("could not get to %s, stopped at %s, health %d" % [at, me.global_position, me._health.current])
 			await shot("blocked")
-	await shot("dead_station")
-	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
+			return false
+	return true
+
+
+## Shoots the closest enemy until none is near.
+func fend_off() -> void:
+	var stop := Time.get_ticks_msec() + 40000
+	var fought := false
+	while Time.get_ticks_msec() < stop and me.is_alive():
+		var foe: Node3D = null
+		for each: Node3D in get_nodes_in_group("enemy"):
+			var far := each.global_position.distance_to(me.global_position)
+			if far < 16.0 and each.get("health") != null and each.health.current > 0.0 and (foe == null or far < foe.global_position.distance_to(me.global_position)):
+				foe = each
+		if foe == null:
+			break
+		if not fought:
+			fought = true
+			say("enemy %s at %.0f m, my health %d" % [foe.name, foe.global_position.distance_to(me.global_position), me._health.current])
+			await press("hotbar_1")
+			await wait(0.4)
+		var eye: Vector3 = root.get_camera_3d().global_position
+		var way := foe.global_position + Vector3.UP * 0.7 - eye
+		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+		await process_frame
+		await press("attack", 0.15)
+	if fought:
+		say("fight over, my health %d, alive %s" % [me._health.current, me.is_alive()])
+
+
+## Goes to where a quest object can be used and presses E on it.
+func use_spot(words: String, at: Vector2, stand: Vector2) -> bool:
+	await fend_off()
+	await go(Vector3(stand.x, 0, stand.y), 0.6, 15.0)
+	var way := at - Vector2(me.global_position.x, me.global_position.z)
+	look(atan2(-way.x, -way.y), -0.1)
+	await wait(0.5)
+	var before := str(journal().mine.get("active", {}).get("dead_station"))
+	if me._focus == null or not str(me._focus.prompt_text).to_lower().contains(words.to_lower()):
+		say("wanted '%s', prompt is '%s' at %s" % [words, me._focus.prompt_text if me._focus else "none", me.global_position])
+		await shot("no_spot")
+	await press("interact")
+	var worked := await until(func() -> bool: return str(journal().mine.get("active", {}).get("dead_station")) != before, 3.0)
+	await wait(0.4)
+	return worked
+
+
+## Only checks the start: joining and the class.
+func part_nothing() -> void:
+	await shot("start")
 
 
 ## The class picker opens by itself for a new character. Takes the first class with its own button.
@@ -653,7 +731,18 @@ func pick_class() -> void:
 	note(button != null, "the class picker opens by itself")
 	if button == null:
 		return
+	var wanted := OS.get_environment("CLASS")
+	if not wanted.is_empty():
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and each.text == wanted:
+				each.pressed.emit()
+				break
+		await wait(0.4)
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and each.text == "Play as " + wanted:
+				button = each
 	await shot("class")
+	say("choosing: " + button.text)
 	button.pressed.emit()
 	note(await until(func() -> bool: return not me._kit.granted.is_empty(), 12.0), "took a class")
 	await wait(0.5)
