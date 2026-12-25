@@ -120,9 +120,8 @@ func part_sea() -> void:
 	note(await until(func() -> bool: return me.riding == boat, 3.0), "boarded the boat")
 	var course: Node3D = get_nodes_in_group("race_course").filter(func(c: Node) -> bool: return c.course_id == "tidewater_harbor_run")[0]
 	vehicles.use_scripted = true
-	var medals := []
-	journal.changed.connect(func() -> void: medals.append(1))
 	var began := false
+	var far := 0
 	var stop := Time.get_ticks_msec() + 60000
 	var seen := {}
 	while Time.get_ticks_msec() < stop:
@@ -132,10 +131,11 @@ func part_sea() -> void:
 			to = home + Vector3(14, 0, 130) - boat.global_position
 		var turn := wrapf(atan2(-to.x, -to.z) - boat.yaw, -PI, PI)
 		vehicles.scripted = Vector4(clampf(-turn * 2.5, -1, 1), 1.0 if absf(turn) < 0.6 else 0.45, 0, 1.0 if absf(turn) < 0.25 else 0.0)
-		if next > 0:
-			began = true
-		elif began:
-			break
+		if next < far:
+			far = -1
+			break # over, or already on the next lap
+		far = next
+		began = next > 0
 		if not seen.has(next) and next in [0, 1, 4]:
 			seen[next] = true
 			shot("race_%d" % next)
@@ -143,5 +143,50 @@ func part_sea() -> void:
 	vehicles.scripted = Vector4.ZERO
 	await wait(0.8)
 	await shot("race_done")
-	note(began and course._next == 0, "finished the race")
+	note(far == -1, "finished the race")
 	vehicles.use_scripted = false
+
+
+## Fly to a wild world and settle whatever is singing there.
+func part_anomaly() -> void:
+	_ready_up()
+	if ship().mode == "docked":
+		use("PilotSeat")
+		await wait(0.5)
+		fleet.request_flight.rpc_id(1, "launch", "")
+		await until(func() -> bool: return ship().mode == "flying", 8.0)
+	var site := OS.get_environment("TOUR_SITE") if OS.has_environment("TOUR_SITE") else "cinder"
+	var planet: String = fleet.Galaxy.SITES[site].body
+	fleet.request_flight.rpc_id(1, "course", planet)
+	note(await until(func() -> bool: return fleet.landable(ship()) == planet, 40.0), "autopilot reached " + site)
+	fleet.request_flight.rpc_id(1, "land", "")
+	note(await until(func() -> bool: return ship().mode == "docked", 10.0), "landed")
+	fleet.request_leave_seat.rpc_id(1)
+	await wait(0.4)
+	await _walk([fleet.origin(ship()) + fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Airlock")
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "walked out")
+	await wait(1.0)
+	var spot: Dictionary = journal.anomalies.here.get(site, {})
+	note(spot.has("at"), "the client knows where the anomaly is")
+	if not spot.has("at"):
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	print("at anomaly ", spot.kind, " ", spot.at, " from ", me.global_position)
+	var way: Vector3 = spot.at - me.global_position
+	look(atan2(-way.x, -way.z))
+	journal.request_scan.rpc_id(1)
+	await wait(1.0)
+	await shot("far")
+	var legs := []
+	var far := way.length() - 16.0
+	for i in ceili(far / 25.0):
+		legs.append(me.global_position + way.normalized() * minf(far, (i + 1) * 25.0))
+	await _walk(legs)
+	look(atan2(-way.x, -way.z))
+	await wait(0.5)
+	await shot("near")
+	await _walk([spot.at] if spot.kind == "hold" else [spot.lights[0], spot.lights[1]])
+	await wait(4.0)
+	await shot("inside")
+	note(float(journal.anomalies.here[site].charge) > 0.0, "being there moves it along, %.2f" % float(journal.anomalies.here[site].charge))
