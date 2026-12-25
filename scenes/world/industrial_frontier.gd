@@ -49,7 +49,7 @@ func _ready() -> void:
 		# The first frames build every collision shape and can take many seconds. Someone who joins during
 		# that time gets a connection that resends lost messages far too late, and is dropped.
 		for i in 3:
-			await get_tree().physics_frame
+			await get_tree().process_frame
 		var err := Session.start_server()
 		if err != OK:
 			push_error("Server could not listen on UDP port %d: %s" % [Session.port, error_string(err)])

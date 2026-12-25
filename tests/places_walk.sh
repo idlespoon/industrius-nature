@@ -5,7 +5,7 @@ G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; expor
 rm -f "$O"/server.txt "$O"/*.jpg "$O"/goto.txt
 timeout $((${LIMIT:-110} + 60)) "$G" --headless --path . -s tests/places_server.gd -- --server --port "$1" --world galaxy --allow-dev-auth --persist-dir "$R/$O/save_$(date +%s)" --result "$R/$O/server.txt" > "$O/server.log" 2>&1 &
 S=$!
-for i in $(seq 60); do grep -q LISTENING "$O/server.txt" 2>/dev/null && break; sleep 0.5; done
+for i in $(seq 180); do grep -q LISTENING "$O/server.txt" 2>/dev/null && break; sleep 0.5; done
 timeout "${LIMIT:-110}" "$G" --path . --resolution 960x540 -s tests/places_walk.gd -- --client --world galaxy --address 127.0.0.1 --port "$1" --character alpha --dev-token dev-alpha --window-x 40 --window-y 40 --result "$R/$O/client.txt" > "$O/client.log" 2>&1
 kill $S 2>/dev/null; wait $S 2>/dev/null
 grep -E "^(PASS|FAIL|at )" "$O/client.log" | awk "!s[\$0]++"
