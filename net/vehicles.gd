@@ -4,6 +4,9 @@ extends Node
 ## sits where and where each vehicle is. A world gets vehicles from nodes in the group "vehicle_pad" with the
 ## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
 
+## A player finished a timed course. Server only. medal is 0 to 3, 3 for gold.
+signal race_finished(peer_id: int, course_id: String, medal: int, seconds: float)
+
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
@@ -29,11 +32,20 @@ var _camera_was := {}
 ## Set by tests that drive without a keyboard: x steer, y throttle, z lift, w boost.
 var scripted := Vector4.ZERO
 var use_scripted := false
+## Race records: course id -> {character id: {time, medal, name}}. Saved with the world.
+var records := {}
 
 
 func _ready() -> void:
 	process_physics_priority = -10
 	multiplayer.peer_disconnected.connect(_on_peer_left)
+	Session.client_connected.connect(_ask_again)
+
+
+## The connection is opened again once the world has loaded.
+func _ask_again() -> void:
+	if is_instance_valid(_host):
+		request_vehicles.rpc_id(1)
 
 
 func all() -> Array[Node]:

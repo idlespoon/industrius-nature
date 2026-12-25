@@ -9,6 +9,7 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Contracts = preload("res://game/quests/contracts.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
+const Anomalies = preload("res://net/anomalies.gd")
 
 ## This client's own state changed.
 signal changed
@@ -19,12 +20,14 @@ signal scanned(from: Vector3, reach: float, echoes: Array)
 
 const TALK_RANGE := 5.5
 const LANDMARK_RANGE := 14.0
+const DIVE_RANGE := 9.0
 const SCAN_SEC := 4.0
 const SCAN_SPACING := 50.0
 const MAX_CONTRACTS := 3
 const FUEL_PER_CELL := 25.0
 
 var active := false
+var anomalies: Node
 var mine := {}
 var spots := {} # spot id -> Node3D, on every computer
 var states := {} # server: character id -> state
@@ -33,12 +36,16 @@ var _poll := 0.0
 var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
 var _scan_at := {} # character id -> msec
 var _dirty := {}
+var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
 
 
 func _ready() -> void:
 	Crafting.install()
+	anomalies = Anomalies.new()
+	anomalies.name = "Anomalies"
+	add_child(anomalies)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -47,6 +54,8 @@ func _reset() -> void:
 	states.clear()
 	_races.clear()
 	_pieces.clear()
+	if anomalies != null:
+		anomalies.reset()
 
 
 ## Tests turn the system on without a world.
@@ -83,7 +92,7 @@ func _is_server() -> bool:
 # --- state ---------------------------------------------------------------------------------------
 
 func fresh_state() -> Dictionary:
-	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "blueprints": [],
+	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
 		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
 
 
@@ -164,6 +173,7 @@ func request_state() -> void:
 	var player := _sender()
 	if player != null:
 		_dirty[str(player.character_id)] = true
+		anomalies.send_all(int(player.owner_peer_id))
 
 
 # --- quests --------------------------------------------------------------------------------------
@@ -176,6 +186,9 @@ func quest_def(state: Dictionary, qid: String) -> Dictionary:
 
 func offered(state: Dictionary, qid: String) -> bool:
 	if state.done.has(qid) or state.active.has(qid):
+		return false
+	# Hunting work needs the camps, and those need the enemies.
+	if Story.QUESTS[qid].has("camp") and not ResourceLoader.exists("res://scenes/enemies/encounter.gd"):
 		return false
 	for need: String in Story.QUESTS[qid].get("after", []):
 		if not state.done.has(need):
@@ -391,6 +404,8 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 
 
 func _wants(do: Dictionary, target: String, site: String, more: Dictionary) -> bool:
+	if int(more.get("medal", 9)) < int(do.get("medal", 0)):
+		return false
 	if not str(do.get("site", "")).is_empty() and str(do.site) != site:
 		return false
 	var wanted := str(do.target)
@@ -438,7 +453,12 @@ func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
 	var out: Dictionary = recipe.outputs[0]
 	if station != null and randf() < Crafting.extra_chance(before) and str(out.def_id) != "resonance_core":
 		station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), 1))
-	state.craft_xp = int(state.craft_xp) + int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
+	var learned := int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
+	var made: Array = state.made
+	if not made.has(str(recipe.id)):
+		made.append(str(recipe.id))
+		learned *= Crafting.FIRST_TIME
+	state.craft_xp = int(state.craft_xp) + learned
 	var now := Crafting.rank(int(state.craft_xp))
 	if now > before:
 		var perk := str(Crafting.PERKS.get(now, ""))
@@ -495,6 +515,12 @@ func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> voi
 		event(player, "mine", def_id, qty, {"site": ""})
 
 
+func _on_race_finished(peer_id: int, course_id: String, medal: int, _seconds: float) -> void:
+	var player: Node = Fleet.player_of(peer_id)
+	if player != null:
+		event(player, "race", course_id, 1, {"medal": medal})
+
+
 func _crew(slot: int) -> Array:
 	return get_tree().get_nodes_in_group("player").filter(func(p: Node3D) -> bool: return Galaxy.ship_slot_at(p.global_position) == slot)
 
@@ -504,6 +530,8 @@ func _look_around() -> void:
 	if Fleet.combat != null and Fleet.combat.has_signal("raider_down") and not Fleet.combat.is_connected("raider_down", _on_raider_down):
 		Fleet.combat.connect("raider_down", _on_raider_down)
 		Fleet.combat.connect("rock_mined", _on_rock_mined)
+	if not Vehicles.race_finished.is_connected(_on_race_finished):
+		Vehicles.race_finished.connect(_on_race_finished)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var cid := str(player.character_id)
 		if cid.is_empty() or player.is_queued_for_deletion():
@@ -522,6 +550,9 @@ func _look_around() -> void:
 				player.server_add_xp(80)
 		var ship: Dictionary = Fleet.ship_at(at)
 		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
+		if not site.is_empty() and site != str(_was_at.get(cid, "")) and anomalies.here.get(site, {}).has("at") and not bool(anomalies.here[site].done):
+			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it.")
+		_was_at[cid] = site
 		if not system.is_empty() and not state.systems.has(system):
 			state.systems.append(system)
 			_touch(cid)
@@ -530,10 +561,18 @@ func _look_around() -> void:
 		if owned > int(_pieces.get(cid, owned)):
 			event(player, "build", "", owned - int(_pieces[cid]))
 		_pieces[cid] = owned
+		var riding: Variant = player.get("riding")
+		if is_instance_valid(riding):
+			event(player, "ride", str(riding.kind))
 		for id: String in spots:
-			if state.found.has(id) or not is_instance_valid(spots[id]) or str(Story.SPOTS[id].kind) != "landmark":
+			var kind := str(Story.SPOTS[id].kind)
+			if not kind in ["landmark", "salvage", "lamp"] or state.found.has(id) or not is_instance_valid(spots[id]):
 				continue
 			var gap: Vector3 = spots[id].global_position - at
+			if kind != "landmark":
+				if gap.length() < DIVE_RANGE:
+					_reach_sunken(player, id)
+				continue
 			if absf(gap.y) < 12.0 and Vector2(gap.x, gap.z).length() < LANDMARK_RANGE:
 				_find(player, id)
 
@@ -561,6 +600,14 @@ func _find(player: Node, id: String) -> bool:
 			add_rep(cid, "wayfinders", 10)
 			event(player, "use", id)
 			_open_secret(cid, "echoes")
+		"salvage":
+			player.server_add_xp(90)
+			var got := PackedStringArray()
+			for entry: Array in spec.get("loot", []):
+				give(player, str(entry[0]), int(entry[1]))
+				got.append("%s x%d" % [Story.item_name(str(entry[0])), int(entry[1])])
+			_tell(cid, "found", str(spec.title), "The grabber brings up %s." % ", ".join(got) if not got.is_empty() else "Added to your codex (J)")
+			event(player, "use", id)
 		"cache":
 			player.server_add_xp(90)
 			for entry: Array in spec.loot:
@@ -572,6 +619,41 @@ func _find(player: Node, id: String) -> bool:
 			event(player, "use", id)
 	_touch(cid)
 	return true
+
+
+## Things on the sea floor are worked from inside a submarine, just by coming close.
+func _reach_sunken(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	var spec: Dictionary = Story.SPOTS[id]
+	if str(spec.kind) == "salvage":
+		if not str(spec.get("needs", "")).is_empty() and not state_of(cid).found.has(spec.needs):
+			return
+		_find(player, id)
+		return
+	var run := _progress(cid, "lamps")
+	if state_of(cid).found.has("lamps") or (not run.keys.is_empty() and str(run.keys[-1]) == id):
+		return
+	var order := lamp_order()
+	if order[run.keys.size()] != id:
+		if not run.keys.is_empty() or str(run.get("wrong", "")) != id:
+			_tell(cid, "info", str(spec.title), "It flickers and goes out, and so does everything else you lit.")
+		run.keys = []
+		run["wrong"] = id
+		return
+	run.keys.append(id)
+	run["wrong"] = ""
+	_glow(id, 90.0)
+	if run.keys.size() == order.size():
+		_solve(player, "lamps")
+	else:
+		_tell(cid, "info", str(spec.title), "The old lamp wakes. %d of %d." % [run.keys.size(), order.size()])
+
+
+## The deepest lamp comes first.
+func lamp_order() -> Array[String]:
+	var out := Story.spots_of("lamp")
+	out.sort_custom(func(a: String, b: String) -> bool: return spots[a].global_position.y < spots[b].global_position.y)
+	return out
 
 
 func _open_secret(cid: String, qid: String) -> void:
@@ -591,6 +673,8 @@ func use_spot(player: Node, id: String) -> void:
 	var cid := str(player.character_id)
 	var state := state_of(cid)
 	match str(spec.kind):
+		"landmark", "salvage", "lamp":
+			pass # found by coming close
 		"board", "relay", "lock":
 			talk(player, id)
 		"pylon":
@@ -599,7 +683,7 @@ func use_spot(player: Node, id: String) -> void:
 			_strike_crystal(player, id)
 		"echo":
 			_find(player, id)
-			_show(player, id, str(spec.text), [], "Echo %d of 18" % _count_found(state, "echo"))
+			_show(player, id, str(spec.text), [], "Echo %d of %d" % [_count_found(state, "echo"), Story.spots_of("echo").size()])
 		"cache":
 			if _find(player, id):
 				var got := PackedStringArray()
@@ -764,6 +848,8 @@ func _menu(player: Node, who: String) -> Array:
 	if not shop.is_empty():
 		out.append(_choice(who, "shop", "", "Show me what you sell"))
 		out.append(_choice(who, "sell", "", "I have materials to sell"))
+	if Crafting.FRAGMENT_TRADERS.has(who):
+		out.append(_choice(who, "swap", "", "Trade Choir Fragments"))
 	if who == "rus_lock" and not state.found.has("vault"):
 		out.append(_choice(who, "ring", "", "Turn the rings"))
 	if who == "glo_relay" and not state.found.has("choir"):
@@ -876,6 +962,9 @@ func pick(player: Node, choice_id: String) -> void:
 		"sell":
 			if arg.is_empty() or _sell(player, who, arg):
 				_show_sell(player, who, back)
+		"swap":
+			if Crafting.FRAGMENT_TRADERS.has(who):
+				_swap(player, who, arg, back)
 		"ring":
 			_turn_rings(player, who, arg, back)
 		"quiz":
@@ -1010,6 +1099,37 @@ func _sell(player: Node, who: String, def_id: String) -> bool:
 
 # --- puzzles in conversation -----------------------------------------------------------------------
 
+## Fragments buy things that credits do not.
+func _swap(player: Node, who: String, id: String, back: Dictionary) -> void:
+	var state := state_of(str(player.character_id))
+	var held: int = player.inventory.count_def("choir_fragment")
+	var line := "You carry %d fragments. Anomalies leave them behind." % held
+	var out := []
+	for row: Array in Crafting.FRAGMENT_SHOP:
+		var what := str(row[0])
+		if what == "gear" and not player.has_node("Kit") or what.begins_with("bp:") and state.blueprints.has(what.substr(3)):
+			continue
+		if what == id and held >= int(row[1]):
+			player.inventory.consume_def("choir_fragment", int(row[1]))
+			player._push_inventory()
+			player._mark_persist_dirty()
+			held -= int(row[1])
+			if what == "gear":
+				player.get_node("Kit").grant({"gear": [Crafting.arms_crate(int(player.level))]})
+			elif what.begins_with("bp:"):
+				teach(str(player.character_id), what.substr(3))
+			else:
+				give(player, what, int(row[2]))
+			line = "Done. %d fragments left." % held
+			if what.begins_with("bp:"):
+				continue
+		elif what == id:
+			line = "That takes %d fragments and you have %d." % [int(row[1]), held]
+		var label := "Sealed arms crate" if what == "gear" else ("Blueprint: %s" % str(Crafting.BLUEPRINTS[what.substr(3)].title) if what.begins_with("bp:") else "%d %s" % [int(row[2]), Story.item_name(what)])
+		out.append(_choice(who, "swap", what, "%s  (%d fragments)" % [label, int(row[1])]))
+	_show(player, who, line, out + [back])
+
+
 func _turn_rings(player: Node, who: String, arg: String, back: Dictionary) -> void:
 	var puzzle: Dictionary = Story.PUZZLES.vault
 	var cid := str(player.character_id)
@@ -1135,6 +1255,9 @@ func scan(player: Node3D) -> Array:
 			continue
 		var close := gap < reach * 0.55
 		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
+	var loose: Dictionary = anomalies.here.get(site, {})
+	if loose.has("at") and not bool(loose.done):
+		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly"})
 	if not site.is_empty():
 		var far := true
 		for old: Array in state.scans:
@@ -1269,7 +1392,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "ride": "industrial.rocket_module", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1298,6 +1421,17 @@ func waypoints(inventory: InventoryGrid) -> Array:
 			"bring":
 				if inventory.count_def(str(do.target)) >= int(do.need):
 					_add_waypoint(out, str(do.to), str(do.title))
+			"race":
+				for course: Node3D in get_tree().get_nodes_in_group("race_course"):
+					if str(course.course_id) == str(do.target):
+						out.append({"site": Galaxy.site_at(course.global_position), "at": course.to_global(course.gates[0]), "label": str(do.title)})
+			"anomaly":
+				for site: String in anomalies.here:
+					var spot: Dictionary = anomalies.here[site]
+					if spot.has("at") and not bool(spot.done) and str(do.target) in ["", site]:
+						out.append({"site": site, "at": (spot.at as Vector3) + Vector3(0, 3.0, 0), "label": "Anomaly"})
+			"ride":
+				_add_vehicle(out, str(do.target), str(do.title))
 			"land":
 				out.append({"site": str(do.target), "label": str(do.title)})
 			_:
@@ -1321,3 +1455,14 @@ func _add_waypoint(out: Array, who: String, label: String) -> void:
 		if str(npc.get("npc_id")) == who:
 			out.append({"site": Galaxy.site_at(npc.global_position), "at": npc.global_position + Vector3(0, 2.3, 0), "label": label})
 			return
+
+
+## Points at the nearest vehicle of a kind.
+func _add_vehicle(out: Array, kind: String, label: String) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var best: Node3D = null
+	for vehicle: Node3D in get_tree().get_nodes_in_group("vehicle"):
+		if str(vehicle.kind) == kind and camera != null and (best == null or camera.global_position.distance_to(vehicle.global_position) < camera.global_position.distance_to(best.global_position)):
+			best = vehicle
+	if best != null:
+		out.append({"site": Galaxy.site_at(best.global_position), "at": best.global_position + Vector3(0, 2.0, 0), "label": label})

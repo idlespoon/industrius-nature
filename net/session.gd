@@ -38,6 +38,7 @@ var hair_id := "none"
 var credential := ""
 var playtest_join := false
 var connect_deadline := 0.0
+var _connected_msec := 0
 var allow_dev_auth := false
 var dev_cheats := false
 var last_fail_reason := ""
@@ -383,6 +384,33 @@ func start_client() -> Error:
 	return OK
 
 
+## Loading a world can block this computer for many seconds. The connection takes that for a very slow
+## network and then resends lost messages far too late, so a new one is opened once loading is done.
+## False when the server could not be reached again.
+func freshen_connection() -> bool:
+	# The first pictures of a world block as well, so wait for a few quick frames in a row.
+	var began := Time.get_ticks_msec()
+	var quick := 0
+	while quick < 8 and Time.get_ticks_msec() - began < 15000:
+		var before := Time.get_ticks_msec()
+		await get_tree().process_frame
+		quick = quick + 1 if Time.get_ticks_msec() - before < 200 else 0
+	if _connected_msec == 0 or Time.get_ticks_msec() - _connected_msec < 2500:
+		return _peer != null
+	if start_client() != OK:
+		lose_connection("The server could not be reached again.")
+		return false
+	while _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING:
+		if connection_timed_out():
+			break
+		await get_tree().process_frame
+	if _peer == null or _peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		connect_deadline = 0.0
+		lose_connection("The server could not be reached again.")
+		return false
+	return true
+
+
 static func validate_address(value: String) -> String:
 	var host := value.strip_edges()
 	if host.is_empty():
@@ -707,6 +735,7 @@ func _clear_peer() -> void:
 
 func _on_connected_to_server() -> void:
 	connect_deadline = 0.0
+	_connected_msec = Time.get_ticks_msec()
 	client_connected.emit()
 
 

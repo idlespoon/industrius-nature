@@ -9,6 +9,7 @@ const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Spot = preload("res://scenes/quests/quest_spot.gd")
 const QuestNpc = preload("res://scenes/quests/quest_npc.gd")
+const AnomalyView = preload("res://scenes/quests/anomaly_view.gd")
 const Place = preload("res://scenes/places/place.gd")
 const Art = preload("res://game/art.gd")
 const PEOPLE := "res://assets/scifi_runtime/worlds/people/%s.gltf"
@@ -48,7 +49,13 @@ func _ready() -> void:
 	if ResourceLoader.exists(ENCOUNTER):
 		for id: String in Story.CAMPS:
 			_add_camp(id)
+	Journal.anomalies.add_camps(_hosts)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		for site: String in Journal.anomalies.SITES:
+			var view := AnomalyView.new()
+			view.name = "Anomaly"
+			view.site = site
+			_hosts[site].add_child(view)
 		_dress_valley()
 		var hud := Hud.new()
 		hud.name = "JournalHud"
@@ -78,7 +85,9 @@ func _ask_for_state() -> void:
 			return
 		if not Journal.mine.is_empty():
 			return
-		Journal.request_state.rpc_id(1)
+		var peer := multiplayer.multiplayer_peer
+		if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			Journal.request_state.rpc_id(1)
 		await get_tree().create_timer(1.0).timeout
 
 
@@ -107,11 +116,14 @@ func _add_spot(id: String) -> void:
 	node.setup(id)
 	var site := str(spec.site)
 	var names := [id]
-	if str(spec.kind) == "board":
+	if spec.has("anchor"):
+		names.append(str(spec.anchor))
+	elif str(spec.kind) == "board":
 		names.append("board")
 	elif str(spec.kind) == "echo":
 		names.append("secret_" + id.right(1))
 	_put(node, site, names, spec.at, float(spec.get("y", 2.0)))
+	node.position.y += float(spec.get("lift", 0.0))
 	_hosts[site].add_child(node)
 	Journal.spots[id] = node
 

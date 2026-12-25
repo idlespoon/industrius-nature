@@ -24,6 +24,10 @@ func note(ok: bool, text: String) -> void:
 	print(lines[-1])
 	if not ok:
 		failed += 1
+		var link := root.multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if link != null and link.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			var server := link.get_peer(1)
+			print("at fps %d, round trip %d ms (varies %d), resend after %d" % [Engine.get_frames_per_second(), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE), server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) + 4 * server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE)])
 
 
 func wait(seconds: float) -> void:
@@ -111,7 +115,7 @@ func part_trade() -> void:
 		await _walk([Vector3(way.x + 6.4, 0, way.z), Vector3(way.x + 1.6, 0, way.z)])
 	desk[0].request_interact.rpc_id(1)
 	note(await until(func() -> bool: return view.services.visible, 4.0), "the trade panel opened at " + site)
-	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 5)
+	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 1)
 	note(await until(func() -> bool: return not (ship().get("cargo", {}) as Dictionary).is_empty(), 3.0), "freight came aboard: %s" % ship().get("cargo", {}))
 	await wait(0.4)
 	await shot("trade_" + site)
@@ -354,3 +358,133 @@ func part_ride() -> void:
 	Input.action_release("move_forward")
 	Input.action_release("jump")
 	note(from.distance_to(ride.global_position) > 8.0, "drove %.0f m" % from.distance_to(ride.global_position))
+
+
+## Flies to the system's belt, mines a rock and fights the raiders there, all through the pilot's own controls.
+func part_fight() -> void:
+	var system := str(ship().system)
+	var belt: String = _belt(system)
+	fleet.request_flight.rpc_id(1, "course", belt)
+	note(await until(func() -> bool: return str(ship().mode) == "flying" and (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[system].bodies[belt].at) < 1100.0, 45.0), "reached the belt")
+	fleet.request_flight.rpc_id(1, "stop", "")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var gone: int = fleet.combat.broken.size()
+	var mined := await until(func() -> bool:
+		var best := {}
+		var near := 1e9
+		var field: Array = fleet.combat.rocks(system)
+		for i in field.size():
+			var d: float = (field[i].at as Vector3).distance_to(ship().pos)
+			if fleet.combat.rock_there(system, i) and d < near:
+				near = d
+				best = field[i]
+		_aim_at(best.at, near - float(best.radius), 700.0)
+		return fleet.combat.broken.size() > gone, 25.0)
+	note(mined, "blew up a rock with the lasers")
+	await shot("mined")
+	var purse := [0]
+	var seen := [false]
+	var downs := [0]
+	var last := [{}]
+	var beaten := await until(func() -> bool:
+		var best := {}
+		var near := 1e9
+		for id: int in fleet.combat.raiders:
+			var raider: Dictionary = fleet.combat.raiders[id]
+			var d: float = (raider.pos as Vector3).distance_to(ship().pos)
+			if str(raider.system) == system and d < near:
+				near = d
+				best = raider
+		if best.is_empty():
+			if seen[0]:
+				downs[0] = 1
+			view._throttle = 0.1
+			return seen[0]
+		seen[0] = true
+		last[0] = best
+		_aim_at(best.pos, near, 900.0)
+		if near < 500.0 and purse[0] == 0:
+			purse[0] = 1
+			view.chase = true
+			shot("raider")
+		return ship().mode != "flying", 45.0)
+	Input.action_release("attack")
+	note(seen[0], "raiders came")
+	note(beaten and downs[0] == 1, "beat a raider, hull %.0f shield %.0f, mode %s, last %s" % [ship().hp, ship().shield, ship().mode, last[0]])
+	await wait(0.5)
+	await shot("after_fight")
+
+
+func _belt(system: String) -> String:
+	for id: String in fleet.Galaxy.SYSTEMS[system].bodies:
+		if str(fleet.Galaxy.SYSTEMS[system].bodies[id].kind) == "belt":
+			return id
+	return ""
+
+
+## Steers with the same stick the mouse moves and holds the trigger when on target.
+func _aim_at(at: Vector3, distance: float, fire_range: float) -> void:
+	var way: Vector3 = (ship().rot as Quaternion).inverse() * (at - (ship().pos as Vector3)).normalized()
+	view._stick = Vector2(way.x, -way.y).limit_length(1.0) * 1.6 if way.z < 0.0 else Vector2(signf(way.x), 0)
+	view._stick = (view._stick as Vector2).limit_length(1.0)
+	view._throttle = 0.7 if distance > 500.0 else 0.15
+	if way.z < -0.97 and distance < fire_range:
+		Input.action_press("attack")
+	else:
+		Input.action_release("attack")
+
+
+func _mine() -> Dictionary:
+	return fleet.ship_of(str(me.character_id))
+
+
+## Alpha's half of tests/duo.sh: furnish the ship, repaint nothing, and wait for a visitor.
+func part_host() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	var deck: Vector3 = fleet.origin(_mine())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0)])
+	var build := root.get_node("Construction")
+	var sofas := func() -> int:
+		return get_nodes_in_group("building").filter(func(p: Node) -> bool: return str(p.def_id) == "sofa" and int(p.finish) == 6).size()
+	build.request_place.rpc_id(1, "sofa", deck.x + 3.0, deck.y, deck.z, 270.0, "host-1", 6)
+	note(await until(func() -> bool: return sofas.call() == 1, 8.0), "placed a gilded sofa")
+	var visitor := func() -> bool:
+		return get_nodes_in_group("player").any(func(p: Node3D) -> bool: return p != me and p.global_position.distance_to(deck) < 14.0)
+	note(await until(visitor, 40.0), "bravo came aboard")
+	look(PI)
+	await wait(0.6)
+	await shot("visitor")
+	await wait(6.0)
+
+
+## Bravo's half: out of the own ship, over to alpha's, and in through the hatch.
+func part_guest() -> void:
+	note(fleet.ships.size() == 2 or await until(func() -> bool: return fleet.ships.size() == 2, 10.0), "both ships are known")
+	var deck: Vector3 = fleet.origin(_mine())
+	var door: Vector3 = fleet.Layout.airlock_point(fleet.hull_spec(_mine()))
+	await _walk([deck + door])
+	use("Ship_%d/Airlock" % int(_mine().slot))
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "walked out")
+	var theirs: Dictionary = fleet.ships[1 - int(_mine().slot)]
+	var here: Vector3 = current_scene.pad_position("industria", int(_mine().pad))
+	var there: Vector3 = current_scene.pad_position("industria", int(theirs.pad))
+	await wait(0.5)
+	await shot("two_ships")
+	await _walk([here + Vector3(0, 0, 17), Vector3(there.x, 0, there.z + 17), there + Vector3(0, 0, 5.6)])
+	use("Hull_%d/Hatch" % int(theirs.slot))
+	note(await until(func() -> bool: return me.global_position.distance_to(fleet.origin(theirs)) < 20.0, 10.0), "boarded alpha's ship")
+	await _walk([fleet.origin(theirs) + Vector3(0, 0, 4)])
+	look(0.0)
+	await wait(0.8)
+	var sofas := get_nodes_in_group("building").filter(func(p: Node) -> bool: return str(p.def_id) == "sofa" and int(p.finish) == 6)
+	note(sofas.size() == 1, "sees alpha's gilded sofa")
+	await shot("aboard_alpha")
+
+
+## After the restart.
+func part_again() -> void:
+	var sofas := get_nodes_in_group("building").filter(func(p: Node) -> bool: return str(p.def_id) == "sofa" and int(p.finish) == 6)
+	note(sofas.size() == 1, "the sofa is still there with its finish")
+	note(not _mine().is_empty() and fleet.ships.size() == 2, "both ships were saved")
+	note(me.global_position.distance_to(fleet.origin(_mine())) < 14.0, "back aboard at %s" % (me.global_position - fleet.origin(_mine())))
+	await shot("again")

@@ -172,6 +172,7 @@ var _pending_container: Node
 var dev_cheat := false
 ## Names the system that moves the player instead of walking, such as "vehicle". Empty while on foot.
 var held_by := ""
+## The vehicle this character sits in.
 var riding: Node3D
 
 
@@ -240,7 +241,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not held_by.is_empty():
+	if riding != null:
 		_held_step(delta)
 		return
 	_keep_local_pose()
@@ -317,7 +318,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if held_by.is_empty():
+	if riding == null:
 		_keep_local_pose()
 		_smooth_remote(_delta)
 	elif is_instance_valid(riding):
@@ -652,7 +653,7 @@ func ui_blocks_driving() -> bool:
 
 
 func _update_focus() -> void:
-	if not held_by.is_empty():
+	if riding != null:
 		_focus = null
 		if _stance_message_left <= 0.0:
 			_show_prompt("")
