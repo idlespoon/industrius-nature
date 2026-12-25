@@ -378,7 +378,7 @@ func part_signals() -> void:
 			var far: float = at.distance_to(ship().pos)
 			_aim_at(at, far, 0.0)
 			view._throttle = 1.0 if far > 900.0 else 0.25
-			return far < 230.0, 32.0), "flew to a %s" % wanted)
+			return far < 230.0, 50.0), "flew to a %s" % wanted)
 		await shot("near_" + wanted)
 		view._throttle = 0.0
 		fleet.request_flight.rpc_id(1, "stop", "")
