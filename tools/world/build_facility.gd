@@ -400,7 +400,7 @@ func _text(parent: Node3D, text: String, at: Transform3D, pixel: float, color: C
 func _papers(make: Maker, middle: Vector2, reach: float, count: int) -> void:
 	for i in count:
 		var out := middle + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * reach
-		make.box(Vector3.ZERO, Vector3(0.21, 0.004, 0.29), "paper", false, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(out.x, 0.006 + i * 0.0004, out.y)))
+		make.box(Vector3.ZERO, Vector3(0.21, 0.004, 0.29), "paper", false, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(out.x, 0.02 + i * 0.0004, out.y)))
 
 
 func _dress_others(reception: Node3D, control: Node3D, service: Node3D) -> void:
@@ -473,7 +473,8 @@ func _dress_control(room: Node3D) -> void:
 					make.box(Vector3(17.7, 0.3 + shelf * 0.28, z - 0.26 + dot * 0.07), Vector3(0.012, 0.025, 0.025), "led", false)
 	make.box(Vector3.ZERO, Vector3(0.03, 2.06, 0.74), "steel_worn", false, Transform3D(Basis(Vector3.UP, 0.9), Vector3(17.4, 1.1, -1.45)))
 	# Planning table with a lit top.
-	make.box(Vector3(15.3, 0.42, 1.9), Vector3(1.9, 0.84, 1.1), "panel_worn")
+	make.box(Vector3(15.3, 0.06, 1.9), Vector3(2.0, 0.12, 1.2), "steel_worn")
+	make.box(Vector3(15.3, 0.45, 1.9), Vector3(1.9, 0.78, 1.1), "panel_worn")
 	make.box(Vector3(15.3, 0.88, 1.9), Vector3(2.2, 0.08, 1.4), "steel_worn")
 	make.box(Vector3(15.3, 0.925, 1.9), Vector3(1.8, 0.01, 1.0), "screen_on", false)
 	# Floor plan of the station on the table, drawn from the real rooms.
