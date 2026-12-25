@@ -183,10 +183,13 @@ func _send_wave(site: String, spot: Dictionary) -> void:
 	var sent := int(_waves.get(site, 0))
 	if sent >= ENEMY_WAVES.size() or float(spot.charge) < float(ENEMY_WAVES[sent]):
 		return
-	_waves[site] = sent + 1
 	var camp: Node3D = _camps.get(site)
 	if not is_instance_valid(camp):
 		return
+	# The next wave waits until most of the last one is down.
+	if sent > 0 and camp._alive.values().filter(func(foe: Variant) -> bool: return is_instance_valid(foe) and foe.health.current > 0.0).size() > 1:
+		return
+	_waves[site] = sent + 1
 	var wave: Array = SITES[site].wave
 	for i in wave.size():
 		var ring := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + sent * 0.5) / wave.size()) * 17.0
