@@ -8,7 +8,10 @@ extends Node
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Spot = preload("res://scenes/quests/quest_spot.gd")
-const TownNpc = preload("res://scenes/npc/town_npc.gd")
+const QuestNpc = preload("res://scenes/quests/quest_npc.gd")
+const Place = preload("res://scenes/places/place.gd")
+const Art = preload("res://game/art.gd")
+const PEOPLE := "res://assets/scifi_runtime/worlds/people/%s.gltf"
 const Hud = preload("res://scenes/quests/journal_hud.gd")
 const Resource_ = preload("res://scenes/world/resource_node.tscn")
 const ENCOUNTER := "res://scenes/enemies/encounter.gd"
@@ -46,11 +49,25 @@ func _ready() -> void:
 		for id: String in Story.CAMPS:
 			_add_camp(id)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		_dress_valley()
 		var hud := Hud.new()
 		hud.name = "JournalHud"
 		add_child(hud)
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		_ask_for_state()
+
+
+## The valley's own characters were made before there were clothes.
+func _dress_valley() -> void:
+	for npc in get_tree().get_nodes_in_group("town_npc"):
+		var path: String = PEOPLE % str(Story.VALLEY_LOOKS.get(str(npc.get("npc_id")), ""))
+		if not world.is_ancestor_of(npc) or not Story.VALLEY_LOOKS.has(str(npc.get("npc_id"))) or not ResourceLoader.exists(path):
+			continue
+		var visual: Node3D = npc.get_node("Visual")
+		for child in visual.get_children():
+			child.queue_free()
+		var body := Art.place(visual, path, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+		Place.animate(body, ["Idle", "Idle_Neutral"])
 
 
 func _ask_for_state() -> void:
@@ -102,13 +119,12 @@ func _add_spot(id: String) -> void:
 func _add_npc(id: String) -> void:
 	var spec: Dictionary = Story.NPCS[id]
 	var site := str(spec.site)
-	var npc: Node3D = TownNpc.new()
+	var npc: Node3D = QuestNpc.new()
 	npc.name = "Npc_" + id
 	npc.npc_id = id
 	npc.display_name = str(spec.name)
-	npc.model_id = str(spec.model)
-	npc.skin_id = str(spec.skin)
-	npc.hair_id = str(spec.hair)
+	npc.role = str(spec.role)
+	npc.look = PEOPLE % str(spec.look)
 	npc.rotation_degrees.y = float(spec.get("yaw", 0.0))
 	_put(npc, site, [id, str(spec.anchor)], spec.at)
 	_hosts[site].add_child(npc)
