@@ -39,6 +39,7 @@ ClassRegistry="*res://game/class_registry.gd"
 Social="*res://net/social.gd"
 Fleet="*res://net/fleet.gd"
 Journal="*res://net/journal.gd"
+Vehicles="*res://net/vehicles.gd"
 
 [display]
 

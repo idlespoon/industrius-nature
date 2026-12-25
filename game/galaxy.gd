@@ -40,6 +40,11 @@ const SITES := {
 		"at": Vector3(4500, 0, 0), "seed": 318, "danger": "Medium",
 		"note": "A frozen shelf under a green sky. Crystals grow where the ice splits.",
 	},
+	"tidewater": {
+		"name": "Tidewater", "system": "tidewater", "body": "pelagos", "kind": "ocean", "biome": "ocean", "pads": 2,
+		"at": Vector3(6000, 0, 0), "seed": 4711, "danger": "Low",
+		"note": "Islands, a harbor and a deep blue sea. Bring a boat, or something that dives.",
+	},
 	"glowmire": {
 		"name": "Glowmire", "system": "ashmere", "body": "glowmire", "kind": "planet", "biome": "alien",
 		"at": Vector3(7500, 0, 0), "seed": 433, "danger": "High",
@@ -94,7 +99,7 @@ const SYSTEMS := {
 		"name": "Pelagos", "star": Vector2(5.6, -6.4), "star_color": Color(1.0, 0.96, 0.9), "nebula": Color(0.05, 0.2, 0.3),
 		"danger": "Patrolled", "pirates": 1,
 		"bodies": {
-			"pelagos": {"name": "Pelagos", "kind": "planet", "at": Vector3(-300, -150, -3000), "radius": 700.0, "colors": [Color(0.05, 0.28, 0.5), Color(0.1, 0.45, 0.6), Color(0.8, 0.76, 0.55)], "clouds": 0.6, "air": Color(0.4, 0.85, 1.0), "site": ""},
+			"pelagos": {"name": "Pelagos", "kind": "planet", "at": Vector3(-300, -150, -3000), "radius": 700.0, "colors": [Color(0.05, 0.28, 0.5), Color(0.1, 0.45, 0.6), Color(0.8, 0.76, 0.55)], "clouds": 0.6, "air": Color(0.4, 0.85, 1.0), "site": "tidewater"},
 			"pelagos_belt": {"name": "Salt Line", "kind": "belt", "at": Vector3(2700, 250, -3400), "radius": 480.0, "ore": "iron_ore", "rocks": 22},
 		},
 	},
@@ -103,6 +108,11 @@ const SYSTEMS := {
 const SYSTEM_ORDER := ["halcyon", "kestrel", "vesper", "tidewater", "ashmere"]
 
 const PADS_PER_SITE := 4
+
+
+static func pads(site: String) -> int:
+	return int(SITES.get(site, {}).get("pads", PADS_PER_SITE))
+
 
 ## Bays grow aft, so everything built in a small ship keeps its place in a bigger one.
 const HULLS := {

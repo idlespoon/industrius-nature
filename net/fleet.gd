@@ -186,7 +186,7 @@ func snapshots() -> Array:
 func restore(saved: Array) -> void:
 	ships.clear()
 	for entry in saved:
-		if typeof(entry) != TYPE_DICTIONARY:
+		if typeof(entry) != TYPE_DICTIONARY or not typeof(entry.get("slot")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var slot := int(entry.get("slot", -1))
 		var system := str(entry.get("system", Galaxy.HOME_SYSTEM))
@@ -482,6 +482,8 @@ func _take_seat(data: Dictionary, player: Node3D) -> void:
 		return
 	data.pilot = peer_id
 	player.set("held_by", "ship")
+	if player.has_node("Visual"):
+		player.get_node("Visual").rotation.y = 0.0
 	move_player(player, origin(data) + Layout.SEAT, 0.0)
 	_broadcast()
 
@@ -623,7 +625,7 @@ func _free_pad(site: String, slot: int) -> int:
 		var data: Dictionary = ships[other]
 		if other != slot and str(data.site) == site and str(data.mode) in [DOCKED, LANDING, LAUNCHING]:
 			taken[int(data.pad)] = true
-	for i in Galaxy.PADS_PER_SITE:
+	for i in Galaxy.pads(site):
 		if not taken.has(i):
 			return i
 	return -1
