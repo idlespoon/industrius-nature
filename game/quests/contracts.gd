@@ -6,6 +6,8 @@ extends RefCounted
 const Crafting = preload("res://game/quests/crafting.gd")
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road"}
+const MEDALS := ["", "Bronze", "Silver", "Gold"]
 
 const SLOT_SEC := 1800.0
 const BOARDS := {
@@ -15,6 +17,7 @@ const BOARDS := {
 	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board"], "ore": ["copper_ore", "cobalt_ore"]},
 	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens"], "ore": ["cryo_crystal", "iron_ore"]},
 	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel"], "ore": ["lumen_resin", "copper_ore"]},
+	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board"], "ore": []},
 }
 const EXTRA_VALUE := {"concrete": 5}
 
@@ -42,6 +45,8 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 	var kinds := ["supply", "bounty", "survey", "haul", "harvest", "raiders", "asteroids"]
 	if site == "meridian":
 		kinds = ["supply", "supply", "haul", "raiders", "asteroids"]
+	elif site == "tidewater":
+		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids"]
 	elif (here.ore as Array).is_empty():
 		kinds.erase("harvest")
 	var rng := RandomNumberGenerator.new()
@@ -108,6 +113,14 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			summary = "Fly a sealed crate to the contract board at %s. Do not open it." % to
 			do = {"type": "bring", "target": "sealed_cargo", "need": 1, "to": finish, "title": "Deliver the cargo to %s" % to}
 			pay = 90.0 + 20.0 * Galaxy.distance_ly(str(Galaxy.SITES[site].system), str(Galaxy.SITES[to_site].system))
+		"race":
+			var ids := RACES.keys()
+			var id := str(ids[rng.randi() % ids.size()])
+			var medal := 2 if level > 3 else 1
+			title = "Race: %s" % RACES[id]
+			summary = "The crowd wants a show. Finish the %s with a %s medal or better." % [RACES[id], str(MEDALS[medal]).to_lower()]
+			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
+			pay = 80.0 + 45.0 * medal
 		"raiders":
 			var need := rng.randi_range(2, 4)
 			title = "Escort: %d raiders" % need

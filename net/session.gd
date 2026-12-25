@@ -492,6 +492,8 @@ static func _normalize_world_scene(value: String) -> String:
 			return "res://scenes/development/worldbuilding_test.tscn"
 		"test_range", "test-range":
 			return "res://scenes/world/test_range.tscn"
+		"proving", "proving_grounds":
+			return "res://scenes/world/proving_grounds.tscn"
 		"frontier", "industrial_frontier", "industrial-frontier":
 			return "res://scenes/world/industrial_frontier.tscn"
 		"movement", "movement_stability":

@@ -286,12 +286,21 @@ func _send_keepalive() -> void:
 	for peer_id: int in players:
 		if connected.has(peer_id):
 			keepalive.rpc_id(peer_id)
+			alive.rpc_id(peer_id)
 
 
 @rpc("authority", "reliable", "call_remote")
 func keepalive() -> void:
 	_quiet_sec = 0.0
 	still_here.rpc_id(1)
+
+
+## A lost reliable packet can hold back the ones after it for many seconds on a busy computer. These
+## get through meanwhile, so a client does not give up on a server that is still there.
+@rpc("authority", "unreliable", "call_remote")
+func alive() -> void:
+	if _quiet_sec >= 0.0:
+		_quiet_sec = 0.0
 
 
 @rpc("any_peer", "unreliable", "call_remote")

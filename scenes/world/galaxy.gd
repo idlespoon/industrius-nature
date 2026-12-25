@@ -27,7 +27,7 @@ var _view: Node
 func _ready() -> void:
 	play_bounds = Galaxy.PLAY_BOUNDS
 	for child in get_children():
-		if child is Node3D and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings"]:
+		if child is Node3D and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings", "Vehicles"]:
 			_valley.append(child)
 	_ships = Node3D.new()
 	_ships.name = "Ships"
@@ -52,6 +52,7 @@ func _ready() -> void:
 	Fleet.ships_changed.connect(_refresh_ships)
 	super()
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		load("res://scenes/world/colony.gd").dress(self)
 		_view = load("res://scenes/space/space_view.gd").new()
 		_view.name = "SpaceView"
 		add_child(_view)

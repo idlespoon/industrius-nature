@@ -34,7 +34,10 @@ func _run() -> void:
 	for target: Array in targets:
 		var node: Node3D = target[1]
 		var kind := str(story.SPOTS.get(target[0], {}).get("kind", "npc"))
-		var far: float = {"echo": 3.5, "shard": 4.0, "relay": 14.0, "landmark": 1.0, "npc": 4.5}.get(kind, 7.0)
+		var far: float = {"echo": 3.5, "shard": 4.0, "relay": 14.0, "landmark": 1.0, "npc": 4.5, "salvage": 8.0, "lamp": 11.0}.get(kind, 7.0)
+		if story.SPOTS.get(target[0], {}).has("look") and kind == "landmark":
+			far = 24.0
+			kind = "sunken"
 		var face := node.global_basis.z * (-1.0 if kind == "npc" else 1.0)
 		var from := node.global_position + face * far + node.global_basis.x * far * 0.35 + Vector3(0, 1.7, 0)
 		var ground: float = current_scene.ground_height(wanted, from.x, from.z) if wanted != "industria" else node.global_position.y
