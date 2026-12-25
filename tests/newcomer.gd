@@ -629,7 +629,7 @@ func part_station() -> void:
 	await leave_talk()
 	for at: Vector3 in [Vector3(2, 0, 60), Vector3(0, 0, 20), Vector3(0, 0, -30), Vector3(0, 0, -80), Vector3(0, 0, -120), Vector3(0, 0, -143)]:
 		if not await go(at, 5.0, 45.0):
-			say("could not get to %s, stopped at %s, health %d" % [at, me.global_position, me.health])
+			say("could not get to %s, stopped at %s, health %d" % [at, me.global_position, me._health.current])
 			await shot("blocked")
 	await shot("dead_station")
 	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
