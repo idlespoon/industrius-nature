@@ -3,6 +3,7 @@ extends RefCounted
 ## Presentation only. Gameplay authority stays on the CharacterBody3D.
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
+const Arsenal = preload("res://game/combat/arsenal.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
 
@@ -82,6 +83,10 @@ const HOLD_OFFSETS := {
 	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
 }
 const FIREARMS := ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+const COMBAT_ACTIONS := {
+	"attack_b": "Sword_Regular_B", "attack_c": "Sword_Regular_C", "throw": "OverhandThrow", "slam": "Sword_GroundPound",
+	"power_push": "Spell_Double_Shoot", "power_cast": "Spell_Simple_Shoot", "dash": "Sword_Dash", "leap": "NinjaJump_Start",
+}
 const BLADES := ["basic_melee", "iron_blade", "combat_knife", "nail_bat", "hunting_bow"]
 
 const FADE := 0.2
@@ -98,8 +103,8 @@ const SCAVENGER_CADENCE := [0.4, 0.75, 1.36]
 const ACTION_SLOTS := ["A", "B"]
 const LOOPED_ACTIONS := ["chop", "mine", "harvest"]
 ## These play on the arms and chest, so the legs keep walking.
-const UPPER_ACTIONS := ["shoot", "reload", "hit", "punch", "interact"]
-const UPPER_WHEN_MOVING := ["attack", "recover"]
+const UPPER_ACTIONS := ["shoot", "reload", "hit", "punch", "interact", "throw", "power_push", "power_cast"]
+const UPPER_WHEN_MOVING := ["attack", "recover", "attack_b", "attack_c"]
 const LOWER_BONES := ["root", "pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "ball_leaf_l", "thigh_r", "calf_r", "foot_r", "ball_r", "ball_leaf_r"]
 const GRIP_FINGERS := ["index_0", "middle_0", "ring_0", "pinky_0", "thumb_0"]
 const SOLE_BONES := ["foot_l", "ball_l", "foot_r", "ball_r"]
@@ -258,6 +263,8 @@ static func action_clip(action: String) -> String:
 			return CLIP_DEATH
 		"zombie_attack":
 			return CLIP_ZOMBIE_ATTACK
+		_ when COMBAT_ACTIONS.has(action):
+			return COMBAT_ACTIONS[action]
 		_:
 			return ""
 
@@ -269,7 +276,7 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 		tree.set_meta("held_id", "")
 	if def == null:
 		return
-	if def.equip_slot != "firearm" and def.equip_slot != "tool" and def.equip_slot != "melee":
+	if not def.equip_slot in ["firearm", "tool", "melee", "throwable", "usable"]:
 		return
 	var attach := host.find_child("AttachRight", true, false) as BoneAttachment3D
 	if attach == null:
@@ -396,6 +403,10 @@ static func arm_axis(skeleton: Skeleton3D) -> Vector3:
 
 ## Seats the handle in the closed fist once. The result is a constant transform under hand_r.
 static func _place_held(hold: Node3D, def_id: String) -> void:
+	if Arsenal.WEAPONS.has(def_id):
+		hold.transform = Arsenal.hold_transform(def_id, FIST, FIST_AXIS, KNUCKLES, BARREL, BARREL_UP)
+		hold.set_meta("placed", true)
+		return
 	hold.transform = Transform3D.IDENTITY
 	var points := _hold_points(hold)
 	if points.is_empty():
@@ -889,7 +900,7 @@ static func _drive_grip(tree: AnimationTree, delta: float) -> void:
 	var held := str(tree.get_meta("held_id", ""))
 	if not held.is_empty():
 		var pose := (tree.tree_root as AnimationNodeBlendTree).get_node("GripPose") as AnimationNodeAnimation
-		var clip := CLIP_GRIP_GUN if held in FIREARMS else CLIP_GRIP_TOOL
+		var clip := CLIP_GRIP_GUN if held in FIREARMS or Arsenal.is_gun(held) else CLIP_GRIP_TOOL
 		if pose.animation != clip:
 			pose.animation = clip
 	var amount := move_toward(float(tree.get_meta("grip", 0.0)), 0.0 if held.is_empty() else 1.0, GRIP_RATE * delta)
@@ -1183,7 +1194,7 @@ static func _skin_points(model: Node, skeleton: Skeleton3D) -> Dictionary:
 		return _skin_cache[key]
 	var best := {}
 	for inst: MeshInstance3D in _mesh_instances(model):
-		if inst.mesh == null or inst.skin == null:
+		if inst.mesh == null or inst.skin == null or str(inst.name).begins_with("Gear"):
 			continue
 		var names: Array[String] = []
 		for bind in inst.skin.get_bind_count():

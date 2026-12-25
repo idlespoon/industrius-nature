@@ -1,5 +1,7 @@
 extends Node
 
+const Arsenal = preload("res://game/combat/arsenal.gd")
+
 ## Data-driven defs for resources, loot, and progression.
 
 var resources := {}
@@ -9,6 +11,7 @@ var xp_table: Array[int] = []
 
 func _ready() -> void:
 	_register_items()
+	_register_arsenal()
 	_register_resources()
 	_register_loot()
 	_build_xp_table()
@@ -130,6 +133,11 @@ func _register_resources() -> void:
 	]:
 		var def := ResourceDef.from_dict(data)
 		resources[def.id] = def
+
+
+func _register_arsenal() -> void:
+	for data in Arsenal.item_dicts():
+		Items.catalog().register_def(ItemDef.from_dict(data))
 
 
 func _register_loot() -> void:

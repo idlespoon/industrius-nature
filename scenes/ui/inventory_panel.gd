@@ -12,6 +12,8 @@ signal transfer_requested(uid: String)
 signal hotbar_bind_requested(slot: int, uid: String)
 signal closed
 
+const Arsenal = preload("res://game/combat/arsenal.gd")
+const Quality = preload("res://game/combat/quality.gd")
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
@@ -439,7 +441,7 @@ func _refresh_details() -> void:
 	var def: ItemDef = Items.catalog().get_def(item.def_id)
 	var footprint := item.footprint(Items.catalog())
 	var lines: PackedStringArray = []
-	_item_name.text = def.display_name if def else item.def_id
+	_item_name.text = Quality.title(item)
 	_item_name.visible = true
 	_preview.texture = _icon_for(def)
 	if def:
@@ -448,7 +450,12 @@ func _refresh_details() -> void:
 	if def:
 		lines.append("Weight %.2f" % item.total_weight(Items.catalog()))
 		lines.append("Size %dx%d" % [footprint.x, footprint.y])
-		if def.damage > 0.0:
+		var facts := Arsenal.describe(def.id)
+		if not facts.is_empty():
+			lines.append("")
+			lines.append_array(facts)
+			lines.append_array(Quality.lines(item))
+		elif def.damage > 0.0:
 			lines.append("Damage %.0f" % def.damage)
 	if item.rotated:
 		lines.append("Rotated")
