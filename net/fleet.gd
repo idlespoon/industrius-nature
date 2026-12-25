@@ -653,6 +653,12 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 			return "That belongs on the ground."
 		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT + 0.05:
 			return "That is too tall for the bay."
+		# Both doors of the bay stay walkable. Rugs and things on walls and ceilings are never in the way.
+		var spot := at - Galaxy.ship_origin(slot)
+		if def.get("mount", "floor") == "floor" and size.y > 0.2 and absf(spot.x) < 0.9 + size.x * 0.5:
+			for door: float in [Layout.BAY_FRONT, Layout.bay_back(hull_spec(data))]:
+				if absf(spot.z - door) < 1.5 + size.z * 0.5:
+					return "Keep the doorway clear."
 		return ""
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
 		return "Keep the landing pads clear."

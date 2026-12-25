@@ -82,6 +82,10 @@ func _run() -> void:
 		_finish()
 		return
 	await wait(2.5)
+	if me.has_node("LoadoutPanel"):
+		me.request_select_class.rpc_id(1, "trooper")
+		await wait(1.0)
+		me.get_node("LoadoutPanel").close_panel()
 	view = current_scene.get_node_or_null("SpaceView")
 	print("at ", me.global_position, " ship ", ship())
 	var parts := OS.get_environment("TOUR")
