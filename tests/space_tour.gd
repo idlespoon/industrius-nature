@@ -194,6 +194,8 @@ func _walk_out() -> void:
 	var pad: Vector3 = current_scene.pad_position(str(ship().site), int(ship().pad))
 	var way: float = current_scene._hatch_side(str(ship().site))
 	await _walk([pad + Vector3(0, 0, 16 * way)])
+	if not OS.get_environment("TOUR_STAY").is_empty():
+		return
 	look(0.0 if way > 0.0 else PI, -0.1)
 	await wait(0.6)
 	await shot("%s_ship" % ship().site)
@@ -235,3 +237,27 @@ func part_jump() -> void:
 	note(await until(func() -> bool: return ship().mode == "flying" and ship().system == goal, 10.0), "jumped to " + goal)
 	await wait(1.0)
 	await shot("arrived_" + goal)
+
+
+## Drives the vehicle on this site's first pad. Runs after part_land with TOUR_STAY set.
+func part_ride() -> void:
+	var site: Node3D = current_scene.sites[str(ship().site)]
+	var vehicles := root.get_node("Vehicles")
+	var list: Array = vehicles.all().filter(func(v: Node3D) -> bool: return v.global_position.distance_to(me.global_position) < 200.0)
+	note(not list.is_empty(), "%d vehicles wait at %s" % [list.size(), site.site_id])
+	if list.is_empty():
+		return
+	list.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+	var ride: Node3D = list[0]
+	await _walk([Vector3(me.global_position.x, 0, site.position.z - 2.0), ride.global_position + Vector3(4.0, 0, 0)] if site.site_id != "tidewater" else [ride.global_position])
+	ride.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me.riding != null, 3.0), "got into the " + str(ride.def.label))
+	var from := ride.global_position
+	Input.action_press("move_forward")
+	if str(ride.def.domain) == "sky":
+		Input.action_press("jump")
+	await wait(3.0)
+	await shot("ride_" + site.site_id)
+	Input.action_release("move_forward")
+	Input.action_release("jump")
+	note(from.distance_to(ride.global_position) > 8.0, "drove %.0f m" % from.distance_to(ride.global_position))

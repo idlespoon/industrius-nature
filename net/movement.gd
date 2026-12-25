@@ -35,6 +35,9 @@ const LOCO_WALK := 4
 const LOCO_CROUCH := 5
 const LOCO_PRONE := 6
 const LOCO_CLIMB := 7
+## Sitting in a vehicle or at a console, and swimming. Set by those systems, never by step().
+const LOCO_SEAT := 8
+const LOCO_SWIM := 9
 ## Wall climbing stays in Movement.step, but players do not request it until a full traversal is tested.
 const CLIMB_ENABLED := false
 
