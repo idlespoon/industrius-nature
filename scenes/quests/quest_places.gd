@@ -9,6 +9,7 @@ const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Spot = preload("res://scenes/quests/quest_spot.gd")
 const QuestNpc = preload("res://scenes/quests/quest_npc.gd")
+const AnomalyView = preload("res://scenes/quests/anomaly_view.gd")
 const Place = preload("res://scenes/places/place.gd")
 const Art = preload("res://game/art.gd")
 const PEOPLE := "res://assets/scifi_runtime/worlds/people/%s.gltf"
@@ -48,7 +49,13 @@ func _ready() -> void:
 	if ResourceLoader.exists(ENCOUNTER):
 		for id: String in Story.CAMPS:
 			_add_camp(id)
+	Journal.anomalies.add_camps(_hosts)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+		for site: String in Journal.anomalies.SITES:
+			var view := AnomalyView.new()
+			view.name = "Anomaly"
+			view.site = site
+			_hosts[site].add_child(view)
 		_dress_valley()
 		var hud := Hud.new()
 		hud.name = "JournalHud"

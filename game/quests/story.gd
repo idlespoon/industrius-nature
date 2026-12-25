@@ -3,7 +3,7 @@ extends RefCounted
 ## Every quest, character, place and record of the story. Data only: net/journal.gd runs it on the server.
 ##
 ## Objective types: harvest, craft, build, kill, talk, use (a spot), visit (get near a spot), land (at a site),
-## warp (to a system), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
+## warp (to a system), anomaly (calm one), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
 ## "target" may be empty for anything, and "site" limits where it counts.
 
 const FACTIONS := {
@@ -422,6 +422,12 @@ const QUESTS := {
 			{"text": "The lighthouse is on the small southern islet.", "do": [{"type": "use", "target": "tid_lightlog", "need": 1, "title": "Read the lighthouse log"}]}],
 		"done": "So the sea was reading bedtime stories. I am filing this under 'not our finest hour' and also under 'our finest hour'.",
 		"reward": {"xp": 540, "credits": 300, "rep": {"wayfinders": 100}}},
+	"loose_threads": {"title": "Loose Threads", "kind": "side", "giver": "quill", "finish": "quill", "after": ["dead_station"],
+		"summary": "The old network is leaking. Quill wants the leaks calmed, and whatever they leave behind.",
+		"offer": "Every quarter of an hour something starts singing in the hills of some world or other. We call them anomalies, because we are out of ideas. Stand your ground in the ring, or catch the lights, and it settles. Bring me what it leaves and I will trade you things money does not buy.",
+		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse (U) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
+		"done": "Hold it to your ear. Go on. That is somebody's Tuesday, forty years ago. Keep them coming.",
+		"reward": {"xp": 650, "credits": 320, "items": [["choir_fragment", 4]], "rep": {"wayfinders": 120}}},
 	# ----- found, not given -----
 	"echoes": {"title": "Can You Hear Me?", "kind": "secret", "finish": "",
 		"summary": "Small cubes of light are hidden on every world, each holding one remembered moment. Someone wanted them found.",

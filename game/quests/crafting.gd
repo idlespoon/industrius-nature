@@ -31,6 +31,7 @@ const ITEMS := [
 	{"id": "lumen_gel", "display_name": "Lumen Gel", "category": "component", "width": 1, "height": 2, "weight": 0.4, "max_stack": 5, "color": [0.9, 0.5, 1.0, 1], "icon_id": "industrial.scifi_resource_canister"},
 	{"id": "resonance_core", "display_name": "Resonance Core", "category": "component", "width": 3, "height": 3, "weight": 3.0, "max_stack": 1, "color": [0.75, 0.55, 1.0, 1], "icon_id": "items.atomic_sign"},
 	{"id": "fuel_cell", "display_name": "Fuel Cell", "category": "consumable", "width": 2, "height": 2, "weight": 1.5, "max_stack": 5, "color": [1.0, 0.6, 0.2, 1], "icon_id": "navigation.canister_gas"},
+	{"id": "choir_fragment", "display_name": "Choir Fragment", "category": "relic", "width": 1, "height": 1, "weight": 0.1, "max_stack": 50, "color": [0.75, 0.5, 1.0, 1], "icon_id": "general.gem_purple"},
 	{"id": "sealed_cargo", "display_name": "Sealed Cargo", "category": "contract", "width": 3, "height": 2, "weight": 6.0, "max_stack": 4, "color": [0.7, 0.55, 0.3, 1], "icon_id": "items.crate_supply"},
 	{"id": "scanner_mk2", "display_name": "Survey Scanner Mk II", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.4, 0.9, 0.8, 1], "icon_id": "industrial.matter_manipulator"},
 	{"id": "scanner_mk3", "display_name": "Choir Scanner", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.8, 0.6, 1.0, 1], "icon_id": "industrial.vr_headset"},
@@ -83,6 +84,9 @@ const SHOPS := {
 }
 
 ## What one unit is worth. Traders buy at this price, and contracts pay more.
+const FRAGMENT_TRADERS := ["quill", "tamsin"]
+const FRAGMENT_SHOP := [["fuel_cell", 1, 2], ["cryo_crystal", 1, 4], ["power_cell", 2, 1], ["lumen_gel", 3, 1], ["bp:scanner", 6, 1], ["bp:alloy_tools", 7, 1], ["gear", 8, 1], ["resonance_core", 14, 1]]
+
 const VALUES := {
 	"wood": 1, "stone": 1, "iron_ore": 3, "copper_ore": 3, "scrap_metal": 2, "charcoal": 2, "wildlife_hide": 5, "scavenger_parts": 5,
 	"wood_plank": 1, "stone_brick": 2, "iron_ingot": 8, "copper_ingot": 8, "iron_plate": 9, "copper_wire": 3, "iron_gear": 20, "circuit_board": 14,
@@ -134,3 +138,15 @@ static func install() -> void:
 		for entry: Array in row["in"]:
 			inputs.append({"def_id": entry[0], "qty": entry[1]})
 		RecipeRegistry._register({"id": row.id, "station_type": row.station_type, "tier": row.tier, "duration_sec": row.duration_sec, "inputs": inputs, "outputs": [{"def_id": row.out[0], "qty": row.out[1]}]})
+
+
+## A random piece of good equipment for this level, for the weapons system's grant().
+static func arms_crate(level: int) -> Dictionary:
+	var arsenal: GDScript = load("res://game/combat/arsenal.gd")
+	var quality: GDScript = load("res://game/combat/quality.gd")
+	var best := clampi(1 + int(level / 4.0), 1, 4)
+	var ids := []
+	for data: Dictionary in arsenal.item_dicts():
+		if quality.applies(str(data.id)) and int(quality.tier(str(data.id))) in [best, maxi(1, best - 1)]:
+			ids.append(str(data.id))
+	return {"id": ids.pick_random() if not ids.is_empty() else "", "quality": 3 if randf() < 0.3 else 2}

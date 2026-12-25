@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_secrets()
 	_test_board()
 	_test_races()
+	_test_fragments()
 	_test_trade()
 	_test_crafting()
 	_test_saving()
@@ -127,7 +128,7 @@ func _test_contracts() -> void:
 				_check(job.finish == "board" or job.finish != board, "cargo goes somewhere else")
 				if do.type in ["bring", "harvest"]:
 					_check(_item(do.target), "job item %s exists" % do.target)
-	_check(kinds.size() == 8, "all kinds of jobs come up: %s" % kinds)
+	_check(kinds.size() == 9, "all kinds of jobs come up: %s" % kinds)
 	Contracts.now_override = -1.0
 
 
@@ -296,6 +297,8 @@ func _play(qid: String, option := "") -> void:
 				"kill":
 					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
 					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+				"anomaly":
+					_calm_anomalies(int(do.need))
 				"ride":
 					_journal.event(_player, "ride", target)
 				"race":
@@ -332,6 +335,55 @@ func _play(qid: String, option := "") -> void:
 	_journal.pick(_player, "jn|%s|take|%s" % [str(def.get("giver", def.finish)), qid])
 	_check(_player.xp == before and not _state().active.has(qid), qid + " pays once")
 	_empty_bag()
+
+
+func _calm_anomalies(count: int) -> void:
+	var anomalies: Node = _journal.anomalies
+	var kinds := {}
+	var calmed := 0
+	var tries := 0
+	while (calmed < count or kinds.size() < 2) and tries < 30:
+		tries += 1
+		anomalies.now_override = 5000000.0 + tries * anomalies.SLOT_SEC
+		anomalies.step(0.1)
+		var site: String = anomalies.SITES.keys()[tries % 4]
+		var spot: Dictionary = anomalies.here[site]
+		_check(spot.has("at"), "an anomaly finds a place on " + site)
+		if not spot.has("at"):
+			continue
+		kinds[spot.kind] = true
+		if spot.kind == "hold":
+			_player.global_position = spot.at + Vector3(30, 0, 0)
+			anomalies.step(20.0)
+			_check(float(spot.charge) == 0.0, "watching from outside the ring does nothing")
+			_player.global_position = spot.at
+			for i in 100:
+				anomalies.step(0.5)
+		else:
+			_player.global_position = spot.lights[0]
+			anomalies.step(0.5)
+			anomalies.step(100.0)
+			_check(spot.left.size() == 6, "slow hands lose the lights")
+			for at: Vector3 in spot.lights:
+				_player.global_position = at
+				anomalies.step(0.5)
+		_check(bool(spot.done), "the %s anomaly on %s can be calmed" % [spot.kind, site])
+		calmed += 1
+		var held: int = _player.inventory.count_def("choir_fragment")
+		anomalies.step(1.0)
+		_check(_player.inventory.count_def("choir_fragment") == held and held > 0, "it pays once")
+	_check(kinds.size() == 2, "both kinds of anomaly appear")
+	anomalies.now_override = -1.0
+
+
+func _test_fragments() -> void:
+	_empty_bag()
+	_journal.give(_player, "choir_fragment", 4)
+	_speak("quill")
+	_check(_press("Trade Choir Fragments") and _press("1 Lumen Gel"), "fragments can be traded")
+	_check(_player.inventory.count_def("lumen_gel") == 1 and _player.inventory.count_def("choir_fragment") == 1, "for the asking price")
+	_press("1 Resonance Core")
+	_check(_player.inventory.count_def("resonance_core") == 0, "and not for less")
 
 
 func _test_races() -> void:

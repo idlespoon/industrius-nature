@@ -34,7 +34,7 @@ func _ready() -> void:
 	_banner.anchor_right = 0.5
 	_banner.offset_left = -168
 	_banner.offset_right = 168
-	_banner.offset_top = 64
+	_banner.offset_top = 100
 	_banner.custom_minimum_size.x = 336
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.visible = false
@@ -170,9 +170,29 @@ func _draw_marks() -> void:
 		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
 		_marks.draw_string_outline(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.7))
 		_marks.draw_string(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.75, 0.3))
+	_draw_anomaly(camera, font, site)
 	if _echo_for > 0.0:
 		for echo: Dictionary in _echoes:
 			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+
+
+## How far along the nearby anomaly is, and what to do about it.
+func _draw_anomaly(camera: Camera3D, font: Font, site: String) -> void:
+	var spot: Dictionary = Journal.anomalies.here.get(site, {})
+	if not spot.has("at") or bool(spot.done) or camera.global_position.distance_to(spot.at) > 50.0:
+		return
+	var charge := float(spot.charge)
+	var text := "Stand inside the ring until it settles" if str(spot.kind) == "hold" else "Catch the lights: %d left" % (spot.left as Array).size()
+	var wide := 220.0
+	var at := Vector2((_marks.size.x - wide) * 0.5, 94)
+	var long := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_marks.draw_string_outline(font, Vector2((_marks.size.x - long) * 0.5, at.y - 7), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 5, Color(0, 0, 0, 0.75))
+	_marks.draw_string(font, Vector2((_marks.size.x - long) * 0.5, at.y - 7), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, KIND_COLOR.found)
+	_marks.draw_rect(Rect2(at, Vector2(wide, 7)), Color(0, 0, 0, 0.6))
+	_marks.draw_rect(Rect2(at + Vector2.ONE, Vector2((wide - 2) * charge, 5)), KIND_COLOR.found)
+	if str(spot.kind) == "catch":
+		for i: int in spot.left:
+			_mark(camera, font, spot.lights[i], Color(KIND_COLOR.found, 0.8), "Light")
 
 
 func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: String) -> void:
