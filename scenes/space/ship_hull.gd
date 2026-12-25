@@ -36,7 +36,24 @@ func _ready() -> void:
 	for x in [-1.8, 1.8]:
 		for z in [-4.5, 0.6]:
 			Art.place(self, Art.KIT + "Column_SmallSupport.gltf", Art.at(Vector3(x, 0, z)))
-	Art.place(self, Art.KIT + "Platform_Ramp_2.gltf", Art.at(Vector3(0, 0, 4.0)))
+	var ramp := MeshInstance3D.new()
+	ramp.mesh = BoxMesh.new()
+	ramp.mesh.size = Vector3(2.2, 0.12, 2.9)
+	ramp.position = Vector3(0, 0.55, 3.7)
+	ramp.rotation.x = 0.42
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.32, 0.35, 0.4)
+	metal.metallic = 0.4
+	metal.roughness = 0.5
+	ramp.material_override = metal
+	add_child(ramp)
+	for x in [-1.05, 1.05]:
+		var strip := MeshInstance3D.new()
+		strip.mesh = BoxMesh.new()
+		strip.mesh.size = Vector3(0.06, 0.05, 2.8)
+		strip.position = Vector3(x, 0.08, 0)
+		strip.material_override = Art.tint(Color(0.5, 0.85, 1.0), 2.0)
+		ramp.add_child(strip)
 	var light := SpotLight3D.new()
 	light.position = Vector3(0, 3.2, 3.2)
 	light.rotation_degrees.x = -80

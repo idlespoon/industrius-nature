@@ -1,0 +1,498 @@
+extends Node
+
+## Creates vehicles in whichever world is loaded and carries every vehicle message. The server decides who
+## sits where and where each vehicle is. A world gets vehicles from nodes in the group "vehicle_pad" with the
+## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
+
+const Catalog = preload("res://game/vehicle_catalog.gd")
+const Layout = preload("res://game/vehicle_layout.gd")
+const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
+const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
+const Movement = preload("res://net/movement.gd")
+const HOST := "Vehicles"
+const SEND_EVERY := 2
+const PAD_SCAN_SEC := 1.0
+const MAX_VEHICLES := 48
+## Longest drop, in metres, from which people may step out of a flyer.
+const SAFE_DROP := 4.0
+
+var _scene: Node
+var _host: Node3D
+var _next := 1
+var _listeners := {}
+var _saved: Array = []
+var _pads := {}
+var _tick := 0
+var _scan := 0.0
+var _hud: CanvasLayer
+var _camera_was := {}
+## Set by tests that drive without a keyboard: x steer, y throttle, z lift, w boost.
+var scripted := Vector4.ZERO
+var use_scripted := false
+
+
+func _ready() -> void:
+	process_physics_priority = -10
+	multiplayer.peer_disconnected.connect(_on_peer_left)
+
+
+func all() -> Array[Node]:
+	return get_tree().get_nodes_in_group("vehicle")
+
+
+func find(id: int) -> Node3D:
+	return _host.get_node_or_null("v%d" % id) as Node3D if is_instance_valid(_host) else null
+
+
+func player_of(peer_id: int) -> Node3D:
+	for node in get_tree().get_nodes_in_group("player"):
+		if int(node.get("owner_peer_id")) == peer_id:
+			return node as Node3D
+	return null
+
+
+func _physics_process(delta: float) -> void:
+	var scene := get_tree().current_scene
+	if scene != _scene:
+		_enter(scene)
+	if not is_instance_valid(_host) or not _serving():
+		return
+	_scan -= delta
+	if _scan <= 0.0:
+		_scan = PAD_SCAN_SEC
+		_stock_pads()
+	_tick += 1
+	if _tick % SEND_EVERY == 0:
+		_send_states()
+
+
+func _serving() -> bool:
+	return multiplayer.multiplayer_peer != null and multiplayer.is_server()
+
+
+func _enter(scene: Node) -> void:
+	_scene = scene
+	_host = null
+	_listeners.clear()
+	_pads.clear()
+	_leave_seat()
+	if scene == null or not scene.has_node("Spawner"):
+		return
+	_host = Node3D.new()
+	_host.name = HOST
+	scene.add_child(_host)
+	if _serving():
+		_scan = 0.0
+	elif multiplayer.multiplayer_peer != null:
+		request_vehicles.rpc_id(1)
+
+
+# --- stocking the world ------------------------------------------------------------------------
+
+func _stock_pads() -> void:
+	for spec: Dictionary in Layout.for_scene(str(_scene.scene_file_path)):
+		_stock(str(spec.key), str(spec.kind), spec.at, float(spec.get("yaw", 0.0)))
+	for pad: Node3D in get_tree().get_nodes_in_group("vehicle_pad"):
+		if pad.is_inside_tree():
+			_stock("pad:" + str(_scene.get_path_to(pad)), str(pad.get_meta("kind", "scout_rover")), pad.global_position, pad.global_rotation.y)
+	for blob: Dictionary in _saved:
+		if str(blob.get("pad", "")).is_empty():
+			var left := spawn_vehicle(str(blob.get("kind", "")), _blob_position(blob), float(blob.get("yaw", 0.0)))
+			if left:
+				left.hull = clampf(float(blob.get("hull", left.hull)), 1.0, float(left.def.hull))
+	_saved = _saved.filter(func(blob: Dictionary) -> bool: return not str(blob.get("pad", "")).is_empty())
+
+
+func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
+	if _pads.has(key) or not Catalog.has_kind(kind):
+		return
+	_pads[key] = true
+	var spot := at
+	var turn := yaw
+	var hull := -1.0
+	for blob: Dictionary in _saved:
+		if str(blob.get("pad", "")) == key and Catalog.has_kind(str(blob.get("kind", ""))):
+			kind = str(blob.kind)
+			spot = _blob_position(blob)
+			turn = float(blob.get("yaw", yaw))
+			hull = float(blob.get("hull", -1.0))
+	var vehicle := spawn_vehicle(kind, spot, turn, key)
+	if vehicle:
+		vehicle.home = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.6)
+		if hull > 0.0:
+			vehicle.hull = minf(hull, float(vehicle.def.hull))
+
+
+func _blob_position(blob: Dictionary) -> Vector3:
+	return Vector3(float(blob.get("x", 0.0)), float(blob.get("y", 0.0)), float(blob.get("z", 0.0)))
+
+
+## Server only. Adds a vehicle and shows it to everyone.
+func spawn_vehicle(kind: String, at: Vector3, yaw: float = 0.0, pad_key: String = "") -> Node3D:
+	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or _host.get_child_count() >= MAX_VEHICLES:
+		return null
+	var vehicle := _make(kind, _next)
+	_next += 1
+	vehicle.pad_key = pad_key
+	vehicle.home = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.6)
+	vehicle.place(at + Vector3.UP * 0.6, yaw)
+	for peer: int in _listeners:
+		add_vehicles.rpc_id(peer, [_describe(vehicle)])
+	if Persist:
+		Persist.mark_world_dirty()
+	return vehicle
+
+
+## Server only. Refuses while someone is aboard.
+func remove_vehicle(vehicle: Node3D) -> bool:
+	if not _serving() or vehicle == null or vehicle.occupied():
+		return false
+	for peer: int in _listeners:
+		drop_vehicle.rpc_id(peer, vehicle.vehicle_id)
+	vehicle.name = "gone_%d" % vehicle.vehicle_id
+	vehicle.queue_free()
+	return true
+
+
+## Server only. Swaps the empty vehicle that belongs to a pad for another kind.
+func swap_pad_vehicle(pad_key: String, kind: String, at: Vector3, yaw: float) -> String:
+	if not Catalog.has_kind(kind):
+		return "Unknown vehicle."
+	for vehicle in all():
+		if vehicle.is_queued_for_deletion() or str(vehicle.pad_key) != pad_key:
+			continue
+		if vehicle.occupied():
+			return "Someone is using this pad's vehicle."
+		remove_vehicle(vehicle)
+	_pads[pad_key] = true
+	return "" if spawn_vehicle(kind, at, yaw, pad_key) else "There are too many vehicles here."
+
+
+func _make(kind: String, id: int) -> Node3D:
+	var vehicle := Vehicle.new()
+	vehicle.setup(kind, id)
+	_host.add_child(vehicle)
+	return vehicle
+
+
+# --- saving ------------------------------------------------------------------------------------
+
+func capture() -> Array:
+	var out: Array = []
+	for vehicle in all():
+		if vehicle.is_queued_for_deletion():
+			continue
+		var at: Vector3 = vehicle.global_position
+		out.append({"kind": vehicle.kind, "pad": vehicle.pad_key, "x": at.x, "y": at.y, "z": at.z, "yaw": vehicle.yaw, "hull": vehicle.hull})
+	# Saved vehicles whose pads have not been stocked yet must not be lost by an early save.
+	return out + _saved.filter(func(blob: Dictionary) -> bool: return not _pads.has(str(blob.get("pad", ""))))
+
+
+## Called while a saved world loads, before its vehicles exist.
+func restore(blobs: Variant) -> void:
+	_saved = (blobs as Array).filter(func(blob: Variant) -> bool: return blob is Dictionary) if blobs is Array else []
+
+
+# --- messages to players -----------------------------------------------------------------------
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_vehicles() -> void:
+	if not _serving():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	_listeners[peer] = true
+	var list: Array = []
+	for vehicle in all():
+		if not vehicle.is_queued_for_deletion():
+			list.append(_describe(vehicle))
+	add_vehicles.rpc_id(peer, list)
+
+
+func _describe(vehicle: Node3D) -> Dictionary:
+	return {
+		"id": vehicle.vehicle_id, "kind": vehicle.kind, "at": vehicle.global_position, "yaw": vehicle.yaw,
+		"seats": vehicle.seats.duplicate(), "hull": vehicle.hull, "wreck": vehicle.wreck_left,
+	}
+
+
+@rpc("authority", "reliable", "call_remote")
+func add_vehicles(list: Array) -> void:
+	if not is_instance_valid(_host):
+		return
+	for item: Dictionary in list:
+		var vehicle := find(int(item.id))
+		if vehicle == null:
+			vehicle = _make(str(item.kind), int(item.id))
+			vehicle.place(item.at, float(item.yaw))
+		_apply(vehicle, item)
+
+
+@rpc("authority", "reliable", "call_remote")
+func drop_vehicle(id: int) -> void:
+	var vehicle := find(id)
+	if vehicle:
+		vehicle.name = "gone_%d" % id
+		vehicle.queue_free()
+
+
+## Seats, hull and wreck state, after any of them changed. Riders who left stand at the given places.
+@rpc("authority", "reliable", "call_remote")
+func update_vehicle(item: Dictionary, left: Dictionary) -> void:
+	var vehicle := find(int(item.id))
+	if vehicle == null:
+		return
+	if bool(item.get("moved", false)):
+		vehicle.place(item.at, float(item.yaw))
+	_apply(vehicle, item)
+	for peer: int in left:
+		_set_down(peer, left[peer])
+
+
+func _apply(vehicle: Node3D, item: Dictionary) -> void:
+	var before: Array = vehicle.seats.duplicate()
+	var now: Array = item.seats
+	for i in vehicle.seats.size():
+		vehicle.seats[i] = int(now[i])
+	var hurt := float(item.hull) < float(vehicle.hull) - 0.5
+	vehicle.hull = float(item.hull)
+	vehicle.wreck_left = float(item.wreck)
+	if before != now:
+		vehicle.refresh_seats()
+	else:
+		vehicle._refresh_prompt()
+	for peer: int in vehicle.seats:
+		if peer != 0:
+			_seat(player_of(peer), vehicle)
+	if vehicle.look:
+		vehicle.look.state_changed(hurt)
+
+
+func server_sync(vehicle: Node3D, left: Dictionary = {}, moved: bool = false) -> void:
+	var item := _describe(vehicle)
+	item["moved"] = moved
+	for peer: int in _listeners:
+		update_vehicle.rpc_id(peer, item, left)
+
+
+func _send_states() -> void:
+	if _listeners.is_empty():
+		return
+	for vehicle in all():
+		if vehicle.is_queued_for_deletion() or vehicle.is_wrecked():
+			continue
+		# A parked vehicle is repeated about once a second, in case the last message was lost.
+		if vehicle._still > 0.5 and (_tick + int(vehicle.vehicle_id) * 2) % 60 != 0:
+			continue
+		var turn: Quaternion = vehicle.global_basis.get_rotation_quaternion()
+		for peer: int in _listeners:
+			state.rpc_id(peer, vehicle.vehicle_id, vehicle._seq, vehicle.global_position, turn, vehicle.yaw, vehicle.velocity if vehicle._still < 0.5 else Vector3.ZERO, vehicle.input)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func state(id: int, sequence: int, at: Vector3, turn: Quaternion, yaw: float, motion: Vector3, wanted: Vector3) -> void:
+	var vehicle := find(id)
+	if vehicle:
+		vehicle.receive_state(sequence, at, turn, yaw, motion, wanted)
+
+
+# --- seats -------------------------------------------------------------------------------------
+
+func server_enter(vehicle: Node3D, peer_id: int) -> bool:
+	if not _serving() or peer_id < 1:
+		return false
+	var player := player_of(peer_id)
+	if player == null or not str(player.get("held_by")).is_empty() or not vehicle.can_reach(player.global_position) or vehicle.is_wrecked():
+		return false
+	if player.has_method("is_alive") and not player.is_alive() or float(player.get("harvest_left")) > 0.0:
+		return false
+	var seat: int = vehicle.seats.find(0)
+	if seat < 0:
+		return false
+	vehicle.seats[seat] = peer_id
+	vehicle.refresh_seats()
+	_seat(player, vehicle)
+	server_sync(vehicle)
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_leave() -> void:
+	if not _serving():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var reason := server_leave(peer)
+	if not reason.is_empty():
+		var player := player_of(peer)
+		if player and player.has_method("client_build_message"):
+			player.client_build_message.rpc_id(peer, reason)
+
+
+## Returns why the rider has to stay, or nothing once they are out.
+func server_leave(peer_id: int, forced: bool = false) -> String:
+	var vehicle := vehicle_of(peer_id)
+	if vehicle == null:
+		return ""
+	var spot: Vector3 = vehicle.exit_point()
+	if not spot.is_finite():
+		if not forced:
+			return "Land first." if str(vehicle.def.domain) == Catalog.SKY else "There is no room to get out here."
+		spot = vehicle.global_position + Vector3.UP * (float((vehicle.def.body as Vector3).y) + 0.6)
+	if not forced and vehicle.velocity.length() > 9.0:
+		return "Slow down first."
+	vehicle.seats[vehicle.seat_of(peer_id)] = 0
+	vehicle.refresh_seats()
+	_set_down(peer_id, spot)
+	server_sync(vehicle, {peer_id: spot})
+	if Persist:
+		Persist.mark_world_dirty()
+	return ""
+
+
+func vehicle_of(peer_id: int) -> Node3D:
+	if peer_id == 0:
+		return null
+	for vehicle in all():
+		if vehicle.seat_of(peer_id) >= 0 and not vehicle.is_queued_for_deletion():
+			return vehicle as Node3D
+	return null
+
+
+func _seat(player: Node3D, vehicle: Node3D) -> void:
+	if player == null or player.get("riding") == vehicle:
+		return
+	player.set("riding", vehicle)
+	player.set("held_by", "vehicle")
+	player.set("locomotion", Movement.LOCO_SEAT)
+	player.set("stance", Movement.STANCE_STAND)
+	player.set("_stance", Movement.STANCE_STAND)
+	(player.get_node("CollisionShape3D") as CollisionShape3D).set_deferred("disabled", true)
+	vehicle.seat_player(player)
+	if player.has_method("is_local_owner") and player.is_local_owner():
+		_take_seat(player, vehicle)
+
+
+func _set_down(peer_id: int, spot: Vector3) -> void:
+	var player := player_of(peer_id)
+	if player == null:
+		return
+	if player.has_method("is_local_owner") and player.is_local_owner():
+		_leave_seat()
+	player.set("riding", null)
+	player.set("held_by", "")
+	player.set("locomotion", Movement.LOCO_IDLE)
+	player.set("velocity", Vector3.ZERO)
+	player.set("_predicted", spot)
+	player.set("_remote_have", false)
+	player.global_position = spot
+	(player.get_node("CollisionShape3D") as CollisionShape3D).set_deferred("disabled", false)
+	var visual := player.get_node_or_null("Visual") as Node3D
+	if visual:
+		visual.visible = true
+		visual.rotation = Vector3(0.0, visual.global_rotation.y, 0.0)
+
+
+func _on_peer_left(peer_id: int) -> void:
+	_listeners.erase(peer_id)
+	if not _serving():
+		return
+	var vehicle := vehicle_of(peer_id)
+	if vehicle:
+		vehicle.seats[vehicle.seat_of(peer_id)] = 0
+		vehicle.refresh_seats()
+		server_sync(vehicle)
+
+
+func server_wreck(vehicle: Node3D) -> void:
+	vehicle.wreck_left = Vehicle.WRECK_SECONDS
+	var left := {}
+	for i in vehicle.seats.size():
+		var peer: int = vehicle.seats[i]
+		if peer == 0:
+			continue
+		var spot: Vector3 = vehicle.exit_point()
+		if not spot.is_finite():
+			spot = vehicle.global_position + Vector3.UP * (float((vehicle.def.body as Vector3).y) + 0.6)
+		left[peer] = spot
+		vehicle.seats[i] = 0
+		_set_down(peer, spot)
+		var player := player_of(peer)
+		if player and player.has_method("server_receive_damage"):
+			player.server_receive_damage(25.0, 0)
+	vehicle.refresh_seats()
+	server_sync(vehicle, left)
+
+
+func server_restore(vehicle: Node3D) -> void:
+	vehicle.wreck_left = 0.0
+	vehicle.hull = float(vehicle.def.hull)
+	vehicle.place(vehicle.home.origin, vehicle.home.basis.get_euler().y)
+	vehicle._refresh_prompt()
+	server_sync(vehicle, {}, true)
+
+
+# --- the driver's own computer -----------------------------------------------------------------
+
+func send_input(vehicle: Node3D, sequence: int, wanted: Vector3, boosting: bool) -> void:
+	drive.rpc_id(1, int(vehicle.vehicle_id), sequence, wanted, boosting)
+
+
+@rpc("any_peer", "unreliable_ordered", "call_remote")
+func drive(id: int, sequence: int, wanted: Vector3, boosting: bool) -> void:
+	if not _serving():
+		return
+	var vehicle := find(id)
+	if vehicle and vehicle.driver() == multiplayer.get_remote_sender_id():
+		vehicle.server_input(sequence, wanted, boosting)
+
+
+func read_input(_vehicle: Node3D) -> Vector4:
+	if use_scripted:
+		return scripted
+	var player := player_of(multiplayer.get_unique_id())
+	if player and player.has_method("ui_blocks_driving") and player.ui_blocks_driving():
+		return Vector4.ZERO
+	return Vector4(
+		Input.get_axis("move_left", "move_right"),
+		Input.get_axis("move_back", "move_forward"),
+		Input.get_axis("walk", "jump"),
+		1.0 if Input.is_action_pressed("sprint") else 0.0
+	)
+
+
+func _take_seat(player: Node3D, vehicle: Node3D) -> void:
+	var rig := player.get_node_or_null("CameraRig")
+	if rig and _camera_was.is_empty():
+		var arm := rig.get_node("SpringArm3D") as SpringArm3D
+		_camera_was = {"player": player, "length": arm.spring_length, "shoulder": rig.shoulder_offset, "vehicle": vehicle, "far": rig.get_node("SpringArm3D/Camera3D").far}
+		arm.spring_length = float(vehicle.def.camera)
+		arm.add_excluded_object(vehicle.get_rid())
+		rig.shoulder_offset = 0.0
+		rig.rotation.y = vehicle.yaw
+	if DisplayServer.get_name() != "headless":
+		_hud = Hud.new()
+		add_child(_hud)
+		_hud.show_for(vehicle)
+
+
+func _leave_seat() -> void:
+	if is_instance_valid(_hud):
+		_hud.queue_free()
+	_hud = null
+	if _camera_was.is_empty():
+		return
+	var player: Variant = _camera_was.player
+	if is_instance_valid(player):
+		var rig: Node3D = player.get_node("CameraRig")
+		var arm := rig.get_node("SpringArm3D") as SpringArm3D
+		arm.spring_length = float(_camera_was.length)
+		rig.shoulder_offset = float(_camera_was.shoulder)
+		if is_instance_valid(_camera_was.vehicle):
+			arm.remove_excluded_object(_camera_was.vehicle.get_rid())
+	_camera_was.clear()
+
+
+## The view turns with the vehicle, and the mouse still looks around freely.
+func turn_camera(by: float) -> void:
+	if _camera_was.is_empty() or not is_instance_valid(_camera_was.player):
+		return
+	(_camera_was.player.get_node("CameraRig") as Node3D).rotate_y(by)

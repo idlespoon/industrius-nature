@@ -29,6 +29,10 @@ const BIOMES := {
 		"sun": 1.7, "ambient": 0.75, "relief": 20.0, "wave": 0.009, "rock_tint": Color(1, 1, 1), "craters": 2,
 		"rocks": ["Rock_1", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"], "plants": ["Grass_3", "Grass_1", "Tree_Spikes_1", "Tree_Lava_2"], "resources": {"copper_deposit": 10, "rock": 6, "scrap_pile": 8},
 	},
+	"ocean": {
+		"flat": Color(0.05, 0.3, 0.42), "steep": Color(0.3, 0.36, 0.3), "top": Color(0.13, 0.4, 0.75), "horizon": Color(0.68, 0.86, 0.94),
+		"air": 1.0, "stars": 0.0, "fog": 0.0012, "fog_color": Color(0.66, 0.84, 0.92), "sun": 1.9, "ambient": 0.75,
+	},
 	"ice": {
 		"flat": Color(0.75, 0.84, 0.9), "steep": Color(0.32, 0.46, 0.58), "patch": Color(0.6, 0.76, 0.86), "vein": Color(0.15, 0.8, 1.0), "vein_power": 0.9,
 		"top": Color(0.03, 0.1, 0.16), "horizon": Color(0.24, 0.52, 0.52), "air": 0.7, "stars": 0.8, "fog": 0.0036, "fog_color": Color(0.35, 0.58, 0.62),
@@ -168,8 +172,8 @@ func _build_ground() -> void:
 	for side in 4:
 		var wall := CollisionShape3D.new()
 		wall.shape = BoxShape3D.new()
-		wall.shape.size = Vector3(SIZE, 120, 2)
-		wall.transform = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 40, SIZE * 0.5 - 4.0))
+		wall.shape.size = Vector3(SIZE, 500, 2)
+		wall.transform = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 200, SIZE * 0.5 - 4.0))
 		body.add_child(wall)
 	if DisplayServer.get_name() == "headless":
 		return
@@ -210,6 +214,8 @@ func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope :=
 		if maxf(absf(way.x), absf(way.y)) > 138.0:
 			continue
 		if way.distance_to(Vector2(0, PAD_Z)) < 62.0 and absf(way.y - PAD_Z) < 20.0:
+			continue
+		if way.distance_to(Vector2(-63, 25)) < 20.0:
 			continue
 		if _clear.any(func(c: Vector3) -> bool: return way.distance_to(Vector2(c.x, c.y)) < c.z):
 			continue
