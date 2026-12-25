@@ -111,7 +111,7 @@ func part_trade() -> void:
 		await _walk([Vector3(way.x + 6.4, 0, way.z), Vector3(way.x + 1.6, 0, way.z)])
 	desk[0].request_interact.rpc_id(1)
 	note(await until(func() -> bool: return view.services.visible, 4.0), "the trade panel opened at " + site)
-	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 5)
+	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 1)
 	note(await until(func() -> bool: return not (ship().get("cargo", {}) as Dictionary).is_empty(), 3.0), "freight came aboard: %s" % ship().get("cargo", {}))
 	await wait(0.4)
 	await shot("trade_" + site)
