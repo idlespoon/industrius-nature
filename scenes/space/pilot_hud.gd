@@ -14,6 +14,10 @@ var _message := ""
 var _message_left := 0.0
 var _message_bad := false
 var _flash := 0.0
+var _log := {}
+var _log_left := 0.0
+var _work_id := ""
+var _work_from := 0
 var _font: Font
 
 
@@ -29,6 +33,11 @@ func say(text: String, bad := false) -> void:
 	_message_left = 4.0
 
 
+func show_log(system: String, count: int) -> void:
+	_log = {"name": Fleet.signals.LOST[system].name, "text": Fleet.signals.LOST[system].log, "count": count}
+	_log_left = 26.0
+
+
 func flash() -> void:
 	_flash = 1.0
 
@@ -36,6 +45,7 @@ func flash() -> void:
 func _process(delta: float) -> void:
 	_message_left = maxf(0.0, _message_left - delta)
 	_flash = maxf(0.0, _flash - delta * 3.0)
+	_log_left = maxf(0.0, _log_left - delta)
 	if visible:
 		queue_redraw()
 
@@ -102,11 +112,41 @@ func _draw() -> void:
 		draw_line(mid + stick.normalized() * 6.0, mid + stick, DIM, 1.4, true)
 		draw_circle(mid + stick, 4.0, CYAN)
 	var near: String = Fleet.landable(data)
-	if not near.is_empty():
+	var target: String = Fleet.signals.nearest(data)
+	if data.has("work"):
+		_draw_work(data, mid, area)
+	elif not target.is_empty() and str(Fleet.signals.found[target].kind) != "":
+		_center(Vector2(mid.x, area.y - 92), "[F]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
+	elif not near.is_empty():
 		_center(Vector2(mid.x, area.y - 92), "[L]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
 		_center(Vector2(mid.x, area.y - 92), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
 	_keys([["Mouse", "Steer"], ["W S", "Throttle"], ["A D", "Roll"], ["Shift", "Boost"], ["Click", "Fire"], ["Space", "Stop"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+	if _log_left > 0.0:
+		_draw_log(area)
+
+
+func _draw_work(data: Dictionary, mid: Vector2, area: Vector2) -> void:
+	var id := str(data.work.id)
+	if id != _work_id:
+		_work_id = id
+		_work_from = Time.get_ticks_msec()
+	if not Fleet.signals.found.has(id):
+		return
+	var sec: float = Fleet.signals.KINDS[str(Fleet.signals.found[id].kind)].sec
+	var part := clampf((Time.get_ticks_msec() - _work_from) / 1000.0 / sec, 0.0, 1.0)
+	_center(Vector2(mid.x, area.y - 104), "DRONE AT WORK   HOLD POSITION", CYAN, 15)
+	draw_rect(Rect2(mid.x - 120, area.y - 94, 240, 6), Color(0, 0.05, 0.1, 0.7))
+	draw_rect(Rect2(mid.x - 120, area.y - 94, 240 * part, 6), CYAN)
+
+
+func _draw_log(area: Vector2) -> void:
+	var see := minf(1.0, _log_left)
+	var box := Rect2(area.x * 0.5 - 250, 96, 500, 150)
+	draw_rect(box, Color(0.03, 0.02, 0.08, 0.86 * see))
+	draw_rect(box, Color(0.8, 0.6, 1.0, 0.6 * see), false, 1.5)
+	_text(box.position + Vector2(18, 26), "%s   log %d of %d" % [_log.name, int(_log.count), Fleet.signals.LOST.size()], Color(0.85, 0.7, 1.0, see), 15)
+	draw_multiline_string(_font, box.position + Vector2(18, 50), _log.text, HORIZONTAL_ALIGNMENT_LEFT, 464, 13, -1, Color(0.9, 0.92, 1.0, see))
 
 
 func _keys(list: Array) -> void:
@@ -134,6 +174,20 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 		draw_polyline([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)], color, 1.5, true)
 		_center(at + Vector2(0, -26), str(bodies[id].name), color, 13)
 		_center(at + Vector2(0, -13), "%s%s" % [_far(gap), "  landing site" if lands else ("  asteroids" if str(bodies[id].kind) == "belt" else "")], Color(color, 0.65), 11)
+	for id: String in Fleet.signals.open_to(data):
+		var entry: Dictionary = Fleet.signals.found[id]
+		var spot := _spot(camera, entry.pos)
+		var lost := str(entry.kind) == "lost"
+		if not spot.seen or float(spot.far) > Fleet.signals.SIGNAL_RANGE:
+			continue
+		var tone := Color(0.8, 0.6, 1.0) if lost else Color(1.0, 0.85, 0.4)
+		var at: Vector2 = spot.at
+		var named: bool = float(spot.far) < Fleet.signals.NAME_RANGE
+		var pulse := 6.0 + 4.0 * absf(sin(Time.get_ticks_msec() * 0.003))
+		draw_arc(at, pulse, 0, TAU, 24, tone, 1.4, true)
+		draw_circle(at, 2.0, tone)
+		_center(at + Vector2(0, -26), Fleet.signals.title(entry) if named else ("Faint signal" if lost else "Unknown signal"), tone, 12)
+		_center(at + Vector2(0, -13), _far(float(spot.far)), Color(tone, 0.65), 11)
 	for id: int in Fleet.combat.raiders:
 		var raider: Dictionary = Fleet.combat.raiders[id]
 		if str(raider.system) != system:

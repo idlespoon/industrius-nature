@@ -6,6 +6,7 @@ extends Node
 const Galaxy = preload("res://game/galaxy.gd")
 const Layout = preload("res://game/ship_layout.gd")
 const SpaceCombat = preload("res://net/space_combat.gd")
+const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
@@ -35,6 +36,7 @@ var active := false
 var world: Node3D
 var ships := {} # slot -> Dictionary
 var combat: Node
+var signals: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _seen := {} # request keys
@@ -45,6 +47,10 @@ func _ready() -> void:
 	combat.name = "Combat"
 	add_child(combat)
 	combat.setup(self)
+	signals = SpaceSignals.new()
+	signals.name = "Signals"
+	add_child(signals)
+	signals.setup(self)
 	set_physics_process(false)
 
 
@@ -53,6 +59,7 @@ func start(galaxy_world: Node3D) -> void:
 	world = galaxy_world
 	ships.clear()
 	combat.reset()
+	signals.reset()
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -158,7 +165,7 @@ func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", sit
 		"pos": Vector3.ZERO, "rot": Quaternion.IDENTITY, "speed": 0.0, "throttle": 0.0,
 		"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
 		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "upgrades": {},
-		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0,
+		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0, "logs": [],
 	}
 	data["hp"] = max_hp(data)
 	data["shield"] = max_shield(data)
@@ -183,7 +190,7 @@ func snapshots() -> Array:
 			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
 			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked,
 			"upgrades": (data.upgrades as Dictionary).duplicate(),
-			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim,
+			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim, "logs": (data.get("logs", []) as Array).duplicate(),
 		})
 	return out
 
@@ -213,6 +220,7 @@ func restore(saved: Array) -> void:
 			"upgrades": (entry.get("upgrades", {}) as Dictionary).duplicate(),
 			"cargo": {}, "hulls": ["wayfarer"], "paint": clampi(int(entry.get("paint", 0)), 0, Furnishings.FINISHES.size() - 1),
 			"trim": clampi(int(entry.get("trim", 0)), 0, Furnishings.FINISHES.size() - 1),
+			"logs": (entry.get("logs", []) as Array).filter(func(id: Variant) -> bool: return Galaxy.SYSTEMS.has(str(id))) if entry.get("logs") is Array else [],
 			"pos": _vector(entry.get("pos", [])), "rot": _quaternion(entry.get("rot", [])),
 		}
 		var goods: Dictionary = entry.get("cargo", {}) if entry.get("cargo") is Dictionary else {}
@@ -260,6 +268,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		Persist.mark_world_dirty()
 	_broadcast()
 	combat.sync_peer(peer_id)
+	signals.sync_peer(peer_id)
 	if mine.is_empty():
 		tell(peer_id, "Every ship berth is taken.")
 		return
@@ -789,6 +798,10 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 				return "That is not in this system."
 			data.course = target
 			_event(data, "course", "Autopilot set for %s" % Galaxy.body(str(data.system), target).name)
+		"salvage":
+			if mode != FLYING:
+				return "Launch before you send the drone."
+			return signals.start(data)
 		"stop":
 			data.course = ""
 			data.throttle = 0.0
@@ -850,6 +863,7 @@ func _physics_process(delta: float) -> void:
 	for slot: int in ships:
 		step_ship(ships[slot], delta)
 	combat.step(delta)
+	signals.step(delta)
 	_sync_left -= delta
 	if _sync_left <= 0.0:
 		_sync_left = SYNC_SEC
@@ -1040,6 +1054,8 @@ func _receive_ships(list: Array) -> void:
 		var slot := int(entry.slot)
 		seen[slot] = true
 		if ships.has(slot):
+			if not entry.has("work"):
+				ships[slot].erase("work")
 			ships[slot].merge(entry, true)
 		else:
 			ships[slot] = entry

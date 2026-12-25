@@ -365,6 +365,34 @@ func part_ride() -> void:
 
 
 ## Flies to the system's belt, mines a rock and fights the raiders there, all through the pilot's own controls.
+func part_signals() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	note(await until(func() -> bool: return not fleet.signals.open_to(ship()).is_empty(), 5.0), "signals are known")
+	for wanted in ["cache", "wreck"]:
+		var id := ""
+		for one: String in fleet.signals.open_to(ship()):
+			if str(fleet.signals.found[one].kind) == wanted:
+				id = one
+		var at: Vector3 = fleet.signals.found[id].pos
+		note(await until(func() -> bool:
+			var far: float = at.distance_to(ship().pos)
+			_aim_at(at, far, 0.0)
+			view._throttle = 1.0 if far > 900.0 else 0.25
+			return far < 230.0, 32.0), "flew to a %s" % wanted)
+		await shot("near_" + wanted)
+		view._throttle = 0.0
+		fleet.request_flight.rpc_id(1, "stop", "")
+		await until(func() -> bool: return float(ship().speed) < 60.0, 5.0)
+		view.order("salvage")
+		await wait(1.4)
+		await shot("work_" + wanted)
+		note(await until(func() -> bool: return not fleet.signals.found.has(id), 9.0), "the drone emptied the %s" % wanted)
+		await wait(0.4)
+	view.hud.show_log("halcyon", 1)
+	await wait(0.5)
+	await shot("log")
+
+
 func part_fight() -> void:
 	var system := str(ship().system)
 	var belt: String = _belt(system)
