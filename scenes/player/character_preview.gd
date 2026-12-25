@@ -2,6 +2,7 @@ extends SubViewportContainer
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 
+var _viewport: SubViewport
 var _host: Node3D
 
 
@@ -9,6 +10,7 @@ func _ready() -> void:
 	stretch = true
 	custom_minimum_size = Vector2(140, 160)
 	var viewport := SubViewport.new()
+	_viewport = viewport
 	viewport.name = "PreviewViewport"
 	viewport.size = Vector2i(180, 220)
 	viewport.transparent_bg = true
@@ -57,3 +59,8 @@ func show_appearance(model_id: String, tone_id: String, hair_id: String) -> void
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_host.rotation.y += event.relative.x * 0.012
+
+
+## Keeps showing the last picture, without drawing new ones.
+func pause(stopped: bool) -> void:
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if stopped else SubViewport.UPDATE_ALWAYS

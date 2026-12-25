@@ -74,6 +74,9 @@ func _load_world() -> void:
 		return
 	_loading_path = _world_path()
 	WarmUp.start(_loading_path, Session.model_id, Session.hair_id)
+	# A running 3D picture makes the renderer redo its work after every file read, ten times the reading itself.
+	if _preview != null:
+		_preview.pause(true)
 	_loading.value = 0.0
 	_loading.visible = Session.mode == "menu"
 
@@ -521,6 +524,8 @@ func _on_failed(reason: String) -> void:
 	_waiting = false
 	_loading_then_connect = false
 	_loading_path = ""
+	if _preview != null:
+		_preview.pause(false)
 	if _loading:
 		_loading.visible = false
 	Session.last_fail_reason = reason
