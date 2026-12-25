@@ -160,6 +160,11 @@ var _quest_tracker: CanvasLayer
 var _quest_reward: CanvasLayer
 var _quest_sig := ""
 var _quest_seen_msec := 0
+var _quest_next_msec := 0
+## How far beside the crosshair something may be, in radians, and still answer to E.
+const NEAR_CROSSHAIR := 0.38
+var _near_found: Node3D
+var _near_next_msec := 0
 var _build_seq := 0
 var _settlement_label: Label
 var _chat: CanvasLayer
@@ -342,7 +347,8 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open and held_by != "ship"
+				_hud.visible = not ui_open and held_by != "ship" and not _panel_open()
+				_hud.set_hotbar_shown(_build == null or not bool(_build.get("active")))
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
 		if _inv_ui != null and _inv_ui.has_method("set_side_view"):
@@ -416,7 +422,12 @@ func _process(_delta: float) -> void:
 			_handle_structure_keys()
 			_handle_system_keys()
 		_refresh_settlement_label()
-		_refresh_quest_tracker()
+		# Reading every quest and building piece is slow, so the list follows a few times a second.
+		if Time.get_ticks_msec() >= _quest_next_msec:
+			_quest_next_msec = Time.get_ticks_msec() + 250
+			_refresh_quest_tracker()
+		elif _quest_tracker != null and _panel_open():
+			_quest_tracker.visible = false
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
 		_rebuild_visual()
 	elif _shown_gear != gear_look:
@@ -653,12 +664,14 @@ func ui_blocks_driving() -> bool:
 
 
 func _update_focus() -> void:
-	if riding != null:
+	if riding != null or not held_by.is_empty() or (_dialogue != null and bool(_dialogue.visible)):
 		_focus = null
 		if _stance_message_left <= 0.0:
 			_show_prompt("")
 		return
 	_focus = _ray_interactable()
+	if _focus == null or not _focus.can_reach(global_position):
+		_focus = _near_crosshair()
 	if _stance_message_left > 0.0:
 		return
 	if _focus != null and _focus.can_reach(global_position):
@@ -715,6 +728,37 @@ func _ray_interactable() -> Node3D:
 			return _prefer_door(node as Node3D)
 		node = node.get_parent()
 	return null
+
+
+## The view sits past the shoulder, so the crosshair easily misses someone standing right in front.
+## Then the closest thing to the crosshair counts, if it is in reach and nothing is in the way.
+func _near_crosshair() -> Node3D:
+	if Time.get_ticks_msec() < _near_next_msec:
+		return _near_found if is_instance_valid(_near_found) and _near_found.can_reach(global_position) else null
+	_near_next_msec = Time.get_ticks_msec() + 100
+	_near_found = null
+	var camera := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	if camera == null:
+		return null
+	var from := camera.get_camera_transform().origin
+	var ahead := -camera.global_transform.basis.z
+	var best := NEAR_CROSSHAIR
+	for node: Node3D in get_tree().get_nodes_in_group("interactable"):
+		if not node.is_visible_in_tree() or node.global_position.distance_squared_to(global_position) > 36.0 or not node.has_method("can_reach") or not node.can_reach(global_position):
+			continue
+		var at: Vector3 = node.focus_point() if node.has_method("focus_point") else node.global_position + Vector3.UP
+		var off := ahead.angle_to(at - from)
+		if off >= best:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5, at)
+		query.collision_mask = 1
+		query.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and not node.is_ancestor_of(hit.collider) and hit.collider != node and (hit.position as Vector3).distance_to(at) > 0.6:
+			continue
+		best = off
+		_near_found = node
+	return _near_found
 
 
 func _prefer_door(node: Node3D) -> Node3D:
@@ -838,7 +882,7 @@ func handle_cancel() -> bool:
 		_chat.close()
 		return true
 	if _dialogue != null and bool(_dialogue.visible):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_dialogue.close()
 		return true
 	if Fleet and Fleet.handle_cancel():
 		return true
@@ -860,7 +904,7 @@ func handle_cancel() -> bool:
 
 func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("ration_pack", 2))
-	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
+	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 15)) # enough for a first few pieces of furniture
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_axe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_pickaxe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("arc_blade_azure", 1))
@@ -1187,7 +1231,8 @@ func _try_tool_harvest(def: ItemDef) -> void:
 	for node in get_tree().get_nodes_in_group("resource_node"):
 		if not node.has_method("can_reach") or not node.can_reach(global_position):
 			continue
-		var dist := global_position.distance_to((node as Node3D).global_position)
+		var way: Vector3 = (node as Node3D).global_position - global_position
+		var dist := Vector2(way.x, way.z).length()
 		if dist < best_dist:
 			best_dist = dist
 			best = node
@@ -2974,6 +3019,11 @@ func _setup_social_ui() -> void:
 	_quest_tracker = QuestTrackerScript.new()
 	_quest_tracker.name = "QuestTracker"
 	add_child(_quest_tracker)
+	if not Session.drive and not Session.watch and Session.ui_capture_dir.is_empty():
+		var guide: CanvasLayer = load("res://scenes/ui/first_steps.gd").new()
+		guide.name = "FirstSteps"
+		guide.setup(self)
+		add_child(guide)
 	_quest_reward = QuestRewardScript.new()
 	_quest_reward.name = "QuestReward"
 	_quest_reward.accepted.connect(_on_quest_reward_accepted)
@@ -3132,7 +3182,8 @@ func _refresh_quest_tracker() -> void:
 		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()
-	if bool(quest.get("complete", false)):
+	# The old outpost project stays in the journal. Between quests its long list only gets in the way.
+	if bool(quest.get("complete", false)) or (Journal.active and Journal.tracked_view(inventory).is_empty()):
 		_quest_tracker.visible = false
 		return
 	_quest_tracker.set_transparent(true)
@@ -3146,7 +3197,12 @@ func _refresh_quest_tracker() -> void:
 	var blocked := _ui != null and bool(_ui.is_blocking())
 	var autohide := Session != null and bool(Session.get("quest_autohide"))
 	var stale := autohide and Time.get_ticks_msec() - _quest_seen_msec > 8000
-	_quest_tracker.visible = not blocked and not stale
+	_quest_tracker.visible = not blocked and not stale and not _panel_open()
+
+
+## A window over the middle of the screen. The display behind it would show through.
+func _panel_open() -> bool:
+	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (Fleet and Fleet.blocks_input())
 
 
 func _on_craft_requested(recipe_id: String) -> void:

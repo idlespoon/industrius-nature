@@ -46,8 +46,9 @@ var _fade: ColorRect
 var _was_pilot := false
 var _engine: AudioStreamPlayer
 var _effect: AudioStreamPlayer
-var _music: AudioStreamPlayer
-var _music_name := ""
+var _music_name := "none yet"
+var _danger_until := 0
+var _music_check := 0.0
 var _stick := Vector2.ZERO
 var _throttle := 0.0
 var _send_left := 0.0
@@ -98,9 +99,6 @@ func setup(galaxy_world: Node3D) -> void:
 	_engine = _player_for("spaceEngineLow_001", true, -60.0)
 	_effect = AudioStreamPlayer.new()
 	add_child(_effect)
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -22.0
-	add_child(_music)
 	Fleet.ship_event.connect(_on_ship_event)
 	Fleet.signals.log_found.connect(func(system: String, count: int) -> void: hud.show_log(system, count))
 	Fleet.combat.shot_fired.connect(_on_shot)
@@ -119,9 +117,14 @@ func _player_for(sound: String, loop: bool, volume: float) -> AudioStreamPlayer:
 	return player
 
 
+## These sounds were set by ear at the usual effects volume, half way up the slider.
+func _loudness() -> float:
+	return AudioManager.sfx_volume_db + 6.0
+
+
 func play(sound: String, volume := -8.0) -> void:
 	_effect.stream = Art.sound(sound)
-	_effect.volume_db = volume
+	_effect.volume_db = volume + _loudness()
 	if _effect.stream != null:
 		_effect.play()
 
@@ -217,10 +220,19 @@ func _enter(next: String) -> void:
 	_choose_music()
 
 
+## Stays true a little after the last raider is gone, so the music does not flip back and forth.
+func _raider_near() -> bool:
+	for id: int in Fleet.combat.raiders:
+		var raider: Dictionary = Fleet.combat.raiders[id]
+		if str(raider.system) == str(ship().system) and (raider.pos as Vector3).distance_to(ship().pos) < 1300.0:
+			_danger_until = Time.get_ticks_msec() + 12000
+	return Time.get_ticks_msec() < _danger_until
+
+
 func _choose_music() -> void:
 	var wanted := ""
 	if place == "ship":
-		wanted = "Hover" if Fleet.in_space(ship()) else "Airy"
+		wanted = "Airy" if not Fleet.in_space(ship()) else ("Urgent" if _raider_near() else "Pulse")
 	elif place == "meridian":
 		wanted = "Sector"
 	elif place != "industria" and not place.is_empty():
@@ -228,15 +240,7 @@ func _choose_music() -> void:
 	if wanted == _music_name:
 		return
 	_music_name = wanted
-	_music.stop()
-	if wanted.is_empty():
-		return
-	var stream := Art.sound(wanted)
-	if stream is AudioStreamMP3:
-		stream.loop = true
-	_music.stream = stream
-	if stream != null:
-		_music.play()
+	AudioManager.set_scene_music(wanted)
 
 
 func _process(delta: float) -> void:
@@ -258,6 +262,10 @@ func _process(delta: float) -> void:
 		_draw_space(data)
 	_pilot(me, data, delta)
 	_sounds(data, delta)
+	_music_check -= delta
+	if _music_check <= 0.0:
+		_music_check = 1.0
+		_choose_music()
 	_step_bolts(delta)
 	if map.visible:
 		map.queue_redraw()
@@ -756,7 +764,7 @@ func _sounds(data: Dictionary, delta: float) -> void:
 		pitch = 0.75 + power * 0.7
 	elif place == "ship":
 		goal = -34.0
-	_engine.volume_db = move_toward(_engine.volume_db, goal, delta * 40.0)
+	_engine.volume_db = move_toward(_engine.volume_db, goal + _loudness(), delta * 40.0)
 	_engine.pitch_scale = lerpf(_engine.pitch_scale, pitch, 1.0 - exp(-3.0 * delta))
 	if _engine.stream != null and not _engine.playing and goal > -55.0:
 		_engine.play()
