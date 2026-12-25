@@ -53,6 +53,9 @@ var _net_age := 0.0
 var _debt := Vector3.ZERO
 var _yaw_debt := 0.0
 var _still := 0.0
+## Last place with ground or water below, to turn back to from beyond the edge of a world.
+var _solid := Vector3.INF
+var _over_ground := false
 var _rammed := {}
 
 
@@ -414,6 +417,12 @@ func _dive(delta: float) -> void:
 
 
 func _advance(_delta: float) -> void:
+	if _over_ground:
+		_solid = global_position
+	elif _solid.is_finite():
+		var back := _solid - global_position
+		planar = Vector3(back.x, 0.0, back.z).limit_length(1.0) * 9.0
+		vertical = clampf(back.y, -4.0, 4.0)
 	velocity = planar + Vector3.UP * vertical
 	var face := heading()
 	var side := face.cross(_tilt).normalized()
@@ -433,6 +442,7 @@ func _probe(above: float, below: float = 60.0) -> Dictionary:
 	var flat := Basis(Vector3.UP, yaw)
 	var space := get_world_3d().direct_space_state
 	var found: Array[Vector3] = []
+	_over_ground = false
 	for corner: Vector3 in [Vector3(-half.x, 0, -half.z), Vector3(half.x, 0, -half.z), Vector3(half.x, 0, half.z), Vector3(-half.x, 0, half.z)]:
 		# Follow the tilt, so that a corner on a slope still starts above the ground there.
 		var from := global_position + global_basis * corner
@@ -440,6 +450,7 @@ func _probe(above: float, below: float = 60.0) -> Dictionary:
 		# Off the grid, because rays exactly on terrain mesh edges can slip through.
 		from += Vector3(0.0041, 0.0, 0.0033)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (above + below), 1, [get_rid()]))
+		_over_ground = _over_ground or not hit.is_empty()
 		found.append(hit.position if not hit.is_empty() else Vector3(from.x, global_position.y - below, from.z))
 	var front := (found[0] + found[1]) * 0.5
 	var back := (found[2] + found[3]) * 0.5
