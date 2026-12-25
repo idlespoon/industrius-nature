@@ -9,7 +9,6 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Contracts = preload("res://game/quests/contracts.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
-const Races = preload("res://net/races.gd")
 
 ## This client's own state changed.
 signal changed
@@ -27,7 +26,6 @@ const MAX_CONTRACTS := 3
 const FUEL_PER_CELL := 25.0
 
 var active := false
-var races: Node
 var mine := {}
 var spots := {} # spot id -> Node3D, on every computer
 var states := {} # server: character id -> state
@@ -42,9 +40,6 @@ var _talking_to := "" # who the player is speaking with while an event is handle
 
 func _ready() -> void:
 	Crafting.install()
-	races = Races.new()
-	races.name = "Races"
-	add_child(races)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -53,8 +48,6 @@ func _reset() -> void:
 	states.clear()
 	_races.clear()
 	_pieces.clear()
-	if races != null:
-		races.reset()
 
 
 ## Tests turn the system on without a world.
@@ -92,7 +85,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "races": {}}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -508,6 +501,12 @@ func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> voi
 		event(player, "mine", def_id, qty, {"site": ""})
 
 
+func _on_race_finished(peer_id: int, course_id: String, medal: int, _seconds: float) -> void:
+	var player: Node = Fleet.player_of(peer_id)
+	if player != null:
+		event(player, "race", course_id, 1, {"medal": medal})
+
+
 func _crew(slot: int) -> Array:
 	return get_tree().get_nodes_in_group("player").filter(func(p: Node3D) -> bool: return Galaxy.ship_slot_at(p.global_position) == slot)
 
@@ -517,6 +516,8 @@ func _look_around() -> void:
 	if Fleet.combat != null and Fleet.combat.has_signal("raider_down") and not Fleet.combat.is_connected("raider_down", _on_raider_down):
 		Fleet.combat.connect("raider_down", _on_raider_down)
 		Fleet.combat.connect("rock_mined", _on_rock_mined)
+	if not Vehicles.race_finished.is_connected(_on_race_finished):
+		Vehicles.race_finished.connect(_on_race_finished)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var cid := str(player.character_id)
 		if cid.is_empty() or player.is_queued_for_deletion():
@@ -1365,9 +1366,9 @@ func waypoints(inventory: InventoryGrid) -> Array:
 				if inventory.count_def(str(do.target)) >= int(do.need):
 					_add_waypoint(out, str(do.to), str(do.title))
 			"race":
-				var course: Dictionary = Races.Courses.COURSES[str(do.target)]
-				if races.mine.is_empty() and Fleet.world != null:
-					out.append({"site": str(course.site), "at": Races.Courses.gate(Fleet.world, str(do.target), 0, Galaxy.SITES[course.site].at), "label": str(do.title)})
+				for course: Node3D in get_tree().get_nodes_in_group("race_course"):
+					if str(course.course_id) == str(do.target):
+						out.append({"site": Galaxy.site_at(course.global_position), "at": course.to_global(course.gates[0]), "label": str(do.title)})
 			"ride":
 				_add_vehicle(out, str(do.target), str(do.title))
 			"land":

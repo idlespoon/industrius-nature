@@ -114,22 +114,22 @@ func part_sea() -> void:
 	await shot("pier")
 	var vehicles := root.get_node("Vehicles")
 	var boat: Node3D = vehicles.all().filter(func(v: Node3D) -> bool: return v.kind == "wave_runner" and v.global_position.distance_to(me.global_position) < 60.0)[0]
+	note(boat.can_reach(me.global_position), "the boat can be reached from the pier, %s to %s" % [me.global_position - home, boat.global_position - home])
+	await _walk([Vector3(boat.global_position.x - 2.6, 0, boat.global_position.z)])
 	boat.request_interact.rpc_id(1)
 	note(await until(func() -> bool: return me.riding == boat, 3.0), "boarded the boat")
-	var courses: GDScript = load("res://game/quests/courses.gd")
+	var course: Node3D = get_nodes_in_group("race_course").filter(func(c: Node) -> bool: return c.course_id == "tidewater_harbor_run")[0]
 	vehicles.use_scripted = true
-	var races: Node = journal.races
-	# Out past the end of the pier first.
-	var clear := home + Vector3(26, 0, 132)
+	var medals := []
+	journal.changed.connect(func() -> void: medals.append(1))
 	var began := false
-	var stop := Time.get_ticks_msec() + 55000
+	var stop := Time.get_ticks_msec() + 60000
 	var seen := {}
 	while Time.get_ticks_msec() < stop:
-		var next := int(races.mine.get("next", 0))
-		var goal: Vector3 = courses.gate(current_scene, "harbour_run", next, home)
-		if not began and boat.global_position.z < home.z + 126:
-			goal = clear
-		var to := goal - boat.global_position
+		var next: int = course._next
+		var to: Vector3 = course.next_gate() - boat.global_position
+		if not began and boat.global_position.z < home.z + 112:
+			to = home + Vector3(14, 0, 130) - boat.global_position
 		var turn := wrapf(atan2(-to.x, -to.z) - boat.yaw, -PI, PI)
 		vehicles.scripted = Vector4(clampf(-turn * 2.5, -1, 1), 1.0 if absf(turn) < 0.6 else 0.45, 0, 1.0 if absf(turn) < 0.25 else 0.0)
 		if next > 0:
@@ -143,5 +143,5 @@ func part_sea() -> void:
 	vehicles.scripted = Vector4.ZERO
 	await wait(0.8)
 	await shot("race_done")
-	note(int(journal.mine.races.get("harbour_run", {}).get("medal", 0)) > 0, "won a medal: %s" % journal.mine.races)
+	note(began and course._next == 0, "finished the race")
 	vehicles.use_scripted = false

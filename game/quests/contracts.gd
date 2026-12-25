@@ -6,7 +6,8 @@ extends RefCounted
 const Crafting = preload("res://game/quests/crafting.gd")
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
-const Courses = preload("res://game/quests/courses.gd")
+const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road"}
+const MEDALS := ["", "Bronze", "Silver", "Gold"]
 
 const SLOT_SEC := 1800.0
 const BOARDS := {
@@ -113,12 +114,12 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			do = {"type": "bring", "target": "sealed_cargo", "need": 1, "to": finish, "title": "Deliver the cargo to %s" % to}
 			pay = 90.0 + 20.0 * Galaxy.distance_ly(str(Galaxy.SITES[site].system), str(Galaxy.SITES[to_site].system))
 		"race":
-			var ids := Courses.on_site(site)
-			var id := ids[rng.randi() % ids.size()]
+			var ids := RACES.keys()
+			var id := str(ids[rng.randi() % ids.size()])
 			var medal := 2 if level > 3 else 1
-			title = "Race: %s" % Courses.COURSES[id].title
-			summary = "The crowd wants a show. Finish %s with at least a %s medal, in under %s." % [Courses.COURSES[id].title, str(Courses.MEDALS[medal]).to_lower(), Courses.clock(Courses.COURSES[id].medals[3 - medal])]
-			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in %s" % [Courses.MEDALS[medal], Courses.COURSES[id].title]}
+			title = "Race: %s" % RACES[id]
+			summary = "The crowd wants a show. Finish the %s with a %s medal or better." % [RACES[id], str(MEDALS[medal]).to_lower()]
+			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
 			pay = 80.0 + 45.0 * medal
 		"raiders":
 			var need := rng.randi_range(2, 4)
