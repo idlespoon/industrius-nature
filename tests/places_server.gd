@@ -17,3 +17,22 @@ func _initialize() -> void:
 				continue
 			root.get_node("Fleet").move_player(players[0], Vector3(spot[0], spot[1], spot[2]), 0.0)
 			DirAccess.remove_absolute(order)
+
+
+var _last_frame := 0
+var _next_note := 0
+
+
+func _process(_delta: float) -> bool:
+	var now := Time.get_ticks_msec()
+	if now - _last_frame > 500 and _last_frame > 0:
+		var players := get_nodes_in_group("player")
+		print("at a server halt of ", now - _last_frame, " ms, ", players[0].global_position if not players.is_empty() else "nobody here", "  %.1f s" % (now * 0.001))
+	var net: MultiplayerPeer = root.multiplayer.multiplayer_peer
+	if net is ENetMultiplayerPeer and now > _next_note:
+		_next_note = now + 2000
+		for id in root.multiplayer.get_peers():
+			var line: ENetPacketPeer = net.get_peer(id)
+			print("at link: rtt %s loss %s unanswered %s last heard %s ago  %.1f s" % [line.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), line.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS), line.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE), line.get_statistic(ENetPacketPeer.PEER_LAST_ROUND_TRIP_TIME), now * 0.001])
+	_last_frame = now
+	return false

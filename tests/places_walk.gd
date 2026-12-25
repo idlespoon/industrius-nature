@@ -6,7 +6,32 @@ extends "res://tests/space_tour.gd"
 ## Routes a player will take, as x,z spots from the middle of the site.
 const ROUTES := {
 	"cinder": [["pads to the camp", 2.0, Vector2(-15, 12), [Vector2(-15, 0), Vector2(0, -8)]]],
+	"rustfall": [["pads to the square", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -16), Vector2(-4, -20), Vector2(-4, -36), Vector2(0, -40), Vector2(0, -70)]],
+		["up the ramp into the Dawn", 0.0, Vector2(0, -74), [Vector2(-0.4, -78), Vector2(-3.2, -98), Vector2(-9, -98.8), Vector2(-20, -97.4), Vector2(-31, -97)]],
+		["through the hold", 0.0, Vector2(-0.4, -78), [Vector2(-3, -97), Vector2(4, -105.5), Vector2(9, -103), Vector2(20, -103.6), Vector2(30.5, -104.8)]],
+		["west gate to the vault", 0.0, Vector2(-14, -29), [Vector2(-13, -42), Vector2(-30, -41), Vector2(-36, -29)]]],
+	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
+		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)]],
+		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
+		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]]],
+	"glowmire": [["up into the trees", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18)]],
+		["up to the relay", 0.0, Vector2(-56, -56), [Vector2(-62, -62), Vector2(-68, -67.5), Vector2(-79, -76.4)]],
+		["the boardwalk", 0.0, Vector2(18, -74), [Vector2(17.6, -80), Vector2(17, -86), Vector2(20, -94), Vector2(26, -100), Vector2(24, -108)]]],
 }
+
+
+func note(ok: bool, text: String) -> void:
+	super(ok, "%s  [%.1f s]" % [text, Time.get_ticks_msec() * 0.001])
+
+
+func _walk(goals: Array) -> bool:
+	for goal: Vector3 in goals:
+		if not await super([goal]):
+			return false
+		print("at ", (goal - base).snapped(Vector3.ONE * 0.1), " %.1f s" % (Time.get_ticks_msec() * 0.001))
+	return true
+
+
 var site := ""
 var base := Vector3.ZERO
 
@@ -29,10 +54,13 @@ func part_places() -> void:
 	var places: Node3D = current_scene.sites[site].get_node("Places")
 	await _go(_spot(0, 12))
 	await wait(2.0)
-	for route: Array in ROUTES.get(site, []):
+	var part := OS.get_environment("WALK_PART")
+	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
+		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
+			continue
 		note(await _go(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
-	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage")):
+	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage")) if part in ["", "doors"] else []:
 		var out_spot: Vector3 = places.to_global(door.to)
 		# The way to this door starts where its partner lets people out.
 		var near: Node3D = null
@@ -50,7 +78,7 @@ func part_places() -> void:
 		await wait(1.0)
 		note(absf(me.global_position.y - out_spot.y) < 1.5, "%s: stands on the other side" % door.name)
 		await shot("%s_%s" % [site, door.name])
-	for person in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("town_npc")):
+	for person in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("town_npc")) if part in ["", "people"] else []:
 		await _go(person.global_position + person.global_basis.z * -1.9 + Vector3(0, 0.3, 0))
 		await wait(0.5)
 		var way: Vector3 = person.global_position - me.global_position
@@ -77,3 +105,30 @@ func _walk_near(node: Node3D) -> bool:
 	var there := await until(close, 10.0)
 	Input.action_release("move_forward")
 	return there
+
+
+var _last_frame := 0
+var _gone_at := 0
+var _next_note := 0
+
+
+## Says where the game stood still for more than half a second.
+func _process(_delta: float) -> bool:
+	var now := Time.get_ticks_msec()
+	if me != null and now - _last_frame > 500 and _last_frame > 0:
+		print("at a halt of ", now - _last_frame, " ms near ", (me.global_position - base).snapped(Vector3.ONE * 0.1), "  %.1f s" % (now * 0.001))
+	if _gone_at == 0 and _last_frame > 0 and me != null and (root.multiplayer.multiplayer_peer == null or root.multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED):
+		_gone_at = now
+		print("at the moment the server went away: %.1f s" % (now * 0.001))
+	var net: MultiplayerPeer = root.multiplayer.multiplayer_peer
+	if net is ENetMultiplayerPeer and me != null and now > _next_note:
+		_next_note = now + 2000
+		var line: ENetPacketPeer = net.get_peer(1)
+		var spawner := root.find_children("*", "", true, false).filter(func(node: Node) -> bool: return "_quiet_sec" in node)
+		print("at link: rtt %s loss %s quiet %s  %.1f s" % [line.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) if line else -1.0, line.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) if line else -1.0, spawner[0]._quiet_sec if spawner else -9.0, now * 0.001])
+	_last_frame = now
+	return false
+
+
+func _finalize() -> void:
+	print("at the end: '%s'  %.1f s" % [root.get_node("Session").last_fail_reason, Time.get_ticks_msec() * 0.001])
