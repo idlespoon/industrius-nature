@@ -1,6 +1,9 @@
 extends Node3D
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
+const GearVisual = preload("res://scenes/player/gear_visual.gd")
+## Work clothes by slot: head, chest, arms, legs. Townspeople leave their helmets off.
+const SUITS := [",nomad,nomad,nomad", ",lifeline,,lifeline", ",voidwalker,voidwalker,", ",luminar,,nomad"]
 
 @export var prompt_text := "Talk"
 @export var max_range := 3.2
@@ -22,6 +25,7 @@ func _ready() -> void:
 	_anim = CharacterVisual.rebuild(self, model_id, skin_id, hair_id, "player")
 	if _anim:
 		CharacterVisual.play_locomotion(_anim, 0, "", false)
+	GearVisual.apply(self, SUITS[absi(npc_id.hash()) % SUITS.size()])
 	CharacterVisual.align_soles(self)
 	_ensure_nameplate()
 	prompt_text = "Talk to %s" % display_name

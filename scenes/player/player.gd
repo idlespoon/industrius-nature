@@ -821,22 +821,23 @@ func _seed_starter_items() -> void:
 	inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 3))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_axe", 1))
 	inventory.add_or_stack(Items.catalog().make_instance("primitive_pickaxe", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("basic_melee", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("basic_firearm", 1))
-	inventory.add_or_stack(Items.catalog().make_instance("ammo_ball", 18))
+	inventory.add_or_stack(Items.catalog().make_instance("arc_blade_azure", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("pulse_pistol", 1))
+	inventory.add_or_stack(Items.catalog().make_instance("energy_cell", 120))
+	_kit.wear_starter()
 	# Hotbar: 1 blade, 2 sidearm, 3 axe, 4 pickaxe. Start with blade equipped + mag loaded.
 	var by_def := {}
 	for uid in inventory.items.keys():
 		var item: ItemInstance = inventory.items[uid].item
 		by_def[item.def_id] = uid
 	hotbar = [
-		str(by_def.get("basic_melee", "")),
-		str(by_def.get("basic_firearm", "")),
+		str(by_def.get("arc_blade_azure", "")),
+		str(by_def.get("pulse_pistol", "")),
 		str(by_def.get("primitive_axe", "")),
 		str(by_def.get("primitive_pickaxe", "")),
 		"",
 	]
-	equipped_uid = str(by_def.get("basic_melee", hotbar[0]))
+	equipped_uid = hotbar[0]
 	_autoload_magazine()
 	call_deferred("_sync_loadout_to_owner")
 

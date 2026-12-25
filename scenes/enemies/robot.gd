@@ -2,6 +2,7 @@ extends "res://scenes/enemies/enemy.gd"
 
 ## A machine, alien or raider from the bestiary. Uses the same health, sync and status code as other enemies.
 
+const ALIEN_SKIN := preload("res://scenes/enemies/alien_skin.gdshader")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
@@ -79,6 +80,7 @@ func _build_model() -> void:
 	_visual.add_child(model)
 	_anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_hide_props(model)
+	_paint(model)
 	var box := _pose_box(model)
 	var factor := float(_def.height) * _size / maxf(box.size.y, 0.01)
 	model.scale = Vector3.ONE * factor
@@ -93,6 +95,29 @@ func _build_model() -> void:
 		glow.position.y = _hover + float(_def.height) * _size * 0.6
 		_visual.add_child(glow)
 	_play(["Idle", "Flying_Idle", "Fast_Flying"], true)
+
+
+## Creatures get a dark skin with lit eyes, and big walkers get their own livery.
+func _paint(model: Node) -> void:
+	var alien := str(_def.model).contains("/creatures/")
+	if not alien and not _def.has("paint"):
+		return
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var inst := node as MeshInstance3D
+		for i in inst.mesh.get_surface_count():
+			var base := inst.mesh.surface_get_material(i) as BaseMaterial3D
+			if base == null:
+				continue
+			if alien:
+				var skin := ShaderMaterial.new()
+				skin.shader = ALIEN_SKIN
+				skin.set_shader_parameter("atlas", base.albedo_texture)
+				skin.set_shader_parameter("glow", _def.color)
+				inst.set_surface_override_material(i, skin)
+			else:
+				var livery := base.duplicate() as BaseMaterial3D
+				livery.albedo_color = (_def.paint as Color) * 2.2
+				inst.set_surface_override_material(i, livery)
 
 
 ## The outfit packs carry every prop at once, so hide what this enemy should not hold.

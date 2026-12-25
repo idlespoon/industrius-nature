@@ -35,6 +35,9 @@ func _run() -> void:
 	_world.add_child(_player)
 	await _ticks(3)
 	_kit = _player.get_node("Kit")
+	# The free starting armor has its own check. These start from bare stats.
+	_kit.worn = {}
+	_kit._gear_changed()
 	await _test_classes()
 	await _test_guns()
 	await _test_blades()
@@ -42,6 +45,8 @@ func _run() -> void:
 	await _test_powers()
 	await _test_supplies()
 	_test_saving()
+	_test_growth()
+	_test_newcomer()
 	await _test_camp()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -346,3 +351,85 @@ func _check(condition: bool, message: String, quiet: bool = false) -> void:
 		return
 	printerr("FAIL ", message)
 	_failures += 1
+
+
+func _test_growth() -> void:
+	var Talents: GDScript = load("res://game/combat/talents.gd")
+	var Quality: GDScript = load("res://game/combat/quality.gd")
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_kit.worn = {}
+	_kit.mastery = {}
+	_kit.power_ranks = {}
+	_kit.bonus_points = 0
+	_player.skill_ranks = {}
+	_player.class_id = "trooper"
+	_player.level = 1
+	_player.xp = 0
+	_kit.refresh_totals()
+	_check(not _kit.spend_talent("t_steady"), "no talent without a point")
+	_kit.grant({"talent_points": 30})
+	_check(not _kit.spend_talent("t_overkill"), "a deep talent needs points in its tree first")
+	var plain: float = _kit._weapon_strength("gun")
+	for i in 9:
+		_kit.spend_talent("t_steady")
+	_check(int(_player.skill_ranks.t_steady) == 5, "a talent stops at its last rank")
+	_check(is_equal_approx(_kit._weapon_strength("gun") - plain, 0.2), "five ranks of Steady Hands add 20% gun damage")
+	_check(_kit.free_talent_points() == 25, "refused talents cost nothing")
+	var health: float = _player._health.max_health
+	_kit.spend_talent("t_tough")
+	_check(is_equal_approx(_player._health.max_health, health + 12.0), "Toughness adds health")
+	_check(not _kit.power_unlocked(3) and not _kit.use_power(3), "the ultimate is locked at first")
+	_kit.grant({"mastery": Talents.mastery_xp(3)})
+	_check(_kit.mastery_rank() == 3 and _kit.power_unlocked(3), "mastery 3 unlocks the ultimate")
+	var before := float(_kit.power(0).cool)
+	_check(_kit.train_power(0) and _kit.power(0).cool < before, "a trained power recharges sooner")
+	_kit.train_power(0)
+	_kit.train_power(0)
+	_check(not _kit.train_power(0), "power points run out")
+
+	var item: ItemInstance = Quality.make("pulse_rifle", 3, 5)
+	_check(Quality.of(item.traits) == 3 and item.traits.bonus.size() == 3, "a prototype has three bonuses")
+	_player.inventory.add_or_stack(item)
+	_check(not _kit.upgrade(item.uid) and not item.traits.has("up"), "an upgrade needs materials")
+	root.get_node("Economy").set_credits(_player.owner_peer_id, 1000)
+	var cost: Dictionary = Quality.upgrade_cost(item)
+	_kit.grant({"items": cost})
+	var strength: float = Quality.strength(item.traits)
+	_check(_kit.upgrade(item.uid) and Quality.strength(_player.inventory.get_item(item.uid).traits) > strength, "an upgrade makes the item stronger")
+	_check(_player.inventory.count_def("circuit_board") == 0 and root.get_node("Economy").credits_of(_player.owner_peer_id) < 1000, "an upgrade uses the materials and credits")
+	_player.equipped_uid = item.uid
+	_check(not _kit.salvage(item.uid), "the weapon in hand cannot be taken apart")
+	_player.equipped_uid = ""
+	_check(_kit.salvage(item.uid) and _player.inventory.get_item(item.uid) == null and _player.inventory.count_def("scrap_metal") > 0, "taking an item apart gives materials")
+
+	var credits: int = root.get_node("Economy").credits_of(_player.owner_peer_id)
+	_kit.grant({"xp": 60, "credits": 50, "items": {"energy_cell": 450}, "gear": [{"id": "armor_aegis_chest", "quality": 2}]})
+	_check(_player.xp == 60 and root.get_node("Economy").credits_of(_player.owner_peer_id) == credits + 50, "a reward gives experience and credits")
+	_check(_player.inventory.count_def("energy_cell") == 450, "a large reward splits into stacks")
+	_check(_player.inventory.count_def("armor_aegis_chest") == 1, "a reward gives gear")
+	_player.held_by = "ship"
+	_kit.cooldowns = [0.0, 0.0, 0.0, 0.0]
+	_kit.flux = _kit.max_flux
+	_check(not _kit.use_power(0), "no powers while flying a ship")
+	_player.held_by = ""
+
+
+func _test_newcomer() -> void:
+	var fresh: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	fresh.owner_peer_id = 6
+	_world.add_child(fresh)
+	var kit: Node = fresh.get_node("Kit")
+	if kit.worn.is_empty():
+		fresh.inventory.from_dict({"width": 8, "height": 10, "items": []})
+		fresh._seed_starter_items()
+	_check(kit.worn.size() == 3 and str(fresh.gear_look).contains("nomad"), "a new character starts in light armor")
+	_check(fresh.inventory.get_item(fresh.equipped_uid).def_id == "arc_blade_azure", "a new character holds an energy blade")
+	_check(fresh.inventory.get_item(fresh.hotbar[1]).def_id == "pulse_pistol" and fresh.inventory.count_def("energy_cell") > 0, "a new character has a loaded sidearm ready")
+	fresh.class_id = "vanguard"
+	kit.class_changed()
+	_check(str(kit.worn.chest.def_id) == "armor_bastion_chest" and fresh.inventory.count_def("armor_nomad_chest") == 0, "the first class replaces the free armor")
+	fresh.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	fresh.class_id = "trooper"
+	kit.class_changed()
+	_check(str(kit.worn.chest.def_id) == "armor_aegis_chest" and fresh.inventory.count_def("armor_bastion_chest") == 1, "a later class puts the old armor in the bag")
+	fresh.queue_free()

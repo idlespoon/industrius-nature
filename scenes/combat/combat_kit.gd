@@ -211,6 +211,9 @@ func heal(amount: float) -> void:
 # --- Every tick ----------------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	var link := multiplayer.multiplayer_peer
+	if link == null or link.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		return
 	if not multiplayer.is_server():
 		return
 	var living: bool = player.is_alive()
@@ -337,7 +340,7 @@ func _from_owner() -> bool:
 func set_trigger(down: bool, aim: Vector3) -> void:
 	if not _from_owner():
 		return
-	_trigger = down
+	_trigger = down and str(player.held_by).is_empty()
 	_trigger_age = 0.0
 	_aim = aim
 	if down:
@@ -808,7 +811,7 @@ func use_power(index: int) -> bool:
 	if not power_unlocked(index):
 		_tell("Reach mastery %d with this class to unlock %s" % [Talents.ULTIMATE_AT, power.name])
 		return false
-	if power.is_empty() or not player.is_alive() or player.harvest_left > 0.0 or cooldowns[index] > 0.0:
+	if power.is_empty() or not player.is_alive() or player.harvest_left > 0.0 or cooldowns[index] > 0.0 or not str(player.held_by).is_empty():
 		return false
 	if flux < float(power.cost):
 		_tell("Not enough flux")
@@ -1146,6 +1149,13 @@ func class_changed() -> void:
 	_push_state(true)
 
 
+## What a new character wakes up in. The first class they choose replaces it.
+func wear_starter() -> void:
+	for slot: String in ["chest", "arms", "legs"]:
+		worn[slot] = _new_piece(Arsenal.armor_id("nomad", slot))
+	refresh_totals()
+
+
 ## For trying a class from scratch on a test server: empties the bag and armor first.
 @rpc("any_peer", "reliable", "call_remote")
 func request_dev_class(id: String) -> void:
@@ -1171,17 +1181,23 @@ func _grant_loadout(id: String) -> void:
 		while amount > 0:
 			var made: ItemInstance = Items.catalog().make_instance(item_id, mini(stack, amount))
 			amount -= stack
-			if player.inventory.add_or_stack(made) != null:
+			var rest: ItemInstance = player.inventory.add_or_stack(made)
+			if rest != null:
+				_drop(rest)
 				left_out += 1
 			elif Arsenal.WEAPONS.has(item_id):
 				weapons.append(made.uid)
 	for slot: String in Arsenal.SLOTS:
 		var piece := Arsenal.armor_id(str(def.armor), slot)
 		var spare: Variant = worn.get(slot)
-		if spare == null or player.inventory.add_or_stack(ItemInstance.from_dict(spare)) == null:
-			worn[slot] = _new_piece(piece)
-		elif player.inventory.add_or_stack(Items.catalog().make_instance(piece, 1)) != null:
-			left_out += 1
+		if granted.size() == 1 and spare != null and Arsenal.armor_info(str(spare.def_id)).get("set", "") == "nomad" and (spare.get("traits", {}) as Dictionary).is_empty():
+			spare = null
+		if spare != null:
+			var rest: ItemInstance = player.inventory.add_or_stack(ItemInstance.from_dict(spare))
+			if rest != null:
+				_drop(rest)
+				left_out += 1
+		worn[slot] = _new_piece(piece)
 	# New weapons take the first hotbar slots. Whatever was there moves along.
 	var bar: Array[String] = []
 	for uid in weapons:
@@ -1197,7 +1213,14 @@ func _grant_loadout(id: String) -> void:
 		player.magazine = 0
 		player._autoload_magazine()
 	if left_out > 0:
-		_tell("Your bag is full, so part of the kit was left behind")
+		_tell("Your bag is full. The rest is on the ground")
+
+
+## Puts an item on the ground beside the player.
+func _drop(item: ItemInstance) -> void:
+	var spawner := get_tree().get_first_node_in_group("world_item_spawner")
+	if spawner and spawner.has_method("spawn_instance"):
+		spawner.spawn_instance(item, player.global_position + Vector3(randf_range(-0.8, 0.8), 0.1, randf_range(-0.8, 0.8)))
 
 
 # --- Growth --------------------------------------------------------------------------------------
@@ -1346,9 +1369,7 @@ func grant(reward: Dictionary) -> void:
 		var rest: ItemInstance = player.inventory.add_or_stack(item)
 		if rest != null:
 			dropped += 1
-			var spawner := get_tree().get_first_node_in_group("world_item_spawner")
-			if spawner and spawner.has_method("spawn_instance"):
-				spawner.spawn_instance(rest, player.global_position + Vector3(randf_range(-0.8, 0.8), 0.1, randf_range(-0.8, 0.8)))
+			_drop(rest)
 	if int(reward.get("credits", 0)) > 0:
 		Economy.set_credits(player.owner_peer_id, Economy.credits_of(player.owner_peer_id) + int(reward.credits))
 		player._push_credits()

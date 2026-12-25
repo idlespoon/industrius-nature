@@ -73,7 +73,15 @@ func _ready() -> void:
 	collision_mask = 1
 
 
+## False once the connection has closed, when asking who the server is only logs errors.
+func _online() -> bool:
+	var peer := multiplayer.multiplayer_peer
+	return peer != null and peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED
+
+
 func _physics_process(delta: float) -> void:
+	if not _online():
+		return
 	if multiplayer.is_server() and health.alive:
 		_attack_cd = maxf(0.0, _attack_cd - delta)
 		_run_status(delta)
@@ -97,6 +105,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _online():
+		return
 	if not _net_ready or multiplayer.is_server() or state == "dead":
 		return
 	_net_t = minf(1.0, _net_t + delta / SYNC_INTERVAL)

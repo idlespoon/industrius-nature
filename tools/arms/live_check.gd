@@ -75,6 +75,8 @@ func track(sec: float, walk: String = "", keep: float = 9.0) -> void:
 
 
 func tap(action: String) -> void:
+	# Timers resume after input was read this frame, so wait for the next one.
+	await get_tree().process_frame
 	Input.action_press(action)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -117,6 +119,36 @@ func _do_fight() -> void:
 			await track(0.5)
 		await track(0.4)
 		await shot(id + "_after")
+
+
+func _do_fight2() -> void:
+	for id: String in ["survivor", "medic"]:
+		await pick(id)
+		await track(2.3, "move_forward", 6.0)
+		for i in 4:
+			await wait(0.3)
+			tap("power_%d" % (i + 1))
+			await track(0.25)
+			await shot("%s_power%d" % [id, i + 1])
+			await track(0.6)
+
+
+## A brand new character, exactly as the player first sees it.
+func _do_new() -> void:
+	await shot("start")
+	p.get_node("LoadoutPanel").open("class")
+	await wait(0.4)
+	await shot("class")
+	p.get_node("LoadoutPanel").open("talents")
+	await wait(0.4)
+	await shot("talents")
+	p.get_node("LoadoutPanel").open("armor")
+	await wait(0.4)
+	await shot("gear")
+	p.get_node("LoadoutPanel").close_panel()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await wait(9.0)
+	await shot("later")
 
 
 func _do_wait() -> void:

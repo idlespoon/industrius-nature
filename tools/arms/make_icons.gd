@@ -123,10 +123,11 @@ func _show_armor(info: Dictionary) -> void:
 		look.append(str(info.set) if slot == info.slot else "")
 	Gear.apply(host, ",".join(look))
 	var skeleton: Skeleton3D = host.find_child("Skeleton3D", true, false)
+	await create_timer(0.15).timeout
 	for player in host.find_children("*", "AnimationPlayer", true, false):
 		player.active = false
 	await process_frame
-	skeleton.reset_bone_poses()
+	await process_frame
 	for node in host.find_children("*", "VisualInstance3D", true, false):
 		var path := str(skeleton.get_path_to(node))
 		var keep: bool = path.contains("GearHelmet") if info.slot == "head" else path.begins_with("Gear_" + str(info.slot)) or (info.slot == "chest" and path.begins_with("Gear_upperarm"))
@@ -141,8 +142,9 @@ func _show_armor(info: Dictionary) -> void:
 			box = AABB(at.call("spine_01"), Vector3.ZERO).expand(at.call("neck_01")).grow(0.06)
 			box = box.expand(at.call("upperarm_l") + Vector3(signf(at.call("upperarm_l").x) * 0.17, 0, 0)).expand(at.call("upperarm_r") + Vector3(signf(at.call("upperarm_r").x) * 0.17, 0, 0))
 		"arms":
-			box = AABB(at.call("lowerarm_l"), Vector3.ZERO).expand(at.call("hand_l") + (at.call("hand_l") - at.call("lowerarm_l")).normalized() * 0.19).grow(0.06)
+			box = AABB(at.call("lowerarm_l"), Vector3.ZERO).expand(at.call("hand_l") + (at.call("hand_l") - at.call("lowerarm_l")).normalized() * 0.16).grow(0.05)
 		"legs":
 			box = AABB(at.call("thigh_l"), Vector3.ZERO).expand(at.call("foot_r")).grow(0.1)
 			box.position.y += 0.02
-	_frame(box, Basis.from_euler(Vector3(deg_to_rad(-6), deg_to_rad(24 if info.slot != "arms" else 0), 0)))
+
+	_frame(box, Basis.from_euler(Vector3(deg_to_rad(-6), deg_to_rad(204 if info.slot != "arms" else 180), 0)))

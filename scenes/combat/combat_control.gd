@@ -65,6 +65,8 @@ func _connected() -> bool:
 func in_world() -> bool:
 	if (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not player.ui_capture_active) or not player.is_alive() or panel.visible:
 		return false
+	if not str(player.held_by).is_empty() or Fleet.blocks_input():
+		return false
 	if player._ui != null and bool(player._ui.is_blocking()):
 		return false
 	for other: Node in [player._chat, player._menu]:
