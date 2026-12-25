@@ -14,6 +14,7 @@ const ROUTES := {
 		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)]],
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]]],
+	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
 	"glowmire": [["up into the trees", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18)]],
 		["up to the relay", 0.0, Vector2(-56, -56), [Vector2(-62, -62), Vector2(-68, -67.5), Vector2(-79, -76.4)]],
 		["the boardwalk", 0.0, Vector2(18, -74), [Vector2(17.6, -80), Vector2(17, -86), Vector2(20, -94), Vector2(26, -100), Vector2(24, -108)]]],
