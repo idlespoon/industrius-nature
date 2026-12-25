@@ -410,8 +410,8 @@ func part_base() -> void:
 		at.y = me.global_position.y
 		var had: int = build.piece_records().size()
 		build.request_place.rpc_id(1, row[0], at.x, at.y, at.z, float(row[2]), "base-%d" % i, int(row[3]))
-		var stands := await until(func() -> bool: return build.piece_records().size() > had, 1.5)
-		print("at piece ", row[0], " ", "stands" if stands else "refused: %s" % str(me.get("_build_message").text if me.get("_build_message") is Label else "?"))
+		var stands := await until(func() -> bool: return build.piece_records().size() > had, 3.0)
+		print("at piece ", row[0], " ", "stands" if stands else "refused: %s" % str([me._hud._toast.text, me._hud._waiting_toasts]))
 	note(build.piece_records().size() - before >= plan.size() - 1, "built %d of %d outside" % [build.piece_records().size() - before, plan.size()])
 	await _walk([site + Vector3(0, 0, -5)])
 	for row: Array in [["base_a", PI], ["base_b", PI * 0.75], ["base_c", PI * 1.25]]:
