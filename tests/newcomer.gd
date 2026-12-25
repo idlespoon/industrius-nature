@@ -163,6 +163,7 @@ func _join(who: String) -> void:
 		await shot("stuck")
 		return
 	await wait(2.5)
+	await pick_class()
 	view = current_scene.get_node_or_null("SpaceView")
 	frames.clear()
 
@@ -221,6 +222,8 @@ func part_furnish() -> void:
 	await press("build")
 	await wait(0.6)
 	note(me._build.active, "B opens build mode")
+	look(1.1, -0.5) # Beside the walkway, so the way to the cockpit stays open.
+	await wait(0.3)
 	await shot("build")
 	var before := pieces_aboard()
 	var tried := PackedStringArray()
@@ -229,7 +232,7 @@ func part_furnish() -> void:
 		if await until(func() -> bool: return pieces_aboard() > before, 1.5):
 			break
 		tried.append(str(me._build.last_error))
-		look(0.35 * (step + 1), -0.5)
+		look(1.1 + 0.35 * (step + 1), -0.5)
 		await wait(0.3)
 	note(pieces_aboard() > before, "a click places furniture, %d aboard, refused: %s, scrap left %d" % [pieces_aboard(), tried, me.inventory.count_def("scrap_metal")])
 	await shot("furnished")
@@ -633,3 +636,35 @@ func part_station() -> void:
 			await shot("blocked")
 	await shot("dead_station")
 	say("journal %s" % [journal().mine.get("active", {}).get("dead_station")])
+
+
+## The class picker opens by itself for a new character. Takes the first class with its own button.
+func pick_class() -> void:
+	if not me._kit.granted.is_empty():
+		return
+	var button: Button = null
+	for i in 20:
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and each.text.begins_with("Play as"):
+				button = each
+		if button != null:
+			break
+		await wait(0.3)
+	note(button != null, "the class picker opens by itself")
+	if button == null:
+		return
+	await shot("class")
+	button.pressed.emit()
+	note(await until(func() -> bool: return not me._kit.granted.is_empty(), 12.0), "took a class")
+	await wait(0.5)
+	var tools := 0
+	for uid: String in me.hotbar:
+		var item: ItemInstance = me.inventory.get_item(uid)
+		if item != null and item.def_id in ["primitive_axe", "primitive_pickaxe"]:
+			tools += 1
+	note(tools == 2, "axe and pickaxe are still on the hotbar")
+	await press("ui_cancel")
+	await wait(0.4)
+	if me._menu.open:
+		await press("ui_cancel")
+		await wait(0.3)
