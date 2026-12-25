@@ -12,7 +12,7 @@ client() { # name parts tag
 	TOUR_OUT="$R/$O/$3" TOUR="$2" timeout 85 "$G" --path . --resolution 960x540 -s tests/space_tour.gd -- --client --world galaxy --address 127.0.0.1 --port "$PORT" --character "$1" --dev-token "dev-$1" --window-x 40 --window-y 40 --result "$R/$O/$3.txt" > "$O/$3.log" 2>&1
 }
 PORT=$1; server "$1" 1
-client alpha host a1 & A=$!; client bravo guest b1 & B=$!; wait $A $B
+client alpha host a1 & A=$!; sleep 3; client bravo guest b1 & B=$!; wait $A $B
 # Stop the first server the hard way once its autosave is done.
 kill $S 2>/dev/null; wait $S 2>/dev/null
 server "$1" 2; client alpha again a2
