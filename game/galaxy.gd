@@ -11,7 +11,7 @@ const HOME_SITE := "industria"
 
 const SHIP_ALTITUDE := 2000.0
 const SHIP_SPACING := 200.0
-const SHIP_SLOTS := 24
+const SHIP_SLOTS := 96
 ## Everything a player may stand on lies inside this box.
 const PLAY_BOUNDS := AABB(Vector3(-400, -60, -600), Vector3(9000, 2400, 1200))
 
