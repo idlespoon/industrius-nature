@@ -572,7 +572,7 @@ func _look_around() -> void:
 		var ship: Dictionary = Fleet.ship_at(at)
 		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
 		if not site.is_empty() and site != str(_was_at.get(cid, "")) and anomalies.here.get(site, {}).has("at") and not bool(anomalies.here[site].done):
-			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it.")
+			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
 		_was_at[cid] = site
 		if not system.is_empty() and not state.systems.has(system):
 			state.systems.append(system)
@@ -1278,7 +1278,7 @@ func scan(player: Node3D) -> Array:
 		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
 	var loose: Dictionary = anomalies.here.get(site, {})
 	if loose.has("at") and not bool(loose.done):
-		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly"})
+		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly, level %d" % int(anomalies.SITES[site].level)})
 	if not site.is_empty():
 		var far := true
 		for old: Array in state.scans:

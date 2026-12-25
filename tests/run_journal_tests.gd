@@ -40,6 +40,7 @@ func _run() -> void:
 	_test_crafting()
 	_test_way_to_the_core()
 	_test_gear()
+	_test_anomaly_waits()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -617,3 +618,20 @@ func _test_camps() -> void:
 			enemy.queue_free()
 		camp._alive.clear()
 	_check(fallen_through.is_empty(), "ground under every enemy: %s" % ", ".join(fallen_through))
+
+
+## The quarter hour ends while somebody stands in the ring.
+func _test_anomaly_waits() -> void:
+	var anomalies: Node = _journal.anomalies
+	anomalies.now_override = 9000000.0
+	anomalies.step(0.1)
+	var spot: Dictionary = anomalies.here.cinder
+	_check(spot.has("at"), "an anomaly for the waiting test")
+	_player.global_position = spot.at
+	anomalies.now_override += anomalies.SLOT_SEC
+	anomalies.step(0.1)
+	_check(anomalies.here.cinder.at == spot.at, "it stays while somebody works on it")
+	_player.global_position = spot.at + Vector3(400, 0, 0)
+	anomalies.step(0.1)
+	_check(int(anomalies.here.cinder.slot) == anomalies.slot_of("cinder"), "and moves on when they leave")
+	anomalies.now_override = -1.0
