@@ -253,12 +253,13 @@ func _glow(at: Vector3, size: Vector3, color: Color) -> void:
 		add_child(drawn)
 
 
+## Boats lie close enough to board from the pier, with their noses turned away from it.
 func _build_pads() -> void:
 	for spec: Array in [
 		["RoverPad", "scout_rover", Vector3(32, 4, 8), PI * 0.5], ["HaulerPad", "hauler", Vector3(43, 4, 17), PI * 0.5],
 		["BikePad", "hover_bike", Vector3(12, 1.8, 52), 0.0], ["JetPad", "hover_jet", Vector3(-34, 4, -3), 0.0],
-		["ShuttlePad", "shuttle", Vector3(-46, 4, 14), 0.0], ["RunnerPad", "wave_runner", Vector3(8, 0, 90), PI],
-		["DiverPad", "deep_diver", Vector3(-9, 0, 92), PI], ["CutterPad", "cutter", Vector3(16, 0, 122), PI],
+		["ShuttlePad", "shuttle", Vector3(-46, 4, 14), 0.0], ["RunnerPad", "wave_runner", Vector3(5.6, 0, 90), PI + 0.3],
+		["DiverPad", "deep_diver", Vector3(-6.4, 0, 92), PI - 0.3], ["CutterPad", "cutter", Vector3(0, 0, 117.2), PI * 0.5],
 	]:
 		var pad := Pad.new()
 		pad.name = spec[0]

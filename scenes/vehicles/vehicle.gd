@@ -532,7 +532,9 @@ func receive_state(sequence: int, at: Vector3, turn: Quaternion, server_yaw: flo
 		if past.is_empty():
 			return
 		var gap: Vector3 = at - past[0]
-		if gap.length() > SNAP_M:
+		# After a short stall on this computer the server is ahead by the distance flown meanwhile. At speed that
+		# is far, so catch up smoothly instead of jumping.
+		if gap.length() > maxf(SNAP_M, velocity.length() * 0.6):
 			global_position += gap
 			_debt = Vector3.ZERO
 			planar = Vector3(motion.x, 0.0, motion.z)

@@ -11,6 +11,8 @@ const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
+const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
+const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
 const Movement = preload("res://net/movement.gd")
 const HOST := "Vehicles"
 const SEND_EVERY := 2
@@ -34,6 +36,9 @@ var scripted := Vector4.ZERO
 var use_scripted := false
 ## Race records: course id -> {character id: {time, medal, name}}. Saved with the world.
 var records := {}
+## Vehicles people bought: character id -> [kind, ...]. Saved with the world. Free kinds are not listed.
+var owned := {}
+var _panel: CanvasLayer
 
 
 func _ready() -> void:
@@ -86,6 +91,7 @@ func _enter(scene: Node) -> void:
 	_host = Node3D.new()
 	_host.name = HOST
 	scene.add_child(_host)
+	_add_terminals()
 	if _serving():
 		_scan = 0.0
 	elif multiplayer.multiplayer_peer != null:
@@ -101,11 +107,12 @@ func _stock_pads() -> void:
 		if pad.is_inside_tree():
 			_stock("pad:" + str(_scene.get_path_to(pad)), str(pad.get_meta("kind", "scout_rover")), pad.global_position, pad.global_rotation.y)
 	for blob: Dictionary in _saved:
-		if str(blob.get("pad", "")).is_empty():
-			var left := spawn_vehicle(str(blob.get("kind", "")), _blob_position(blob), float(blob.get("yaw", 0.0)))
+		var mark := str(blob.get("pad", ""))
+		if mark.is_empty() or mark.begins_with("call:"):
+			var left := spawn_vehicle(str(blob.get("kind", "")), _blob_position(blob), float(blob.get("yaw", 0.0)), mark)
 			if left:
 				left.hull = clampf(float(blob.get("hull", left.hull)), 1.0, float(left.def.hull))
-	_saved = _saved.filter(func(blob: Dictionary) -> bool: return not str(blob.get("pad", "")).is_empty())
+	_saved = _saved.filter(func(blob: Dictionary) -> bool: return not str(blob.get("pad", "")).is_empty() and not str(blob.pad).begins_with("call:"))
 
 
 func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
@@ -154,7 +161,8 @@ func remove_vehicle(vehicle: Node3D) -> bool:
 		return false
 	for peer: int in _listeners:
 		drop_vehicle.rpc_id(peer, vehicle.vehicle_id)
-	vehicle.name = "gone_%d" % vehicle.vehicle_id
+	# Out of the world at once, so that a replacement does not land on top of it.
+	vehicle.get_parent().remove_child(vehicle)
 	vehicle.queue_free()
 	return true
 
@@ -339,7 +347,9 @@ func server_leave(peer_id: int, forced: bool = false) -> String:
 		return ""
 	var spot: Vector3 = vehicle.exit_point()
 	if not spot.is_finite():
-		if not forced:
+		# Resting on a slope or between rocks: step out on top rather than being stuck inside. Never under water.
+		var resting: bool = str(vehicle.def.domain) != Catalog.WATER and vehicle.grounded and vehicle.velocity.length() < 1.5
+		if not forced and not resting:
 			return "Land first." if str(vehicle.def.domain) == Catalog.SKY else "There is no room to get out here."
 		spot = vehicle.global_position + Vector3.UP * (float((vehicle.def.body as Vector3).y) + 0.6)
 	if not forced and vehicle.velocity.length() > 9.0:
@@ -501,3 +511,126 @@ func turn_camera(by: float) -> void:
 	if _camera_was.is_empty() or not is_instance_valid(_camera_was.player):
 		return
 	(_camera_was.player.get_node("CameraRig") as Node3D).rotate_y(by)
+
+
+# --- terminals ---------------------------------------------------------------------------------
+
+func _add_terminals() -> void:
+	for spec: Dictionary in Layout.terminals_for(str(_scene.scene_file_path)):
+		var terminal := Terminal.new()
+		terminal.setup(spec)
+		_host.add_child(terminal)
+
+
+func terminal(key: String) -> Node3D:
+	return _host.get_node_or_null("terminal_" + key) if is_instance_valid(_host) else null
+
+
+func owns(character_id: String, kind: String) -> bool:
+	return int(Catalog.def(kind).get("price", 0)) <= 0 or (owned.get(character_id, []) as Array).has(kind)
+
+
+## Server only. Shows a player what a terminal offers.
+func open_terminal(key: String, peer_id: int) -> void:
+	var player := player_of(peer_id)
+	if player == null:
+		return
+	var mine: Array = owned.get(str(player.get("character_id")), [])
+	_to(peer_id, "show_terminal", [key, mine, Economy.credits_of(peer_id)])
+
+
+@rpc("authority", "reliable", "call_remote")
+func show_terminal(key: String, mine: Array, credits: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not is_instance_valid(_panel):
+		_panel = Panel_.new()
+		add_child(_panel)
+	_panel.open(terminal(key), mine, credits)
+
+
+@rpc("authority", "reliable", "call_remote")
+func terminal_reply(ok: bool, text: String, mine: Array, credits: int) -> void:
+	if is_instance_valid(_panel):
+		_panel.reply(ok, text, mine, credits)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_vehicle(key: String, kind: String) -> void:
+	if not _serving():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	var result := server_call_vehicle(key, kind, peer_id)
+	var player := player_of(peer_id)
+	if player == null:
+		return
+	_to(peer_id, "terminal_reply", [result.ok, result.text, owned.get(str(player.get("character_id")), []), Economy.credits_of(peer_id)])
+
+
+## Buys the vehicle if needed and puts it in the bay. Everyone has one called vehicle; a new call replaces it.
+func server_call_vehicle(key: String, kind: String, peer_id: int) -> Dictionary:
+	var from := terminal(key)
+	var player := player_of(peer_id)
+	if from == null or player == null or not from.can_reach(player.global_position) or not str(player.get("held_by")).is_empty():
+		return {"ok": false, "text": "Step up to the terminal."}
+	var def := Catalog.def(kind)
+	if def.is_empty() or not (from.domains as Array).has(str(def.domain)):
+		return {"ok": false, "text": "This terminal does not handle that."}
+	var who := str(player.get("character_id"))
+	var mark := "call:" + who
+	var bay: Vector3 = from.bay
+	if str(def.domain) == Catalog.WATER:
+		bay.x += (def.body as Vector3).x * 0.5
+	for vehicle: Node3D in all():
+		if vehicle.is_queued_for_deletion():
+			continue
+		if vehicle.pad_key == mark and vehicle.occupied():
+			return {"ok": false, "text": "Someone is driving your last vehicle."}
+		var gap := Vector2(vehicle.global_position.x - bay.x, vehicle.global_position.z - bay.z).length()
+		if vehicle.pad_key != mark and gap < 0.5 * (float(vehicle.def.length) + float(def.length)):
+			if vehicle.occupied() or not str(vehicle.pad_key).begins_with("call:"):
+				return {"ok": false, "text": "Something is in the way. Clear the bay first."}
+			remove_vehicle(vehicle)
+	var text := "%s is ready in the bay." % def.label
+	if not owns(who, kind):
+		var price := int(def.price)
+		if not Economy.can_afford(peer_id, price):
+			return {"ok": false, "text": "You need %d more credits." % (price - Economy.credits_of(peer_id))}
+		Economy.add_credits(peer_id, -price)
+		player._push_credits()
+		var mine: Array = owned.get_or_add(who, [])
+		mine.append(kind)
+		text = "%s is yours. It is ready in the bay." % def.label
+	var why := swap_pad_vehicle(mark, kind, bay, float(from.bay_yaw))
+	if not why.is_empty() and _drop_oldest_call():
+		why = swap_pad_vehicle(mark, kind, bay, float(from.bay_yaw))
+	if Persist:
+		Persist.mark_peer_dirty(peer_id)
+		Persist.mark_world_dirty()
+	return {"ok": why.is_empty(), "text": text if why.is_empty() else why}
+
+
+## Makes room for one more by taking away an empty vehicle that someone called earlier.
+func _drop_oldest_call() -> bool:
+	for vehicle: Node3D in all():
+		if str(vehicle.pad_key).begins_with("call:") and not vehicle.is_queued_for_deletion() and remove_vehicle(vehicle):
+			return true
+	return false
+
+
+func _to(peer_id: int, method: String, args: Array) -> void:
+	if multiplayer.get_peers().has(peer_id):
+		callv("rpc_id", [peer_id, method] + args)
+	elif peer_id == multiplayer.get_unique_id():
+		callv(method, args)
+
+
+func blocks_input() -> bool:
+	return is_instance_valid(_panel) and _panel.visible
+
+
+func handle_cancel() -> bool:
+	if not blocks_input():
+		return false
+	_panel.close()
+	return true

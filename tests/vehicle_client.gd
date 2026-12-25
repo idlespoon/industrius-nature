@@ -54,11 +54,13 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var from := craft.global_position
 	var shots := OS.get_environment("VEHICLE_SHOTS")
-	var shot := 0
+	# Saving a picture stalls this computer's copy, which then gets corrected. Measure steps without pictures.
+	var shot := 4 if OS.get_environment("VEHICLE_SMOOTH") == "1" else 0
 	var worst_step := 0.0
 	var worst_ride := 0.0
 	var top := 0.0
 	var last := craft.global_position
+	var last_tick := Engine.get_physics_frames()
 	var began := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - began < 7000:
 		var t := float(Time.get_ticks_msec() - began) / 1000.0
@@ -70,9 +72,14 @@ func _run() -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(shots.path_join("%s_ride%d.png" % [kind + OS.get_environment("VEHICLE_TAG"), shot]))
 		await physics_frame
+		# Taking a picture can let several steps pass between two looks.
+		var steps := maxi(1, Engine.get_physics_frames() - last_tick)
+		last_tick = Engine.get_physics_frames()
 		var motion := craft.global_position - last
+		if motion.length() - craft.velocity.length() * steps / 60.0 > 1.5:
+			print("JUMP at %.2f s: %.1f m in %d steps, %d ms, speed %.0f" % [t, motion.length(), steps, Time.get_ticks_msec() - began - int(t * 1000.0), craft.velocity.length()])
 		last = craft.global_position
-		worst_step = maxf(worst_step, motion.length() - craft.velocity.length() / 60.0)
+		worst_step = maxf(worst_step, motion.length() - craft.velocity.length() * steps / 60.0)
 		worst_ride = maxf(worst_ride, me.global_position.distance_to(craft.seat_transform(craft.seat_of(me.owner_peer_id)).origin))
 		top = maxf(top, craft.velocity.length())
 	out["moved"] = from.distance_to(craft.global_position)

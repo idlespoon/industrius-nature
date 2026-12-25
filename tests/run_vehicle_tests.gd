@@ -33,10 +33,14 @@ func _run() -> void:
 	_player.owner_peer_id = PEER
 	_player.character_id = "vehicle_tester"
 	_world.get_node("Players").add_child(_player)
-	var wanted := OS.get_cmdline_user_args()
+	var wanted := _parts()
 	for vehicle: Node3D in _vehicles.all():
 		if wanted.is_empty() or wanted.has(vehicle.kind):
 			await _try(vehicle)
+	if wanted.has("bought"):
+		await _check_bought()
+	if wanted.has("terminal"):
+		await _check_terminals()
 	if wanted.is_empty() or wanted.has("save"):
 		await _check_save()
 	if wanted.is_empty() or wanted.has("swim"):
@@ -44,6 +48,12 @@ func _run() -> void:
 	print("Vehicle tests: %s" % ("PASS" if _failures == 0 else "%d FAILED" % _failures))
 	print("OK" if _failures == 0 else "FAIL")
 	quit(0 if _failures == 0 else 1)
+
+
+## What to test: vehicle kinds, "save", "swim", "bought" or "terminal". Without any, the parked vehicles,
+## saving and swimming. run_garage_tests.gd covers the other two.
+func _parts() -> PackedStringArray:
+	return OS.get_cmdline_user_args()
 
 
 func _try(vehicle: Node3D) -> void:
@@ -96,6 +106,61 @@ func _try(vehicle: Node3D) -> void:
 
 
 ## Distance from where the vehicle should rest: water line, or ground.
+## Vehicles that only a terminal provides, each driven from the landing field.
+func _check_bought() -> void:
+	var parked := {}
+	for vehicle: Node3D in _vehicles.all():
+		parked[vehicle.kind] = true
+	for kind: String in Catalog.kinds():
+		if parked.has(kind):
+			continue
+		var vehicle: Node3D = _vehicles.spawn_vehicle(kind, Vector3(32, 4.2, -12), -PI * 0.5)
+		_check(vehicle != null, "%s can be placed" % kind)
+		if vehicle:
+			await _try(vehicle)
+			_vehicles.remove_vehicle(vehicle)
+			await _steps(4)
+
+
+func _check_terminals() -> void:
+	var economy := root.get_node("Economy")
+	# Boats have to be in reach of someone standing on the pier.
+	for spot: Array in [["wave_runner", Vector3(1.8, 1, 90)], ["deep_diver", Vector3(-1.8, 1, 92)], ["cutter", Vector3(0, 1, 112)]]:
+		var boats: Array = _vehicles.all().filter(func(v: Node3D) -> bool: return v.kind == spot[0])
+		boats[0].place(boats[0].home.origin, boats[0].home.basis.get_euler().y)
+		await _steps(90)
+		_check(boats[0].can_reach(spot[1]), "%s can be boarded from the pier" % spot[0])
+	economy.set_credits(PEER, 700)
+	var before: int = _vehicles.all().size()
+	var land: Node3D = _vehicles.terminal("tide_land")
+	_player.global_position = Vector3(-60, 4, 0)
+	_check(not _vehicles.server_call_vehicle("tide_land", "coupe", PEER).ok, "a terminal needs someone in front of it")
+	_player.global_position = land.global_position + land.global_basis.z * 1.6
+	_check(not _vehicles.server_call_vehicle("tide_land", "wave_runner", PEER).ok, "a land terminal sells no boats")
+	_check(not _vehicles.server_call_vehicle("tide_land", "patrol_cruiser", PEER).ok and economy.credits_of(PEER) == 700, "too little money buys nothing")
+	var bought: Dictionary = _vehicles.server_call_vehicle("tide_land", "coupe", PEER)
+	_check(bought.ok and economy.credits_of(PEER) == 50 and _vehicles.owns("vehicle_tester", "coupe"), "a coupe is bought once (%s)" % bought.text)
+	await _steps(30)
+	bought = _vehicles.server_call_vehicle("tide_land", "scout_rover", PEER)
+	await _steps(30)
+	_check(bought.ok and _vehicles.all().size() == before + 1, "a new call replaces the last one (%s)" % bought.text)
+	bought = _vehicles.server_call_vehicle("tide_land", "coupe", PEER)
+	await _steps(30)
+	_check(bought.ok and economy.credits_of(PEER) == 50, "an owned vehicle comes back for free (%s)" % bought.text)
+	var sea: Node3D = _vehicles.terminal("tide_sea")
+	_player.global_position = sea.global_position + sea.global_basis.z * 1.0
+	for kind: String in ["wave_runner", "cutter", "deep_diver"]:
+		_vehicles.owned["vehicle_tester"].append(kind)
+		bought = _vehicles.server_call_vehicle("tide_sea", kind, PEER)
+		await _steps(90)
+		var here: Array = _vehicles.all().filter(func(v: Node3D) -> bool: return v.pad_key == "call:vehicle_tester")
+		_check(bought.ok and here.size() == 1 and here[0].can_reach(Vector3(3.6, 1, 110)), "a called %s lies beside the pier (%s) %s" % [kind, bought.text, here.map(func(v: Node3D) -> Vector3: return v.global_position)])
+	for vehicle: Node3D in _vehicles.all():
+		if vehicle.pad_key == "call:vehicle_tester":
+			_vehicles.remove_vehicle(vehicle)
+	await _steps(10)
+
+
 func _clearance(vehicle: Node3D) -> float:
 	var wet := Water.surface(self, vehicle.global_position)
 	var ground: float = vehicle._probe(1.5).height
