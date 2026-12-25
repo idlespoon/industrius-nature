@@ -37,6 +37,9 @@ const CLIP_PRONE_RIGHT := "Crawl_Right"
 const CLIP_PRONE_EXIT := "Crawl_Exit"
 const WILDLIFE_MODEL := "res://assets/wildlife_runtime/animal-dog.glb"
 const CLIP_CLIMB := "Climb_Up"
+const CLIP_DRIVE := "Driving"
+const CLIP_SWIM := "Swim_Fwd"
+const CLIP_SWIM_IDLE := "Swim_Idle"
 const CLIP_FIREARM_IDLE := "Pistol_Idle"
 const CLIP_PUNCH := "Punch_Jab"
 const CLIP_MELEE := "Sword_Regular_A"
@@ -621,6 +624,9 @@ static func _build_tree(role: String, library: AnimationLibrary, bones: Dictiona
 		_add_clip_state(machine, library, "CrawlEnter", CLIP_PRONE_ENTER)
 		_add_clip_state(machine, library, "CrawlExit", CLIP_PRONE_EXIT)
 		_add_clip_state(machine, library, "Climb", CLIP_CLIMB)
+		_add_clip_state(machine, library, "Seat", CLIP_DRIVE)
+		_add_clip_state(machine, library, "Swim", CLIP_SWIM)
+		_add_clip_state(machine, library, "SwimIdle", CLIP_SWIM_IDLE)
 	_connect_states(machine)
 	blend.add_node("Locomotion", machine)
 	var below := "Locomotion"
@@ -673,7 +679,7 @@ static func _add_stance_blend(machine: AnimationNodeStateMachine, library: Anima
 
 static func _connect_states(machine: AnimationNodeStateMachine) -> void:
 	var states: PackedStringArray = []
-	for state in ["Locomotion", "FirearmIdle", "JumpStart", "Fall", "Land", "CrouchEnter", "Crouch", "CrouchExit", "CrawlEnter", "Crawl", "CrawlExit", "Climb", "Death"]:
+	for state in ["Locomotion", "FirearmIdle", "JumpStart", "Fall", "Land", "CrouchEnter", "Crouch", "CrouchExit", "CrawlEnter", "Crawl", "CrawlExit", "Climb", "Seat", "Swim", "SwimIdle", "Death"]:
 		if machine.has_node(state):
 			states.append(state)
 	for from_state in states:
@@ -766,6 +772,10 @@ static func _player_state(anim: AnimationPlayer, tree: AnimationTree, playback: 
 			return "Fall" if current == "Fall" or not _has_state(tree, "JumpStart") else "JumpStart"
 		Movement.LOCO_CLIMB:
 			return "Climb"
+		Movement.LOCO_SEAT:
+			return "Seat"
+		Movement.LOCO_SWIM:
+			return "Swim" if moving else "SwimIdle"
 		Movement.LOCO_CROUCH:
 			if current == "Crouch" or current.begins_with("Crawl"):
 				return "Crouch"
@@ -1137,7 +1147,7 @@ static func align_soles(host: Node3D) -> float:
 ## Clips and bodies hold the feet at different heights. The lowest point of the last step is the ground contact,
 ## so the airborne part of a stride does not pull the character down.
 static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: int, speed: float, delta: float) -> void:
-	if host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB]:
+	if host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB, Movement.LOCO_SEAT, Movement.LOCO_SWIM]:
 		return
 	if not tree.has_meta("lows"):
 		align_soles(host)

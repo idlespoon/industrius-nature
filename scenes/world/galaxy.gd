@@ -6,9 +6,13 @@ extends "res://scenes/world/valley.gd"
 const Galaxy = preload("res://game/galaxy.gd")
 const PlanetSite = preload("res://scenes/space/planet_site.gd")
 const StationSite = preload("res://scenes/space/station_site.gd")
+const OceanSite = preload("res://scenes/space/ocean_site.gd")
+const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const Console = preload("res://scenes/space/ship_console.gd")
+const Art = preload("res://game/art.gd")
 
 ## Landing pads north of the outpost gate: middle of the deck.
 const VALLEY_PADS: Array[Vector3] = [Vector3(-15, 1.5, 34), Vector3(17, 1.7, 34), Vector3(-37, 1.5, 38), Vector3(37, 2.0, 40)]
@@ -16,11 +20,15 @@ const GONE := Vector3(0, -4000, 0)
 
 var sites := {} # site id -> Node3D
 var _ships: Node3D
+var _valley: Array[Node3D] = [] # what belongs to the home valley only
 var _view: Node
 
 
 func _ready() -> void:
 	play_bounds = Galaxy.PLAY_BOUNDS
+	for child in get_children():
+		if child is Node3D and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings"]:
+			_valley.append(child)
 	_ships = Node3D.new()
 	_ships.name = "Ships"
 	add_child(_ships)
@@ -31,12 +39,15 @@ func _ready() -> void:
 		var kind := str(Galaxy.SITES[id].kind)
 		if kind == "valley":
 			continue
-		var site: Node3D = PlanetSite.new() if kind == "planet" else StationSite.new()
+		var site: Node3D = {"planet": PlanetSite, "station": StationSite, "ocean": OceanSite}[kind].new()
 		site.setup(id)
 		sites[id] = site
 		add_child(site)
-		for pad in Galaxy.PADS_PER_SITE:
+		for pad in Galaxy.pads(id):
 			site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
+		if kind == "planet":
+			_add_vehicles(site)
+	_add_terminals()
 	Fleet.start(self)
 	Fleet.ships_changed.connect(_refresh_ships)
 	super()
@@ -52,6 +63,20 @@ func _exit_tree() -> void:
 	if Fleet.world == self:
 		Fleet.ships_changed.disconnect(_refresh_ships)
 		Fleet.stop()
+
+
+## Something to ride at every planet, next to the landing pads.
+func _add_vehicles(site: Node3D) -> void:
+	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire"] else "hauler"]
+	for i in kinds.size():
+		var pad := Node3D.new()
+		pad.set_script(VehiclePad)
+		pad.name = "VehiclePad_%d" % i
+		pad.set_meta("kind", kinds[i])
+		pad.position = Vector3(-63.0, 0.05, 14.0 + i * 11.0)
+		pad.rotation.y = -PI * 0.5
+		pad.position.y = site.height(pad.position.x, pad.position.z) + 0.1
+		site.add_child(pad)
 
 
 ## Trees and rocks give way to the pads. Runs the same on the server and on clients.
@@ -101,6 +126,8 @@ func _refresh_ships() -> void:
 		hull.rotation.y = 0.0 if _hatch_side(str(data.site)) > 0.0 else PI
 		hull.visible = parked
 		hull.set_title(str(data.name))
+		hull.set_finish(int(data.get("paint", 0)))
+		inside.set_finish(int(data.get("trim", 0)))
 	for child in _ships.get_children():
 		if not Fleet.ships.has(int(child.slot)):
 			child.queue_free()
@@ -134,7 +161,7 @@ func _hatch_side(site: String) -> float:
 
 func near_pad(at: Vector3) -> bool:
 	for id: String in Galaxy.SITES:
-		for pad in Galaxy.PADS_PER_SITE:
+		for pad in Galaxy.pads(id):
 			var spot := pad_position(id, pad)
 			if absf(at.x - spot.x) < 10.0 and absf(at.z - spot.z) < 15.0 and absf(at.y - spot.y) < 20.0:
 				return true
@@ -148,7 +175,33 @@ func ground_height(site: String, x: float, z: float) -> float:
 	return node.position.y + node.height(x - node.position.x, z - node.position.z)
 
 
+## A trade terminal beside the first pad of every world. Meridian has its own market hall.
+func _add_terminals() -> void:
+	for site: String in Galaxy.SITES:
+		if str(Galaxy.SITES[site].kind) == "station":
+			continue
+		var at := pad_position(site, 0) + Vector3(-6.4, 0, 5.6 * _hatch_side(site))
+		var desk: Node3D = Console.make("Terminal_" + site, -1, "market", "Trade terminal", Vector3(1.2, 1.8, 1.0), at + Vector3(0, 0.9, 0))
+		add_child(desk)
+		if DisplayServer.get_name() == "headless":
+			continue
+		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if _hatch_side(site) > 0.0 else 180.0))
+		var sign := Label3D.new()
+		sign.text = "TRADE"
+		sign.position = Vector3(0, 1.25, 0)
+		sign.pixel_size = 0.006
+		sign.font_size = 56
+		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sign.modulate = Color(1.0, 0.8, 0.4)
+		desk.add_child(sign)
+
+
 # --- client view -------------------------------------------------------------------------------
+
+func open_service(action: String, state: Dictionary) -> void:
+	if _view != null:
+		_view.services.open(action, state)
+
 
 func open_star_map(slot: int) -> void:
 	if _view != null:
@@ -166,6 +219,6 @@ func handle_cancel() -> bool:
 
 ## The valley is hidden while the player is on another world, together with its terrain.
 func set_valley_visible(shown: bool) -> void:
-	for child in get_children():
-		if child is Node3D and child != _ships and child != _view and not sites.values().has(child) and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings"]:
-			child.visible = shown
+	for node in _valley:
+		if is_instance_valid(node):
+			node.visible = shown

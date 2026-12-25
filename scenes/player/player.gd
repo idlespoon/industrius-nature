@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
+const Water = preload("res://game/water.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
@@ -139,8 +140,6 @@ var _net_accum := 0.0
 var _attack_cd := 0.0
 var _last_input_msec := 0
 var _respawn_at := Vector3.ZERO
-## Set while something else moves this character, such as the pilot seat of a ship. Movement stops then.
-var held_by := ""
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
 const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
@@ -171,6 +170,9 @@ var _debug_overlay := false
 var _pending_harvest: Node
 var _pending_container: Node
 var dev_cheat := false
+## Names the system that moves the player instead of walking, such as "vehicle". Empty while on foot.
+var held_by := ""
+var riding: Node3D
 
 
 func is_local_owner() -> bool:
@@ -238,6 +240,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not held_by.is_empty():
+		_held_step(delta)
+		return
 	_keep_local_pose()
 	_elapsed += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
@@ -264,17 +269,13 @@ func _physics_process(delta: float) -> void:
 			_finish_pending_action()
 		_action_clip = ""
 	if multiplayer.is_server():
-		if not held_by.is_empty():
-			velocity = Vector3.ZERO
-			locomotion = 0
-			$Visual.rotation.y = 0.0
-			return
 		if _health and _health.alive:
 			_climb = _detect_climb()
 			_stance = _resolved_stance(_stance)
 			var result: Dictionary = Movement.step(
 				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 			)
+			_swim(result)
 			velocity = _kit.steer(result.velocity, delta)
 			_yaw = float(result.yaw)
 			_jump = false
@@ -290,8 +291,7 @@ func _physics_process(delta: float) -> void:
 	if is_local_owner():
 		_send_local_input(delta)
 		_interrupt_inventory_motion()
-		if held_by.is_empty():
-			_predict_local(delta)
+		_predict_local(delta)
 		if Session.drive:
 			_drive_probe()
 		elif Session.watch:
@@ -317,8 +317,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	_keep_local_pose()
-	_smooth_remote(_delta)
+	if held_by.is_empty():
+		_keep_local_pose()
+		_smooth_remote(_delta)
+	elif is_instance_valid(riding):
+		riding.seat_player(self)
 	if is_local_owner():
 		_net_accum += _delta
 		var refresh := 0.25 if _debug_overlay else 1.0
@@ -354,7 +357,7 @@ func _process(_delta: float) -> void:
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or not held_by.is_empty() or (Fleet and Fleet.blocks_input()):
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()):
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -370,6 +373,11 @@ func _process(_delta: float) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 		if Social:
 			Social.set_talking(not ui_open and Input.is_action_pressed("voice"))
+		if riding != null and not ui_open and Input.is_action_just_pressed("interact"):
+			Vehicles.request_leave.rpc_id(1)
+		# Whatever holds the player also takes the movement, attack and building keys.
+		if not held_by.is_empty():
+			ui_open = true
 		var building := _build != null and bool(_build.get("active"))
 		if not ui_open and Input.is_action_just_pressed("build"):
 			_build.toggle()
@@ -379,6 +387,12 @@ func _process(_delta: float) -> void:
 				_build.rotate_piece()
 			if Input.is_action_just_pressed("attack"):
 				_build.request_place()
+			if Input.is_action_just_pressed("pickup_object"):
+				_build.cycle_finish()
+			if Input.is_action_just_pressed("interact"):
+				_build.step_category(1)
+			elif Input.is_action_just_pressed("inventory_drop"):
+				_build.step_category(-1)
 			for i in 6:
 				if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
 					_build.select_category(i)
@@ -615,7 +629,34 @@ func _finish_probe(line: String) -> void:
 	get_tree().quit(0 if line.begins_with("OK") else 1)
 
 
+## Stands in for walking while a vehicle or another system moves the player.
+func _held_step(delta: float) -> void:
+	_elapsed += delta
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_action_left = 0.0
+	_action_clip = ""
+	_stance_message_left = maxf(0.0, _stance_message_left - delta)
+	_wish = Vector2.ZERO
+	_jump = false
+	velocity = Vector3.ZERO
+	_have_prediction = false
+	_remote_have = false
+
+
+## True while a window or the chat has the keyboard.
+func ui_blocks_driving() -> bool:
+	for panel: Node in [_chat, _menu]:
+		if panel != null and bool(panel.get("open")):
+			return true
+	return (_ui != null and bool(_ui.is_blocking())) or (_systems != null and _systems.visible) or (_dialogue != null and _dialogue.visible)
+
+
 func _update_focus() -> void:
+	if not held_by.is_empty():
+		_focus = null
+		if _stance_message_left <= 0.0:
+			_show_prompt("")
+		return
 	_focus = _ray_interactable()
 	if _stance_message_left > 0.0:
 		return
@@ -1007,6 +1048,7 @@ func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return
 	AudioHooks.play("player_die", global_position)
+	Vehicles.server_leave(owner_peer_id, true)
 	await get_tree().create_timer(2.0).timeout
 	global_position = _respawn_at
 	_health.setup(_health.max_health, _health.resistance)
@@ -1456,6 +1498,7 @@ func to_persist_blob() -> Dictionary:
 		"model_id": model_id,
 		"skin_id": skin_id,
 		"hair_id": hair_id,
+		"journal": Journal.save_blob(character_id),
 	}
 
 
@@ -1483,6 +1526,7 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	bank.resize_keep_items(BANK_WIDTH, BANK_HEIGHT)
 	bank.inventory_id = "bank_%s" % character_id
 	class_id = str(blob.get("class_id", class_id))
+	Journal.load_blob(character_id, blob.get("journal", {}))
 	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
@@ -2519,7 +2563,7 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 	for node in get_tree().get_nodes_in_group("player"):
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
-			plate.visible = show_plates
+			plate.visible = show_plates and (node != self or riding == null)
 			var shown := str(node.get("display_name"))
 			plate.text = shown if not shown.is_empty() else "Player"
 
@@ -2704,6 +2748,7 @@ func _predict_local(delta: float) -> void:
 	var result: Dictionary = Movement.step(
 		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 	)
+	_swim(result)
 	velocity = _kit.steer(result.velocity, delta)
 	_yaw = float(result.yaw)
 	move_and_slide()
@@ -2715,6 +2760,16 @@ func _predict_local(delta: float) -> void:
 	_predicted = global_position
 	_predicted_yaw = _yaw
 	_have_prediction = true
+
+
+## Deep water carries the player. Changes the movement result on the server and in prediction alike.
+func _swim(result: Dictionary) -> void:
+	var depth := Water.depth(get_tree(), global_position)
+	if depth < Water.SWIM_DEPTH - 0.1:
+		return
+	result.velocity = Water.swim(result.velocity, depth, _jump_held)
+	result.locomotion = Movement.LOCO_SWIM
+	result.stance = Movement.STANCE_STAND
 
 
 func _refresh_held_visual() -> void:
@@ -2806,9 +2861,10 @@ func sync_action(clip: String) -> void:
 
 func _gather_clip(node: Node) -> String:
 	var resource_id := str(node.get("resource_id"))
-	if resource_id in ["iron_deposit", "copper_deposit", "rock"]:
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if def != null and def.required_tool == "pickaxe":
 		return "mine"
-	if resource_id == "tree" or resource_id.is_empty():
+	if resource_id.is_empty() or (def != null and def.required_tool == "axe"):
 		return "chop"
 	return "harvest"
 
@@ -2980,7 +3036,7 @@ func _handle_system_keys() -> void:
 		_open_systems("craft")
 	elif Input.is_action_just_pressed("skills"):
 		_open_systems("skills")
-	elif Input.is_action_just_pressed("pickup_object"):
+	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
 			return
@@ -3005,12 +3061,15 @@ func _pickup_piece() -> Node:
 	if not piece.is_in_group("building"):
 		return null
 	var role := str(piece.get("role"))
-	if role == "storage" or role == "station":
+	if role in ["storage", "station", "decor"]:
 		return piece
 	return null
 
 
 func _current_quest() -> Dictionary:
+	var tracked := Journal.tracked_view(inventory)
+	if not tracked.is_empty():
+		return tracked
 	var pieces: Array = Construction.piece_records() if Construction else []
 	var crate_counts := {}
 	var crate := get_tree().current_scene.get_node_or_null("Settlement/ProjectCrate") if get_tree().current_scene else null
@@ -3133,6 +3192,9 @@ func _on_systems_closed() -> void:
 
 
 func _on_dialogue_choice(choice_id: String) -> void:
+	if choice_id.begins_with("jn|"):
+		Journal.choose(choice_id)
+		return
 	if choice_id == "craft" and _systems:
 		_open_systems("craft")
 	elif choice_id == "quest" and _systems:
@@ -3204,6 +3266,8 @@ func server_craft_kit(recipe_id: String) -> Dictionary:
 	var station := str(recipe.get("station_type", "inventory"))
 	if station != "inventory" and not near_station(station):
 		return {"ok": false, "reason": "station"}
+	if not Journal.block_for(character_id, recipe_id).is_empty() and not server_dev_cheat_active():
+		return {"ok": false, "reason": "locked"}
 	var backup: Dictionary = inventory.to_dict()
 	if not server_dev_cheat_active():
 		for entry in recipe.get("inputs", []):
@@ -3217,6 +3281,7 @@ func server_craft_kit(recipe_id: String) -> Dictionary:
 			return {"ok": false, "reason": "full"}
 	_push_inventory()
 	_mark_persist_dirty()
+	Journal.note_craft(character_id, recipe)
 	if _systems:
 		_systems.refresh()
 	return {"ok": true, "reason": "crafted"}

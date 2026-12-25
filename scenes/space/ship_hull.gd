@@ -9,6 +9,7 @@ const LENGTHS := {"wayfarer": 13.0, "drover": 14.5, "corsair": 14.5, "leviathan"
 var slot := 0
 var hull_id := ""
 var _label: Label3D
+var _model: Node3D
 
 
 func setup(ship_slot: int, hull: String) -> void:
@@ -31,12 +32,29 @@ func _ready() -> void:
 	add_child(Console.make("Hatch", slot, "hatch", "Board ship", Vector3(3.0, 2.6, 0.8), Vector3(0, 1.3, 3.0)))
 	if DisplayServer.get_name() == "headless":
 		return
-	model(self, hull_id, float(LENGTHS.get(hull_id, 13.0)), Vector3(0, 1.0, -2.0))
+	_model = model(self, hull_id, float(LENGTHS.get(hull_id, 13.0)), Vector3(0, 1.0, -2.0))
 	# Landing gear and boarding ramp.
 	for x in [-1.8, 1.8]:
 		for z in [-4.5, 0.6]:
 			Art.place(self, Art.KIT + "Column_SmallSupport.gltf", Art.at(Vector3(x, 0, z)))
-	Art.place(self, Art.KIT + "Platform_Ramp_2.gltf", Art.at(Vector3(0, 0, 4.0)))
+	var ramp := MeshInstance3D.new()
+	ramp.mesh = BoxMesh.new()
+	ramp.mesh.size = Vector3(2.2, 0.12, 2.9)
+	ramp.position = Vector3(0, 0.55, 3.7)
+	ramp.rotation.x = 0.42
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.32, 0.35, 0.4)
+	metal.metallic = 0.4
+	metal.roughness = 0.5
+	ramp.material_override = metal
+	add_child(ramp)
+	for x in [-1.05, 1.05]:
+		var strip := MeshInstance3D.new()
+		strip.mesh = BoxMesh.new()
+		strip.mesh.size = Vector3(0.06, 0.05, 2.8)
+		strip.position = Vector3(x, 0.08, 0)
+		strip.material_override = Art.tint(Color(0.5, 0.85, 1.0), 2.0)
+		ramp.add_child(strip)
 	var light := SpotLight3D.new()
 	light.position = Vector3(0, 3.2, 3.2)
 	light.rotation_degrees.x = -80
@@ -52,6 +70,11 @@ func _ready() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_label.modulate = Color(0.65, 0.92, 1.0)
 	add_child(_label)
+
+
+func set_finish(index: int) -> void:
+	if _model != null:
+		load("res://game/furniture_models.gd").paint(_model, index)
 
 
 func set_title(text: String) -> void:

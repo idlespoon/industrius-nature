@@ -19,7 +19,8 @@ func _ready() -> void:
 	_panel.offset_left = -300
 	_panel.offset_right = -12
 	_panel.offset_top = 12
-	_panel.offset_bottom = 430
+	_panel.offset_bottom = 40
+	_panel.custom_minimum_size.x = 288
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
 	var box := VBoxContainer.new()
@@ -48,10 +49,15 @@ func apply_quest(quest: Dictionary) -> void:
 		_progress.text = "Complete  %d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
 	else:
 		_progress.text = "%d / %d" % [int(quest.get("done", 0)), int(quest.get("total", 0))]
+	if quest.has("hint"):
+		_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_progress.text = str(quest.hint)
 	for child in _list.get_children():
+		_list.remove_child(child)
 		child.queue_free()
 	for objective in quest.get("objectives", []):
 		_list.add_child(_row(objective))
+	_panel.size.y = 0.0
 
 
 func _row(objective: Dictionary) -> Control:

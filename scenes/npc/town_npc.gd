@@ -68,8 +68,21 @@ func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
 	if player == null or not can_reach(player.global_position):
 		return
+	if Journal.active:
+		Journal.talk(player, npc_id, "", _journal_extras())
+		return
 	if player.has_method("client_open_dialogue"):
 		player.client_open_dialogue.rpc_id(peer_id, dialogue_payload())
+
+
+## Choices this character has besides quests and talk.
+func _journal_extras() -> Array:
+	match npc_id:
+		"banker":
+			return [{"id": "bank", "label": "Open the bank"}]
+		"quartermaster":
+			return [{"id": "craft", "label": "Show me what I can make by hand"}]
+	return []
 
 
 func _player_for(peer_id: int) -> Node:

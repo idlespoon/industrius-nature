@@ -1,0 +1,118 @@
+extends RefCounted
+
+## Every vehicle players can drive. The model is scaled so that its longest side along the nose is `length`.
+## Models under assets/scifi_runtime stay out of the public repository; `fallback` is used without them.
+
+const GROUND := "ground"
+const SKY := "sky"
+const WATER := "water"
+
+const LOCAL := "res://assets/scifi_runtime/vehicles/"
+const OPEN := "res://art/vehicles/kenney/"
+const SOUND := "res://art/vehicles/sounds/"
+
+## drive: wheels, hover, flyer, boat or sub. turn_model: degrees that point the model's nose to -Z.
+## body: collision box size. clear: gap between the box and the ground. ride: height of the origin above the ground.
+## seats: driver first, in metres from the origin. seated players are hidden when `closed`.
+const DEFS := {
+	"scout_rover": {
+		"label": "Scout Rover", "domain": GROUND, "drive": "wheels",
+		"model": LOCAL + "Rover_1.gltf", "fallback": OPEN + "craft_miner.glb", "turn_model": 180.0, "length": 4.6,
+		"body": Vector3(3.6, 2.2, 4.2), "clear": 0.7, "ride": 0.0,
+		"top": 21.0, "reverse": 8.0, "accel": 11.0, "brake": 24.0, "turn": 1.7, "grip": 6.0, "hull": 200.0,
+		"seats": [Vector3(-0.45, 1.3, -0.1), Vector3(0.45, 1.3, -0.1)], "closed": true, "camera": 9.0,
+		"sound": "spaceEngineSmall_001.ogg", "about": "Quick all-terrain rover for two.",
+	},
+	"hauler": {
+		"label": "Heavy Hauler", "domain": GROUND, "drive": "wheels",
+		"model": LOCAL + "Rover_2.gltf", "fallback": OPEN + "craft_cargoB.glb", "turn_model": 180.0, "length": 8.2,
+		"body": Vector3(5.0, 3.2, 7.6), "clear": 0.9, "ride": 0.0,
+		"top": 14.0, "reverse": 6.0, "accel": 6.0, "brake": 16.0, "turn": 1.05, "grip": 8.0, "hull": 420.0,
+		"seats": [Vector3(-0.8, 1.9, -1.4), Vector3(0.8, 1.9, -1.4), Vector3(-0.8, 1.9, 0.6), Vector3(0.8, 1.9, 0.6)], "closed": true, "camera": 14.0,
+		"sound": "spaceEngineLow_001.ogg", "about": "Slow, tough six-wheeler for four.",
+	},
+	"hover_bike": {
+		"label": "Hover Bike", "domain": GROUND, "drive": "hover",
+		"model": OPEN + "craft_racer.glb", "fallback": OPEN + "craft_racer.glb", "turn_model": 0.0, "length": 3.2,
+		"body": Vector3(1.3, 0.9, 2.8), "clear": 0.1, "ride": 0.75,
+		"top": 32.0, "reverse": 7.0, "accel": 19.0, "brake": 20.0, "turn": 2.3, "grip": 2.6, "hull": 110.0,
+		"seats": [Vector3(0.0, 0.25, 0.35)], "closed": false, "camera": 6.5,
+		"sound": "spaceEngineSmall_003.ogg", "about": "The fastest thing on land. Skims over water too.",
+	},
+	"hover_jet": {
+		"label": "Hover Jet", "domain": SKY, "drive": "flyer",
+		"model": LOCAL + "Striker.gltf", "fallback": OPEN + "craft_speederA.glb", "turn_model": 180.0, "length": 7.6,
+		"body": Vector3(4.2, 1.7, 6.6), "clear": 0.25, "ride": 0.2,
+		"top": 46.0, "reverse": 10.0, "accel": 20.0, "brake": 22.0, "turn": 1.5, "grip": 1.8, "climb": 13.0, "hull": 180.0,
+		"seats": [Vector3(0.0, 0.8, -0.6)], "closed": true, "camera": 13.0,
+		"sound": "spaceEngine_002.ogg", "about": "Fast single-seat jet that takes off straight up.",
+	},
+	"shuttle": {
+		"label": "Shuttle", "domain": SKY, "drive": "flyer",
+		"model": LOCAL + "Dispatcher.gltf", "fallback": OPEN + "craft_cargoA.glb", "turn_model": 180.0, "length": 11.0,
+		"body": Vector3(4.6, 2.8, 9.8), "clear": 0.3, "ride": 0.2,
+		"top": 30.0, "reverse": 8.0, "accel": 10.0, "brake": 13.0, "turn": 0.95, "grip": 1.6, "climb": 9.0, "hull": 380.0,
+		"seats": [Vector3(-0.6, 1.2, -2.6), Vector3(0.6, 1.2, -2.6), Vector3(-0.6, 1.2, 0.0), Vector3(0.6, 1.2, 0.0)], "closed": true, "camera": 17.0,
+		"sound": "spaceEngineLarge_001.ogg", "about": "Carries four people anywhere.",
+	},
+	"wave_runner": {
+		"label": "Wave Runner", "domain": WATER, "drive": "boat",
+		"model": OPEN + "boat-speed-j.glb", "fallback": OPEN + "boat-speed-j.glb", "turn_model": 0.0, "length": 7.0,
+		"body": Vector3(2.7, 1.3, 6.4), "clear": 0.1, "ride": 0.1, "draft": 0.4,
+		"top": 27.0, "reverse": 6.0, "accel": 11.0, "brake": 9.0, "turn": 1.35, "grip": 1.5, "hull": 170.0,
+		"seats": [Vector3(-0.4, 0.75, 0.6), Vector3(0.4, 0.75, 0.6)], "closed": false, "camera": 10.0,
+		"sound": "spaceEngineSmall_000.ogg", "about": "Speed boat for two.",
+	},
+	"cutter": {
+		"label": "Harbor Cutter", "domain": WATER, "drive": "boat",
+		"model": OPEN + "boat-tug-a.glb", "fallback": OPEN + "boat-tug-a.glb", "turn_model": 0.0, "length": 12.0,
+		"body": Vector3(5.6, 2.4, 11.0), "clear": 0.1, "ride": 0.1, "draft": 0.9,
+		"top": 14.0, "reverse": 5.0, "accel": 4.5, "brake": 5.0, "turn": 0.7, "grip": 1.6, "hull": 450.0,
+		"seats": [Vector3(0.0, 2.2, -1.0), Vector3(-1.0, 2.0, 3.0), Vector3(1.0, 2.0, 3.0), Vector3(0.0, 2.0, 4.0)], "closed": false, "camera": 18.0,
+		"sound": "spaceEngineLow_002.ogg", "about": "Heavy work boat with room for a crew.",
+	},
+	"deep_diver": {
+		"label": "Deep Diver", "domain": WATER, "drive": "sub",
+		"model": LOCAL + "Spaceship_BarbaraTheBee.gltf", "fallback": OPEN + "craft_speederD.glb", "turn_model": 180.0, "length": 5.6,
+		"body": Vector3(3.8, 3.0, 5.0), "clear": 0.2, "ride": 0.2, "draft": 1.6,
+		"top": 12.0, "reverse": 5.0, "accel": 6.0, "brake": 7.0, "turn": 1.1, "grip": 1.9, "climb": 5.0, "hull": 260.0,
+		"seats": [Vector3(-0.4, 1.2, -0.2), Vector3(0.4, 1.2, -0.2)], "closed": true, "camera": 11.0,
+		"sound": "spaceEngineLow_003.ogg", "about": "Submarine. Dives to the sea floor.",
+	},
+}
+
+const KEYS := {
+	"wheels": "W/S drive   A/D steer   Shift boost   Space brake   E get out",
+	"hover": "W/S drive   A/D steer   Shift boost   Space brake   E get off",
+	"flyer": "W/S throttle   A/D turn   Space up   Ctrl down   Shift boost   E get out",
+	"boat": "W/S throttle   A/D steer   Shift boost   E get out",
+	"sub": "W/S throttle   A/D turn   Space rise   Ctrl dive   Shift boost   E get out",
+}
+
+
+static func has_kind(kind: String) -> bool:
+	return DEFS.has(kind)
+
+
+static func def(kind: String) -> Dictionary:
+	return DEFS.get(kind, {})
+
+
+static func kinds(domain: String = "") -> Array[String]:
+	var out: Array[String] = []
+	for kind: String in DEFS:
+		if domain.is_empty() or str(DEFS[kind].domain) == domain:
+			out.append(kind)
+	return out
+
+
+static func model_path(kind: String) -> String:
+	for key in ["model", "fallback"]:
+		var path := str(def(kind).get(key, ""))
+		if ResourceLoader.exists(path):
+			return path
+	return ""
+
+
+static func keys(kind: String) -> String:
+	return str(KEYS.get(str(def(kind).get("drive", "")), ""))

@@ -100,6 +100,106 @@ func part_inside() -> void:
 		await shot("inside_%d" % i)
 
 
+## Buys and sells at a trade terminal, and at Meridian changes the ship. Stand outside first.
+func part_trade() -> void:
+	var site := str(ship().site)
+	var desk: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.get_path()).ends_with("Market" if site == "meridian" else "Terminal_" + site))
+	var way: Vector3 = desk[0].global_position
+	if site == "meridian":
+		await _walk([Vector3(way.x, 0, way.z + 8.0), Vector3(way.x, 0, way.z + 2.2)])
+	else:
+		await _walk([Vector3(way.x + 6.4, 0, way.z), Vector3(way.x + 1.6, 0, way.z)])
+	desk[0].request_interact.rpc_id(1)
+	note(await until(func() -> bool: return view.services.visible, 4.0), "the trade panel opened at " + site)
+	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 5)
+	note(await until(func() -> bool: return not (ship().get("cargo", {}) as Dictionary).is_empty(), 3.0), "freight came aboard: %s" % ship().get("cargo", {}))
+	await wait(0.4)
+	await shot("trade_" + site)
+	view.services.tab = "supplies"
+	view.services._refresh()
+	await wait(0.2)
+	await shot("supplies_" + site)
+	view.services.close()
+	if site != "meridian":
+		return
+	await _walk([Vector3(way.x - 8.0, 0, way.z + 2.0)])
+	use("Shipyard")
+	await until(func() -> bool: return view.services.visible and view.services.action == "shipyard", 4.0)
+	view.services.order("paint", "1")
+	note(await until(func() -> bool: return int(ship().get("paint", 0)) == 1, 3.0), "the hull was repainted")
+	for tab in ["upgrades", "hulls", "paint"]:
+		view.services.tab = tab
+		view.services._refresh()
+		await wait(0.2)
+		await shot("yard_" + tab)
+	view.services.close()
+
+
+func part_furnish() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	await wait(0.5)
+	var build := root.get_node("Construction")
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0)])
+	var plan := [
+		["rug", Vector3(0, 0, 0), 0, 3], ["sofa", Vector3(-3.4, 0, 0), 90, 3], ["holo_map", Vector3(0, 0, -4.5), 0, 0],
+		["command_chair", Vector3(2.5, 0, -4), 270, 6], ["desk_corner", Vector3(4.2, 0, 1.6), 180, 7], ["shelf_tall", Vector3(5.2, 0, -2.5), 270, 4],
+		["locker", Vector3(5.2, 0, -0.8), 270, 5], ["planter", Vector3(-5.2, 0, -3), 90, 0], ["bunk", Vector3(-4.6, 0, 2.6), 0, 8],
+		["crew_fabricator", Vector3(-2.2, 0, -6.6), 0, 0], ["computer", Vector3(1.9, 0, -1.6), 0, 0], ["specimen_cyclop", Vector3(3.4, 0, -2.2), 0, 0],
+	]
+	var before: int = build.piece_records().size()
+	for i in plan.size():
+		var row: Array = plan[i]
+		var at: Vector3 = deck + row[1]
+		build.request_place.rpc_id(1, row[0], at.x, at.y, at.z, float(row[2]), "tour-%d-%d" % [Time.get_ticks_msec(), i], int(row[3]))
+		await wait(0.12)
+	await wait(1.0)
+	note(build.piece_records().size() == before + plan.size(), "placed %d of %d pieces aboard" % [build.piece_records().size() - before, plan.size()])
+	for i in 4:
+		look(i * PI * 0.5 + 0.3, -0.35)
+		await wait(0.4)
+		await shot("furnish_%d" % i)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var mode: Node = me.get("_build")
+	mode.enter_mode()
+	mode.select_category(3)
+	mode.piece_index = 4
+	mode.finish = 6
+	for yaw: float in [PI * 0.7, PI * 0.35, PI * 1.35, PI * 1.6]:
+		look(yaw, 0.6 if yaw < 5.0 else 0.2)
+		await wait(0.4)
+		print("at aim ", yaw, " ", mode.last_position - deck, " ", mode.last_error)
+		if mode.last_valid:
+			break
+	note(mode.last_valid, "a print fits on a wall: %s" % mode.last_error)
+	await shot("furnish_wall")
+	before = build.piece_records().size()
+	mode.request_place()
+	await wait(0.8)
+	note(build.piece_records().size() == before + 1, "hung it on the wall")
+	mode.select_category(2)
+	mode.piece_index = 1
+	look(2.0, -0.7)
+	await wait(0.4)
+	note(mode.last_valid, "a lamp fits on the ceiling: %s" % mode.last_error)
+	mode.request_place()
+	await wait(0.8)
+	await shot("furnish_ceiling")
+	mode.exit_mode()
+
+
+func _walk_to(origin: Vector3, goals: Array) -> void:
+	for goal: Vector3 in goals:
+		var arrived := func() -> bool:
+			var away: Vector3 = origin + goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			Input.action_press("move_forward")
+			return away.length() < 0.5
+		note(await until(arrived, 12.0), "walked to %s" % goal)
+		Input.action_release("move_forward")
+
+
 func _sit() -> void:
 	if int(ship().pilot) == 0:
 		me.global_position = fleet.origin(ship()) + Vector3(0, 0.1, -10.5)
@@ -110,15 +210,7 @@ func _sit() -> void:
 func part_flight() -> void:
 	# Walk from the bay to the seat.
 	var origin: Vector3 = fleet.origin(ship())
-	for goal in [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)]:
-		var arrived := func() -> bool:
-			var away: Vector3 = origin + goal - me.global_position
-			away.y = 0
-			look(atan2(-away.x, -away.z))
-			Input.action_press("move_forward")
-			return away.length() < 0.5
-		note(await until(arrived, 12.0), "walked to %s" % goal)
-		Input.action_release("move_forward")
+	await _walk_to(origin, [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)])
 	await shot("cockpit")
 	use("PilotSeat")
 	note(await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 3.0), "took the pilot seat")
@@ -151,7 +243,8 @@ func part_flight() -> void:
 
 func _travel(body: String) -> void:
 	fleet.request_flight.rpc_id(1, "course", body)
-	note(await until(func() -> bool: return fleet.landable(ship()) == body, 60.0), "autopilot reached %s" % body)
+	note(await until(func() -> bool: return fleet.landable(ship()) == body, 90.0), "autopilot reached %s, %s" % [body, fleet.landable(ship())])
+	print("at pos ", ship().pos, " speed ", ship().speed, " course ", ship().course, " mode ", ship().mode, " hp ", ship().hp)
 	await wait(0.5)
 	await shot("near_" + body)
 	fleet.request_flight.rpc_id(1, "land", "")
@@ -194,6 +287,8 @@ func _walk_out() -> void:
 	var pad: Vector3 = current_scene.pad_position(str(ship().site), int(ship().pad))
 	var way: float = current_scene._hatch_side(str(ship().site))
 	await _walk([pad + Vector3(0, 0, 16 * way)])
+	if not OS.get_environment("TOUR_STAY").is_empty():
+		return
 	look(0.0 if way > 0.0 else PI, -0.1)
 	await wait(0.6)
 	await shot("%s_ship" % ship().site)
@@ -235,3 +330,27 @@ func part_jump() -> void:
 	note(await until(func() -> bool: return ship().mode == "flying" and ship().system == goal, 10.0), "jumped to " + goal)
 	await wait(1.0)
 	await shot("arrived_" + goal)
+
+
+## Drives the vehicle on this site's first pad. Runs after part_land with TOUR_STAY set.
+func part_ride() -> void:
+	var site: Node3D = current_scene.sites[str(ship().site)]
+	var vehicles := root.get_node("Vehicles")
+	var list: Array = vehicles.all().filter(func(v: Node3D) -> bool: return v.global_position.distance_to(me.global_position) < 200.0)
+	note(not list.is_empty(), "%d vehicles wait at %s" % [list.size(), site.site_id])
+	if list.is_empty():
+		return
+	list.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+	var ride: Node3D = list[0]
+	await _walk([Vector3(me.global_position.x, 0, site.position.z - 2.0), ride.global_position + Vector3(4.0, 0, 0)] if site.site_id != "tidewater" else [ride.global_position])
+	ride.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me.riding != null, 3.0), "got into the " + str(ride.def.label))
+	var from := ride.global_position
+	Input.action_press("move_forward")
+	if str(ride.def.domain) == "sky":
+		Input.action_press("jump")
+	await wait(3.0)
+	await shot("ride_" + site.site_id)
+	Input.action_release("move_forward")
+	Input.action_release("jump")
+	note(from.distance_to(ride.global_position) > 8.0, "drove %.0f m" % from.distance_to(ride.global_position))

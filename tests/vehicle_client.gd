@@ -1,0 +1,101 @@
+extends SceneTree
+
+## One player for run_vehicle_net_probe.gd. The role is in VEHICLE_ROLE: "drive" gets in and drives,
+## "ride" joins as a passenger when it can, and both write what they saw to VEHICLE_REPORT.
+
+const KIND := "VEHICLE_KIND"
+var _seen := {}
+var _role := ""
+var _start := 0
+
+
+func _initialize() -> void:
+	_role = OS.get_environment("VEHICLE_ROLE")
+	change_scene_to_file("res://scenes/boot/boot.tscn")
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var vehicles := root.get_node("Vehicles")
+	var kind := OS.get_environment(KIND)
+	var me: Node3D
+	var craft: Node3D
+	for _i in 500:
+		await create_timer(0.05).timeout
+		me = vehicles.player_of(root.multiplayer.get_unique_id()) if current_scene and current_scene.has_node("Spawner") else null
+		var found: Array = vehicles.all().filter(func(v: Node) -> bool: return v.kind == kind)
+		craft = found[0] if not found.is_empty() else null
+		if me and craft:
+			break
+	if me == null or craft == null:
+		_report({"error": "no player or vehicle"})
+		return
+	vehicles.use_scripted = true
+	var others := 0
+	for _i in 200:
+		others = get_nodes_in_group("player").size()
+		if (others >= 2 or not OS.get_environment("VEHICLE_SHOTS").is_empty()) and (_role == "drive" or craft.driver() != 0):
+			break
+		await create_timer(0.05).timeout
+	for _i in 60:
+		craft.request_interact.rpc_id(1)
+		await create_timer(0.1).timeout
+		if me.riding == craft:
+			break
+	var out := {"players": others, "seated": me.riding == craft, "seat": craft.seat_of(me.owner_peer_id)}
+	# Wait until both are aboard, then drive a set course.
+	for _i in 100:
+		if not craft.seats.has(0) or craft.seats.size() == 1:
+			break
+		await create_timer(0.05).timeout
+	out["aboard"] = craft.seats.count(0) == craft.seats.size() - 2
+	await create_timer(0.5).timeout
+	var from := craft.global_position
+	var shots := OS.get_environment("VEHICLE_SHOTS")
+	var shot := 0
+	var worst_step := 0.0
+	var worst_ride := 0.0
+	var top := 0.0
+	var last := craft.global_position
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < 7000:
+		var t := float(Time.get_ticks_msec() - began) / 1000.0
+		var lift := 1.0 if str(craft.def.drive) == "flyer" and t < 2.0 else 0.0
+		var side := -0.5 if str(craft.def.domain) == "water" else 0.5
+		vehicles.scripted = Vector4(side if t > 2.5 and t < 4.0 else 0.0, 1.0 if t < 4.5 else 0.0, lift, 0.0)
+		if not shots.is_empty() and shot < 4 and t > 0.3 + shot * 1.4:
+			shot += 1
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(shots.path_join("%s_ride%d.png" % [kind, shot]))
+		await physics_frame
+		var motion := craft.global_position - last
+		last = craft.global_position
+		worst_step = maxf(worst_step, motion.length() - craft.velocity.length() / 60.0)
+		worst_ride = maxf(worst_ride, me.global_position.distance_to(craft.seat_transform(craft.seat_of(me.owner_peer_id)).origin))
+		top = maxf(top, craft.velocity.length())
+	out["moved"] = from.distance_to(craft.global_position)
+	out["worst_step"] = worst_step
+	out["worst_ride"] = worst_ride
+	out["top"] = top
+	vehicles.scripted = Vector4(0, 0, -1, 0)
+	await create_timer(4.0 if str(craft.def.drive) != "flyer" else 9.0).timeout
+	out["at"] = [craft.global_position.x, craft.global_position.y, craft.global_position.z]
+	if _role == "ride":
+		await create_timer(1.0).timeout
+	for _i in 30:
+		vehicles.request_leave.rpc_id(1)
+		await create_timer(0.1).timeout
+		if me.riding == null:
+			break
+	await create_timer(1.0).timeout
+	out["out"] = me.riding == null and me.held_by == ""
+	out["beside"] = me.global_position.distance_to(craft.global_position)
+	_report(out)
+
+
+func _report(data: Dictionary) -> void:
+	var file := FileAccess.open(OS.get_environment("VEHICLE_REPORT"), FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file.close()
+	await create_timer(2.5).timeout
+	quit()
