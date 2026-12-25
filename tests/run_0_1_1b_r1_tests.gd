@@ -2,9 +2,9 @@ extends SceneTree
 
 ## 0.1.1b.R1 movement, grounding, and inventory stabilization checks.
 
-const CharacterVisual = preload("res://scenes/player/character_visual.gd")
-const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
-const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
+var CharacterVisual: Variant
+var ItemIconRenderer: Variant
+var InventoryPanelScript: Variant
 
 var _failures := 0
 
@@ -14,6 +14,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# Read here, not with preload: autoloads do not exist yet when this script is compiled.
+	CharacterVisual = load("res://scenes/player/character_visual.gd")
+	ItemIconRenderer = load("res://scenes/ui/item_icon_renderer.gd")
+	InventoryPanelScript = load("res://scenes/ui/inventory_panel.gd")
 	_test_version()
 	_test_correction_thresholds()
 	await _test_grounding()
@@ -41,7 +45,7 @@ func _check(cond: bool, label: String) -> void:
 
 func _test_version() -> void:
 	_check(BuildInfo.VERSION == "0.2.0a", "build version is 0.2.0a")
-	_check(BuildInfo.PROTOCOL == 23, "protocol is 23")
+	_check(BuildInfo.PROTOCOL == 24, "protocol is 24")
 	_check(FileAccess.file_exists("res://scenes/development/movement_stability.tscn"), "movement course exists")
 	_check(FileAccess.file_exists("res://scenes/world/industrial_frontier.tscn"), "frontier world preserved")
 	_check(FileAccess.file_exists("res://scenes/world/test_range.tscn"), "test_range preserved")
@@ -78,7 +82,7 @@ func _test_grounding() -> void:
 		await physics_frame
 		await process_frame
 	_check(player.is_on_floor(), "player stands on flat ground")
-	var sole := CharacterVisual.mesh_min_y(player)
+	var sole: float = CharacterVisual.mesh_min_y(player)
 	_check(sole >= player.global_position.y - 0.012, "soles do not sink through flat ground")
 	_check(sole <= player.global_position.y + 0.04, "soles do not hover above flat ground")
 	# Foundation-height pad
@@ -96,7 +100,7 @@ func _test_grounding() -> void:
 		await physics_frame
 		await process_frame
 	_check(player.is_on_floor(), "player stands on a foundation-height pad")
-	var pad_sole := CharacterVisual.mesh_min_y(player)
+	var pad_sole: float = CharacterVisual.mesh_min_y(player)
 	_check(pad_sole >= player.global_position.y - 0.012, "soles do not sink into the pad")
 	world.free()
 	await process_frame
@@ -139,13 +143,13 @@ func _test_inventory_scaling() -> void:
 
 func _test_icon_aspect() -> void:
 	var box := Rect2(Vector2.ZERO, Vector2(40, 20))
-	var fitted := ItemIconRenderer.fitted_icon_rect(_solid_tex(32, 16), box)
+	var fitted: Rect2 = ItemIconRenderer.fitted_icon_rect(_solid_tex(32, 16), box)
 	_check(fitted.size.x > 0.0 and fitted.size.y > 0.0, "fitted icon has size")
 	var aspect := fitted.size.x / fitted.size.y
 	_check(absf(aspect - 2.0) < 0.05, "fitted icons keep original aspect ratio")
 	var small := Rect2(Vector2.ZERO, Vector2(29, 29))
 	_check(ItemIconRenderer.icon_padding(small) <= 3.0, "small cells keep compact padding")
-	var preview := ItemIconRenderer.footprint_rect(Vector2(29, 58), Vector2i(2, 1), 29)
+	var preview: Rect2 = ItemIconRenderer.footprint_rect(Vector2(29, 58), Vector2i(2, 1), 29)
 	_check(is_equal_approx(preview.size.x, 57.0) and is_equal_approx(preview.size.y, 28.0), "multi-cell footprint scales with cell size")
 
 
