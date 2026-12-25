@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const Courses = preload("res://game/quests/courses.gd")
 const Art = preload("res://game/art.gd")
 const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9)}
 
@@ -163,6 +164,7 @@ func _draw_marks() -> void:
 			_mark(camera, font, point.at, Color(0.95, 0.75, 0.3), str(point.label))
 		elif str(point.site) != site and elsewhere.is_empty():
 			elsewhere = str(point.site)
+	_draw_race(camera, font)
 	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere):
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
@@ -173,6 +175,26 @@ func _draw_marks() -> void:
 	if _echo_for > 0.0:
 		for echo: Dictionary in _echoes:
 			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+
+
+## The race clock, and a marker on the next gate.
+func _draw_race(camera: Camera3D, font: Font) -> void:
+	var run: Dictionary = Journal.races.mine
+	if run.is_empty() or Fleet.world == null:
+		return
+	var course: Dictionary = Courses.COURSES[run.course]
+	var gone := (Time.get_ticks_msec() - int(run.began)) / 1000.0
+	var medal := Courses.medal(str(run.course), gone)
+	var lines := [["%s" % Courses.clock(gone), 26, Courses.COLORS[medal]], ["%s   gate %d of %d" % [course.title, int(run.next), (course.gates as Array).size()], 12, UiTheme.TEXT],
+		["%s until %s" % [Courses.MEDALS[medal], Courses.clock(course.medals[3 - medal])] if medal > 0 else "No medal this time", 12, Courses.COLORS[medal]]]
+	var y := 150.0
+	for line: Array in lines:
+		var wide := font.get_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, line[1]).x
+		var at := Vector2((_marks.size.x - wide) * 0.5, y)
+		_marks.draw_string_outline(font, at, line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, line[1], 5, Color(0, 0, 0, 0.75))
+		_marks.draw_string(font, at, line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, line[1], line[2])
+		y += 18.0
+	_mark(camera, font, Courses.gate(Fleet.world, str(run.course), int(run.next), Galaxy.SITES[course.site].at), Color(1.0, 0.75, 0.25), "Next gate")
 
 
 func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: String) -> void:

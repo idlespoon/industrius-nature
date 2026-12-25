@@ -7,6 +7,7 @@ extends SceneTree
 var Story: GDScript
 var Crafting: GDScript
 var Contracts: GDScript
+var Courses: GDScript
 const Galaxy = preload("res://game/galaxy.gd")
 
 var _failures := 0
@@ -24,6 +25,7 @@ func _run() -> void:
 	Story = load("res://game/quests/story.gd")
 	Crafting = load("res://game/quests/crafting.gd")
 	Contracts = load("res://game/quests/contracts.gd")
+	Courses = load("res://game/quests/courses.gd")
 	_journal = root.get_node("Journal")
 	_fleet = root.get_node("Fleet")
 	_test_data()
@@ -34,6 +36,7 @@ func _run() -> void:
 	_test_side_stories()
 	_test_secrets()
 	_test_board()
+	_test_races()
 	_test_trade()
 	_test_crafting()
 	_test_saving()
@@ -88,6 +91,10 @@ func _test_data() -> void:
 						_check(_item(target), "%s item %s exists" % [qid, target])
 					"talk":
 						_check(talkers.has(target), "%s talks to %s" % [qid, target])
+					"race":
+						_check(Courses.COURSES.has(target), qid + " race exists")
+					"ride":
+						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
 					"solve":
 						_check(Story.PUZZLES.has(target) and Story.SPOTS.has(do.spot), qid + " puzzle exists")
 	var icons := root.get_node("IconRegistry")
@@ -122,7 +129,7 @@ func _test_contracts() -> void:
 				_check(job.finish == "board" or job.finish != board, "cargo goes somewhere else")
 				if do.type in ["bring", "harvest"]:
 					_check(_item(do.target), "job item %s exists" % do.target)
-	_check(kinds.size() == 7, "all kinds of jobs come up: %s" % kinds)
+	_check(kinds.size() == 8, "all kinds of jobs come up: %s" % kinds)
 	Contracts.now_override = -1.0
 
 
@@ -154,7 +161,7 @@ func _test_places() -> void:
 			own.append(body.get_rid())
 		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, 1)
 		query.exclude = own
-		_check(not space.intersect_ray(query).is_empty(), "%s has ground under it at %s" % [id, at])
+		_check(Story.SPOTS[id].has("lift") or not space.intersect_ray(query).is_empty(), "%s has ground under it at %s" % [id, at])
 		# Something solid around it would make it impossible to see or reach.
 		var ball := SphereShape3D.new()
 		ball.radius = 0.35
@@ -232,6 +239,15 @@ func _solve(puzzle: String) -> void:
 		"crystals":
 			for i in 5:
 				_speak("fro_cry_%d" % (i + 1))
+		"lamps":
+			var order: Array = _journal.lamp_order()
+			var heights := order.map(func(id: String) -> float: return _journal.spots[id].global_position.y)
+			print("lamp heights ", heights)
+			_check(heights[1] - heights[0] > 1.2 and heights[2] - heights[1] > 1.2, "the lamps stand at clearly different depths")
+			_stand_at("tid_log")
+			_check(not _state().found.has("tid_log"), "the log is shut before the lamps burn")
+			for id: String in [order[1], order[0], order[2]] + order:
+				_stand_at(id)
 		"choir":
 			_speak("glo_relay")
 			_press("Put your hand")
@@ -282,6 +298,10 @@ func _play(qid: String, option := "") -> void:
 				"kill":
 					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
 					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+				"ride":
+					_journal.event(_player, "ride", target)
+				"race":
+					_race(target, 0.95)
 				"raider":
 					for i in int(do.need):
 						_journal.event(_player, "raider", "kestrel", 1, {"site": ""})
@@ -312,6 +332,62 @@ func _play(qid: String, option := "") -> void:
 	_journal.pick(_player, "jn|%s|take|%s" % [str(def.get("giver", def.finish)), qid])
 	_check(_player.xp == before and not _state().active.has(qid), qid + " pays once")
 	_empty_bag()
+
+
+## Drives a course on paper: from gate to gate, taking this share of the bronze time.
+func _race(id: String, share: float) -> void:
+	var course: Dictionary = Courses.COURSES[id]
+	var vehicle: Node3D = load("res://scenes/vehicles/vehicle.gd").new()
+	vehicle.setup(course.kind, 900)
+	vehicle.seats[0] = 4
+	current_scene.add_child(vehicle)
+	vehicle.set_physics_process(false)
+	var home: Vector3 = Galaxy.SITES[course.site].at
+	var count: int = course.gates.size()
+	var races: Node = _journal.races
+	races.reset()
+	var now := 1000000 + Time.get_ticks_msec() * 100
+	var step := float(course.medals[2]) * share * 1000.0 / (count * 20)
+	for i in count * 20 + 1:
+		var a: Vector3 = Courses.gate(_fleet.world, id, i / 20, home)
+		var b: Vector3 = Courses.gate(_fleet.world, id, i / 20 + 1, home)
+		vehicle.global_position = a.lerp(b, (i % 20) / 20.0)
+		races.follow(_player, vehicle, now + int(i * step))
+	vehicle.free()
+
+
+func _test_races() -> void:
+	var economy := root.get_node("Economy")
+	var races: Node = _journal.races
+	for id: String in Courses.COURSES:
+		var course: Dictionary = Courses.COURSES[id]
+		var home: Vector3 = Galaxy.SITES[course.site].at
+		var long := 0.0
+		for i in course.gates.size():
+			var at: Vector3 = Courses.gate(_fleet.world, id, i, home)
+			long += at.distance_to(Courses.gate(_fleet.world, id, i + 1, home))
+			var ground: float = _fleet.world.ground_height(course.site, at.x, at.z)
+			if course.kind == "wave_runner":
+				_check(ground < home.y - 2.0, "%s gate %d floats, ground %.1f" % [id, i, ground])
+			else:
+				_check(at.y > ground + 0.5, "%s gate %d is above ground: %.1f over %.1f" % [id, i, at.y, ground])
+			for k in 10:
+				var way: Vector3 = at.lerp(Courses.gate(_fleet.world, id, i + 1, home), k / 10.0)
+				var floor_y: float = _fleet.world.ground_height(course.site, way.x, way.z)
+				if course.kind == "wave_runner" and floor_y > home.y - 1.0 or course.kind == "hover_jet" and floor_y > way.y - 3.0:
+					_check(false, "%s runs into land after gate %d" % [id, i])
+					break
+		print("%s: %d m" % [id, long])
+		var before: int = economy.credits_of(4)
+		var had: int = int(_state().races.get(id, {}).get("medal", 0))
+		_race(id, float(course.medals[0]) / float(course.medals[2]) * 0.98)
+		_check(int(_state().races[id].medal) == 3, id + " gives gold")
+		_check(economy.credits_of(4) - before == int(course.pay) * (3 - had), id + " pays for a better medal")
+		races.reset()
+		before = economy.credits_of(4)
+		_race(id, 1.2)
+		_check(economy.credits_of(4) == before, id + " pays nothing without a medal")
+		races.reset()
 
 
 func _empty_bag() -> void:
@@ -346,7 +422,7 @@ func _test_story() -> void:
 
 func _test_side_stories() -> void:
 	for qid: String in Story.QUESTS:
-		if Story.QUESTS[qid].kind == "side":
+		if Story.QUESTS[qid].kind == "side" and (not Story.QUESTS[qid].has("camp") or ResourceLoader.exists("res://scenes/enemies/encounter.gd")):
 			_play(qid)
 
 

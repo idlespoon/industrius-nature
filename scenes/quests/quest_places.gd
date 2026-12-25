@@ -9,6 +9,8 @@ const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Spot = preload("res://scenes/quests/quest_spot.gd")
 const QuestNpc = preload("res://scenes/quests/quest_npc.gd")
+const Courses = preload("res://game/quests/courses.gd")
+const Course = preload("res://scenes/quests/race_course.gd")
 const Place = preload("res://scenes/places/place.gd")
 const Art = preload("res://game/art.gd")
 const PEOPLE := "res://assets/scifi_runtime/worlds/people/%s.gltf"
@@ -45,6 +47,12 @@ func _ready() -> void:
 		_add_npc(id)
 	for site: String in Story.DEPOSITS:
 		_add_deposits(site)
+	for id: String in Courses.COURSES:
+		var course: Node3D = Course.new()
+		course.name = "Course_" + id
+		course.course_id = id
+		course.world = world
+		_hosts[str(Courses.COURSES[id].site)].add_child(course)
 	if ResourceLoader.exists(ENCOUNTER):
 		for id: String in Story.CAMPS:
 			_add_camp(id)
@@ -112,6 +120,7 @@ func _add_spot(id: String) -> void:
 	elif str(spec.kind) == "echo":
 		names.append("secret_" + id.right(1))
 	_put(node, site, names, spec.at, float(spec.get("y", 2.0)))
+	node.position.y += float(spec.get("lift", 0.0))
 	_hosts[site].add_child(node)
 	Journal.spots[id] = node
 
