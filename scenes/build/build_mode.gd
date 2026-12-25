@@ -19,6 +19,7 @@ var _request_seq := 0
 var last_error := ""
 var last_valid := false
 var last_position := Vector3.ZERO
+var last_aim := Vector3.ZERO
 
 
 func setup(player: Node3D) -> void:
@@ -58,7 +59,10 @@ func cancel() -> bool:
 func rotate_piece() -> void:
 	if not active:
 		return
-	yaw_deg = fmod(yaw_deg + 90.0, 360.0)
+	var step := 90.0
+	if str(BuildingRegistry.get_def(current_id()).get("role", "")) == "decor":
+		step = 15.0 if Input.is_key_pressed(KEY_SHIFT) else 45.0
+	yaw_deg = fmod(snappedf(yaw_deg, step) + step, 360.0)
 
 
 func cycle(step: int) -> void:
@@ -92,9 +96,9 @@ func request_place() -> void:
 	var def_id := current_id()
 	var peer := _player.multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
-		Construction.request_place_local(int(_player.owner_peer_id), def_id, last_position, yaw_deg, request_id)
+		Construction.request_place_local(int(_player.owner_peer_id), def_id, last_aim, yaw_deg, request_id)
 		return
-	Construction.request_place.rpc_id(1, def_id, last_position.x, last_position.y, last_position.z, yaw_deg, request_id)
+	Construction.request_place.rpc_id(1, def_id, last_aim.x, last_aim.y, last_aim.z, yaw_deg, request_id)
 
 
 func current_id() -> String:
@@ -115,11 +119,13 @@ func _update_preview() -> void:
 	var def_id := current_id()
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	var aim := _aim_point()
-	var pieces: Array = Construction.piece_records()
-	var pose: Dictionary = ConstructionRules.snap_pose(def, aim, yaw_deg, pieces)
-	last_position = pose.position
-	var yaw := float(pose.yaw)
-	var problem := ConstructionRules.validate(def, last_position, yaw, pieces, _player.global_position)
+	if str(def.get("role", "")) != "decor":
+		yaw_deg = snappedf(yaw_deg, 90.0)
+	var plan: Dictionary = Construction.plan_place(def, aim, yaw_deg, _player.global_position)
+	last_aim = aim
+	last_position = plan.position
+	var yaw := float(plan.yaw)
+	var problem := str(plan.problem)
 	if problem.is_empty() and not _free_build() and not _has_materials(def):
 		problem = "Missing construction materials."
 	last_valid = problem.is_empty()

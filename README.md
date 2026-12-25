@@ -2,6 +2,8 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
+Build 0.2.0a turns the valley into one stop in a galaxy: every player has a walkable starship, five star systems to jump between, planets and a station to land on, asteroid mining and raiders. It needs protocol 17 on both client and server.
+
 Build 0.1.1b.R4 adds a Play on this PC button that starts and joins a local game, rests feet on the ground, drops slow computers less easily, and lets a player who crashed come straight back. It needs protocol 16 on both client and server.
 
 Build 0.1.1b.R3 adds chop, mining, and gunshot sounds timed to each swing and shot, slows walking, jogging, and sprinting by about 14 percent, and redraws the inventory with larger item art, a details pane, and icon hotbar slots. It needs protocol 15 on both client and server.
@@ -12,7 +14,7 @@ Build 0.0.9a improves character movement, combat presentation, social tools, and
 
 Build 0.0.9 adds modular construction and the Industrial Outpost settlement project. Press B to enter construction mode, aim the preview, R rotates, the mouse wheel cycles pieces, 1-6 choose a category, left-click requests placement, and Esc leaves build mode. H repairs a focused structure, X dismantles it, P cycles permission, and L locks a door.
 
-Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.1.1b.R4, protocol 16. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
+Build 0.0.8 adds a Windows client package and a connection menu for invited external playtests. The windowed game opens that menu. Enter a server address, UDP port, and character name. The first join receives a server-issued credential stored on that computer. A display name is not authentication. The current local playtest build is 0.2.0a, protocol 17. See `docs/HOSTING.md` and `docs/SECURITY_0_0_8.md`.
 
 Build 0.1.0a.R3 keeps the Quaternius character pipeline and repairs stance toggles, inventory icons, stack merging, recipe cards, equipment holds, and NPC facing. C toggles crouch and Z toggles prone. Climbing stays disabled. Details are in `docs/0_1_0A_R3_REPORT.md`.
 

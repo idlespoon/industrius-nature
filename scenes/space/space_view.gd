@@ -1,0 +1,709 @@
+extends Node3D
+
+## What one client sees around it: which sky and light apply where the player stands, and everything
+## outside the windows of the ship they are in. Ships never really move, so the stars move instead.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const Layout = preload("res://game/ship_layout.gd")
+const Art = preload("res://game/art.gd")
+const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const PlanetSite = preload("res://scenes/space/planet_site.gd")
+const PilotHud = preload("res://scenes/space/pilot_hud.gd")
+const StarMap = preload("res://scenes/space/star_map.gd")
+
+## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
+const NEAR_SHELL := 2200.0
+const STAR_DIR := Vector3(0.45, 0.32, 0.6)
+const SHIP_SIZE := 26.0
+
+var world: Node3D
+var place := "" # site id, or "ship"
+var slot := -1
+var hud: Control
+var map: Control
+var pos := Vector3.ZERO
+var rot := Quaternion.IDENTITY
+var chase := false
+
+var _environment: WorldEnvironment
+var _sun: DirectionalLight3D
+var _home_environment: Environment
+var _home_sun := {}
+var _space_environment: Environment
+var _site_environments := {}
+var _sky: ShaderMaterial
+var _space: Node3D
+var _drawn := {} # key -> Node3D
+var _drawn_system := ""
+var _camera: Camera3D
+var _own_hull: Node3D
+var _own_hull_id := ""
+var _warp := 0.0
+var _shake := 0.0
+var _fade: ColorRect
+var _was_pilot := false
+var _engine: AudioStreamPlayer
+var _effect: AudioStreamPlayer
+var _music: AudioStreamPlayer
+var _music_name := ""
+var _stick := Vector2.ZERO
+var _throttle := 0.0
+var _send_left := 0.0
+var _bolts := []
+
+
+func setup(galaxy_world: Node3D) -> void:
+	world = galaxy_world
+	_environment = world.get_node("WorldEnvironment")
+	_sun = world.get_node("Sun")
+	_home_environment = _environment.environment
+	_home_sun = {"basis": _sun.basis, "color": _sun.light_color, "energy": _sun.light_energy}
+	_space_environment = _make_environment("moon")
+	_space_environment.ambient_light_color = Color(0.66, 0.76, 0.9)
+	_space_environment.ambient_light_energy = 0.95
+	_sky = _space_environment.sky.sky_material
+	_space = Node3D.new()
+	_space.name = "Outside"
+	add_child(_space)
+	_camera = Camera3D.new()
+	_camera.far = 9000.0
+	_camera.near = 0.08
+	_camera.fov = 72.0
+	add_child(_camera)
+	var layer := CanvasLayer.new()
+	layer.layer = 12
+	add_child(layer)
+	hud = PilotHud.new()
+	hud.view = self
+	hud.visible = false
+	layer.add_child(hud)
+	var top := CanvasLayer.new()
+	top.layer = 30
+	add_child(top)
+	map = StarMap.new()
+	map.view = self
+	map.visible = false
+	top.add_child(map)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_fade)
+	_engine = _player_for("spaceEngineLow_001", true, -60.0)
+	_effect = AudioStreamPlayer.new()
+	add_child(_effect)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -22.0
+	add_child(_music)
+	Fleet.ship_event.connect(_on_ship_event)
+	Fleet.combat.shot_fired.connect(_on_shot)
+	Fleet.combat.burst.connect(_on_burst)
+
+
+func _player_for(sound: String, loop: bool, volume: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	var stream := Art.sound(sound)
+	if stream != null and loop:
+		stream = stream.duplicate()
+		stream.set("loop", true)
+	player.stream = stream
+	player.volume_db = volume
+	add_child(player)
+	return player
+
+
+func play(sound: String, volume := -8.0) -> void:
+	_effect.stream = Art.sound(sound)
+	_effect.volume_db = volume
+	if _effect.stream != null:
+		_effect.play()
+
+
+func ship() -> Dictionary:
+	return Fleet.ship(slot)
+
+
+func piloting() -> bool:
+	return not ship().is_empty() and int(ship().pilot) == multiplayer.get_unique_id()
+
+
+func blocks_input() -> bool:
+	return map != null and map.visible
+
+
+func handle_cancel() -> bool:
+	if map.visible:
+		map.close()
+		return true
+	return false
+
+
+func open_map(ship_slot: int) -> void:
+	map.open(ship_slot)
+
+
+# --- places ------------------------------------------------------------------------------------
+
+func _make_environment(biome_id: String) -> Environment:
+	var biome: Dictionary = PlanetSite.BIOMES[biome_id]
+	var env := Environment.new()
+	var sky := Sky.new()
+	var material := ShaderMaterial.new()
+	material.shader = load("res://scenes/space/shaders/sky.gdshader")
+	material.set_shader_parameter("sky_top", biome.top)
+	material.set_shader_parameter("sky_horizon", biome.horizon)
+	material.set_shader_parameter("air", biome.air)
+	material.set_shader_parameter("stars", biome.stars)
+	material.set_shader_parameter("star_dir", STAR_DIR.normalized())
+	sky.sky_material = material
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = (biome.horizon as Color).lerp(Color(0.7, 0.75, 0.85), 0.6)
+	env.ambient_light_energy = float(biome.ambient)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.ssao_enabled = true
+	if float(biome.fog) > 0.001:
+		env.fog_enabled = true
+		env.fog_light_color = biome.fog_color
+		env.fog_density = float(biome.fog)
+		env.fog_sky_affect = 0.0
+	return env
+
+
+func _enter(next: String) -> void:
+	place = next
+	var in_ship := place == "ship"
+	world.set_valley_visible(place == "industria")
+	for id: String in world.sites:
+		world.sites[id].visible = id == place
+		if id == place:
+			world.sites[id].show_art()
+	_space.visible = in_ship
+	if in_ship:
+		_environment.environment = _space_environment
+	elif place == "industria" or place.is_empty():
+		_environment.environment = _home_environment
+		_sun.basis = _home_sun.basis
+		_sun.light_color = _home_sun.color
+		_sun.light_energy = _home_sun.energy
+	else:
+		var spec: Dictionary = Galaxy.SITES[place]
+		if not _site_environments.has(place):
+			_site_environments[place] = _make_environment(str(spec.get("biome", "moon")))
+			var material: ShaderMaterial = _site_environments[place].sky.sky_material
+			material.set_shader_parameter("nebula", Galaxy.SYSTEMS[str(spec.system)].nebula)
+			material.set_shader_parameter("star_color", Galaxy.SYSTEMS[str(spec.system)].star_color)
+		_environment.environment = _site_environments[place]
+		_sun.look_at_from_position(Vector3.ZERO, -STAR_DIR)
+		_sun.light_color = Galaxy.SYSTEMS[str(spec.system)].star_color
+		_sun.light_energy = float(PlanetSite.BIOMES[str(spec.get("biome", "moon"))].sun)
+	_choose_music()
+
+
+func _choose_music() -> void:
+	var wanted := ""
+	if place == "ship":
+		wanted = "Hover" if Fleet.in_space(ship()) else "Airy"
+	elif place == "meridian":
+		wanted = "Sector"
+	elif place != "industria" and not place.is_empty():
+		wanted = "Transmission"
+	if wanted == _music_name:
+		return
+	_music_name = wanted
+	_music.stop()
+	if wanted.is_empty():
+		return
+	var stream := Art.sound(wanted)
+	if stream is AudioStreamMP3:
+		stream.loop = true
+	_music.stream = stream
+	if stream != null:
+		_music.play()
+
+
+func _process(delta: float) -> void:
+	var me: Node3D = Fleet.player_of(multiplayer.get_unique_id())
+	if me == null:
+		return
+	slot = Galaxy.ship_slot_at(me.global_position)
+	var next := "ship" if slot >= 0 else Galaxy.site_at(me.global_position)
+	if next != place:
+		_enter(next)
+	for other: int in Fleet.ships:
+		var inside: Node3D = world.interior(other)
+		if inside != null:
+			inside.set_art_visible(other == slot)
+			inside.visible = other == slot and not (chase and piloting())
+	var data := ship()
+	if place == "ship" and not data.is_empty():
+		_follow(data, delta)
+		_draw_space(data)
+	_pilot(me, data, delta)
+	_sounds(data, delta)
+	_step_bolts(delta)
+	if map.visible:
+		map.queue_redraw()
+
+
+## Smooths the ship's pose between server updates.
+func _follow(data: Dictionary, delta: float) -> void:
+	var goal: Vector3 = data.pos
+	var turn: Quaternion = data.rot
+	if goal.distance_to(pos) > 400.0:
+		pos = goal
+		rot = turn
+	pos += rot * Vector3.FORWARD * float(data.speed) * delta
+	pos = pos.lerp(goal, 1.0 - exp(-6.0 * delta))
+	rot = rot.slerp(turn, 1.0 - exp(-14.0 * delta)).normalized()
+	var mode := str(data.mode)
+	_warp = move_toward(_warp, 1.0 if mode == Fleet.WARPING and float(data.timer) < Fleet.WARP_SEC - 0.8 else 0.0, delta * 1.6)
+	_shake = maxf(0.0, _shake - delta * 1.4)
+	if mode in [Fleet.LAUNCHING, Fleet.LANDING]:
+		_shake = maxf(_shake, 0.35)
+	var dark := 0.0
+	if mode == Fleet.LAUNCHING:
+		dark = clampf(1.0 - float(data.timer) / 0.7, 0.0, 1.0)
+	elif mode == Fleet.LANDING:
+		dark = clampf(1.0 - float(data.timer) / 0.8, 0.0, 1.0)
+	_fade.color.a = move_toward(_fade.color.a, dark, delta * 2.5)
+
+
+# --- outside the windows -----------------------------------------------------------------------
+
+func _draw_space(data: Dictionary) -> void:
+	_space.global_position = _eye()
+	var docked := str(data.mode) == Fleet.DOCKED
+	var system := str(data.system)
+	if _drawn_system != system:
+		_clear_drawn()
+		_drawn_system = system
+		_sky.set_shader_parameter("nebula", Galaxy.SYSTEMS[system].nebula)
+		_sky.set_shader_parameter("star_color", Galaxy.SYSTEMS[system].star_color)
+	var view := rot
+	_sky.set_shader_parameter("turn", Basis(view))
+	_sky.set_shader_parameter("warp", _warp)
+	# Parked under an atmosphere, the windows show that world's sky.
+	var biome: Dictionary = PlanetSite.BIOMES.get(str(Galaxy.SITES.get(str(data.site), {}).get("biome", "")), {}) if docked else {}
+	var valley := docked and str(data.site) == "industria"
+	_sky.set_shader_parameter("air", 1.0 if valley else float(biome.get("air", 0.0)))
+	_sky.set_shader_parameter("sky_top", Color(0.2, 0.42, 0.72) if valley else biome.get("top", Color.BLACK))
+	_sky.set_shader_parameter("sky_horizon", Color(0.66, 0.78, 0.88) if valley else biome.get("horizon", Color.BLACK))
+	_sky.set_shader_parameter("stars", 0.0 if valley else float(biome.get("stars", 1.0)))
+	_sun.basis = Basis(view.inverse()) * Basis.looking_at(-STAR_DIR)
+	_sun.light_color = Galaxy.SYSTEMS[system].star_color
+	_sun.light_energy = 1.6
+	var seen := {}
+	if docked:
+		_show_dock(data, seen)
+	elif _warp < 0.6:
+		var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
+		for id: String in bodies:
+			if str(bodies[id].kind) == "belt":
+				continue
+			var node := _body(id, bodies[id])
+			_set_out(node, bodies[id].at, float(bodies[id].radius) if str(bodies[id].kind) != "station" else 1.0, Quaternion.IDENTITY)
+			seen["body " + id] = true
+		var rocks: Array = Fleet.combat.rocks(system)
+		for i in rocks.size():
+			if not Fleet.combat.rock_there(system, i):
+				continue
+			seen["rock %d" % i] = true
+			_set_out(_rock(i, rocks[i]), rocks[i].at, 1.0, Quaternion(Vector3(0.3, 1, 0.2).normalized(), i * 1.7 + Time.get_ticks_msec() * 0.00002 * (1 + i % 4)))
+		for id: int in Fleet.combat.raiders:
+			var raider: Dictionary = Fleet.combat.raiders[id]
+			if str(raider.system) == system:
+				var key := "raider %d" % id
+				seen[key] = true
+				_glide(_vessel(key, str(raider.model), SHIP_SIZE * 0.8), raider)
+		for other: int in Fleet.ships:
+			var ship_data: Dictionary = Fleet.ships[other]
+			if other != slot and str(ship_data.system) == system and str(ship_data.mode) in [Fleet.FLYING, Fleet.LANDING]:
+				var key := "ship %d %s" % [other, ship_data.hull_id]
+				seen[key] = true
+				_glide(_vessel(key, str(ship_data.hull_id), SHIP_SIZE), ship_data)
+	for key: String in _drawn.keys():
+		if not seen.has(key):
+			_drawn[key].queue_free()
+			_drawn.erase(key)
+
+
+## Puts something at its place in space as seen from this ship.
+func _set_out(node: Node3D, at: Vector3, size: float, turn: Quaternion) -> void:
+	var away := rot.inverse() * (at - pos)
+	var far := away.length()
+	var shrink := 1.0
+	if far > NEAR_SHELL:
+		# Keeps the order of distant things: further ones stay further.
+		shrink = (NEAR_SHELL + (far - NEAR_SHELL) * 0.25) / far
+	node.transform = Transform3D(Basis(rot.inverse() * turn).scaled(Vector3.ONE * size * shrink), away * shrink)
+
+
+func _glide(node: Node3D, data: Dictionary) -> void:
+	var goal: Vector3 = data.pos
+	var at: Vector3 = node.get_meta("at", goal)
+	var turn: Quaternion = node.get_meta("turn", data.rot)
+	var delta := get_process_delta_time()
+	at += turn * Vector3.FORWARD * float(data.speed) * delta
+	at = goal if at.distance_to(goal) > 300.0 else at.lerp(goal, 1.0 - exp(-6.0 * delta))
+	turn = turn.slerp(data.rot, 1.0 - exp(-8.0 * delta)).normalized()
+	node.set_meta("at", at)
+	node.set_meta("turn", turn)
+	_set_out(node, at, 1.0, turn)
+
+
+func _keep(key: String, node: Node3D) -> Node3D:
+	_drawn[key] = node
+	if node.get_parent() == null:
+		_space.add_child(node)
+	return node
+
+
+func _body(id: String, spec: Dictionary) -> Node3D:
+	var key := "body " + id
+	if _drawn.has(key):
+		return _drawn[key]
+	if str(spec.kind) == "station":
+		var holder := Node3D.new()
+		_space.add_child(holder)
+		_build_station(holder)
+		return _keep(key, holder)
+	var ball := MeshInstance3D.new()
+	ball.mesh = SphereMesh.new()
+	ball.mesh.radial_segments = 96
+	ball.mesh.rings = 48
+	ball.mesh.radius = 1.0
+	ball.mesh.height = 2.0
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = load("res://scenes/space/shaders/planet.gdshader")
+	for i in 3:
+		material.set_shader_parameter(["low", "mid", "high"][i], spec.colors[i])
+	material.set_shader_parameter("air", spec.air)
+	material.set_shader_parameter("clouds", spec.clouds)
+	material.set_shader_parameter("bands", 1.0 if str(spec.kind) == "gas" else 0.0)
+	material.set_shader_parameter("glow", 1.0 if id in ["pyre", "glowmire"] else 0.0)
+	material.set_shader_parameter("seed", float(hash(id) % 100))
+	material.set_shader_parameter("star_color", Galaxy.SYSTEMS[_drawn_system].star_color)
+	ball.material_override = material
+	ball.set_meta("lit", true)
+	if bool(spec.get("rings", false)) and ResourceLoader.exists(Art.ESSENTIALS + "Prop_PlanetRings.gltf"):
+		Art.place(ball, Art.ESSENTIALS + "Prop_PlanetRings.gltf", Transform3D(Basis(Vector3.RIGHT, 0.35).scaled(Vector3.ONE * 0.0125), Vector3.ZERO))
+	return _keep(key, ball)
+
+
+func _build_station(holder: Node3D) -> void:
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.5, 0.54, 0.6)
+	metal.metallic = 0.5
+	metal.roughness = 0.5
+	var glow := Art.tint(Color(0.5, 0.85, 1.0), 2.5)
+	for part: Array in [
+		[TorusMesh.new(), Vector3.ZERO, metal, [86.0, 104.0]], [TorusMesh.new(), Vector3.ZERO, glow, [103.4, 105.0]],
+		[TorusMesh.new(), Vector3(0, 34, 0), metal, [40.0, 50.0]], [CylinderMesh.new(), Vector3.ZERO, metal, [14.0, 150.0]],
+		[CylinderMesh.new(), Vector3(0, 34, 0), metal, [24.0, 16.0]], [CylinderMesh.new(), Vector3(0, -6, 0), glow, [14.6, 5.0]],
+	]:
+		var mesh := MeshInstance3D.new()
+		if part[0] is TorusMesh:
+			part[0].inner_radius = part[3][0]
+			part[0].outer_radius = part[3][1]
+		else:
+			part[0].top_radius = part[3][0]
+			part[0].bottom_radius = part[3][0]
+			part[0].height = part[3][1]
+		mesh.mesh = part[0]
+		mesh.position = part[1]
+		mesh.material_override = part[2]
+		holder.add_child(mesh)
+	for i in 6:
+		var arm := MeshInstance3D.new()
+		arm.mesh = BoxMesh.new()
+		arm.mesh.size = Vector3(180, 6, 8)
+		arm.material_override = metal
+		arm.rotation.y = i * PI / 6.0
+		if i % 2 == 0:
+			holder.add_child(arm)
+		else:
+			arm.free()
+
+
+func _rock(index: int, spec: Dictionary) -> Node3D:
+	var key := "rock %d" % index
+	if _drawn.has(key):
+		return _drawn[key]
+	var node := Art.place_sized(_space, Art.NATURE + "Rock_%d.gltf" % (index % 4 + 1), float(spec.radius) * 2.2)
+	for child in node.get_children():
+		child.position.y -= float(spec.radius)
+	PlanetSite._tinted(node, {"iron_ore": Color(0.42, 0.36, 0.34), "copper_ore": Color(0.58, 0.36, 0.22), "stone": Color(0.5, 0.62, 0.72), "scrap_metal": Color(0.34, 0.32, 0.4)}.get(str(spec.ore), Color(0.4, 0.4, 0.4)))
+	return _keep(key, node)
+
+
+func _vessel(key: String, model: String, size: float) -> Node3D:
+	if _drawn.has(key):
+		return _drawn[key]
+	var holder := Node3D.new()
+	_space.add_child(holder)
+	ShipHull.model(holder, model, size, Vector3(0, -2, 0))
+	_add_thrusters(holder, size, Color(1.0, 0.35, 0.2) if key.begins_with("raider") else Color(0.4, 0.75, 1.0))
+	return _keep(key, holder)
+
+
+func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
+	for x in [-0.075, 0.075]:
+		var flame := MeshInstance3D.new()
+		flame.mesh = CylinderMesh.new()
+		flame.mesh.top_radius = 0.0
+		flame.mesh.bottom_radius = size * 0.022
+		flame.mesh.height = size * 0.3
+		flame.rotation.x = PI * 0.5
+		flame.position = Vector3(x * size, 0.4, size * 0.48)
+		var material := Art.tint(Color(color, 0.75), 4.0)
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flame.material_override = material
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(flame)
+
+
+## While parked, the windows look out on the landing site's own colours.
+func _show_dock(data: Dictionary, seen: Dictionary) -> void:
+	seen["dock"] = true
+	var site := str(data.site)
+	if _drawn.has("dock"):
+		if str(_drawn["dock"].get_meta("site")) == site:
+			return
+		_drawn["dock"].queue_free()
+		_drawn.erase("dock")
+	var biome: Dictionary = PlanetSite.BIOMES.get(str(Galaxy.SITES[site].get("biome", "")), {})
+	var ground := MeshInstance3D.new()
+	ground.mesh = PlaneMesh.new()
+	ground.mesh.size = Vector2(1600, 1600)
+	ground.position.y = -4.0
+	var material := StandardMaterial3D.new()
+	material.albedo_color = biome.get("flat", Color(0.2, 0.26, 0.13) if site == "industria" else Color(0.2, 0.22, 0.26))
+	material.roughness = 1.0
+	ground.material_override = material
+	ground.set_meta("site", site)
+	_keep("dock", ground)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(site)
+	for i in 26:
+		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(140, 520)
+		var hill := Art.place_sized(ground, Art.NATURE + "Rock_Large_%d.gltf" % (i % 3 + 1), rng.randf_range(10, 70), Vector3(way.x, -3, way.y), rng.randf_range(0, 360))
+		PlanetSite._tinted(hill, biome.get("steep", Color(0.17, 0.21, 0.15)))
+
+
+func _clear_drawn() -> void:
+	for key: String in _drawn:
+		_drawn[key].queue_free()
+	_drawn.clear()
+
+
+# --- pilot -------------------------------------------------------------------------------------
+
+func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
+	var flying := piloting() and place == "ship"
+	if flying:
+		me.set("held_by", "ship")
+	elif str(me.held_by) == "ship":
+		me.set("held_by", "")
+	if flying != _was_pilot:
+		_was_pilot = flying
+		hud.visible = flying
+		_stick = Vector2.ZERO
+		_throttle = float(data.get("throttle", 0.0))
+		if me.has_node("Visual"):
+			me.get_node("Visual").visible = not flying
+		if flying:
+			_camera.current = true
+		elif me.has_node("CameraRig/SpringArm3D/Camera3D"):
+			chase = false
+			me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+			_fade.color.a = 0.0
+	if _own_hull != null:
+		_own_hull.visible = flying and chase
+	if not flying:
+		return
+	_place_camera(data)
+	var busy := map.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	var roll := 0.0
+	var boost := false
+	var firing := false
+	if busy:
+		_stick = Vector2.ZERO
+	else:
+		_throttle = clampf(_throttle + (Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")) * delta * 0.8, 0.0, 1.0)
+		roll = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+		boost = Input.is_action_pressed("sprint")
+		firing = Input.is_action_pressed("attack")
+		if Input.is_action_just_pressed("jump"):
+			order("launch" if str(data.mode) == Fleet.DOCKED else "stop")
+			_throttle = 0.0
+		if Input.is_action_just_pressed("build_lock"):
+			order("land")
+		if Input.is_action_just_pressed("crouch"):
+			chase = not chase
+		if Input.is_action_just_pressed("star_map"):
+			open_map(slot)
+		if Input.is_action_just_pressed("interact"):
+			Fleet.request_leave_seat.rpc_id(1)
+	if not str(data.course).is_empty():
+		_throttle = 0.5
+	_stick = _stick.move_toward(Vector2.ZERO, delta * 0.35)
+	_send_left -= delta
+	if _send_left <= 0.0:
+		_send_left = 0.033
+		Fleet.pilot_input.rpc_id(1, Vector3(-_stick.y, -_stick.x, roll), _throttle, boost, firing)
+
+
+func order(what: String, target := "") -> void:
+	Fleet.request_flight.rpc_id(1, what, target)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and piloting() and not map.visible and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_stick = (_stick + event.relative * 0.0032 * Session.mouse_sensitivity).limit_length(1.0)
+
+
+func stick() -> Vector2:
+	return _stick
+
+
+## Where this ship is drawn. The outside view stands well away from the deck, so nothing aboard shows.
+func _eye() -> Vector3:
+	return Galaxy.ship_origin(slot) - Vector3(0, 700.0 if chase and piloting() else 0.0, 0)
+
+
+func _place_camera(data: Dictionary) -> void:
+	var at := _eye()
+	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.05
+	if chase:
+		var hull_id := str(data.hull_id)
+		if _own_hull == null or _own_hull_id != hull_id:
+			if _own_hull != null:
+				_own_hull.queue_free()
+			_own_hull_id = hull_id
+			_own_hull = Node3D.new()
+			add_child(_own_hull)
+			ShipHull.model(_own_hull, hull_id, SHIP_SIZE, Vector3(0, -2, 0))
+			_add_thrusters(_own_hull, SHIP_SIZE, Color(0.4, 0.75, 1.0))
+		_own_hull.global_transform = Transform3D(Basis.from_euler(Vector3(-_stick.y * 0.18, -_stick.x * 0.18, -_stick.x * 0.4)), at)
+		_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -0.13), at + Vector3(_stick.x * 1.5, 9.0, 34.0) + jitter * 8.0)
+		_camera.fov = 68.0 + 10.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
+	else:
+		# Just behind the glass, so the frame of the window stays in view.
+		_camera.global_transform = Transform3D(Basis.from_euler(Vector3(-0.02 - _stick.y * 0.05, -_stick.x * 0.06, 0)), at + Layout.SEAT + Vector3(0, 1.75, -0.35) + jitter)
+		_camera.fov = 76.0 + 6.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
+
+
+# --- effects -----------------------------------------------------------------------------------
+
+func _on_ship_event(event_slot: int, kind: String, text: String) -> void:
+	if event_slot != slot or place != "ship":
+		return
+	hud.say(text, kind == "alert" or kind == "wreck")
+	if not piloting():
+		var me: Node3D = Fleet.player_of(multiplayer.get_unique_id())
+		if me != null and kind != "alert":
+			me.show_build_message(text)
+	match kind:
+		"launch", "land":
+			play("thrusterFire_002", -6.0)
+		"warp":
+			play("forceField_002", -4.0)
+		"arrive":
+			play("forceField_000", -8.0)
+			_shake = 0.6
+		"docked":
+			play("doorClose_001", -8.0)
+		"wreck":
+			play("explosionCrunch_003", -2.0)
+			_shake = 1.0
+		"alert":
+			play("computerNoise_002", -14.0)
+	_choose_music()
+
+
+func _on_shot(system: String, from: Vector3, to: Vector3, hostile: bool, hit: bool) -> void:
+	if place != "ship" or system != str(ship().get("system", "")):
+		return
+	var bolt := MeshInstance3D.new()
+	bolt.mesh = BoxMesh.new()
+	bolt.mesh.size = Vector3(0.7, 0.7, 26.0)
+	bolt.material_override = Art.tint(Color(1.0, 0.25, 0.15) if hostile else Color(0.3, 1.0, 0.75), 5.0)
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_space.add_child(bolt)
+	var mine := not hostile and from.distance_to(pos) < 60.0
+	_bolts.append({"node": bolt, "from": from, "to": to, "t": 0.0, "time": clampf(from.distance_to(to) / 3200.0, 0.05, 0.5), "hit": hit, "hostile": hostile, "side": randf_range(-4, 4) if mine else 0.0})
+	if mine:
+		play("laserSmall_002", -14.0)
+	elif hostile and hit and to.distance_to(pos) < 60.0:
+		_shake = maxf(_shake, 0.5)
+		play("forceField_004" if float(ship().shield) > 1.0 else "impactMetal_003", -8.0)
+		hud.flash()
+
+
+func _step_bolts(delta: float) -> void:
+	for bolt: Dictionary in _bolts.duplicate():
+		bolt.t = float(bolt.t) + delta / float(bolt.time)
+		if float(bolt.t) >= 1.0:
+			bolt.node.queue_free()
+			_bolts.erase(bolt)
+			if bool(bolt.hit):
+				_spark(bolt.to, 7.0)
+			continue
+		var at: Vector3 = (bolt.from as Vector3).lerp(bolt.to, float(bolt.t))
+		var way: Vector3 = (bolt.to as Vector3) - (bolt.from as Vector3)
+		if way.length() < 1.0:
+			continue
+		var turn := Quaternion(Basis.looking_at(way.normalized(), Vector3.UP if absf(way.normalized().y) < 0.95 else Vector3.RIGHT))
+		_set_out(bolt.node, at + turn * Vector3(float(bolt.side) * (1.0 - float(bolt.t)), 0, 0), 1.0, turn)
+
+
+func _on_burst(system: String, at: Vector3, size: float) -> void:
+	if place != "ship" or system != str(ship().get("system", "")):
+		return
+	for _i in 7:
+		_spark(at + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * size * 0.8, size * randf_range(0.6, 1.5))
+	if at.distance_to(pos) < 1500.0:
+		play("explosionCrunch_001", -10.0)
+
+
+func _spark(at: Vector3, size: float) -> void:
+	var ball := MeshInstance3D.new()
+	ball.mesh = SphereMesh.new()
+	ball.mesh.radial_segments = 16
+	ball.mesh.rings = 8
+	var material := Art.tint(Color(1.0, 0.6, 0.25, 0.9), 5.0)
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ball.material_override = material
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_space.add_child(ball)
+	_set_out(ball, at, size * 0.3, Quaternion.IDENTITY)
+	var tween := ball.create_tween()
+	tween.set_parallel()
+	tween.tween_property(ball, "scale", ball.scale * 4.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
+	tween.tween_property(material, "emission_energy_multiplier", 0.0, 0.5)
+	tween.chain().tween_callback(ball.queue_free)
+
+
+func _sounds(data: Dictionary, delta: float) -> void:
+	var goal := -60.0
+	var pitch := 0.7
+	if place == "ship" and not data.is_empty() and Fleet.in_space(data):
+		var power := clampf(float(data.speed) / 600.0, 0.0, 1.0)
+		goal = -26.0 + 12.0 * sqrt(power)
+		pitch = 0.75 + power * 0.7
+	elif place == "ship":
+		goal = -34.0
+	_engine.volume_db = move_toward(_engine.volume_db, goal, delta * 40.0)
+	_engine.pitch_scale = lerpf(_engine.pitch_scale, pitch, 1.0 - exp(-3.0 * delta))
+	if _engine.stream != null and not _engine.playing and goal > -55.0:
+		_engine.play()
