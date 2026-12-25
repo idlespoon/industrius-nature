@@ -1474,6 +1474,7 @@ func to_persist_blob() -> Dictionary:
 		"model_id": model_id,
 		"skin_id": skin_id,
 		"hair_id": hair_id,
+		"journal": Journal.save_blob(character_id),
 	}
 
 
@@ -1501,6 +1502,7 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	bank.resize_keep_items(BANK_WIDTH, BANK_HEIGHT)
 	bank.inventory_id = "bank_%s" % character_id
 	class_id = str(blob.get("class_id", class_id))
+	Journal.load_blob(character_id, blob.get("journal", {}))
 	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
@@ -2829,9 +2831,10 @@ func sync_action(clip: String) -> void:
 
 func _gather_clip(node: Node) -> String:
 	var resource_id := str(node.get("resource_id"))
-	if resource_id in ["iron_deposit", "copper_deposit", "rock"]:
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if def != null and def.required_tool == "pickaxe":
 		return "mine"
-	if resource_id == "tree" or resource_id.is_empty():
+	if resource_id.is_empty() or (def != null and def.required_tool == "axe"):
 		return "chop"
 	return "harvest"
 
@@ -3036,6 +3039,9 @@ func _pickup_piece() -> Node:
 
 
 func _current_quest() -> Dictionary:
+	var tracked := Journal.tracked_view(inventory)
+	if not tracked.is_empty():
+		return tracked
 	var pieces: Array = Construction.piece_records() if Construction else []
 	var crate_counts := {}
 	var crate := get_tree().current_scene.get_node_or_null("Settlement/ProjectCrate") if get_tree().current_scene else null
@@ -3158,6 +3164,9 @@ func _on_systems_closed() -> void:
 
 
 func _on_dialogue_choice(choice_id: String) -> void:
+	if choice_id.begins_with("jn|"):
+		Journal.choose(choice_id)
+		return
 	if choice_id == "craft" and _systems:
 		_open_systems("craft")
 	elif choice_id == "quest" and _systems:
@@ -3229,6 +3238,8 @@ func server_craft_kit(recipe_id: String) -> Dictionary:
 	var station := str(recipe.get("station_type", "inventory"))
 	if station != "inventory" and not near_station(station):
 		return {"ok": false, "reason": "station"}
+	if not Journal.block_for(character_id, recipe_id).is_empty() and not server_dev_cheat_active():
+		return {"ok": false, "reason": "locked"}
 	var backup: Dictionary = inventory.to_dict()
 	if not server_dev_cheat_active():
 		for entry in recipe.get("inputs", []):
@@ -3242,6 +3253,7 @@ func server_craft_kit(recipe_id: String) -> Dictionary:
 			return {"ok": false, "reason": "full"}
 	_push_inventory()
 	_mark_persist_dirty()
+	Journal.note_craft(character_id, recipe)
 	if _systems:
 		_systems.refresh()
 	return {"ok": true, "reason": "crafted"}

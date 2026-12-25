@@ -1,0 +1,1323 @@
+extends Node
+
+## Quests, contracts, discoveries, reputation and fabrication rank (autoload: Journal).
+## The server keeps every character's state and decides everything. Clients hold a copy of their own in `mine`.
+## Runs in the galaxy world only; everywhere else nothing is locked and nothing is tracked.
+
+const Story = preload("res://game/quests/story.gd")
+const Crafting = preload("res://game/quests/crafting.gd")
+const Contracts = preload("res://game/quests/contracts.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+const PLACES := "res://scenes/quests/quest_places.gd"
+
+## This client's own state changed.
+signal changed
+## Something worth a banner: kind is "quest", "done", "found", "rank", "rep", "info".
+signal notice(kind: String, title: String, text: String)
+## A survey pulse came back: [{at, near, label, text}].
+signal scanned(from: Vector3, reach: float, echoes: Array)
+
+const TALK_RANGE := 5.5
+const LANDMARK_RANGE := 14.0
+const SCAN_SEC := 4.0
+const SCAN_SPACING := 50.0
+const MAX_CONTRACTS := 3
+const FUEL_PER_CELL := 25.0
+
+var active := false
+var mine := {}
+var spots := {} # spot id -> Node3D, on every computer
+var states := {} # server: character id -> state
+var _built_for: Node
+var _poll := 0.0
+var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
+var _scan_at := {} # character id -> msec
+var _dirty := {}
+var _pieces := {} # character id -> buildings owned at the last look
+var _talking_to := "" # who the player is speaking with while an event is handled
+
+
+func _ready() -> void:
+	Crafting.install()
+	multiplayer.server_disconnected.connect(_reset)
+
+
+func _reset() -> void:
+	mine = {}
+	states.clear()
+	_races.clear()
+	_pieces.clear()
+
+
+## Tests turn the system on without a world.
+func begin() -> void:
+	active = true
+
+
+func _process(delta: float) -> void:
+	var world: Node = Fleet.world if Fleet and Fleet.active else null
+	if world != _built_for:
+		_built_for = world
+		spots.clear()
+		_reset()
+		active = world != null
+		if world != null and world.is_inside_tree():
+			var places: Node = load(PLACES).new()
+			places.name = "QuestPlaces"
+			world.add_child(places)
+	if not active or not _is_server():
+		return
+	_poll -= delta
+	if _poll <= 0.0:
+		_poll = 0.5
+		_look_around()
+	for cid: String in _dirty.keys():
+		_dirty.erase(cid)
+		_send_state(cid)
+
+
+func _is_server() -> bool:
+	return multiplayer.multiplayer_peer == null or multiplayer.is_server()
+
+
+# --- state ---------------------------------------------------------------------------------------
+
+func fresh_state() -> Dictionary:
+	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "blueprints": [],
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
+
+
+func state_of(character_id: String) -> Dictionary:
+	if not states.has(character_id):
+		states[character_id] = fresh_state()
+		for qid: String in Story.QUESTS:
+			if bool(Story.QUESTS[qid].get("auto", false)):
+				_start(character_id, qid)
+	return states[character_id]
+
+
+## Called while a saved character is applied.
+func load_blob(character_id: String, blob: Dictionary) -> void:
+	if not active and Fleet and Fleet.active:
+		active = true
+	if blob.is_empty() or character_id.is_empty():
+		states.erase(character_id)
+		return
+	var state := fresh_state()
+	for key: String in state:
+		if blob.has(key) and typeof(blob[key]) == typeof(state[key]) or (state[key] is int and blob.get(key) is float):
+			state[key] = blob[key].duplicate(true) if blob[key] is Dictionary or blob[key] is Array else blob[key]
+	state.craft_xp = int(state.craft_xp)
+	state.contract_count = int(state.contract_count)
+	for id: String in state.rep.keys():
+		state.rep[id] = int(state.rep[id])
+	# Quests that no longer exist, or have fewer steps than they had, must not block the journal.
+	for qid: String in state.active.keys():
+		var def := quest_def(state, qid)
+		var stage := int(state.active[qid].get("stage", 0))
+		if def.is_empty() or stage > (def.stages as Array).size():
+			state.active.erase(qid)
+			state.contracts.erase(qid)
+			continue
+		var have := []
+		var saved: Array = state.active[qid].get("have", [])
+		if stage < (def.stages as Array).size():
+			for i in (def.stages[stage].do as Array).size():
+				have.append(int(saved[i]) if i < saved.size() else 0)
+		state.active[qid] = {"stage": stage, "have": have}
+	if not state.active.has(state.tracked):
+		state.tracked = ""
+	states[character_id] = state
+	_dirty[character_id] = true
+
+
+func save_blob(character_id: String) -> Dictionary:
+	return (states[character_id] as Dictionary).duplicate(true) if states.has(character_id) else {}
+
+
+func _touch(character_id: String) -> void:
+	_dirty[character_id] = true
+	if Persist:
+		Persist.mark_character_dirty(character_id)
+
+
+func _send_state(character_id: String) -> void:
+	var player := _player_of(character_id)
+	if player == null:
+		return
+	var peer_id := int(player.owner_peer_id)
+	if _remote(peer_id):
+		_receive_state.rpc_id(peer_id, state_of(character_id))
+	elif not multiplayer.is_server() or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		_receive_state(state_of(character_id).duplicate(true))
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_state(state: Dictionary) -> void:
+	mine = state
+	changed.emit()
+
+
+## A client that has just loaded the world asks for its state, because an earlier send may have been missed.
+@rpc("any_peer", "reliable", "call_remote")
+func request_state() -> void:
+	var player := _sender()
+	if player != null:
+		_dirty[str(player.character_id)] = true
+
+
+# --- quests --------------------------------------------------------------------------------------
+
+func quest_def(state: Dictionary, qid: String) -> Dictionary:
+	if (state.get("contracts", {}) as Dictionary).has(qid):
+		return state.contracts[qid]
+	return Story.QUESTS.get(qid, {})
+
+
+func offered(state: Dictionary, qid: String) -> bool:
+	if state.done.has(qid) or state.active.has(qid):
+		return false
+	for need: String in Story.QUESTS[qid].get("after", []):
+		if not state.done.has(need):
+			return false
+	return true
+
+
+func ready_to_finish(state: Dictionary, qid: String) -> bool:
+	return state.active.has(qid) and int(state.active[qid].stage) >= (quest_def(state, qid).stages as Array).size()
+
+
+## The step a quest is at, or {} when only the report is left.
+func current_stage(state: Dictionary, qid: String) -> Dictionary:
+	var stages: Array = quest_def(state, qid).get("stages", [])
+	var at := int(state.active.get(qid, {}).get("stage", 0))
+	return stages[at] if at < stages.size() else {}
+
+
+func _start(cid: String, qid: String) -> void:
+	var state: Dictionary = states[cid]
+	state.active[qid] = {"stage": 0, "have": []}
+	_enter_stage(cid, qid, 0)
+	var def := quest_def(state, qid)
+	if str(state.tracked).is_empty() or str(def.get("kind", "")) == "main" or not state.active.has(state.tracked):
+		state.tracked = qid
+	_touch(cid)
+	if not bool(def.get("auto", false)):
+		_tell(cid, "quest", str(def.title), str(def.get("stages", [{}])[0].get("text", "")))
+	_settle(cid, qid)
+
+
+## Things done before the quest began count when they can only be done once.
+func _enter_stage(cid: String, qid: String, at: int) -> void:
+	var state: Dictionary = states[cid]
+	var have := []
+	var stages: Array = quest_def(state, qid).stages
+	if at < stages.size():
+		for do: Dictionary in stages[at].do:
+			var count := 0
+			var target := str(do.target)
+			match str(do.type):
+				"visit", "use", "solve":
+					for id: String in state.found:
+						if id == target or (target.begins_with("*") and Story.SPOTS.has(id) and str(Story.SPOTS[id].kind) == target.substr(1)):
+							count += 1
+				"land":
+					count = 1 if state.sites.has(target) else 0
+				"warp":
+					count = 1 if state.systems.has(target) else 0
+				"craft":
+					var player := _player_of(cid)
+					if player != null and str(do.target) == "resonance_core":
+						count = player.inventory.count_def(target)
+			have.append(mini(count, int(do.need)))
+	state.active[qid] = {"stage": at, "have": have}
+
+
+## Moves on through every finished step, and closes quests that nobody has to be told about.
+func _settle(cid: String, qid: String) -> void:
+	var state: Dictionary = states[cid]
+	var def := quest_def(state, qid)
+	var stages: Array = def.stages
+	while state.active.has(qid):
+		var at := int(state.active[qid].stage)
+		if at >= stages.size():
+			if str(def.get("finish", "")).is_empty():
+				_finish(cid, qid, "")
+			return
+		var done := true
+		for i in (stages[at].do as Array).size():
+			if int(state.active[qid].have[i]) < int(stages[at].do[i].need):
+				done = false
+		if not done:
+			return
+		_enter_stage(cid, qid, at + 1)
+		_touch(cid)
+		if at + 1 < stages.size():
+			_tell(cid, "quest", str(def.title), str(stages[at + 1].text))
+		elif not str(def.get("finish", "")).is_empty() and not _same(str(def.finish), _talking_to):
+			_tell(cid, "quest", str(def.title), "Report to %s." % who_name(str(def.finish)))
+
+
+func _finish(cid: String, qid: String, option: String) -> void:
+	var state: Dictionary = states[cid]
+	var def := quest_def(state, qid)
+	var contract := str(def.get("kind", "")) == "contract"
+	state.active.erase(qid)
+	if contract:
+		state.contracts.erase(qid)
+		state.contract_done[qid] = 1
+		state.contract_count = int(state.contract_count) + 1
+		Contracts.prune(state.contract_done)
+	else:
+		state.done[qid] = option
+	if qid == "the_answer":
+		state.ending = option
+	if str(state.tracked) == qid:
+		state.tracked = _next_to_track(state)
+	var lines := PackedStringArray()
+	lines.append_array(_reward(cid, def.get("reward", {}), contract))
+	for entry: Dictionary in def.get("options", []):
+		if str(entry.id) == option:
+			lines.append_array(_reward(cid, entry.get("reward", {}), false))
+	_touch(cid)
+	_tell(cid, "done", str(def.title), "  ".join(lines))
+	var player := _player_of(cid)
+	if player != null and Persist and Persist._booted:
+		Persist.commit_related([cid], false)
+
+
+func _next_to_track(state: Dictionary) -> String:
+	var best := ""
+	for qid: String in state.active:
+		if best.is_empty() or str(quest_def(state, qid).get("kind", "")) == "main":
+			best = qid
+	return best
+
+
+## Pays out and says what was paid.
+func _reward(cid: String, reward: Dictionary, contract: bool) -> PackedStringArray:
+	var said := PackedStringArray()
+	var state: Dictionary = states[cid]
+	var player := _player_of(cid)
+	if player == null:
+		return said
+	var credits := int(reward.get("credits", 0))
+	if credits > 0:
+		if contract and str(state.ending) == "wake":
+			credits = ceili(credits * 1.25)
+		Economy.add_credits(int(player.owner_peer_id), credits)
+		player._push_credits()
+		said.append("+%d credits" % credits)
+	if int(reward.get("xp", 0)) > 0:
+		player.server_add_xp(int(reward.xp))
+		said.append("+%d XP" % int(reward.xp))
+	for entry: Array in reward.get("items", []):
+		give(player, str(entry[0]), int(entry[1]))
+		said.append("%s x%d" % [Story.item_name(str(entry[0])), int(entry[1])])
+	for faction: String in reward.get("rep", {}):
+		add_rep(cid, faction, int(reward.rep[faction]))
+		said.append("%s %+d" % [str(Story.FACTIONS[faction].name), int(reward.rep[faction])])
+	for id: String in reward.get("blueprints", []):
+		teach(cid, id)
+		said.append("Blueprint: %s" % str(Crafting.BLUEPRINTS[id].title))
+	for id: String in reward.get("codex", []):
+		_learn(cid, id)
+	return said
+
+
+func give(player: Node, def_id: String, qty: int) -> void:
+	var def: ItemDef = Items.catalog().get_def(def_id)
+	if def == null:
+		return
+	while qty > 0:
+		var stack := mini(qty, def.max_stack)
+		qty -= stack
+		var left: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(def_id, stack))
+		if left != null:
+			# A full bag never costs a reward: it lands at the player's feet.
+			var spawner := get_tree().get_first_node_in_group("world_item_spawner")
+			if spawner != null:
+				spawner.spawn_instance(left, player.global_position + Vector3(0, 0.1, 0) + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU))
+	player._push_inventory()
+	player._mark_persist_dirty()
+
+
+func add_rep(cid: String, faction: String, amount: int) -> void:
+	var state := state_of(cid)
+	var before := Story.rep_rank(int(state.rep.get(faction, 0)))
+	state.rep[faction] = maxi(0, int(state.rep.get(faction, 0)) + amount)
+	var now := Story.rep_rank(int(state.rep[faction]))
+	if now > before:
+		_tell(cid, "rep", str(Story.FACTIONS[faction].name), "You are now %s. Their traders offer more." % Story.REP_NAMES[now])
+	_touch(cid)
+
+
+func teach(cid: String, blueprint: String) -> void:
+	var state := state_of(cid)
+	if not state.blueprints.has(blueprint):
+		state.blueprints.append(blueprint)
+		_touch(cid)
+
+
+func _learn(cid: String, id: String) -> void:
+	var state := state_of(cid)
+	if Story.CODEX.has(id) and not state.codex.has(id):
+		state.codex.append(id)
+		_touch(cid)
+
+
+## Something happened in the world. Every open quest that cares counts it.
+func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> void:
+	if not active or player == null or not _is_server():
+		return
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	var site := str(more.get("site", Galaxy.site_at((player as Node3D).global_position) if player is Node3D and player.is_inside_tree() else ""))
+	for qid: String in state.active.keys():
+		var stage := current_stage(state, qid)
+		if stage.is_empty():
+			continue
+		var moved := false
+		for i in (stage.do as Array).size():
+			var do: Dictionary = stage.do[i]
+			var have := int(state.active[qid].have[i])
+			if str(do.type) != kind or have >= int(do.need) or not _wants(do, target, site, more):
+				continue
+			state.active[qid].have[i] = mini(int(do.need), have + qty)
+			moved = true
+		if moved:
+			_touch(cid)
+			_settle(cid, qid)
+
+
+func _wants(do: Dictionary, target: String, site: String, more: Dictionary) -> bool:
+	if not str(do.get("site", "")).is_empty() and str(do.site) != site:
+		return false
+	var wanted := str(do.target)
+	if wanted.is_empty() or wanted == target:
+		return true
+	if wanted.begins_with("*"):
+		return Story.SPOTS.has(target) and str(Story.SPOTS[target].kind) == wanted.substr(1)
+	if wanted.begins_with("rank:"):
+		return str(more.get("rank", "")) == wanted.substr(5)
+	return false
+
+
+# --- what the rest of the game reports -----------------------------------------------------------
+
+func note_kill(enemy: Node, killer: Node) -> void:
+	if not active or not _is_server():
+		return
+	var kind := str(enemy.get("kind_id")) if enemy.get("kind_id") != null else ("scavenger" if int(enemy.get("kind")) == 1 else "wildlife")
+	var rank := str(enemy.get("rank_id")) if enemy.get("rank_id") != null else "normal"
+	var at: Vector3 = (enemy as Node3D).global_position
+	# Everyone who is there shares the credit, so groups do not compete for it.
+	for player in get_tree().get_nodes_in_group("player"):
+		if player == killer or (player as Node3D).global_position.distance_to(at) < 40.0:
+			event(player, "kill", kind, 1, {"rank": rank, "site": Galaxy.site_at(at)})
+
+
+## Called with what one swing yields. Returns the extra pieces a better tool brings.
+func harvest_bonus(player: Node) -> int:
+	if not active or not player.has_method("_equipped_def"):
+		return 0
+	var def: ItemDef = player._equipped_def()
+	return Crafting.tool_bonus(def.id) if def else 0
+
+
+func note_harvest(player: Node, def_id: String, qty: int) -> void:
+	event(player, "harvest", def_id, qty)
+
+
+## A job finished at a station, or a kit was made by hand. station is null for the latter.
+func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
+	if not active or cid.is_empty() or recipe.is_empty() or not _is_server():
+		return
+	var state := state_of(cid)
+	var before := Crafting.rank(int(state.craft_xp))
+	var out: Dictionary = recipe.outputs[0]
+	if station != null and randf() < Crafting.extra_chance(before) and str(out.def_id) != "resonance_core":
+		station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), 1))
+	state.craft_xp = int(state.craft_xp) + int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
+	var now := Crafting.rank(int(state.craft_xp))
+	if now > before:
+		var perk := str(Crafting.PERKS.get(now, ""))
+		_tell(cid, "rank", "Fabrication rank %d: %s" % [now, Crafting.RANK_NAMES[now - 1]], perk if not perk.is_empty() else "New recipes are within your reach.")
+	_touch(cid)
+	var player := _player_of(cid)
+	if player != null:
+		event(player, "craft", str(out.def_id), int(out.qty))
+
+
+func craft_speed(cid: String) -> float:
+	return Crafting.speed(Crafting.rank(int(state_of(cid).craft_xp))) if active and not cid.is_empty() else 1.0
+
+
+func recipe_tier(recipe: Dictionary) -> int:
+	return maxi(int(recipe.get("tier", 1)), _arms_tier(str(recipe.get("id", ""))))
+
+
+func _arms_tier(recipe_id: String) -> int:
+	const PATH := "res://game/combat/arsenal.gd"
+	if not (recipe_id.begins_with("arms_") or recipe_id.begins_with("armor_")) or not ResourceLoader.exists(PATH):
+		return 0
+	var tables: Dictionary = (load(PATH) as Script).get_script_constant_map()
+	if recipe_id.begins_with("arms_"):
+		return int((tables.WEAPONS as Dictionary).get(recipe_id.trim_prefix("arms_"), {}).get("tier", 1))
+	return int((tables.SETS as Dictionary).get(recipe_id.trim_prefix("armor_").get_slice("_", 0), {}).get("tier", 1))
+
+
+## Why this character cannot make something yet, or "".
+func recipe_block(state: Dictionary, recipe_id: String) -> String:
+	if not active or state.is_empty():
+		return ""
+	var row := Crafting.recipe_row(recipe_id)
+	var need := int(row.get("rank", Crafting.ARMS_RANK[clampi(_arms_tier(recipe_id), 0, 4)]))
+	var blueprint := str(row.get("blueprint", ""))
+	if not blueprint.is_empty() and not state.blueprints.has(blueprint):
+		return "Needs blueprint: %s" % str(Crafting.BLUEPRINTS[blueprint].title)
+	if Crafting.rank(int(state.craft_xp)) < need:
+		return "Needs fabrication rank %d" % need
+	return ""
+
+
+func block_for(cid: String, recipe_id: String) -> String:
+	return recipe_block(state_of(cid), recipe_id) if active and not cid.is_empty() else ""
+
+
+func _on_raider_down(slot: int, system: String) -> void:
+	for player in _crew(slot):
+		event(player, "raider", system, 1, {"site": ""})
+
+
+func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> void:
+	for player in _crew(slot):
+		event(player, "mine", def_id, qty, {"site": ""})
+
+
+func _crew(slot: int) -> Array:
+	return get_tree().get_nodes_in_group("player").filter(func(p: Node3D) -> bool: return Galaxy.ship_slot_at(p.global_position) == slot)
+
+
+## Twice a second: where is everyone, and what have they come across?
+func _look_around() -> void:
+	if Fleet.combat != null and Fleet.combat.has_signal("raider_down") and not Fleet.combat.is_connected("raider_down", _on_raider_down):
+		Fleet.combat.connect("raider_down", _on_raider_down)
+		Fleet.combat.connect("rock_mined", _on_rock_mined)
+	for player: Node3D in get_tree().get_nodes_in_group("player"):
+		var cid := str(player.character_id)
+		if cid.is_empty() or player.is_queued_for_deletion():
+			continue
+		if not states.has(cid):
+			_dirty[cid] = true
+		var state := state_of(cid)
+		var at := player.global_position
+		var site := Galaxy.site_at(at)
+		if not site.is_empty() and (not state.sites.has(site)):
+			state.sites.append(site)
+			_touch(cid)
+			event(player, "land", site)
+			if state.sites.size() > 1:
+				_tell(cid, "found", str(Galaxy.SITES[site].name), str(Galaxy.SITES[site].note))
+				player.server_add_xp(80)
+		var ship: Dictionary = Fleet.ship_at(at)
+		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
+		if not system.is_empty() and not state.systems.has(system):
+			state.systems.append(system)
+			_touch(cid)
+			event(player, "warp", system)
+		var owned := _owned(cid)
+		if owned > int(_pieces.get(cid, owned)):
+			event(player, "build", "", owned - int(_pieces[cid]))
+		_pieces[cid] = owned
+		for id: String in spots:
+			if state.found.has(id) or not is_instance_valid(spots[id]) or str(Story.SPOTS[id].kind) != "landmark":
+				continue
+			var gap: Vector3 = spots[id].global_position - at
+			if absf(gap.y) < 12.0 and Vector2(gap.x, gap.z).length() < LANDMARK_RANGE:
+				_find(player, id)
+
+
+# --- places --------------------------------------------------------------------------------------
+
+func _find(player: Node, id: String) -> bool:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if state.found.has(id):
+		return false
+	state.found[id] = 1
+	var spec: Dictionary = Story.SPOTS[id]
+	var kind := str(spec.kind)
+	if spec.has("codex"):
+		_learn(cid, str(spec.codex))
+	match kind:
+		"landmark":
+			player.server_add_xp(60)
+			_tell(cid, "found", str(spec.title), "Landmark discovered. +60 XP")
+			event(player, "visit", id)
+		"echo":
+			_learn(cid, "echo_first")
+			player.server_add_xp(120)
+			add_rep(cid, "wayfinders", 10)
+			event(player, "use", id)
+			_open_secret(cid, "echoes")
+		"cache":
+			player.server_add_xp(90)
+			for entry: Array in spec.loot:
+				give(player, str(entry[0]), int(entry[1]))
+			event(player, "use", id)
+			_open_secret(cid, "buried_past")
+		_:
+			player.server_add_xp(30)
+			event(player, "use", id)
+	_touch(cid)
+	return true
+
+
+func _open_secret(cid: String, qid: String) -> void:
+	if not state_of(cid).active.has(qid) and not state_of(cid).done.has(qid):
+		_start(cid, qid)
+
+
+func _owned(cid: String) -> int:
+	return get_tree().get_nodes_in_group("building").filter(func(b: Node) -> bool: return str(b.get("owner_character_id")) == cid).size()
+
+
+## Someone pressed E on a spot.
+func use_spot(player: Node, id: String) -> void:
+	if not active or not _is_server() or not Story.SPOTS.has(id):
+		return
+	var spec: Dictionary = Story.SPOTS[id]
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	match str(spec.kind):
+		"board", "relay", "lock":
+			talk(player, id)
+		"pylon":
+			_play_pylon(player, id)
+		"crystal":
+			_strike_crystal(player, id)
+		"echo":
+			_find(player, id)
+			_show(player, id, str(spec.text), [], "Echo %d of 18" % _count_found(state, "echo"))
+		"cache":
+			if _find(player, id):
+				var got := PackedStringArray()
+				for entry: Array in spec.loot:
+					got.append("%s x%d" % [Story.item_name(str(entry[0])), int(entry[1])])
+				_show(player, id, "Hidden well, and packed for someone in trouble. You take %s." % ", ".join(got), [], "Hidden cache")
+			else:
+				_show(player, id, "Empty now. You leave it closed, as you found it.", [], "Hidden cache")
+		_:
+			var needs := str(spec.get("needs", ""))
+			if not needs.is_empty() and not state.found.has(needs):
+				_show(player, id, str(spec.locked), [], "Sealed")
+				return
+			_find(player, id)
+			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex (J)")
+
+
+func _count_found(state: Dictionary, kind: String) -> int:
+	return (state.found as Dictionary).keys().filter(func(id: String) -> bool: return Story.SPOTS.has(id) and str(Story.SPOTS[id].kind) == kind).size()
+
+
+func _solve(player: Node, puzzle: String) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	(_races.get(cid, {}) as Dictionary).erase(puzzle)
+	if state.found.has(puzzle):
+		return
+	state.found[puzzle] = 1
+	player.server_add_xp(150)
+	_touch(cid)
+	_tell(cid, "found", "Puzzle solved", str(Story.PUZZLES[puzzle].solved))
+	event(player, "solve", puzzle)
+
+
+func _progress(cid: String, puzzle: String) -> Dictionary:
+	if not _races.has(cid):
+		_races[cid] = {}
+	if not _races[cid].has(puzzle):
+		_races[cid][puzzle] = {"keys": [], "until": 0}
+	return _races[cid][puzzle]
+
+
+func _play_pylon(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	var spec: Dictionary = Story.SPOTS[id]
+	var answer: Array = Story.PUZZLES.pylons.answer
+	_glow(id, 6.0)
+	if state_of(cid).found.has("pylons"):
+		return
+	var run := _progress(cid, "pylons")
+	run.keys.append(str(spec.key))
+	var at: int = run.keys.size() - 1
+	if str(answer[at]) != str(spec.key):
+		run.keys = []
+		_tell(cid, "info", str(spec.title), "A sour note. All four pylons fall silent.")
+	elif run.keys.size() == answer.size():
+		_solve(player, "pylons")
+	else:
+		_tell(cid, "info", str(spec.title), "The note holds. %d of 4." % run.keys.size())
+
+
+func _strike_crystal(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	var puzzle: Dictionary = Story.PUZZLES.crystals
+	var spec: Dictionary = Story.SPOTS[id]
+	var now := Time.get_ticks_msec()
+	if state_of(cid).found.has("crystals"):
+		_glow(id, 8.0)
+		return
+	var run := _progress(cid, "crystals")
+	if now > int(run.until):
+		run.keys = []
+		run.until = now + int(float(puzzle.seconds) * 1000.0)
+	_glow(id, (int(run.until) - now) / 1000.0)
+	if not run.keys.has(spec.key):
+		run.keys.append(spec.key)
+	if run.keys.size() >= int(puzzle.count):
+		_solve(player, "crystals")
+	else:
+		_tell(cid, "info", str(spec.title), "%d of 5 singing. %d seconds left." % [run.keys.size(), ceili((int(run.until) - now) / 1000.0)])
+
+
+func _glow(id: String, seconds: float) -> void:
+	_show_glow(id, seconds)
+	for peer_id in multiplayer.get_peers() if multiplayer.has_multiplayer_peer() else PackedInt32Array():
+		_show_glow.rpc_id(peer_id, id, seconds)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _show_glow(id: String, seconds: float) -> void:
+	if spots.has(id) and is_instance_valid(spots[id]):
+		spots[id].light_up(seconds)
+
+
+# --- conversations -------------------------------------------------------------------------------
+
+func who_name(who: String) -> String:
+	if Story.NPCS.has(who):
+		return str(Story.NPCS[who].name)
+	if Story.SPOTS.has(who):
+		return str(Story.SPOTS[who].title)
+	return str({"quartermaster": "Mara", "surveyor": "Bram", "banker": "Iris", "board": "any contract board"}.get(who, who.capitalize()))
+
+
+func _is_board(who: String) -> bool:
+	return str(Story.SPOTS.get(who, {}).get("kind", "")) == "board"
+
+
+func _same(wanted: String, who: String) -> bool:
+	return wanted == who or (wanted == "board" and _is_board(who))
+
+
+## Everything a character or board has to say to this player. extra holds choices of its own, such as the bank.
+func talk(player: Node, who: String, greeting := "", extra: Array = []) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	var said := ""
+	for qid: String in state.active.keys():
+		for do: Dictionary in current_stage(state, qid).get("do", []):
+			if str(do.type) == "talk" and str(do.target) == who and do.has("say"):
+				said = str(do.say)
+	_talking_to = who
+	event(player, "talk", who)
+	_talking_to = ""
+	var line := said
+	if line.is_empty():
+		line = greeting if not greeting.is_empty() else str(Story.NPCS.get(who, {}).get("greet", Story.GREETINGS.get(who, "")))
+	if _is_board(who):
+		line = "Work posted at %s. New jobs go up every half hour. You can carry %d at a time.\nFinished contracts: %d" % [str(Galaxy.SITES[str(Story.SPOTS[who].site)].name), MAX_CONTRACTS, int(state.contract_count)]
+	elif who == "glo_relay":
+		line = "It is dark, and taller than it looked from the hill. The air around it feels like a held breath."
+	elif who == "rus_lock":
+		line = "Three rings, five marks on each: anvil, heron, crown, thorn and wave. A faint field hums behind them."
+	_show(player, who, line, _menu(player, who) + extra)
+
+
+func _menu(player: Node, who: String) -> Array:
+	var state := state_of(str(player.character_id))
+	var out := []
+	for qid: String in state.active:
+		var def := quest_def(state, qid)
+		if ready_to_finish(state, qid) and _same(str(def.get("finish", "")), who):
+			out.append(_choice(who, "end", qid, "Finish: %s" % str(def.title)))
+			continue
+		var stage := current_stage(state, qid)
+		for i in (stage.get("do", []) as Array).size():
+			var do: Dictionary = stage.do[i]
+			if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[i]) >= int(do.need):
+				continue
+			var held: int = player.inventory.count_def(str(do.target))
+			if held >= int(do.need):
+				out.append(_choice(who, "give", "%s:%d" % [qid, i], "Hand over %d %s" % [int(do.need), Story.item_name(str(do.target))]))
+	for qid: String in Story.QUESTS:
+		if str(Story.QUESTS[qid].get("giver", "")) == who and offered(state, qid):
+			out.append(_choice(who, "ask", qid, "Job: %s" % str(Story.QUESTS[qid].title)))
+	if _is_board(who):
+		var offers := Contracts.offers(who, int(player.level))
+		for i in offers.size():
+			if not state.contracts.has(offers[i].id) and not state.contract_done.has(offers[i].id):
+				out.append(_choice(who, "job", str(i), "%s  (%d credits)" % [str(offers[i].title), int(offers[i].reward.credits)]))
+	var shop := str(Story.NPCS.get(who, {}).get("shop", ""))
+	if not shop.is_empty():
+		out.append(_choice(who, "shop", "", "Show me what you sell"))
+		out.append(_choice(who, "sell", "", "I have materials to sell"))
+	if who == "rus_lock" and not state.found.has("vault"):
+		out.append(_choice(who, "ring", "", "Turn the rings"))
+	if who == "glo_relay" and not state.found.has("choir"):
+		out.append(_choice(who, "quiz", "0:", "Put your hand on the relay"))
+	var topics: Array = Story.TOPICS.get(who, [])
+	for i in topics.size():
+		out.append(_choice(who, "topic", str(i), str(topics[i][0])))
+	return out
+
+
+func _choice(who: String, verb: String, arg: String, label: String) -> Dictionary:
+	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
+
+
+func _show(player: Node, who: String, line: String, choices: Array = [], role := "") -> void:
+	if role.is_empty():
+		role = str(Story.NPCS.get(who, {}).get("role", {"quartermaster": "Quartermaster of Industria", "surveyor": "Surveyor", "banker": "Banker"}.get(who, "")))
+	var payload := {"npc_id": who, "name": who_name(who), "style": "choices", "role": role, "lines": PackedStringArray([line]), "choices": choices + [{"id": "bye", "label": "Goodbye" if Story.NPCS.has(who) or Story.TOPICS.has(who) else "Close"}]}
+	last_shown = payload
+	var peer_id := int(player.owner_peer_id)
+	if _remote(peer_id):
+		player.client_open_dialogue.rpc_id(peer_id, payload)
+	else:
+		player.client_open_dialogue(payload)
+
+
+## The last conversation page sent. Tests read it.
+var last_shown := {}
+
+
+func choose(choice_id: String) -> void:
+	if _is_server():
+		return
+	request_choice.rpc_id(1, choice_id)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_choice(choice_id: String) -> void:
+	var player := _sender()
+	if player != null:
+		pick(player, choice_id)
+
+
+## A dialogue choice. Everything it asks for is checked again here.
+func pick(player: Node, choice_id: String) -> void:
+	var parts := choice_id.split("|")
+	if not active or parts.size() != 4 or parts[0] != "jn" or not _near(player, parts[1]):
+		return
+	var who := parts[1]
+	var arg := parts[3]
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	var back := _choice(who, "back", "", "Back")
+	match parts[2]:
+		"back":
+			talk(player, who)
+		"topic":
+			var topics: Array = Story.TOPICS.get(who, [])
+			if arg.is_valid_int() and int(arg) >= 0 and int(arg) < topics.size():
+				_show(player, who, str(topics[int(arg)][1]), [back])
+		"ask":
+			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
+				_show(player, who, str(Story.QUESTS[arg].offer), [_choice(who, "take", arg, "I will do it"), back])
+		"take":
+			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
+				_start(cid, arg)
+				_show(player, who, "Good. %s" % str(Story.QUESTS[arg].stages[0].text), [back])
+		"give":
+			_talking_to = who
+			_hand_over(player, who, arg.get_slice(":", 0), int(arg.get_slice(":", 1)))
+			_talking_to = ""
+			talk(player, who, "That is everything I asked for. Thank you.")
+		"end":
+			var def := quest_def(state, arg)
+			if not ready_to_finish(state, arg) or not _same(str(def.get("finish", "")), who):
+				return
+			if def.has("options"):
+				var options := []
+				for entry: Dictionary in def.options:
+					options.append(_choice(who, "pick", "%s:%s" % [arg, entry.id], str(entry.label)))
+				_show(player, who, str(def.done), options)
+				return
+			_finish(cid, arg, "")
+			_show(player, who, str(def.get("done", "Paid in full.")), [back])
+		"pick":
+			var qid := arg.get_slice(":", 0)
+			var def := quest_def(state, qid)
+			if not ready_to_finish(state, qid) or not _same(str(def.get("finish", "")), who):
+				return
+			for entry: Dictionary in def.get("options", []):
+				if str(entry.id) == arg.get_slice(":", 1):
+					_finish(cid, qid, str(entry.id))
+					_show(player, who, str(entry.text), [back])
+					return
+		"job":
+			if not _is_board(who):
+				return
+			var offers := Contracts.offers(who, int(player.level))
+			if not arg.is_valid_int() or int(arg) < 0 or int(arg) >= offers.size():
+				return
+			var job: Dictionary = offers[int(arg)]
+			_show(player, who, "%s\n\nPay: %d credits, %d XP and standing with the %s." % [str(job.summary), int(job.reward.credits), int(job.reward.xp), str(Story.FACTIONS[job.reward.rep.keys()[0]].name)], [_choice(who, "sign", str(job.id), "Take the contract"), back])
+		"sign":
+			_sign(player, who, arg)
+		"shop":
+			_show_shop(player, who, back)
+		"buy":
+			_buy(player, who, arg)
+			_show_shop(player, who, back)
+		"sell":
+			if arg.is_empty() or _sell(player, who, arg):
+				_show_sell(player, who, back)
+		"ring":
+			_turn_rings(player, who, arg, back)
+		"quiz":
+			_ask_quiz(player, who, arg, back)
+
+
+func _hand_over(player: Node, who: String, qid: String, index: int) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	var steps: Array = current_stage(state, qid).get("do", [])
+	if index < 0 or index >= steps.size():
+		return
+	var do: Dictionary = steps[index]
+	if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[index]) >= int(do.need):
+		return
+	if not player.inventory.consume_def(str(do.target), int(do.need)):
+		return
+	state.active[qid].have[index] = int(do.need)
+	player._push_inventory()
+	player._mark_persist_dirty()
+	_touch(cid)
+	_settle(cid, qid)
+
+
+func _sign(player: Node, who: String, id: String) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if not _is_board(who) or state.contracts.has(id) or state.contract_done.has(id):
+		return
+	if state.contracts.size() >= MAX_CONTRACTS:
+		_show(player, who, "You already carry %d contracts. Finish or drop one first (J)." % MAX_CONTRACTS, [_choice(who, "back", "", "Back")])
+		return
+	for job: Dictionary in Contracts.offers(who, int(player.level)):
+		if str(job.id) != id:
+			continue
+		if job.has("cargo"):
+			var probe: ItemInstance = Items.catalog().make_instance("sealed_cargo", int(job.cargo))
+			if player.inventory.find_fit(probe).x < 0:
+				_show(player, who, "You need free space in your bag for the cargo: 3 by 2.", [_choice(who, "back", "", "Back")])
+				return
+			give(player, "sealed_cargo", int(job.cargo))
+		state.contracts[id] = job
+		_start(cid, id)
+		talk(player, who)
+		return
+
+
+# --- trade ---------------------------------------------------------------------------------------
+
+func price(state: Dictionary, base: int) -> int:
+	return maxi(1, ceili(base * (0.8 if str(state.ending) == "rest" else 1.0)))
+
+
+func _show_shop(player: Node, who: String, back: Dictionary) -> void:
+	var faction := str(Story.NPCS.get(who, {}).get("shop", ""))
+	if faction.is_empty():
+		return
+	var state := state_of(str(player.character_id))
+	var rank := Story.rep_rank(int(state.rep.get(faction, 0)))
+	var out := []
+	var held_back := 0
+	for row: Array in Crafting.SHOPS[faction]:
+		var id := str(row[0])
+		if int(row[2]) > rank:
+			held_back += 1
+			continue
+		var label := "%s  (%d credits)" % [Story.item_name(id), price(state, int(row[1]))]
+		if id.begins_with("bp:"):
+			if state.blueprints.has(id.substr(3)):
+				continue
+			label = "Blueprint: %s  (%d credits)" % [str(Crafting.BLUEPRINTS[id.substr(3)].title), price(state, int(row[1]))]
+		out.append(_choice(who, "buy", id, label))
+	var line := "You have %d credits." % Economy.credits_of(int(player.owner_peer_id))
+	if held_back > 0:
+		line += " %d more for people the %s knows better. You are %s." % [held_back, str(Story.FACTIONS[faction].name), Story.REP_NAMES[rank]]
+	_show(player, who, line, out + [back])
+
+
+func _buy(player: Node, who: String, id: String) -> void:
+	var faction := str(Story.NPCS.get(who, {}).get("shop", ""))
+	if faction.is_empty():
+		return
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	var peer_id := int(player.owner_peer_id)
+	for row: Array in Crafting.SHOPS[faction]:
+		if str(row[0]) != id or int(row[2]) > Story.rep_rank(int(state.rep.get(faction, 0))):
+			continue
+		var cost := price(state, int(row[1]))
+		if not Economy.can_afford(peer_id, cost):
+			_tell(cid, "info", "Not enough credits", "That costs %d." % cost)
+			return
+		if id.begins_with("bp:"):
+			if state.blueprints.has(id.substr(3)):
+				return
+			teach(cid, id.substr(3))
+		else:
+			var made: ItemInstance = Items.catalog().make_instance(id, 1)
+			if player.inventory.add_or_stack(made) != null:
+				_tell(cid, "info", "Your bag is full", "Make room and try again.")
+				return
+			player._push_inventory()
+		Economy.add_credits(peer_id, -cost)
+		player._push_credits()
+		player._mark_persist_dirty()
+		return
+
+
+func _show_sell(player: Node, who: String, back: Dictionary) -> void:
+	if str(Story.NPCS.get(who, {}).get("shop", "")).is_empty():
+		return
+	var out := []
+	for def_id: String in Crafting.VALUES:
+		var held: int = player.inventory.count_def(def_id)
+		if held > 0 and out.size() < 8:
+			out.append(_choice(who, "sell", def_id, "%s x%d  (%d credits)" % [Story.item_name(def_id), held, held * int(Crafting.VALUES[def_id])]))
+	_show(player, who, "I buy in bulk and I pay fairly. Contracts pay better, if you can wait." if not out.is_empty() else "You have nothing I deal in.", out + [back])
+
+
+func _sell(player: Node, who: String, def_id: String) -> bool:
+	if str(Story.NPCS.get(who, {}).get("shop", "")).is_empty() or not Crafting.VALUES.has(def_id):
+		return false
+	var held: int = player.inventory.count_def(def_id)
+	if held <= 0 or not player.inventory.consume_def(def_id, held):
+		return false
+	Economy.add_credits(int(player.owner_peer_id), held * int(Crafting.VALUES[def_id]))
+	player._push_inventory()
+	player._push_credits()
+	player._mark_persist_dirty()
+	return true
+
+
+# --- puzzles in conversation -----------------------------------------------------------------------
+
+func _turn_rings(player: Node, who: String, arg: String, back: Dictionary) -> void:
+	var puzzle: Dictionary = Story.PUZZLES.vault
+	var cid := str(player.character_id)
+	if who != "rus_lock" or state_of(cid).found.has("vault"):
+		return
+	var picked := arg.split(",", false)
+	if picked.size() >= 3:
+		if Array(picked) == puzzle.answer:
+			_solve(player, "vault")
+			_find(player, "rus_lock")
+			_show(player, who, str(puzzle.solved) + "\n\n" + str(Story.CODEX.rust_ledger.text))
+		else:
+			player.server_receive_damage(12.0, 0)
+			_show(player, who, "The rings spin back with a snap and a spark. Not that.", [_choice(who, "ring", "", "Try again"), back])
+		return
+	var out := []
+	for symbol: String in puzzle.symbols:
+		out.append(_choice(who, "ring", ",".join(picked + PackedStringArray([symbol])), symbol))
+	_show(player, who, "Set the %s ring.%s" % [["first", "second", "third"][picked.size()], "" if picked.is_empty() else "  So far: %s" % ", ".join(picked)], out + [back])
+
+
+func _ask_quiz(player: Node, who: String, arg: String, back: Dictionary) -> void:
+	var puzzle: Dictionary = Story.PUZZLES.choir
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if who != "glo_relay" or state.found.has("choir"):
+		return
+	if not state.found.has("fro_shard"):
+		_show(player, who, "It is listening, but it says nothing. You have the feeling it is waiting for you to know more.", [back])
+		return
+	var answers := arg.get_slice(":", 1).split(",", false)
+	var questions: Array = puzzle.questions
+	# Wrong answers only show at the end, so guessing one at a time does not work.
+	if answers.size() >= questions.size():
+		for i in questions.size():
+			if int(answers[i]) != int(questions[i].answer):
+				_show(player, who, "'That is not what I remember,' it says, without anger. 'Read it again, and come back.'", [back])
+				return
+		_solve(player, "choir")
+		_show(player, who, str(puzzle.solved), [back])
+		return
+	var ask: Dictionary = questions[answers.size()]
+	var out := []
+	for i in (ask.options as Array).size():
+		out.append(_choice(who, "quiz", "0:" + ",".join(answers + PackedStringArray([str(i)])), str(ask.options[i])))
+	_show(player, who, str(ask.ask), out + [back])
+
+
+# --- the player's own controls ---------------------------------------------------------------------
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_track(qid: String) -> void:
+	var player := _sender()
+	if player == null:
+		return
+	var state := state_of(str(player.character_id))
+	if state.active.has(qid):
+		state.tracked = qid
+		_touch(str(player.character_id))
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_drop(qid: String) -> void:
+	var player := _sender()
+	if player != null:
+		drop(player, qid)
+
+
+## Contracts can be given up. The cargo goes back to its owner.
+func drop(player: Node, qid: String) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if not state.contracts.has(qid):
+		return
+	var cargo := int(state.contracts[qid].get("cargo", 0))
+	if cargo > 0:
+		player.inventory.consume_def("sealed_cargo", mini(cargo, player.inventory.count_def("sealed_cargo")))
+		player._push_inventory()
+	state.contracts.erase(qid)
+	state.active.erase(qid)
+	state.contract_done[qid] = 1
+	if str(state.tracked) == qid:
+		state.tracked = _next_to_track(state)
+	_touch(cid)
+
+
+func scan_reach(state: Dictionary, inventory: InventoryGrid) -> float:
+	var reach := 45.0
+	if inventory.count_def("scanner_mk3") > 0:
+		reach = 130.0
+	elif inventory.count_def("scanner_mk2") > 0:
+		reach = 80.0
+	return reach * (1.5 if str(state.get("ending", "")) == "free" else 1.0)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_scan() -> void:
+	var player := _sender()
+	if player != null:
+		scan(player)
+
+
+## Answers with a direction from far away, and with the exact place from close by.
+func scan(player: Node3D) -> Array:
+	var cid := str(player.character_id)
+	var now := Time.get_ticks_msec()
+	if not active or now - int(_scan_at.get(cid, -100000)) < int(SCAN_SEC * 1000.0) - 200:
+		return []
+	_scan_at[cid] = now
+	var state := state_of(cid)
+	var here := player.global_position
+	var site := Galaxy.site_at(here)
+	var reach := scan_reach(state, player.inventory)
+	var echoes := []
+	for id: String in spots:
+		var spec: Dictionary = Story.SPOTS[id]
+		if str(spec.site) != site or state.found.has(id) or not is_instance_valid(spots[id]):
+			continue
+		if not bool(spec.get("hidden", false)) and not str(spec.kind) in ["landmark", "terminal"]:
+			continue
+		var gap := here.distance_to(spots[id].global_position)
+		if gap > reach:
+			continue
+		var close := gap < reach * 0.55
+		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
+	if not site.is_empty():
+		var far := true
+		for old: Array in state.scans:
+			if Vector3(old[0], old[1], old[2]).distance_to(here) < SCAN_SPACING:
+				far = false
+		if far:
+			state.scans.append([here.x, here.y, here.z])
+			if state.scans.size() > 12:
+				state.scans.pop_front()
+			event(player, "scan", site)
+			_touch(cid)
+	var peer_id := int(player.owner_peer_id)
+	if _remote(peer_id):
+		_receive_scan.rpc_id(peer_id, here, reach, echoes)
+	else:
+		_receive_scan(here, reach, echoes)
+	return echoes
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_scan(from: Vector3, reach: float, echoes: Array) -> void:
+	scanned.emit(from, reach, echoes)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_use(def_id: String) -> void:
+	var player := _sender()
+	if player != null:
+		use_item(player, def_id)
+
+
+func use_item(player: Node, def_id: String) -> bool:
+	var cid := str(player.character_id)
+	match def_id:
+		"fuel_cell":
+			var ship: Dictionary = Fleet.ship_of(cid)
+			if ship.is_empty() or float(ship.fuel) >= Galaxy.MAX_FUEL - 1.0:
+				_tell(cid, "info", "Fuel cell", "Your ship's tank is already full.")
+				return false
+			if not player.inventory.consume_def("fuel_cell", 1):
+				return false
+			ship.fuel = minf(Galaxy.MAX_FUEL, float(ship.fuel) + FUEL_PER_CELL)
+			Fleet.broadcast()
+			if Persist:
+				Persist.mark_world_dirty()
+			_tell(cid, "info", "Fuel cell", "Your ship's tank is at %d%%." % int(ship.fuel))
+		"ration_pack":
+			var health: Health = player._health
+			if health == null or not health.alive or health.current >= health.max_health - 1.0:
+				return false
+			if not player.inventory.consume_def("ration_pack", 1):
+				return false
+			health.current = minf(health.max_health, health.current + 35.0)
+			player._push_stats()
+		_:
+			return false
+	player._push_inventory()
+	player._mark_persist_dirty()
+	return true
+
+
+# --- helpers -------------------------------------------------------------------------------------
+
+func _sender() -> Node3D:
+	if not active or not multiplayer.is_server():
+		return null
+	return Fleet.player_of(multiplayer.get_remote_sender_id())
+
+
+func _player_of(cid: String) -> Node:
+	for player in get_tree().get_nodes_in_group("player"):
+		if str(player.character_id) == cid and not player.is_queued_for_deletion():
+			return player
+	return null
+
+
+func _remote(peer_id: int) -> bool:
+	return peer_id > 1 and multiplayer.has_multiplayer_peer() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer) and multiplayer.get_peers().has(peer_id)
+
+
+func _near(player: Node3D, who: String) -> bool:
+	if spots.has(who) and is_instance_valid(spots[who]):
+		return spots[who].global_position.distance_to(player.global_position) < TALK_RANGE
+	for npc: Node3D in get_tree().get_nodes_in_group("town_npc"):
+		if str(npc.get("npc_id")) == who and npc.global_position.distance_to(player.global_position) < TALK_RANGE:
+			return true
+	return false
+
+
+func _tell(cid: String, kind: String, title: String, text: String) -> void:
+	var player := _player_of(cid)
+	if player == null:
+		return
+	var peer_id := int(player.owner_peer_id)
+	if _remote(peer_id):
+		_receive_notice.rpc_id(peer_id, kind, title, text)
+	else:
+		_receive_notice(kind, title, text)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_notice(kind: String, title: String, text: String) -> void:
+	notice.emit(kind, title, text)
+
+
+# --- for the player's screen -----------------------------------------------------------------------
+
+## The tracked quest in the form the tracker on the right side draws.
+func tracked_view(inventory: InventoryGrid) -> Dictionary:
+	if not active or mine.is_empty() or not mine.active.has(mine.tracked):
+		return {}
+	return quest_view(str(mine.tracked), inventory)
+
+
+func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
+	var def := quest_def(mine, qid)
+	var stage := current_stage(mine, qid)
+	var rows := []
+	var done := 0
+	if stage.is_empty():
+		rows.append({"id": "finish", "title": "Report to %s" % who_name(str(def.finish)), "icon_id": "general.ui_checkmark", "have": 0, "need": 1, "done": false})
+	else:
+		var steps: Array = stage.do
+		for i in steps.size():
+			var do: Dictionary = steps[i]
+			var have := int(mine.active[qid].have[i])
+			var complete := have >= int(do.need)
+			if str(do.type) == "bring" and not complete:
+				have = mini(int(do.need), inventory.count_def(str(do.target)))
+			var icon := ""
+			var item: ItemDef = Items.catalog().get_def(str(do.target))
+			if item != null:
+				icon = item.icon_id
+			else:
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
+			done += 1 if complete else 0
+	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
+
+
+## Where the tracked quest wants the player to go: {site, at, label}. "at" is missing when it is anywhere on a site.
+func waypoints(inventory: InventoryGrid) -> Array:
+	var out := []
+	if not active or mine.is_empty() or not mine.active.has(mine.tracked):
+		return out
+	var qid := str(mine.tracked)
+	var def := quest_def(mine, qid)
+	var stage := current_stage(mine, qid)
+	if stage.is_empty():
+		_add_waypoint(out, str(def.finish), "Report")
+		return out
+	for i in (stage.do as Array).size():
+		var do: Dictionary = stage.do[i]
+		if int(mine.active[qid].have[i]) >= int(do.need) or bool(do.get("vague", false)):
+			continue
+		match str(do.type):
+			"talk", "use", "visit":
+				_add_waypoint(out, str(do.target), str(do.title))
+			"solve":
+				_add_waypoint(out, str(do.get("spot", "")), str(do.title))
+			"bring":
+				if inventory.count_def(str(do.target)) >= int(do.need):
+					_add_waypoint(out, str(do.to), str(do.title))
+			"land":
+				out.append({"site": str(do.target), "label": str(do.title)})
+			_:
+				if not str(do.get("site", "")).is_empty():
+					out.append({"site": str(do.site), "label": str(do.title)})
+	return out
+
+
+func _add_waypoint(out: Array, who: String, label: String) -> void:
+	if spots.has(who) and is_instance_valid(spots[who]):
+		if not bool(Story.SPOTS[who].get("hidden", false)):
+			out.append({"site": str(Story.SPOTS[who].site), "at": spots[who].global_position + Vector3(0, 1.6, 0), "label": label})
+		return
+	if who == "board":
+		var here := Galaxy.site_at(get_viewport().get_camera_3d().global_position) if get_viewport().get_camera_3d() else ""
+		for id: String in Story.spots_of("board"):
+			if str(Story.SPOTS[id].site) == here:
+				_add_waypoint(out, id, label)
+		return
+	for npc: Node3D in get_tree().get_nodes_in_group("town_npc"):
+		if str(npc.get("npc_id")) == who:
+			out.append({"site": Galaxy.site_at(npc.global_position), "at": npc.global_position + Vector3(0, 2.3, 0), "label": label})
+			return
