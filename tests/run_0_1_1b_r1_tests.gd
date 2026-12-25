@@ -4,7 +4,8 @@ extends SceneTree
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
-const InventoryPanelScript = preload("res://scenes/ui/inventory_panel.gd")
+## Loaded once the game singletons it uses exist.
+var InventoryPanelScript: GDScript
 
 var _failures := 0
 
@@ -14,6 +15,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	InventoryPanelScript = load("res://scenes/ui/inventory_panel.gd")
 	_test_version()
 	_test_correction_thresholds()
 	await _test_grounding()
