@@ -63,6 +63,26 @@ const WEAPONS := {
 	"flux_syringe": {"name": "Flux Syringe", "text": "Equip and use to refill your flux.", "model": "Prop_Syringe", "kind": "heal", "size": [1, 2], "weight": 0.15, "stack": 6, "damage": 0.0, "cooldown": 1.2, "range": 1.0, "color": VIOLET, "flux": 100.0, "length": 0.24, "tier": 1},
 }
 
+## Older tools and weapons that borrow a sci-fi model. They keep their own numbers; only the look is here.
+const LOOKS := {
+	"basic_firearm": {"kind": "gun", "model": "Pistol_2", "modular": true, "scale": 0.36},
+	"hunting_rifle": {"kind": "gun", "model": "Sniper_3", "modular": true, "scale": 0.5, "fore": Vector3(0.55, 0.06, 0)},
+	"pump_shotgun": {"kind": "gun", "model": "AR_1", "modular": true, "scale": 0.52, "fore": Vector3(0.5, 0.08, 0)},
+	"hunting_bow": {"kind": "gun", "model": "Crossbow_2", "modular": true, "scale": 0.42, "fore": Vector3(0.6, 0.1, 0)},
+	"basic_melee": {"kind": "blade", "model": "scrap_blade"},
+	"iron_blade": {"kind": "blade", "model": "scrap_blade"},
+	"nail_bat": {"kind": "blade", "model": "spike_bat"},
+	"primitive_axe": {"kind": "blade", "model": "field_axe", "scale": 0.8},
+	"iron_axe": {"kind": "blade", "model": "field_axe", "scale": 0.86},
+	"steel_axe": {"kind": "blade", "model": "field_axe", "scale": 0.92},
+	"alloy_axe": {"kind": "blade", "model": "field_axe", "scale": 0.96},
+	"primitive_pickaxe": {"kind": "blade", "model": "field_pick", "scale": 0.8},
+	"iron_pickaxe": {"kind": "blade", "model": "field_pick", "scale": 0.86},
+	"steel_pickaxe": {"kind": "blade", "model": "field_pick", "scale": 0.92},
+	"alloy_pickaxe": {"kind": "blade", "model": "field_pick", "scale": 0.96},
+	"wrench": {"kind": "blade", "model": "power_wrench"},
+}
+
 const AMMO := {
 	"energy_cell": {"name": "Energy Cell", "size": [1, 1], "weight": 0.01, "stack": 200, "color": CYAN, "model": "Gun_SMG_Ammo"},
 	"scatter_shell": {"name": "Scatter Shell", "size": [1, 1], "weight": 0.04, "stack": 40, "color": GOLD, "model": "Gun_SMG_Ammo_Red"},
@@ -152,6 +172,11 @@ static func weapon(def_id: String) -> Dictionary:
 	return WEAPONS.get(def_id, {})
 
 
+## How an item looks in hand: its own model, or the one an older item borrows.
+static func look(def_id: String) -> Dictionary:
+	return WEAPONS.get(def_id, LOOKS.get(def_id, {}))
+
+
 static func is_gun(def_id: String) -> bool:
 	return str(weapon(def_id).get("kind", "")) == "gun"
 
@@ -200,7 +225,7 @@ static func armor_totals(worn: Dictionary) -> Dictionary:
 static func model_path(def_id: String) -> String:
 	if AMMO.has(def_id):
 		return GUNS + str(AMMO[def_id].model) + ".gltf"
-	var w := weapon(def_id)
+	var w := look(def_id)
 	if w.is_empty():
 		return ""
 	if w.kind == "blade":
@@ -210,7 +235,7 @@ static func model_path(def_id: String) -> String:
 
 ## Where the model sits in the closed fist. Every model here has its grip at the origin.
 static func hold_transform(def_id: String, fist: Vector3, axis: Vector3, knuckles: Vector3, barrel: Vector3, barrel_up: Vector3) -> Transform3D:
-	var w := weapon(def_id)
+	var w := look(def_id)
 	var size := float(w.get("scale", 1.0))
 	var basis: Basis
 	match str(w.kind):

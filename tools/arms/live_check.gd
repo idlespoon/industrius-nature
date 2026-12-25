@@ -234,3 +234,29 @@ func _do_guns() -> void:
 		await shot(id + "_fire")
 		Input.action_release("attack")
 		await wait(0.2)
+
+
+## The older tools and weapons with their new looks, idle and in use.
+func _do_old() -> void:
+	await pick("trooper")
+	for id: String in ["hunting_bow", "pulse_pistol", "ranger_carbine", "rail_lance", "siphon_pistol", "bulwark_repeater"]:
+		p._kit.request_dev_weapon.rpc_id(1, id)
+		await wait(0.5)
+		look_at_point(p.global_position + Vector3(4, 1.4, 20))
+		await wait(0.4)
+		for moment: String in ["idle", "use"]:
+			var own := get_viewport().get_camera_3d()
+			var near := Camera3D.new()
+			near.fov = 50.0
+			add_child(near)
+			var face: Vector3 = p._aim_forward()
+			var hands: Vector3 = p.global_position + Vector3.UP * 1.15 + face * 0.3
+			near.look_at_from_position(hands + face.rotated(Vector3.UP, -PI * 0.3) * 2.1 + Vector3.UP * 0.2, hands)
+			if moment == "use":
+				p.request_attack.rpc_id(1, p._client_aim_point())
+				await wait(0.25)
+			near.make_current()
+			await wait(0.08)
+			await shot(id + "_" + moment)
+			own.make_current()
+			near.queue_free()
