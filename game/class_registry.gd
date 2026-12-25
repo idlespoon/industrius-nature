@@ -1,22 +1,19 @@
 extends Node
 
-## Display classes and a shared skill tree used by the prototype UI.
+## Classes and the shared skill tree. What each class does in a fight is in game/combat/abilities.gd.
+
+const Abilities = preload("res://game/combat/abilities.gd")
 
 
 func class_ids() -> PackedStringArray:
-	return PackedStringArray(["survivor", "builder", "smith", "scout"])
+	return PackedStringArray(Abilities.CLASSES.keys())
 
 
 func class_def(class_id: String) -> Dictionary:
-	match class_id:
-		"builder":
-			return {"id": "builder", "title": "Builder", "summary": "Reads structure costs and placement rules.", "icon_id": "item.wood_plank"}
-		"smith":
-			return {"id": "smith", "title": "Smith", "summary": "Focuses on furnaces, plates, and station kits.", "icon_id": "item.iron_plate"}
-		"scout":
-			return {"id": "scout", "title": "Scout", "summary": "Tracks routes, harvests, and field supplies.", "icon_id": "item.ration_pack"}
-		_:
-			return {"id": "survivor", "title": "Survivor", "summary": "A balanced start with no locked specialty.", "icon_id": "item.scrap_metal"}
+	var id := class_id if Abilities.CLASSES.has(class_id) else "survivor"
+	var out: Dictionary = (Abilities.CLASSES[id] as Dictionary).duplicate(true)
+	out.id = id
+	return out
 
 
 func skill_nodes() -> Array[Dictionary]:

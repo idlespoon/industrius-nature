@@ -1,0 +1,1547 @@
+extends Node
+
+## Sci-fi combat for one player: weapons, shield, flux, class powers and armor.
+## The server decides everything. Clients send wishes and draw what they are told.
+
+const Arsenal = preload("res://game/combat/arsenal.gd")
+const Abilities = preload("res://game/combat/abilities.gd")
+const CombatRays = preload("res://game/combat_rays.gd")
+const Movement = preload("res://net/movement.gd")
+const Talents = preload("res://game/combat/talents.gd")
+const Quality = preload("res://game/combat/quality.gd")
+const Fx = preload("res://scenes/combat/combat_fx.gd")
+const Projectile = preload("res://scenes/combat/projectile.gd")
+const Deployable = preload("res://scenes/combat/deployable.gd")
+
+const BASE_FLUX := 100.0
+const FLUX_REGEN := 7.0
+const SHIELD_REGEN := 22.0
+const SHIELD_DELAY := 4.0
+const BASE_CRIT := 0.05
+const CRIT_DAMAGE := 1.75
+const RELOAD_SECONDS := 1.0
+## A click still counts if the weapon was cooling down when it came in.
+const CLICK_MEMORY := 0.22
+const TRIGGER_TIMEOUT := 0.6
+const STATE_INTERVAL := 0.1
+const GUARD_FLAG := 64
+const CLOAK_FLAG := 8
+
+var player: CharacterBody3D
+
+var worn := {}
+var granted: Array = []
+var hp_bonus := 0.0
+var shield := 0.0
+var max_shield := 0.0
+var flux := BASE_FLUX
+var max_flux := BASE_FLUX
+var cooldowns := [0.0, 0.0, 0.0, 0.0]
+## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
+var mastery := {}
+var power_ranks := {}
+var bonus_points := 0
+var buffs := {}
+var aiming := false
+
+var _totals := {}
+var _bonus := {}
+var _weapon_bonus := {}
+var _last_stand_wait := 0.0
+var _look_level := -1
+var _trigger := false
+var _trigger_age := 0.0
+var _click := 0.0
+var _aim := Vector3.INF
+var _shield_wait := 0.0
+var _boost := Vector3.ZERO
+var _boost_left := 0.0
+var _boost_hit := {}
+var _hits := {}
+var _state_left := 0.0
+var _last_state := []
+var _next_shot := 0
+var _shots := {}
+var _swing := 0
+
+
+func _ready() -> void:
+	player = get_parent() as CharacterBody3D
+	refresh_totals()
+
+
+# --- Numbers -------------------------------------------------------------------------------------
+
+func mods() -> Dictionary:
+	return Abilities.class_def(str(player.class_id)).mods
+
+
+## A bonus from class, talents, worn armor and the held weapon together.
+func mod(key: String) -> float:
+	return float(mods().get(key, 0.0)) + float(_bonus.get(key, 0.0)) + float(_weapon_bonus.get(key, 0.0))
+
+
+func mastery_rank() -> int:
+	return Talents.mastery_rank(int(mastery.get(str(player.class_id), 0)))
+
+
+## One point for each mastery rank, spent on this class's powers.
+func free_power_points() -> int:
+	var used := 0
+	for key: String in power_ranks:
+		if key.begins_with(str(player.class_id) + "/"):
+			used += int(power_ranks[key])
+	return mastery_rank() - used
+
+
+func free_talent_points() -> int:
+	return maxi(0, int(player.level) - 1 + bonus_points - Talents.spent(player.skill_ranks))
+
+
+func power_rank(id: String) -> int:
+	return int(power_ranks.get("%s/%s" % [player.class_id, id], 0))
+
+
+func power(index: int) -> Dictionary:
+	var base := Abilities.power_of(str(player.class_id), index)
+	return Abilities.ranked(base, power_rank(str(base.id))) if not base.is_empty() else {}
+
+
+func power_unlocked(index: int) -> bool:
+	return index < 3 or mastery_rank() >= Talents.ULTIMATE_AT
+
+
+func has_buff(id: String) -> bool:
+	return float(buffs.get(id, 0.0)) > 0.0
+
+
+func _buff_sum(key: String) -> float:
+	var total := 0.0
+	for id: String in buffs:
+		total += float(Abilities.BUFFS[id].get(key, 0.0))
+	return total
+
+
+## Recomputes everything that depends on class and armor. Server only, apart from the first call.
+func refresh_totals() -> void:
+	_totals = Arsenal.armor_totals(worn)
+	_bonus = Talents.bonuses(player.skill_ranks) if player else {}
+	for slot: String in worn:
+		if worn[slot] is Dictionary:
+			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	refresh_weapon()
+	max_shield = float(_totals.shield) + mod("shield")
+	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")
+	shield = minf(shield, max_shield)
+	flux = minf(flux, max_flux)
+	if player == null or not multiplayer.is_server():
+		return
+	var health: Health = player._health
+	var bonus := mod("health")
+	if health and not is_equal_approx(bonus, hp_bonus):
+		health.max_health = maxf(1.0, health.max_health + bonus - hp_bonus)
+		health.current = clampf(health.current + maxf(0.0, bonus - hp_bonus), 0.0, health.max_health)
+	hp_bonus = bonus
+	var look := PackedStringArray()
+	for slot: String in Arsenal.SLOTS:
+		look.append(str(Arsenal.armor_info(Arsenal.worn_id(worn, slot)).get("set", "")))
+	player.gear_look = ",".join(look)
+	_refresh_speed()
+
+
+func _add_bonus(into: Dictionary, traits: Dictionary) -> void:
+	var extra: Dictionary = traits.get("bonus", {})
+	for key: String in extra:
+		into[key] = float(into.get(key, 0.0)) + float(extra[key])
+
+
+## Bonuses that only count while this weapon is in hand.
+func refresh_weapon() -> void:
+	_weapon_bonus = {}
+	var item: ItemInstance = player.inventory.get_item(player.equipped_uid) if player and not str(player.equipped_uid).is_empty() else null
+	if item != null and Arsenal.WEAPONS.has(item.def_id):
+		_add_bonus(_weapon_bonus, item.traits)
+		_weapon_bonus["base"] = Quality.strength(item.traits) - 1.0
+
+
+func _refresh_speed() -> void:
+	var flags := 0
+	for id: String in buffs:
+		flags |= int(Abilities.BUFFS[id].flag)
+	player.combat_flags = flags
+	var scale := 1.0 + float(_totals.get("speed", 0.0)) + mod("speed") + _buff_sum("speed")
+	if has_buff("guard"):
+		scale *= 0.6
+	player.move_scale = clampf(scale, 0.4, 2.2)
+
+
+func to_dict() -> Dictionary:
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+
+
+func from_dict(data: Dictionary) -> void:
+	worn = {}
+	var saved: Dictionary = data.get("worn", {})
+	for slot: String in Arsenal.SLOTS:
+		var info := Arsenal.armor_info(Arsenal.worn_id(saved, slot))
+		if not info.is_empty() and info.slot == slot:
+			worn[slot] = ItemInstance.from_dict(saved[slot]).to_dict() if saved[slot] is Dictionary else _new_piece(str(saved[slot]))
+	mastery = (data.get("mastery", {}) as Dictionary).duplicate()
+	power_ranks = (data.get("power_ranks", {}) as Dictionary).duplicate()
+	bonus_points = int(data.get("bonus_points", 0))
+	granted = (data.get("granted", []) as Array).duplicate()
+	hp_bonus = float(data.get("hp_bonus", 0.0))
+	flux = float(data.get("flux", BASE_FLUX))
+	shield = float(data.get("shield", 0.0))
+	refresh_totals()
+
+
+func _new_piece(def_id: String) -> Dictionary:
+	return Items.catalog().make_instance(def_id, 1).to_dict()
+
+
+func heal(amount: float) -> void:
+	var health: Health = player._health
+	if health == null or not health.alive or amount <= 0.0:
+		return
+	health.current = minf(health.max_health, health.current + amount)
+	player._push_stats()
+
+
+# --- Every tick ----------------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var living: bool = player.is_alive()
+	for i in cooldowns.size():
+		cooldowns[i] = maxf(0.0, float(cooldowns[i]) - delta)
+	var changed := false
+	for id: String in buffs.keys():
+		if id == "guard":
+			continue
+		buffs[id] = float(buffs[id]) - delta
+		if buffs[id] <= 0.0 or not living:
+			buffs.erase(id)
+			changed = true
+	if not living and has_buff("guard"):
+		buffs.erase("guard")
+		changed = true
+	if changed:
+		_refresh_speed()
+	if has_buff("guard"):
+		flux = maxf(0.0, flux - 6.0 * (1.0 - minf(0.8, mod("guard"))) * delta)
+		if flux <= 0.0:
+			_set_guard(false)
+	else:
+		flux = minf(max_flux, flux + FLUX_REGEN * (1.0 + mod("flux_regen")) * delta)
+	_shield_wait = maxf(0.0, _shield_wait - delta)
+	_last_stand_wait = maxf(0.0, _last_stand_wait - delta)
+	if int(player.level) != _look_level:
+		_look_level = int(player.level)
+		_push_state(true)
+	if living and _shield_wait <= 0.0:
+		shield = minf(max_shield, shield + SHIELD_REGEN * (1.0 + mod("shield_regen")) * delta)
+	var regen := float(_totals.get("regen", 0.0)) + mod("regen")
+	if mod("wander") > 0.0 and _shield_wait <= 0.0:
+		regen += player._health.max_health * mod("wander")
+	if living and regen > 0.0 and player._health.current < player._health.max_health:
+		player._health.current = minf(player._health.max_health, player._health.current + regen * delta)
+	_run_trigger(delta)
+	_boost_contacts()
+	_flush_hits()
+	_state_left -= delta
+	if _state_left <= 0.0:
+		_state_left = STATE_INTERVAL
+		_push_state()
+
+
+func _owner_online() -> bool:
+	return int(player.owner_peer_id) > 1 and multiplayer.get_peers().has(int(player.owner_peer_id))
+
+
+func _push_state(force: bool = false) -> void:
+	if not _owner_online():
+		return
+	var state := [
+		snappedf(shield, 0.1), max_shield, snappedf(flux, 0.1), max_flux,
+		cooldowns.map(func(left: float) -> float: return snappedf(left, 0.1)),
+		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
+		mastery.duplicate(), power_ranks.duplicate(), bonus_points,
+	]
+	if state == _last_state and not force:
+		return
+	_last_state = state
+	receive_state.rpc_id(int(player.owner_peer_id), state)
+
+
+@rpc("authority", "reliable", "call_remote")
+func receive_state(state: Array) -> void:
+	shield = state[0]
+	max_shield = state[1]
+	flux = state[2]
+	max_flux = state[3]
+	cooldowns = state[4]
+	buffs = state[5]
+	worn = state[6]
+	granted = state[7]
+	mastery = state[9]
+	power_ranks = state[10]
+	bonus_points = state[11]
+	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
+		player._health.current = state[8]
+		player._refresh_hud()
+
+
+## A dash or leap replaces normal movement until it runs out. Server and owner both run this.
+func steer(velocity: Vector3, delta: float) -> Vector3:
+	if _boost_left <= 0.0:
+		return velocity
+	_boost_left -= delta
+	if player.is_on_floor() and _boost.y <= 0.0 and _boost_left < 0.1:
+		_boost_left = 0.0
+	_boost.y = maxf(_boost.y - Movement.GRAVITY * delta, -30.0)
+	if player.is_on_wall():
+		_boost.x *= 0.5
+		_boost.z *= 0.5
+	return _boost
+
+
+func launch(push: Vector3) -> void:
+	_boost = push
+	# Long enough to pass the top of the jump, because normal movement would cut the climb short.
+	_boost_left = maxf(0.22, push.y / Movement.GRAVITY * 1.5)
+
+
+@rpc("authority", "reliable", "call_remote")
+func client_launch(push: Vector3) -> void:
+	launch(push)
+
+
+# --- Weapons -------------------------------------------------------------------------------------
+
+func handles(def: ItemDef) -> bool:
+	return def != null and Arsenal.WEAPONS.has(def.id)
+
+
+func held() -> Dictionary:
+	var def: ItemDef = player._equipped_def()
+	return Arsenal.weapon(def.id) if def else {}
+
+
+func _from_owner() -> bool:
+	return multiplayer.is_server() and multiplayer.get_remote_sender_id() == int(player.owner_peer_id)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func set_trigger(down: bool, aim: Vector3) -> void:
+	if not _from_owner():
+		return
+	_trigger = down
+	_trigger_age = 0.0
+	_aim = aim
+	if down:
+		_click = CLICK_MEMORY
+
+
+@rpc("any_peer", "unreliable_ordered", "call_remote")
+func update_aim(aim: Vector3) -> void:
+	if _from_owner():
+		_aim = aim
+		_trigger_age = 0.0
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func set_aiming(on: bool) -> void:
+	if not _from_owner():
+		return
+	aiming = on
+	_set_guard(on and bool(held().get("guard", false)) and flux > 10.0)
+
+
+func _set_guard(on: bool) -> void:
+	if on == has_buff("guard"):
+		return
+	if on:
+		buffs["guard"] = 1.0
+	else:
+		buffs.erase("guard")
+	_refresh_speed()
+
+
+func _run_trigger(delta: float) -> void:
+	_click = maxf(0.0, _click - delta)
+	_trigger_age += delta
+	if _trigger_age > TRIGGER_TIMEOUT:
+		_trigger = false
+	if not _trigger and _click <= 0.0:
+		return
+	var def: ItemDef = player._equipped_def()
+	if handles(def) and use(def, _aim):
+		_click = 0.0
+
+
+## Fires, swings, throws or uses the held item once. Returns false while it is not ready.
+func use(def: ItemDef, aim: Vector3) -> bool:
+	if not multiplayer.is_server() or not player.is_alive() or player._attack_cd > 0.0 or player.harvest_left > 0.0:
+		return false
+	var w := Arsenal.weapon(def.id)
+	refresh_weapon()
+	player._attack_cd = float(w.cooldown) / (1.0 + _buff_sum("rate") + mod("rate"))
+	match str(w.kind):
+		"gun":
+			_shoot(def, w, aim)
+		"blade":
+			_swing_blade(def, w)
+		"throw":
+			if not _spend_one():
+				return true
+			player._play_action("throw")
+			_throw(def.id, w, aim, 0.0)
+		"heal":
+			_use_supply(w)
+	return true
+
+
+func _spend_one() -> bool:
+	var item: ItemInstance = player.inventory.get_item(player.equipped_uid)
+	if item == null:
+		return false
+	item.quantity -= 1
+	if item.quantity <= 0:
+		player.inventory.remove(player.equipped_uid)
+		player.equipped_uid = ""
+		player.magazine = 0
+	player._push_inventory()
+	player._push_stats()
+	player._mark_persist_dirty()
+	return true
+
+
+func _use_supply(w: Dictionary) -> void:
+	var health: Health = player._health
+	var full: bool = (not w.has("heal") or health.current >= health.max_health) and (not w.has("flux") or flux >= max_flux)
+	if full:
+		player.client_harvest_message.rpc_id(int(player.owner_peer_id), "Already full") if _owner_online() else null
+		return
+	if not _spend_one():
+		return
+	player._play_action("throw")
+	heal(float(w.get("heal", 0.0)) * (1.0 + mod("heal")))
+	flux = minf(max_flux, flux + float(w.get("flux", 0.0)))
+	fx_power.rpc("supply", player.global_position, Vector3.ZERO, PackedVector3Array(), w.color)
+
+
+func reload() -> bool:
+	var def: ItemDef = player._equipped_def()
+	if not handles(def) or not player._autoload_magazine():
+		return false
+	player._attack_cd = RELOAD_SECONDS / (1.0 + _buff_sum("rate") + mod("reload"))
+	player._play_action("reload")
+	fx_sound.rpc("impactMetal_001", player._muzzle(), -4.0)
+	player._push_inventory()
+	player._push_stats()
+	return true
+
+
+func _shoot(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
+	if player.magazine <= 0:
+		if not reload():
+			player._attack_cd = 0.4
+			AudioHooks.play("dry_fire", player._muzzle())
+			player._push_stats()
+		return
+	_drop_cloak()
+	var burst := mini(int(w.get("burst", 1)), player.magazine)
+	player.magazine -= burst
+	player._push_stats()
+	for i in burst:
+		if i > 0:
+			await get_tree().create_timer(0.065).timeout
+			if not is_inside_tree() or not player.is_alive():
+				return
+		player._play_action("shoot")
+		_discharge(def, w, _aim if _trigger else aim)
+
+
+func _discharge(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
+	var from: Vector3 = player._muzzle()
+	var straight := CombatRays.direction(from, player._yaw, aim)
+	var style := str(w.get("style", "bolt"))
+	if style == "orb":
+		_launch_shot({
+			"kind": "orb", "item": def.id, "from": from + straight * 0.8, "velocity": straight * float(w.speed), "color": w.color,
+			"splash": float(w.splash), "damage": _gun_damage(w), "knock": float(w.get("knock", 0.0)), "life": 5.0,
+		})
+		fx_shot.rpc(def.id, PackedVector3Array(), PackedByteArray())
+		return
+	var spread := float(w.get("spread", 0.25)) * (0.45 if aiming else 1.0)
+	var ends := PackedVector3Array()
+	var landed := PackedByteArray()
+	var space := player.get_world_3d().direct_space_state
+	for i in int(w.get("pellets", 1)):
+		var dir := _scatter(straight, spread)
+		var end := from + dir * float(w.range)
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, end, CombatRays.WORLD_MASK))
+		if not wall.is_empty():
+			end = wall.position
+		var struck := CombatRays.shot_targets(space, from, end, get_tree().get_nodes_in_group("enemy"))
+		if style != "rail" and struck.size() > 1:
+			struck.resize(1)
+		for hit: Dictionary in struck:
+			deal(hit.enemy, _gun_damage(w), _effects(w, dir))
+			_extra_hits(w, hit.enemy, hit.point)
+		if not struck.is_empty() and style != "rail":
+			end = struck[0].point
+		ends.append(end)
+		landed.append(1 if not struck.is_empty() else (2 if not wall.is_empty() else 0))
+	fx_shot.rpc(def.id, ends, landed)
+
+
+func _gun_damage(w: Dictionary) -> float:
+	return (float(w.damage) + float(player.strength) * (0.5 if not w.has("pellets") else 0.1)) * _weapon_strength("gun")
+
+
+func _weapon_strength(kind: String) -> float:
+	return (1.0 + float(_weapon_bonus.get("base", 0.0))) * (1.0 + mod(kind) + mod("damage") + _buff_sum("damage"))
+
+
+func _effects(w: Dictionary, dir: Vector3) -> Dictionary:
+	var out := {"dir": dir}
+	for key: String in ["burn", "slow", "stun", "knock"]:
+		if w.has(key):
+			out[key] = w[key]
+	if mod("burn_hit") > 0.0:
+		out.burn = float(out.get("burn", 0.0)) + mod("burn_hit")
+	return out
+
+
+## Chain lightning and small blasts that some weapons add to a hit.
+func _extra_hits(w: Dictionary, enemy: Node3D, at: Vector3) -> void:
+	if w.has("splash"):
+		blast(at, float(w.splash), float(w.damage) * 0.5, {"burn": w.get("burn", 0.0)}, w.color, enemy)
+	for i in int(w.get("chain", 0)):
+		var next := _nearest_enemy(at, 7.0, [enemy])
+		if next == null:
+			return
+		var spot := _middle(next)
+		deal(next, float(w.damage) * 0.6, {"stun": 0.4})
+		fx_power.rpc("arc", at, Vector3.ZERO, PackedVector3Array([spot]), w.color)
+
+
+func _scatter(dir: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return dir
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT
+	var side := dir.cross(up).normalized()
+	var lift := side.cross(dir)
+	var amount := tan(deg_to_rad(degrees)) * sqrt(randf())
+	var turn := randf() * TAU
+	return (dir + side * cos(turn) * amount + lift * sin(turn) * amount).normalized()
+
+
+func _swing_blade(def: ItemDef, w: Dictionary) -> void:
+	var crit := has_buff("cloak")
+	_drop_cloak()
+	_swing = (_swing + 1) % 3
+	player._play_action(["attack", "attack_b", "attack_c"][_swing])
+	fx_swing.rpc(def.id)
+	var forward: Vector3 = player._aim_forward()
+	var struck: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group("enemy"):
+		var enemy := node as Node3D
+		if enemy == null or not CombatRays.is_living(enemy):
+			continue
+		var to_enemy := enemy.global_position - player.global_position
+		if absf(to_enemy.y) > 2.6:
+			continue
+		to_enemy.y = 0.0
+		var reach := float(w.range) + float(CombatRays.body_of(enemy).radius) - 0.35
+		if to_enemy.length() > reach or not _sees(enemy):
+			continue
+		if not w.has("sweep") and to_enemy.length() > 0.4 and forward.dot(to_enemy.normalized()) < 0.2:
+			continue
+		struck.append(enemy)
+	if struck.is_empty():
+		for node in get_tree().get_nodes_in_group("resource_node"):
+			if node.has_method("can_reach") and node.can_reach(player.global_position):
+				player._begin_harvest(node)
+				return
+		return
+	struck.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
+	var most := struck.size() if w.has("sweep") else 2
+	for i in mini(most, struck.size()):
+		var opts := _effects(w, (struck[i].global_position - player.global_position).normalized())
+		opts.crit = crit
+		opts.at = _middle(struck[i])
+		deal(struck[i], (float(w.damage) + float(player.strength)) * _weapon_strength("melee"), opts)
+
+
+func _throw(item: String, w: Dictionary, aim: Vector3, turn: float) -> void:
+	_drop_cloak()
+	var from: Vector3 = player._muzzle() + Vector3.UP * 0.4
+	var dir := CombatRays.direction(from, player._yaw, aim)
+	dir = Basis(Vector3.UP, turn) * dir
+	var shot := {
+		"kind": "grenade", "item": item, "from": from + dir * 0.5, "velocity": dir * 15.0 + Vector3.UP * 4.5, "gravity": 16.0, "color": w.color,
+		"splash": float(w.splash), "damage": float(w.damage), "knock": float(w.get("knock", 0.0)), "life": float(w.get("fuse", 1.6)),
+	}
+	for key: String in ["slow", "stun"]:
+		if w.has(key):
+			shot[key] = w[key]
+	if w.has("mine"):
+		shot.mine = true
+		shot.life = 90.0
+		shot.velocity = dir * 6.0 + Vector3.UP * 2.0
+	_launch_shot(shot)
+
+
+func _launch_shot(shot: Dictionary) -> void:
+	_next_shot += 1
+	spawn_shot.rpc(_next_shot, shot)
+
+
+@rpc("authority", "reliable", "call_local")
+func spawn_shot(id: int, shot: Dictionary) -> void:
+	var node := Projectile.new()
+	node.name = "Shot%d" % id
+	node.kit = self
+	node.shot_id = id
+	node.data = shot
+	_shots[id] = node
+	add_child(node)
+
+
+## Called by the server's copy of a projectile when it goes off.
+func detonate(shot: Node3D) -> void:
+	if not _shots.has(shot.shot_id):
+		return
+	var data: Dictionary = shot.data
+	var opts := {}
+	for key: String in ["slow", "stun", "knock", "burn"]:
+		if data.has(key):
+			opts[key] = data[key]
+	var at := shot.global_position
+	end_shot.rpc(shot.shot_id)
+	blast(at, float(data.splash) * (1.0 + mod("blast")), float(data.damage) * (1.0 + mod("blast")), opts, data.color)
+
+
+@rpc("authority", "reliable", "call_local")
+func end_shot(id: int) -> void:
+	var node: Node = _shots.get(id)
+	_shots.erase(id)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+
+
+# --- Damage --------------------------------------------------------------------------------------
+
+func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
+	if enemy == null or not is_instance_valid(enemy) or not CombatRays.is_living(enemy):
+		return
+	var crit: bool = bool(opts.get("crit", false)) or has_buff("deadeye") or randf() < BASE_CRIT + mod("crit_chance")
+	var total := amount
+	if crit:
+		total *= CRIT_DAMAGE + mod("crit")
+	if enemy.has_method("server_apply_status"):
+		total *= 1.25 if enemy.is_marked() else 1.0
+		enemy.server_apply_status(opts, int(player.owner_peer_id))
+	var before := float(enemy.health.current) if enemy.get("health") != null else 0.0
+	enemy.server_receive_damage(total, int(player.owner_peer_id))
+	var after := float(enemy.health.current) if enemy.get("health") != null else 0.0
+	var drain := float(opts.get("drain", 0.0)) + mod("lifesteal")
+	if drain > 0.0:
+		heal((before - after) * drain)
+	if before > 0.0 and after <= 0.0:
+		flux = minf(max_flux, flux + mod("kill_flux"))
+		if mod("overkill") > 0.0:
+			add_buff("overkill", 5.0)
+	var id := enemy.get_instance_id()
+	var spot: Vector3 = opts.get("at", _middle(enemy))
+	var entry: Dictionary = _hits.get(id, {"at": spot, "amount": 0.0, "crit": false, "dead": false})
+	entry.amount += maxf(before - after, 0.0)
+	entry.crit = entry.crit or crit
+	entry.dead = after <= 0.0
+	_hits[id] = entry
+
+
+func _flush_hits() -> void:
+	if _hits.is_empty():
+		return
+	if _owner_online():
+		for entry: Dictionary in _hits.values():
+			client_hit.rpc_id(int(player.owner_peer_id), entry.at, entry.amount, entry.crit, entry.dead)
+	_hits.clear()
+
+
+func blast(at: Vector3, radius: float, damage: float, opts: Dictionary, color: Color, skip: Node3D = null) -> void:
+	fx_blast.rpc(at, color, radius)
+	for enemy in _enemies_near(at, radius):
+		if enemy == skip:
+			continue
+		var spot := _middle(enemy)
+		if not CombatRays.clear_line(player.get_world_3d().direct_space_state, at + Vector3.UP * 0.25, spot):
+			continue
+		var push := opts.duplicate()
+		push.dir = (spot - at).normalized()
+		var falloff := lerpf(1.0, 0.45, clampf(at.distance_to(spot) / maxf(radius, 0.1), 0.0, 1.0))
+		deal(enemy, damage * falloff, push)
+
+
+func turret_fire(turret: Node3D, from: Vector3, target: Node3D, at: Vector3) -> void:
+	deal(target, 9.0 * (1.0 + mod("gun")), {"at": at})
+	fx_line.rpc(from, at, turret.color)
+
+
+## Takes incoming damage before it reaches health and returns what is left.
+func absorb(amount: float) -> float:
+	var left := amount
+	if left <= 0.0:
+		return left
+	_shield_wait = maxf(1.0, SHIELD_DELAY - mod("shield_delay"))
+	if has_buff("bulwark"):
+		left *= 0.25
+	elif has_buff("juggernaut"):
+		left *= 0.4
+	if has_buff("guard"):
+		left *= 0.25
+		flux = maxf(0.0, flux - amount * 0.4)
+		fx_power.rpc("guard", player._muzzle() + player._aim_forward() * 0.5, Vector3.ZERO, PackedVector3Array(), held().get("color", Color.WHITE))
+	for dome in get_tree().get_nodes_in_group("shield_dome"):
+		if (dome as Node3D).global_position.distance_to(player.global_position) < Deployable.DOME_RADIUS:
+			left *= 0.3
+			break
+	left *= 1.0 - clampf(float(_totals.get("resist", 0.0)) + mod("resist"), 0.0, 0.75)
+	if shield > 0.0:
+		var taken := minf(shield, left)
+		shield -= taken
+		left -= taken
+		fx_shield.rpc(shield <= 0.0)
+	if left >= player._health.current and mod("last_stand") > 0.0 and _last_stand_wait <= 0.0:
+		_last_stand_wait = 90.0
+		shield = max_shield
+		fx_power.rpc("wave", player.global_position, Vector3(4, 0, 0), PackedVector3Array(), Color(0.4, 0.8, 1.0))
+		_tell("Last Stand")
+		return maxf(0.0, player._health.current - 1.0)
+	return left
+
+
+## An arc blade held on guard sends a shot back where it came from.
+func turn_shot(shooter: Node3D, amount: float) -> bool:
+	if not has_buff("guard") or shooter == null:
+		return false
+	var to_shooter := shooter.global_position - player.global_position
+	to_shooter.y = 0.0
+	if player._aim_forward().dot(to_shooter.normalized()) < 0.3:
+		return false
+	flux = maxf(0.0, flux - 4.0)
+	var at := _middle(shooter)
+	fx_line.rpc(player._muzzle() + player._aim_forward() * 0.5, at, Color(1.0, 0.3, 0.2))
+	fx_power.rpc("guard", player._muzzle() + player._aim_forward() * 0.5, Vector3.ZERO, PackedVector3Array(), held().get("color", Color.WHITE))
+	deal(shooter, amount * 2.5, {"at": at})
+	return true
+
+
+func _middle(enemy: Node3D) -> Vector3:
+	var body := CombatRays.body_of(enemy)
+	return (body.low + body.high) * 0.5
+
+
+func _sees(enemy: Node3D) -> bool:
+	return CombatRays.clear_line(player.get_world_3d().direct_space_state, player._muzzle(), _middle(enemy))
+
+
+func _enemies_near(at: Vector3, radius: float) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if node is Node3D and CombatRays.is_living(node) and _middle(node).distance_to(at) <= radius:
+			out.append(node)
+	out.sort_custom(func(a: Node3D, b: Node3D) -> bool: return _middle(a).distance_squared_to(at) < _middle(b).distance_squared_to(at))
+	return out
+
+
+func _nearest_enemy(at: Vector3, radius: float, skip: Array) -> Node3D:
+	for enemy in _enemies_near(at, radius):
+		if not enemy in skip:
+			return enemy
+	return null
+
+
+func _enemies_ahead(radius: float, facing: float) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var from: Vector3 = player._muzzle()
+	var dir := CombatRays.direction(from, player._yaw, _aim)
+	for enemy in _enemies_near(from, radius):
+		if dir.dot((_middle(enemy) - from).normalized()) >= facing and _sees(enemy):
+			out.append(enemy)
+	return out
+
+
+func _allies_near(radius: float) -> Array[Node]:
+	return get_tree().get_nodes_in_group("player").filter(func(ally: Node) -> bool:
+		return (ally as Node3D).global_position.distance_to(player.global_position) <= radius and ally.is_alive())
+
+
+func _drop_cloak() -> void:
+	if has_buff("cloak"):
+		buffs.erase("cloak")
+		_refresh_speed()
+
+
+func add_buff(id: String, time: float) -> void:
+	buffs[id] = maxf(float(buffs.get(id, 0.0)), time)
+	_refresh_speed()
+
+
+# --- Powers --------------------------------------------------------------------------------------
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_power(index: int, aim: Vector3) -> void:
+	if _from_owner():
+		_aim = aim
+		use_power(index)
+
+
+func use_power(index: int) -> bool:
+	var power := self.power(index)
+	if not power_unlocked(index):
+		_tell("Reach mastery %d with this class to unlock %s" % [Talents.ULTIMATE_AT, power.name])
+		return false
+	if power.is_empty() or not player.is_alive() or player.harvest_left > 0.0 or cooldowns[index] > 0.0:
+		return false
+	if flux < float(power.cost):
+		_tell("Not enough flux")
+		return false
+	if not _run_power(power):
+		return false
+	if randf() >= mod("echo"):
+		flux -= float(power.cost)
+	cooldowns[index] = float(power.cool) * (1.0 - minf(0.5, mod("cooldown")))
+	_push_state(true)
+	return true
+
+
+func _tell(text: String) -> void:
+	if _owner_online():
+		player.client_harvest_message.rpc_id(int(player.owner_peer_id), text)
+
+
+func _run_power(p: Dictionary) -> bool:
+	var color: Color = Abilities.class_def(str(player.class_id)).color
+	var strength := 1.0 + mod("power")
+	var at: Vector3 = player.global_position
+	var chest: Vector3 = player._muzzle()
+	var aim_dir := CombatRays.direction(chest, player._yaw, _aim)
+	var damage := (float(p.get("damage", 0.0)) + float(player.level)) * strength
+	if str(p.do) in ["wave", "cone", "lightning", "grip", "missiles", "blade_throw", "orbital", "cyclone", "singularity"]:
+		_drop_cloak()
+	match str(p.do):
+		"heal_self":
+			if player._health.current >= player._health.max_health:
+				_tell("Already at full health")
+				return false
+			heal(float(p.amount))
+			fx_power.rpc("heal", at, Vector3.ZERO, PackedVector3Array(), color)
+		"heal_area":
+			var spots := PackedVector3Array()
+			for ally in _allies_near(float(p.radius)):
+				var other: Node = ally.get_node("Kit")
+				other.heal(float(p.amount) * (1.0 + mod("heal")))
+				if p.has("shields"):
+					other.shield = other.max_shield
+				spots.append(ally.global_position)
+			fx_power.rpc("heal_area", at, Vector3(float(p.radius), 0, 0), spots, color)
+		"buff":
+			add_buff(str(p.buff), float(p.time))
+			fx_power.rpc("buff", at, Vector3.ZERO, PackedVector3Array(), Abilities.BUFFS[p.buff].color)
+		"buff_area":
+			for ally in _allies_near(float(p.radius)):
+				ally.get_node("Kit").add_buff(str(p.buff), float(p.time))
+			fx_power.rpc("heal_area", at, Vector3(float(p.radius), 0, 0), PackedVector3Array(), Abilities.BUFFS[p.buff].color)
+		"throw":
+			player._play_action("throw")
+			var count := int(p.count)
+			for i in count:
+				_throw(str(p.item), Arsenal.weapon(str(p.item)), _aim, (i - (count - 1) * 0.5) * 0.2)
+		"wave":
+			player._play_action("slam" if p.id == "ground_slam" else "power_push")
+			for enemy in _enemies_near(chest, float(p.radius)):
+				var out := (enemy.global_position - at).normalized()
+				deal(enemy, damage, _power_effects(p, out))
+			fx_power.rpc("wave", at, Vector3(float(p.radius), 0, 0), PackedVector3Array(), color)
+		"cone":
+			player._play_action("power_push")
+			for enemy in _enemies_ahead(float(p.radius), 0.55):
+				deal(enemy, damage, _power_effects(p, (_middle(enemy) - chest).normalized()))
+			fx_power.rpc("pull" if float(p.knock) < 0.0 else "push", chest, aim_dir * float(p.radius), PackedVector3Array(), color)
+		"lightning":
+			player._play_action("power_cast")
+			var chain := PackedVector3Array()
+			var struck: Array = []
+			var ahead := _enemies_ahead(float(p.radius), 0.75)
+			if ahead.is_empty():
+				chain.append(chest + aim_dir * float(p.radius) * 0.6)
+			else:
+				var link: Node3D = ahead[0]
+				while link != null and struck.size() < int(p.count):
+					struck.append(link)
+					chain.append(_middle(link))
+					deal(link, damage * pow(0.85, struck.size() - 1), _power_effects(p, aim_dir))
+					link = _nearest_enemy(chain[-1], 9.0, struck)
+			fx_power.rpc("lightning", chest, aim_dir, chain, color)
+		"grip":
+			var ahead := _enemies_ahead(float(p.radius), 0.8)
+			if ahead.is_empty():
+				_tell("No target")
+				return false
+			player._play_action("power_cast")
+			var victim := ahead[0]
+			if victim.has_method("server_apply_status"):
+				victim.server_apply_status({"lift": float(p.time)}, int(player.owner_peer_id))
+			fx_power.rpc("grip", chest, aim_dir, PackedVector3Array([_middle(victim) + Vector3.UP * 1.2]), color)
+			_crush(victim, damage, float(p.time), float(p.drain))
+		"dash":
+			player._play_action("leap" if float(p.lift) > 5.0 else "dash")
+			var flat := Vector3(aim_dir.x, 0, aim_dir.z).normalized()
+			var wish: Vector2 = player._wish
+			if wish.length() > 0.2 and float(p.lift) < 5.0:
+				flat = (Basis(Vector3.UP, player._yaw) * Vector3(wish.x, 0, wish.y)).normalized()
+			var push := flat * float(p.speed) + Vector3.UP * float(p.lift)
+			launch(push)
+			_boost_hit = {}
+			if _owner_online():
+				client_launch.rpc_id(int(player.owner_peer_id), push)
+			fx_power.rpc("dash", at, flat, PackedVector3Array(), color)
+			if p.id == "rocket_jump":
+				blast(at + Vector3.UP * 0.2, 5.0 * (1.0 + mod("blast")), damage, {"knock": p.knock}, color)
+			elif p.has("damage"):
+				_boost_hit = {"damage": damage, "knock": p.knock, "done": []}
+		"missiles":
+			player._play_action("power_cast")
+			var targets := _enemies_ahead(35.0, 0.3)
+			for i in int(p.count):
+				var side := (float(i) - (int(p.count) - 1) * 0.5) * 0.35
+				var shot := {
+					"kind": "missile", "item": "", "from": chest + Vector3.UP * 0.7, "color": color, "life": 3.0, "splash": 2.4, "damage": damage, "knock": 2.0,
+					"velocity": (aim_dir + Vector3.UP * 0.9 + aim_dir.cross(Vector3.UP).normalized() * side).normalized() * 16.0,
+				}
+				if not targets.is_empty():
+					shot.target = targets[i % targets.size()].get_path()
+				_launch_shot(shot)
+			fx_sound.rpc("thrusterFire_001", chest, 0.0)
+		"deploy":
+			player._play_action("interact")
+			var spot: Vector3 = at
+			if p.item == "sentry":
+				spot = _floor_spot(at + player._aim_forward() * 1.6)
+			_next_shot += 1
+			spawn_deployable.rpc(_next_shot, str(p.item), spot, float(p.time), color)
+		"fortress":
+			player._play_action("slam")
+			_next_shot += 4
+			spawn_deployable.rpc(_next_shot, "dome", at, float(p.time), color)
+			for i in 3:
+				spawn_deployable.rpc(_next_shot - 3 + i, "sentry", _floor_spot(at + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 3.0) * 2.8), float(p.time), color, i > 0)
+		"orbital":
+			player._play_action("power_cast")
+			_orbital(p, damage, color)
+		"cyclone":
+			player._play_action("slam")
+			_cyclone(p, damage, color)
+		"singularity":
+			player._play_action("power_push")
+			_singularity(p, damage, color)
+		"scan":
+			var found := PackedVector3Array()
+			for enemy in _enemies_near(at, float(p.radius)):
+				if enemy.has_method("server_apply_status"):
+					enemy.server_apply_status({"mark": float(p.time)}, int(player.owner_peer_id))
+				found.append(_middle(enemy))
+			fx_power.rpc("scan", at, Vector3(float(p.radius), 0, 0), found, color)
+			_tell("%d contacts found" % found.size())
+		"blade_throw":
+			player._play_action("throw")
+			_throw_blade(damage, float(p.reach), aim_dir)
+	return true
+
+
+func _power_effects(p: Dictionary, dir: Vector3) -> Dictionary:
+	var out := {"dir": dir}
+	for key: String in ["knock", "stun", "burn", "drain"]:
+		if p.has(key):
+			out[key] = p[key]
+	return out
+
+
+func _crush(victim: Node3D, damage: float, time: float, drain: float) -> void:
+	for i in 5:
+		await get_tree().create_timer(time / 5.0).timeout
+		if not is_inside_tree() or not is_instance_valid(victim):
+			return
+		deal(victim, damage / 5.0, {"drain": drain})
+
+
+## The blade flies out to the first wall and back. Whatever it passes is cut once on each leg.
+func _throw_blade(damage: float, reach: float, dir: Vector3) -> void:
+	var from: Vector3 = player._muzzle()
+	var end := from + dir * reach
+	var wall := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, end, CombatRays.WORLD_MASK))
+	if not wall.is_empty():
+		end = wall.position - dir * 0.3
+	var item := str(player.held_def) if str(player.held_def).begins_with("arc_") and str(player.held_def) != "arc_revolver" else "arc_blade_azure"
+	var time := maxf(0.12, from.distance_to(end) / 26.0)
+	fx_blade.rpc(item, end, time)
+	for leg in 2:
+		await get_tree().create_timer(time * (0.6 if leg == 0 else 0.9)).timeout
+		if not is_inside_tree():
+			return
+		for hit: Dictionary in CombatRays.shot_targets(null, from, end, get_tree().get_nodes_in_group("enemy"), 1.0):
+			deal(hit.enemy, damage * (1.0 + mod("melee")) * (1.0 if leg == 0 else 0.6), {"at": hit.point})
+
+
+## Where the crosshair rests, no further than reach, dropped to the ground.
+func _aim_ground(reach: float) -> Vector3:
+	var from: Vector3 = player._muzzle()
+	var dir := CombatRays.direction(from, player._yaw, _aim)
+	var length := minf(reach, from.distance_to(_aim)) if _aim.is_finite() else reach
+	var space := player.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * length, CombatRays.WORLD_MASK))
+	var at: Vector3 = hit.position if not hit.is_empty() else from + dir * length
+	var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 40.0, CombatRays.WORLD_MASK))
+	return floor_hit.position if not floor_hit.is_empty() else at
+
+
+func _orbital(p: Dictionary, damage: float, color: Color) -> void:
+	var target := _aim_ground(45.0)
+	var dir: Vector3 = player._aim_forward()
+	fx_power.rpc("mark", target, Vector3(float(p.radius) + float(p.spread), 0, 0), PackedVector3Array(), color)
+	await get_tree().create_timer(0.9).timeout
+	for i in int(p.count):
+		if not is_inside_tree():
+			return
+		var at := target + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * float(p.spread)
+		if p.has("line"):
+			at += dir * (float(i) / float(p.count) - 0.35) * float(p.line)
+		fx_power.rpc("beam", at, Vector3.ZERO, PackedVector3Array(), color)
+		blast(at + Vector3.UP * 0.4, float(p.radius) * (1.0 + mod("blast") * 0.5), damage * (1.0 + mod("blast")), {"knock": 5.0, "stun": 0.4}, color)
+		await get_tree().create_timer(0.24 if not p.has("line") else 0.12).timeout
+
+
+func _cyclone(p: Dictionary, damage: float, color: Color) -> void:
+	for i in int(p.count):
+		if not is_inside_tree() or not player.is_alive():
+			return
+		for enemy in _enemies_near(player._muzzle(), float(p.radius)):
+			deal(enemy, damage * (1.0 + mod("melee")), {"stun": 0.3})
+		fx_power.rpc("cyclone", player._muzzle(), Vector3(float(p.radius), 0, 0), PackedVector3Array(), color)
+		await get_tree().create_timer(0.5).timeout
+
+
+func _singularity(p: Dictionary, damage: float, color: Color) -> void:
+	var at := _aim_ground(24.0) + Vector3.UP * 1.6
+	fx_power.rpc("singularity", at, Vector3(float(p.radius), 0, 0), PackedVector3Array(), color)
+	for i in int(p.count):
+		await get_tree().create_timer(0.45).timeout
+		if not is_inside_tree():
+			return
+		for enemy in _enemies_near(at, float(p.radius)):
+			var pull := at - enemy.global_position
+			deal(enemy, damage, {"knock": clampf(pull.length() * 1.6, 0.0, 12.0), "dir": pull.normalized(), "stun": 0.5, "drain": 0.1})
+	blast(at, 7.0, damage * 3.0, {"knock": 8.0}, color)
+
+
+func _boost_contacts() -> void:
+	if _boost_hit.is_empty():
+		return
+	if _boost_left <= 0.0:
+		_boost_hit = {}
+		return
+	for enemy in _enemies_near(player._muzzle(), 2.4):
+		if not enemy in _boost_hit.done:
+			_boost_hit.done.append(enemy)
+			deal(enemy, float(_boost_hit.damage), {"knock": _boost_hit.knock, "stun": 0.8, "dir": _boost.normalized()})
+
+
+func _floor_spot(at: Vector3) -> Vector3:
+	var space := player.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 4.0, CombatRays.WORLD_MASK))
+	return hit.position if not hit.is_empty() else player.global_position
+
+
+@rpc("authority", "reliable", "call_local")
+func spawn_deployable(id: int, kind: String, at: Vector3, time: float, color: Color, keep: bool = false) -> void:
+	for old in get_children():
+		if old is Deployable and old.kind == kind and not keep:
+			old.queue_free()
+	var node := Deployable.new()
+	node.name = "Deploy%d" % id
+	node.kit = self
+	node.kind = kind
+	node.time_left = time
+	node.color = color
+	node.top_level = true
+	add_child(node)
+	node.global_position = at
+	Fx.sound("forceField_001" if kind == "dome" else "impactMetal_003", at)
+
+
+# --- Armor and class -----------------------------------------------------------------------------
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_wear(uid: String) -> void:
+	if _from_owner():
+		wear(uid)
+
+
+func wear(uid: String) -> bool:
+	var item: ItemInstance = player.inventory.get_item(uid)
+	var info := Arsenal.armor_info(item.def_id) if item else {}
+	if info.is_empty():
+		return false
+	var backup: Dictionary = player.inventory.to_dict()
+	player.inventory.remove(uid)
+	if worn.has(info.slot) and player.inventory.add_or_stack(ItemInstance.from_dict(worn[info.slot])) != null:
+		player.inventory.from_dict(backup)
+		_tell("No room for the armor you take off")
+		return false
+	worn[info.slot] = item.to_dict()
+	_gear_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_unwear(slot: String) -> void:
+	if not _from_owner() or not worn.has(slot):
+		return
+	if player.inventory.add_or_stack(ItemInstance.from_dict(worn[slot])) != null:
+		_tell("No room in your bag")
+		return
+	worn.erase(slot)
+	_gear_changed()
+
+
+func _gear_changed() -> void:
+	refresh_totals()
+	AudioHooks.play_ui("equip")
+	player._push_inventory()
+	player._push_stats()
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+## Applies a class change. The first time a class is chosen it comes with its gear.
+func class_changed() -> void:
+	var id := str(player.class_id)
+	if not id in granted:
+		granted.append(id)
+		_grant_loadout(id)
+	cooldowns = [2.0, 2.0, 2.0, 2.0]
+	refresh_totals()
+	shield = max_shield
+	flux = max_flux
+	player._push_inventory()
+	player._push_stats()
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+## For trying a class from scratch on a test server: empties the bag and armor first.
+@rpc("any_peer", "reliable", "call_remote")
+func request_dev_class(id: String) -> void:
+	if not _from_owner() or not Session.dev_cheats or not Abilities.CLASSES.has(id):
+		return
+	for uid: String in player.inventory.items.keys():
+		player.inventory.remove(uid)
+	worn.clear()
+	granted.erase(id)
+	mastery[id] = Talents.mastery_xp(Talents.ULTIMATE_AT)
+	player.class_id = id
+	class_changed()
+	_ranks_changed()
+
+
+func _grant_loadout(id: String) -> void:
+	var def := Abilities.class_def(id)
+	var weapons: Array[String] = []
+	var left_out := 0
+	for item_id: String in def.loadout:
+		var amount := int(def.loadout[item_id])
+		var stack: int = Items.catalog().get_def(item_id).max_stack
+		while amount > 0:
+			var made: ItemInstance = Items.catalog().make_instance(item_id, mini(stack, amount))
+			amount -= stack
+			if player.inventory.add_or_stack(made) != null:
+				left_out += 1
+			elif Arsenal.WEAPONS.has(item_id):
+				weapons.append(made.uid)
+	for slot: String in Arsenal.SLOTS:
+		var piece := Arsenal.armor_id(str(def.armor), slot)
+		var spare: Variant = worn.get(slot)
+		if spare == null or player.inventory.add_or_stack(ItemInstance.from_dict(spare)) == null:
+			worn[slot] = _new_piece(piece)
+		elif player.inventory.add_or_stack(Items.catalog().make_instance(piece, 1)) != null:
+			left_out += 1
+	# New weapons take the first hotbar slots. Whatever was there moves along.
+	var bar: Array[String] = []
+	for uid in weapons:
+		if player.inventory.get_item(uid) != null:
+			bar.append(uid)
+	for uid: String in player.hotbar:
+		if not uid.is_empty() and not uid in bar:
+			bar.append(uid)
+	bar.resize(5)
+	player.hotbar = bar
+	if not weapons.is_empty() and not bar[0].is_empty():
+		player.equipped_uid = bar[0]
+		player.magazine = 0
+		player._autoload_magazine()
+	if left_out > 0:
+		_tell("Your bag is full, so part of the kit was left behind")
+
+
+# --- Growth --------------------------------------------------------------------------------------
+
+## Experience for the class being played. Returns the experience with bonuses, for the player's own level.
+func gain_xp(amount: int) -> int:
+	var total := roundi(amount * (1.0 + mod("xp")))
+	var before := mastery_rank()
+	mastery[str(player.class_id)] = int(mastery.get(str(player.class_id), 0)) + total
+	if mastery_rank() > before:
+		_tell("%s mastery %d. You can improve a power (N)" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
+		if mastery_rank() == Talents.ULTIMATE_AT:
+			_tell("Ultimate unlocked: %s (%s)" % [power(3).name, Abilities.KEYS[3]])
+		fx_power.rpc("buff", player.global_position, Vector3.ZERO, PackedVector3Array(), Color(1.0, 0.85, 0.4))
+	return total
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_talent(id: String) -> void:
+	if _from_owner():
+		spend_talent(id)
+
+
+func spend_talent(id: String) -> bool:
+	if not Talents.block_reason(player.skill_ranks, id, free_talent_points()).is_empty():
+		return false
+	player.skill_ranks[id] = int(player.skill_ranks.get(id, 0)) + 1
+	_ranks_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_reset_talents() -> void:
+	if not _from_owner() or _shield_wait > 0.0:
+		return
+	for id: String in player.skill_ranks.keys():
+		if not Talents.find(id).is_empty():
+			player.skill_ranks.erase(id)
+	_ranks_changed()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_train_power(index: int) -> void:
+	if _from_owner():
+		train_power(index)
+
+
+func train_power(index: int) -> bool:
+	var id := str(Abilities.power_of(str(player.class_id), index).get("id", ""))
+	if id.is_empty() or free_power_points() <= 0 or power_rank(id) >= Talents.POWER_RANK_MAX or not power_unlocked(index):
+		return false
+	power_ranks["%s/%s" % [player.class_id, id]] = power_rank(id) + 1
+	_ranks_changed()
+	return true
+
+
+func _ranks_changed() -> void:
+	refresh_totals()
+	player._push_stats()
+	player._mark_persist_dirty()
+	if _owner_online():
+		player.client_sync_progress.rpc_id(int(player.owner_peer_id), player.class_id, player.skill_ranks)
+	_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_upgrade(uid: String) -> void:
+	if _from_owner():
+		upgrade(uid)
+
+
+## Finds an item in the bag or among worn armor.
+func find_gear(uid: String) -> ItemInstance:
+	for slot: String in worn:
+		if str(worn[slot].get("uid", "")) == uid:
+			return ItemInstance.from_dict(worn[slot])
+	return player.inventory.get_item(uid)
+
+
+func upgrade(uid: String) -> bool:
+	var item := find_gear(uid)
+	if item == null or not Quality.applies(item.def_id) or int(item.traits.get("up", 0)) >= Quality.MAX_UPGRADE:
+		return false
+	var cost := Quality.upgrade_cost(item)
+	var price := Quality.upgrade_credits(item)
+	if Economy.credits_of(player.owner_peer_id) < price:
+		_tell("You need %d credits" % price)
+		return false
+	for id: String in cost:
+		if player.inventory.count_def(id) < int(cost[id]):
+			_tell("You need more %s" % Items.catalog().get_def(id).display_name)
+			return false
+	for id: String in cost:
+		player._consume_ammo(id, int(cost[id]))
+	Economy.set_credits(player.owner_peer_id, Economy.credits_of(player.owner_peer_id) - price)
+	item.traits["up"] = int(item.traits.get("up", 0)) + 1
+	for slot: String in worn:
+		if str(worn[slot].get("uid", "")) == uid:
+			worn[slot] = item.to_dict()
+	player._push_credits()
+	_gear_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_salvage(uid: String) -> void:
+	if _from_owner():
+		salvage(uid)
+
+
+func salvage(uid: String) -> bool:
+	var item: ItemInstance = player.inventory.get_item(uid)
+	if item == null or not Quality.applies(item.def_id) or uid == player.equipped_uid:
+		return false
+	var backup: Dictionary = player.inventory.to_dict()
+	player.inventory.remove(uid)
+	var parts := Quality.salvage_yield(item)
+	for id: String in parts:
+		if player.inventory.add_or_stack(Items.catalog().make_instance(id, int(parts[id]))) != null:
+			player.inventory.from_dict(backup)
+			_tell("No room for the parts")
+			return false
+	_gear_changed()
+	return true
+
+
+## Rewards for quests and events, on the server. Every key is optional:
+## xp, credits, talent_points, mastery (experience for the current class),
+## items ({def_id: amount}), gear ([{"id": def_id, "quality": 0-4}]). What does not fit lands at the player's feet.
+func grant(reward: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var dropped := 0
+	var made: Array[ItemInstance] = []
+	var goods: Dictionary = reward.get("items", {})
+	for id: String in goods:
+		var def: ItemDef = Items.catalog().get_def(id)
+		var left := int(goods[id])
+		while def != null and left > 0:
+			made.append(Items.catalog().make_instance(id, mini(left, def.max_stack)))
+			left -= def.max_stack
+	for entry: Dictionary in reward.get("gear", []):
+		if Items.catalog().has_def(str(entry.id)):
+			made.append(Quality.make(str(entry.id), int(entry.get("quality", 0)), int(player.level)))
+	for item in made:
+		var rest: ItemInstance = player.inventory.add_or_stack(item)
+		if rest != null:
+			dropped += 1
+			var spawner := get_tree().get_first_node_in_group("world_item_spawner")
+			if spawner and spawner.has_method("spawn_instance"):
+				spawner.spawn_instance(rest, player.global_position + Vector3(randf_range(-0.8, 0.8), 0.1, randf_range(-0.8, 0.8)))
+	if int(reward.get("credits", 0)) > 0:
+		Economy.set_credits(player.owner_peer_id, Economy.credits_of(player.owner_peer_id) + int(reward.credits))
+		player._push_credits()
+	bonus_points += maxi(0, int(reward.get("talent_points", 0)))
+	if int(reward.get("mastery", 0)) > 0:
+		gain_xp(int(reward.mastery))
+	if int(reward.get("xp", 0)) > 0:
+		player.server_add_xp(int(reward.xp))
+	if dropped > 0:
+		_tell("Your bag is full. The rest is on the ground")
+	_gear_changed()
+
+
+# --- Effects on every client ---------------------------------------------------------------------
+
+func _held_muzzle(def_id: String) -> Vector3:
+	var hold := player.find_child("HeldItem", true, false) as Node3D
+	var w := Arsenal.weapon(def_id)
+	if hold == null or not w.has("muzzle") or str(hold.get_meta("held_id", "")) != def_id:
+		return player._muzzle() + player._aim_forward() * 0.6
+	return hold.global_transform * (w.muzzle as Vector3)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) -> void:
+	var w := Arsenal.weapon(def_id)
+	var from := _held_muzzle(def_id)
+	Fx.flash(self, from, w.color, 0.1 if not w.has("pellets") else 0.2)
+	Fx.sound(str(w.sound), from, -3.0 if w.has("auto") else 1.0)
+	for i in ends.size():
+		if str(w.get("style", "")) == "rail":
+			Fx.line(self, from, ends[i], w.color, 0.045, 0.55)
+			Fx.line(self, from, ends[i], Color.WHITE, 0.015, 0.25)
+		else:
+			Fx.bolt(self, from, ends[i], w.color, 0.045 if float(w.damage) > 25.0 else 0.032)
+		if landed[i] > 0:
+			Fx.impact(self, ends[i], w.color)
+	var hud := player.get_node_or_null("CombatHud")
+	if hud:
+		hud.kick(1.6 if w.has("pellets") or w.has("style") else 0.5)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_swing(def_id: String) -> void:
+	var glows := def_id.begins_with("arc_")
+	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_line(from: Vector3, to: Vector3, color: Color) -> void:
+	Fx.bolt(self, from, to, color)
+	Fx.impact(self, to, color)
+	Fx.sound("laserSmall_002", from, -5.0)
+
+
+@rpc("authority", "reliable", "call_remote")
+func fx_blast(at: Vector3, color: Color, radius: float) -> void:
+	Fx.burst(self, at, color, radius)
+	Fx.sound("explosionCrunch_00%d" % (randi() % 5), at, 4.0, 160.0)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_sound(file: String, at: Vector3, loud: float) -> void:
+	Fx.sound(file, at, loud)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_shield(broken: bool) -> void:
+	var at: Vector3 = player.global_position + Vector3.UP * 0.95
+	var ball := Fx._place(self, Fx._unit_ball(), Deployable.shield_material(Color(0.35, 0.8, 1.0)))
+	ball.global_transform = Transform3D(Basis.from_scale(Vector3(0.75, 1.1, 0.75)), at)
+	var tween := ball.create_tween()
+	tween.tween_property(ball, "scale", Vector3(0.8, 1.15, 0.8) * (1.4 if broken else 1.0), 0.18)
+	tween.tween_callback(ball.queue_free)
+	if broken:
+		Fx.sparks(self, at, Color(0.35, 0.8, 1.0), 14, 1.2)
+	Fx.sound("forceField_00%d" % (randi() % 5), at, -4.0 if not broken else 2.0)
+
+
+@rpc("authority", "reliable", "call_remote")
+func fx_blade(def_id: String, end: Vector3, time: float) -> void:
+	var packed := load(Arsenal.model_path(def_id)) as PackedScene
+	if packed == null:
+		return
+	var blade := packed.instantiate() as Node3D
+	blade.top_level = true
+	add_child(blade)
+	var from := _held_muzzle(def_id)
+	blade.global_position = from
+	var hold := player.find_child("HeldItem", true, false) as Node3D
+	if hold:
+		hold.visible = false
+	Fx.sound("forceField_002", from, 0.0)
+	var spin := blade.create_tween().set_loops()
+	spin.tween_method(func(turn: float) -> void: blade.global_basis = Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, PI * 0.5), 0.0, TAU, 0.18)
+	var path := blade.create_tween()
+	path.tween_property(blade, "global_position", end, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	path.tween_method(func(t: float) -> void: blade.global_position = end.lerp(player._muzzle(), t), 0.0, 1.0, time)
+	path.tween_callback(func() -> void:
+		if hold != null and is_instance_valid(hold):
+			hold.visible = true
+		blade.queue_free())
+
+
+@rpc("authority", "reliable", "call_remote")
+func fx_power(kind: String, at: Vector3, along: Vector3, spots: PackedVector3Array, color: Color) -> void:
+	var hand := player.find_child("AttachLeft", true, false) as Node3D
+	var from := hand.global_position if hand else at
+	match kind:
+		"arc":
+			Fx.lightning(self, at, spots[0], color, 0.18)
+			Fx.sound("laserRetro_003", at, -3.0)
+		"lightning":
+			var last := from
+			for spot in spots:
+				Fx.lightning(self, last, spot, color)
+				last = spot
+			Fx.light(self, from, color, 6.0, 12.0, 0.35)
+			Fx.sound("laserRetro_002", at, 3.0)
+			Fx.sound("lowFrequency_explosion_000", at, -4.0)
+		"grip":
+			Fx.lightning(self, from, spots[0], color, 0.5)
+			Fx.ring(self, spots[0], color, 1.3, 2.0)
+			Fx.sound("lowFrequency_explosion_001", at, 0.0)
+		"push", "pull":
+			Fx.cone(self, at, along.normalized(), color, along.length(), kind == "pull")
+			Fx.sound("lowFrequency_explosion_00%d" % (0 if kind == "push" else 1), at, 3.0)
+		"wave":
+			Fx.ring(self, at + Vector3.UP * 0.15, color, along.x, 0.45)
+			Fx.ring(self, at + Vector3.UP * 0.6, color, along.x * 0.8, 0.55)
+			Fx.sparks(self, at + Vector3.UP * 0.3, color, 24, along.x * 0.7)
+			Fx.light(self, at + Vector3.UP, color, 7.0, along.x * 1.8, 0.4)
+			Fx.sound("explosionCrunch_002", at, 2.0)
+		"heal":
+			Fx.motes(self, at, color, 0.7)
+			Fx.sound("forceField_003", at, -2.0)
+		"heal_area":
+			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.7)
+			Fx.motes(self, at, color, along.x * 0.8, 50)
+			for spot in spots:
+				Fx.motes(self, spot, color, 0.6, 16)
+			Fx.sound("forceField_004", at, 0.0)
+		"buff":
+			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.6, 0.4)
+			Fx.motes(self, at, color, 0.6, 18)
+			Fx.sound("forceField_000", at, 0.0)
+		"dash":
+			for i in 5:
+				Fx.line(self, at + Vector3(0, 0.3 + i * 0.3, 0), at + Vector3(0, 0.3 + i * 0.3, 0) + along * 4.0, color, 0.02, 0.3)
+			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.8, 0.35)
+			Fx.sound("thrusterFire_000", at, 0.0)
+		"scan":
+			Fx.ring(self, at + Vector3.UP * 0.4, color, along.x, 1.1)
+			Fx.sound("forceField_001", at, 0.0)
+		"guard":
+			Fx.flash(self, at, color, 0.25)
+			Fx.sparks(self, at, color, 10, 0.8)
+			Fx.sound("impactMetal_00%d" % (randi() % 5), at, 0.0)
+		"mark":
+			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.9)
+			Fx.sound("computerNoise_000", at, 2.0)
+		"beam":
+			Fx.line(self, at + Vector3.UP * 60.0, at, color, 0.5, 0.4)
+			Fx.sound("laserLarge_001", at, 6.0, 200.0)
+		"cyclone":
+			for i in 4:
+				var turn := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0 + randf())
+				Fx.line(self, at + turn * 1.0, at + turn.rotated(Vector3.UP, 0.9) * along.x, color, 0.05, 0.4)
+			Fx.ring(self, at, color, along.x, 0.4)
+			Fx.sound("forceField_00%d" % (randi() % 5), at, 0.0)
+		"singularity":
+			var core := Fx._place(self, Fx._unit_ball(), Fx.glow(Color(0.02, 0.0, 0.01), 1.0))
+			(core.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			core.global_position = at
+			core.scale = Vector3.ONE * 0.1
+			var grow := core.create_tween()
+			grow.tween_property(core, "scale", Vector3.ONE * 1.1, 0.4)
+			for i in 7:
+				grow.tween_callback(func() -> void:
+					Fx.ring(self, at, color, 2.6, 0.45)
+					Fx.sparks(self, at, color, 14, 3.0))
+				grow.tween_interval(0.45)
+			grow.tween_callback(core.queue_free)
+			Fx.light(self, at, color, 9.0, along.x * 1.5, 3.6)
+			Fx.sound("lowFrequency_explosion_001", at, 6.0, 160.0)
+		"supply":
+			Fx.motes(self, at, color, 0.5, 14)
+			Fx.sound("forceField_003", at, -6.0)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func client_hit(at: Vector3, amount: float, crit: bool, dead: bool) -> void:
+	Fx.number(self, at, amount, crit)
+	var hud := player.get_node_or_null("CombatHud")
+	if hud:
+		hud.hit(crit, dead)

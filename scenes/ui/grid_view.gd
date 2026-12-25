@@ -1,5 +1,6 @@
 extends Control
 
+const Quality = preload("res://game/combat/quality.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
 signal cell_pressed(x: int, y: int, uid: String, shift: bool, ctrl: bool, alt: bool)
@@ -217,6 +218,9 @@ func _draw_item(uid: String) -> void:
 		thick = 2
 	elif trade_offer_uids.has(uid):
 		border = Color(0.35, 0.75, 1.0, 1.0)
+		thick = 2
+	elif Quality.of(item.traits) > 0:
+		border = Quality.color(item.traits)
 		thick = 2
 	ItemIconRenderer.draw_tile(self, rect, color, border, thick)
 	var tex: Texture2D = null

@@ -13,6 +13,8 @@ const WALL_MARGIN := 0.15
 
 var pitch := -0.2
 var _side_frame := false
+## Slows the view while a scope is up.
+var look_scale := 1.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 
@@ -29,7 +31,8 @@ func _ready() -> void:
 		return
 	$SpringArm3D/Camera3D.current = true
 	$SpringArm3D/Camera3D.v_offset = shoulder_rise
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Session.ui_capture_dir.is_empty():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -45,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var look := sensitivity * Session.mouse_sensitivity
+		var look := sensitivity * Session.mouse_sensitivity * look_scale
 		rotate_y(-event.relative.x * look)
 		pitch = clampf(pitch - event.relative.y * look, min_pitch, max_pitch)
 		_arm.rotation.x = pitch

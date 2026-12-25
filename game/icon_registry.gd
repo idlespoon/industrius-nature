@@ -34,6 +34,9 @@ func get_texture(icon_id: String) -> Texture2D:
 		return _textures[icon_id]
 	var entry: Dictionary = _by_id.get(icon_id, {})
 	var path := str(entry.get("path", ""))
+	if path.is_empty() and icon_id.begins_with("arms."):
+		# Drawn from the models by tools/arms/make_icons.gd.
+		path = "assets/scifi_runtime/icons/arms/%s.png" % icon_id.trim_prefix("arms.")
 	var tex := _load_texture_path(path)
 	if tex == null:
 		tex = _fallback_tex()

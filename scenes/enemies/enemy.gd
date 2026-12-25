@@ -5,6 +5,7 @@ const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const SYNC_INTERVAL := 0.05
 const TELEPORT_M := 4.0
+const CLOAK_FLAG := 8
 
 enum Kind { WILDLIFE, SCAVENGER }
 
@@ -33,6 +34,9 @@ var _net_from := Vector3.ZERO
 var _net_to := Vector3.ZERO
 var _net_yaw := 0.0
 var _net_t := 1.0
+var _status := {}
+var _knock := Vector3.ZERO
+var _last_source := 0
 
 
 func _ready() -> void:
@@ -72,7 +76,14 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if multiplayer.is_server() and health.alive:
 		_attack_cd = maxf(0.0, _attack_cd - delta)
-		_update_ai(delta)
+		_run_status(delta)
+		if not health.alive:
+			return
+		if is_stunned():
+			velocity = Vector3(0.0, velocity.y - 19.6 * delta, 0.0)
+		else:
+			_update_ai(delta)
+		_apply_forces(delta)
 		move_and_slide()
 		var moving := Vector2(velocity.x, velocity.z).length() > 0.3
 		locomotion = 3 if state == "chase" else (1 if moving else 0)
@@ -153,9 +164,71 @@ func _can_strike(target: Node3D) -> bool:
 func server_receive_damage(amount: float, source_peer: int) -> void:
 	if not multiplayer.is_server() or not health.alive:
 		return
+	if source_peer > 1:
+		_last_source = source_peer
 	health.apply_damage(amount, source_peer)
 	if health.alive and _anim:
 		CharacterVisual.play_locomotion(_anim, locomotion, "hit")
+
+
+## Effects that weapons and powers leave behind. Times are in seconds.
+func server_apply_status(effects: Dictionary, source_peer: int) -> void:
+	if not multiplayer.is_server() or not health.alive:
+		return
+	for key: String in ["stun", "slow", "mark", "lift"]:
+		if float(effects.get(key, 0.0)) > 0.0:
+			_status[key] = maxf(float(_status.get(key, 0.0)), float(effects[key]))
+	if float(effects.get("burn", 0.0)) > 0.0:
+		_status["burn"] = 3.0
+		_status["burn_dps"] = float(effects.burn)
+		_last_source = source_peer
+	var push := float(effects.get("knock", 0.0))
+	if push != 0.0 and effects.has("dir"):
+		var dir: Vector3 = effects.dir
+		_knock = Vector3(dir.x, 0.0, dir.z).normalized() * push * knock_share()
+		velocity.y = absf(push) * 0.35 * knock_share()
+
+
+## Heavy enemies move less when something throws them.
+func knock_share() -> float:
+	return 1.0
+
+
+func is_marked() -> bool:
+	return float(_status.get("mark", 0.0)) > 0.0
+
+
+func is_stunned() -> bool:
+	return float(_status.get("stun", 0.0)) > 0.0 or float(_status.get("lift", 0.0)) > 0.0
+
+
+func _run_status(delta: float) -> void:
+	for key: String in ["stun", "slow", "mark", "lift", "burn"]:
+		if _status.has(key):
+			_status[key] = float(_status[key]) - delta
+			if _status[key] <= 0.0:
+				_status.erase(key)
+	if _status.has("burn"):
+		health.apply_damage(float(_status.burn_dps) * delta, _last_source)
+
+
+func _apply_forces(delta: float) -> void:
+	if _status.has("slow"):
+		velocity.x *= 0.45
+		velocity.z *= 0.45
+	if _status.has("lift"):
+		velocity = Vector3(0.0, 1.6 if float(_status.lift) > 1.2 else 0.0, 0.0)
+	if _knock.length() > 0.3:
+		velocity.x += _knock.x
+		velocity.z += _knock.z
+		_knock = _knock.move_toward(Vector3.ZERO, 26.0 * delta)
+
+
+func _killer() -> Node:
+	for node in get_tree().get_nodes_in_group("player"):
+		if _last_source > 1 and int(node.get("owner_peer_id")) == _last_source:
+			return node
+	return _nearest_player()
 
 
 func _on_died() -> void:
@@ -169,9 +242,11 @@ func _on_died() -> void:
 		for drop in table.roll():
 			if spawner and spawner.has_method("spawn_item"):
 				spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5)))
-	var killer := _nearest_player()
+	var killer := _killer()
 	if killer and killer.has_method("server_add_xp"):
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
+	if killer and has_node("/root/Journal"):
+		get_node("/root/Journal").note_kill(self, killer)
 	sync_enemy_death.rpc(global_position)
 	if _anim:
 		CharacterVisual.play_locomotion(_anim, 0, "death")
@@ -186,6 +261,8 @@ func _nearest_player() -> Node3D:
 		if not (node is Node3D):
 			continue
 		if node.has_method("is_alive") and not node.is_alive():
+			continue
+		if (int(node.get("combat_flags")) & CLOAK_FLAG) != 0:
 			continue
 		var d := global_position.distance_to((node as Node3D).global_position)
 		if d <= best_d:

@@ -63,7 +63,8 @@ static func step(
 	gait: int = GAIT_JOG,
 	stance: int = STANCE_STAND,
 	jump_held: bool = false,
-	climb: bool = false
+	climb: bool = false,
+	speed_scale: float = 1.0
 ) -> Dictionary:
 	var dt := 0.0 if not is_finite(delta) else clampf(delta, 0.0, MAX_DELTA)
 	var safe_yaw := 0.0 if not is_finite(yaw) else wrapf(yaw, -PI, PI)
@@ -73,7 +74,7 @@ static func step(
 	if sprint:
 		safe_gait = GAIT_SPRINT
 	var safe_stance := clampi(stance, STANCE_STAND, STANCE_PRONE)
-	var max_speed := _speed_for(safe_gait, safe_stance)
+	var max_speed := _speed_for(safe_gait, safe_stance) * (clampf(speed_scale, 0.1, 3.0) if is_finite(speed_scale) else 1.0)
 	var desired := direction * max_speed
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	if not horizontal.is_finite():
