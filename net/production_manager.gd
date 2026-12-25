@@ -83,6 +83,8 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		return _fail("wrong_station")
 	if int(player.get("level")) < int(recipe.get("min_level", 1)):
 		return _fail("skill")
+	if not Journal.block_for(str(player.get("character_id")), recipe_id).is_empty() and not (player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())):
+		return _fail("skill")
 	if int(recipe.get("energy_cost", 0)) > 0:
 		return _fail("energy")
 	var free_craft := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
@@ -100,7 +102,7 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		"character_id": str(player.get("character_id")),
 		"request_id": clean_request,
 		"status": "queued",
-		"duration_sec": float(recipe.duration_sec),
+		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id"))),
 		"queued_unix": now(),
 		"started_unix": 0.0,
 		"completes_unix": 0.0,
@@ -214,6 +216,7 @@ func _advance_station(station: Node, at_time: float) -> void:
 			break
 		job["output_created"] = true
 		job["status"] = "complete"
+		Journal.note_craft(str(job.get("character_id", "")), recipe, station)
 		station.queue.remove_at(0)
 		changed = true
 		var finished_at := float(job.get("completes_unix", at_time))

@@ -2,6 +2,7 @@ extends Node
 
 ## Data-driven constructible definitions. Instances live in the world, not here.
 
+const Furnishings = preload("res://game/furnishings.gd")
 const GRID := 2.0
 const PLACE_RANGE := 6.0
 const STRUCTURE_LIMIT := 2000
@@ -45,18 +46,30 @@ func ids_in_category(category: String) -> PackedStringArray:
 			if not ordered.has(def_id):
 				ordered.append(def_id)
 		return ordered
+	if category in Furnishings.CATEGORIES:
+		var listed := PackedStringArray()
+		for row in Furnishings.PIECES:
+			if row[2] == category:
+				listed.append(row[0])
+		return listed
 	return out
 
 
 func default_permission(def_id: String) -> String:
 	var role := str(get_def(def_id).get("role", ""))
-	if role in ["door", "storage", "station"]:
+	if role in ["door", "storage", "station"] or is_equipment(def_id):
 		return "PUBLIC"
 	return "PRIVATE"
 
 
 func categories() -> PackedStringArray:
-	return PackedStringArray(["foundation", "wall", "floor", "access", "utility", "industrial"])
+	return PackedStringArray(["foundation", "wall", "floor", "access", "utility", "industrial"] + Furnishings.CATEGORIES)
+
+
+## Free-standing pieces that store things or make things.
+func is_equipment(def_id: String) -> bool:
+	var def: Dictionary = _defs.get(def_id, {})
+	return str(def.get("role", "")) == "decor" and (not (def.get("holds", []) as Array).is_empty() or not str(def.get("station_type", "")).is_empty())
 
 
 func validate_def(data: Dictionary) -> String:
@@ -100,6 +113,8 @@ func _register_defaults() -> void:
 		_piece("workbench_install", "Workbench Installation", "A workbench for settlement crafting.", "industrial", "item.wood_plank", Vector3(1.6, 1.0, 1.0), [{"def_id": "wood_plank", "qty": 4}, {"def_id": "fastener", "qty": 2}], 100, 1, Color(0.5, 0.36, 0.2)),
 		_piece("fabricator_install", "Mechanical Fabricator Installation", "A fabricator for later components.", "industrial", "item.machine_frame", Vector3(1.8, 1.4, 1.4), [{"def_id": "machine_frame", "qty": 1}, {"def_id": "iron_plate", "qty": 2}], 160, 2, Color(0.32, 0.38, 0.42)),
 	]:
+		_register(data)
+	for data in Furnishings.definitions():
 		_register(data)
 	# Roofs share the floor category in the menu, but rules treat roof ids separately.
 	_defs["flat_roof"]["role"] = "roof"

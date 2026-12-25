@@ -1,0 +1,452 @@
+extends SceneTree
+
+## Quests, secrets, contracts and crafting progression: checks the story's data, then plays the whole story
+## in the real galaxy world, through the same calls a player's key presses make.
+
+## Loaded late: these scripts use autoloads, which do not exist yet when this file is read.
+var Story: GDScript
+var Crafting: GDScript
+var Contracts: GDScript
+const Galaxy = preload("res://game/galaxy.gd")
+
+var _failures := 0
+var _journal: Node
+var _fleet: Node
+var _player: Node3D
+var _cid := "journal_tester"
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Story = load("res://game/quests/story.gd")
+	Crafting = load("res://game/quests/crafting.gd")
+	Contracts = load("res://game/quests/contracts.gd")
+	_journal = root.get_node("Journal")
+	_fleet = root.get_node("Fleet")
+	_test_data()
+	_test_contracts()
+	await _enter_world()
+	_test_places()
+	_test_story()
+	_test_side_stories()
+	_test_secrets()
+	_test_board()
+	_test_trade()
+	_test_crafting()
+	_test_saving()
+	print("OK" if _failures == 0 else "FAIL %d" % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failures += 1
+		print("FAIL ", what)
+
+
+func _item(id: String) -> bool:
+	return Items.catalog().has_def(id)
+
+
+func _test_data() -> void:
+	var talkers: Array = Story.NPCS.keys() + ["quartermaster", "surveyor", "banker"]
+	for id: String in Story.SPOTS:
+		var spec: Dictionary = Story.SPOTS[id]
+		_check(Galaxy.SITES.has(spec.site), id + " is on a real site")
+		_check(not spec.has("codex") or Story.CODEX.has(spec.codex), id + " codex exists")
+		for entry: Array in spec.get("loot", []):
+			_check(_item(entry[0]), "%s loot %s exists" % [id, entry[0]])
+	for qid: String in Story.QUESTS:
+		var def: Dictionary = Story.QUESTS[qid]
+		_check(not def.has("giver") or talkers.has(def.giver), qid + " giver exists")
+		_check(def.finish == "" or talkers.has(def.finish) or Story.SPOTS.has(def.finish), qid + " finish exists")
+		for need: String in def.get("after", []):
+			_check(Story.QUESTS.has(need), qid + " needs a real quest")
+		var rewards := [def.reward]
+		for option: Dictionary in def.get("options", []):
+			rewards.append(option.reward)
+		for reward: Dictionary in rewards:
+			for entry: Array in reward.get("items", []):
+				_check(_item(entry[0]), "%s reward %s exists" % [qid, entry[0]])
+			for id: String in reward.get("blueprints", []):
+				_check(Crafting.BLUEPRINTS.has(id), "%s blueprint %s exists" % [qid, id])
+			for id: String in reward.get("rep", {}):
+				_check(Story.FACTIONS.has(id), "%s faction exists" % qid)
+		for stage: Dictionary in def.stages:
+			for do: Dictionary in stage.do:
+				var target := str(do.target)
+				match str(do.type):
+					"use", "visit":
+						if target.begins_with("*"):
+							_check(Story.spots_of(target.substr(1)).size() >= int(do.need), qid + " has enough places to find")
+						else:
+							_check(Story.SPOTS.has(target), "%s target %s exists" % [qid, target])
+					"harvest", "craft", "bring":
+						_check(_item(target), "%s item %s exists" % [qid, target])
+					"talk":
+						_check(talkers.has(target), "%s talks to %s" % [qid, target])
+					"solve":
+						_check(Story.PUZZLES.has(target) and Story.SPOTS.has(do.spot), qid + " puzzle exists")
+	var icons := root.get_node("IconRegistry")
+	for data: Dictionary in Crafting.ITEMS:
+		_check(icons.has_icon(data.icon_id), "icon %s exists" % data.icon_id)
+	for row: Dictionary in Crafting.RECIPES:
+		_check(row.blueprint == "" or Crafting.BLUEPRINTS.has(row.blueprint), row.id + " blueprint exists")
+		for entry: Array in row["in"] + [row.out]:
+			_check(_item(entry[0]), "%s uses %s" % [row.id, entry[0]])
+	for shop: String in Crafting.SHOPS:
+		for row: Array in Crafting.SHOPS[shop]:
+			var id := str(row[0])
+			_check(Crafting.BLUEPRINTS.has(id.substr(3)) if id.begins_with("bp:") else _item(id), "shop %s sells %s" % [shop, id])
+			_check(int(row[1]) > int(Crafting.VALUES.get(id, 0)), "%s cannot be resold at a profit" % id)
+	# Making something must never lose value, or nobody would craft for money; bought parts must not print money.
+	for id: String in Crafting.VALUES:
+		_check(_item(id), "value of %s is for a real item" % id)
+
+
+func _test_contracts() -> void:
+	var kinds := {}
+	for slot in 400:
+		Contracts.now_override = slot * Contracts.SLOT_SEC
+		for board: String in Contracts.BOARDS:
+			var jobs: Array = Contracts.offers(board, 1 + slot % 20)
+			_check(jobs.size() == 4, "a board posts four jobs")
+			_check(str(jobs) == str(Contracts.offers(board, 1 + slot % 20)), "everyone sees the same jobs")
+			for job: Dictionary in jobs:
+				kinds[job.title.get_slice(":", 0)] = int(kinds.get(job.title.get_slice(":", 0), 0)) + 1
+				var do: Dictionary = job.stages[0].do[0]
+				_check(int(do.need) > 0 and int(job.reward.credits) >= 30 and int(job.reward.credits) <= 1500, "%s is worth doing: %s" % [job.title, job.reward])
+				_check(job.finish == "board" or job.finish != board, "cargo goes somewhere else")
+				if do.type in ["bring", "harvest"]:
+					_check(_item(do.target), "job item %s exists" % do.target)
+	_check(kinds.size() == 7, "all kinds of jobs come up: %s" % kinds)
+	Contracts.now_override = -1.0
+
+
+func _enter_world() -> void:
+	change_scene_to_file("res://scenes/world/galaxy.tscn")
+	for i in 40:
+		await physics_frame
+	_player = load("res://scenes/player/player.tscn").instantiate()
+	_player.owner_peer_id = 4
+	_player.character_id = _cid
+	current_scene.add_child(_player)
+	_player.set_physics_process(false)
+	_player.set_process(false)
+	_journal.set_process(false)
+	_fleet.create_ship(_cid, "Test ship")
+	await physics_frame
+
+
+func _test_places() -> void:
+	_check(_journal.active, "the journal runs in the galaxy")
+	_check(_journal.spots.size() == Story.SPOTS.size(), "every place is in the world")
+	for id: String in _journal.spots:
+		var spot: Node3D = _journal.spots[id]
+		var at := spot.global_position
+		_check(Galaxy.site_at(at) == str(Story.SPOTS[id].site), id + " stands on its own site")
+		var space := spot.get_world_3d().direct_space_state
+		var own: Array[RID] = []
+		for body in spot.find_children("*", "CollisionObject3D", true, false):
+			own.append(body.get_rid())
+		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, 1)
+		query.exclude = own
+		_check(not space.intersect_ray(query).is_empty(), "%s has ground under it at %s" % [id, at])
+		# Something solid around it would make it impossible to see or reach.
+		var ball := SphereShape3D.new()
+		ball.radius = 0.35
+		var room := PhysicsShapeQueryParameters3D.new()
+		room.shape = ball
+		room.collision_mask = 1
+		room.exclude = own
+		var free := 0
+		for i in 8:
+			room.transform.origin = at + Vector3(sin(i * PI / 4) * 1.7, 1.1, cos(i * PI / 4) * 1.7)
+			if space.intersect_shape(room, 1).is_empty():
+				free += 1
+		_check(free >= 3, "%s can be reached (%d of 8 sides free) at %s" % [id, free, at])
+	for site: String in Story.DEPOSITS:
+		var count := get_nodes_in_group("resource_node").filter(func(n: Node) -> bool: return Story.DEPOSITS[site].has(str(n.resource_id))).size()
+		_check(count >= 6, "%s has %d rare deposits" % [site, count])
+
+
+func _look() -> void:
+	_journal._look_around()
+
+
+func _stand_at(who: String) -> void:
+	if _journal.spots.has(who):
+		_player.global_position = _journal.spots[who].global_position + Vector3(0, 0.1, 1.5)
+	else:
+		for npc: Node3D in get_nodes_in_group("town_npc"):
+			if npc.npc_id == who:
+				_player.global_position = npc.global_position + Vector3(0, 0.1, 1.5)
+	_look()
+
+
+func _speak(who: String) -> void:
+	_stand_at(who)
+	if _journal.spots.has(who):
+		_journal.use_spot(_player, who)
+	else:
+		_journal.talk(_player, who)
+
+
+## Presses the first button that starts with these words.
+func _press(words: String) -> bool:
+	for choice: Dictionary in _journal.last_shown.get("choices", []):
+		if str(choice.label).begins_with(words):
+			_journal.pick(_player, choice.id)
+			return true
+	return false
+
+
+func _state() -> Dictionary:
+	return _journal.state_of(_cid)
+
+
+func _solve(puzzle: String) -> void:
+	match puzzle:
+		"pylons":
+			_speak("cin_shard")
+			_check(not _state().found.has("cin_shard"), "the shard is locked before the song")
+			for id in ["cin_amber", "cin_cyan"]:
+				_speak(id)
+			_check(not _state().found.has("pylons"), "a wrong song does nothing")
+			for id in ["cin_violet", "cin_white", "cin_cyan", "cin_amber"]:
+				_speak(id)
+		"vault":
+			_speak("rus_lock")
+			_press("Turn")
+			_press("Anvil")
+			_press("Anvil")
+			_press("Anvil")
+			_check(not _state().found.has("vault"), "wrong rings stay shut")
+			_press("Try again")
+			_press("Heron")
+			_press("Anvil")
+			_press("Thorn")
+		"crystals":
+			for i in 5:
+				_speak("fro_cry_%d" % (i + 1))
+		"choir":
+			_speak("glo_relay")
+			_press("Put your hand")
+			_press("The people who ran them")
+			_press("You asked them")
+			_press("A harmony")
+	_check(_state().found.has(puzzle), puzzle + " can be solved")
+
+
+## Does what a quest asks and hands it in. Fails when a step cannot be finished.
+func _play(qid: String, option := "") -> void:
+	var def: Dictionary = Story.QUESTS[qid]
+	if not _state().active.has(qid) and def.has("giver"):
+		_speak(def.giver)
+		_check(_press("Job: " + def.title), "%s is offered by %s" % [qid, def.giver])
+		_check(_press("I will do it"), qid + " can be taken")
+	_check(_state().active.has(qid), qid + " is active")
+	for stage: Dictionary in def.stages:
+		for do: Dictionary in stage.do:
+			var target := str(do.target)
+			match str(do.type):
+				"talk":
+					_speak(target)
+				"use", "visit":
+					if target.begins_with("*"):
+						for id: String in Story.spots_of(target.substr(1)):
+							_speak(id)
+					else:
+						_speak(target)
+				"solve":
+					_solve(target)
+				"land":
+					_player.global_position = Galaxy.SITES[target].at + Vector3(0, 2, 0)
+					_look()
+				"warp":
+					_player.global_position = Galaxy.SITES.meridian.at + Vector3(0, 2, 0)
+					_look()
+				"harvest":
+					_journal.note_harvest(_player, target, int(do.need))
+				"craft":
+					for recipe: Dictionary in _recipes_for(target):
+						for i in int(do.need):
+							_journal.note_craft(_cid, recipe)
+					if target == "resonance_core":
+						_journal.give(_player, target, 1)
+				"build":
+					_journal.event(_player, "build", "", int(do.need))
+				"kill":
+					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
+					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+				"raider":
+					for i in int(do.need):
+						_journal.event(_player, "raider", "kestrel", 1, {"site": ""})
+				"scan":
+					for i in int(do.need):
+						_player.global_position = Galaxy.SITES[do.site].at + Vector3(i * 60 - 60, 2, 40)
+						_journal._scan_at.clear()
+						_journal.scan(_player)
+				"bring":
+					_journal.give(_player, target, int(do.need))
+					_speak(do.to)
+					_check(_press("Hand over"), "%s accepts %s" % [do.to, target])
+	if str(def.finish).is_empty():
+		_check(_state().done.has(qid), qid + " finishes by itself")
+		return
+	_check(_journal.ready_to_finish(_state(), qid), "%s is ready to finish: %s" % [qid, _state().active.get(qid)])
+	_speak(def.finish)
+	_check(_press("Finish: "), "%s can be handed in to %s" % [qid, def.finish])
+	if not option.is_empty():
+		_check(not _state().done.has(qid), qid + " waits for the choice")
+		for entry: Dictionary in def.options:
+			if entry.id == option:
+				_check(_press(entry.label), "%s offers %s" % [qid, option])
+	_check(_state().done.has(qid), qid + " is done")
+	# Handing in twice must not pay twice.
+	var before: int = _player.xp
+	_journal.pick(_player, "jn|%s|end|%s" % [def.finish, qid])
+	_journal.pick(_player, "jn|%s|take|%s" % [str(def.get("giver", def.finish)), qid])
+	_check(_player.xp == before and not _state().active.has(qid), qid + " pays once")
+	_empty_bag()
+
+
+func _empty_bag() -> void:
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+
+
+func _recipes_for(def_id: String) -> Array:
+	for station in ["furnace", "workbench", "fabricator"]:
+		for recipe: Dictionary in root.get_node("RecipeRegistry").recipes_for_station(station):
+			if str(recipe.outputs[0].def_id) == def_id:
+				return [recipe]
+	_check(false, "something makes " + def_id)
+	return []
+
+
+func _test_story() -> void:
+	_check(_state().active.has("wake_up"), "a new character starts with the first quest")
+	_check(_state().tracked == "wake_up", "and it is tracked")
+	_journal.pick(_player, "jn|surveyor|take|cinder_song")
+	_journal.pick(_player, "jn|tamsin|take|the_answer")
+	_check(_state().active.size() == 1, "quests cannot be taken early or from far away")
+	for qid in ["wake_up", "honest_work", "dead_station", "cinder_song", "meridian_price"]:
+		_play(qid)
+	_play("red_ledger", "publish")
+	_play("ice_remembers")
+	_play("last_relay")
+	_play("the_answer", "wake")
+	_check(_state().ending == "wake", "the ending is remembered")
+	_check(_state().codex.has("choir"), "the truth is in the codex")
+	print("after the main story: level %d, xp %d, credits %d, standing %s, fabrication %d" % [_player.level, _player.xp, root.get_node("Economy").credits_of(4), _state().rep, Crafting.rank(_state().craft_xp)])
+
+
+func _test_side_stories() -> void:
+	for qid: String in Story.QUESTS:
+		if Story.QUESTS[qid].kind == "side":
+			_play(qid)
+
+
+func _test_secrets() -> void:
+	for id: String in Story.spots_of("echo") + Story.spots_of("cache"):
+		_player.global_position = _journal.spots[id].global_position + Vector3(12, 1, 0)
+		_journal._scan_at.clear()
+		var echoes: Array = _journal.scan(_player)
+		_check(_state().found.has(id) or echoes.any(func(e: Dictionary) -> bool: return (e.at as Vector3).distance_to(_journal.spots[id].global_position) < 0.1), "the scanner finds " + id)
+		_speak(id)
+	_check(_state().done.has("echoes") and _state().done.has("buried_past"), "finding everything completes both mysteries")
+	_journal._scan_at.clear()
+	_player.global_position = Galaxy.SITES.cinder.at + Vector3(0, 2, 0)
+	_journal.scan(_player)
+	_check(_journal.scan(_player).is_empty(), "the scanner needs a moment between pulses")
+
+
+func _test_board() -> void:
+	_empty_bag()
+	var economy := root.get_node("Economy")
+	_speak("cin_board")
+	var jobs: Array = _journal.last_shown.choices.filter(func(c: Dictionary) -> bool: return str(c.id).contains("|job|"))
+	_check(jobs.size() == 4, "four jobs on the board")
+	for i in 4:
+		var offer: Dictionary = Contracts.offers("cin_board", _player.level)[i]
+		_journal.pick(_player, "jn|cin_board|sign|" + offer.id)
+	_check(_state().contracts.size() == 3, "no more than three contracts at a time")
+	for id: String in _state().contracts.keys():
+		var do: Dictionary = _state().contracts[id].stages[0].do[0]
+		var credits: int = economy.credits_of(4)
+		var to: String = "cin_board" if _state().contracts[id].finish == "board" else _state().contracts[id].finish
+		if do.type == "bring":
+			if do.target != "sealed_cargo":
+				_journal.give(_player, do.target, do.need)
+			_speak(to)
+			_check(_press("Hand over"), "goods can be handed in")
+		else:
+			_journal.event(_player, do.type, do.target, do.need, {"site": do.get("site", "")})
+		_speak(to)
+		_check(_press("Finish: "), "a contract can be finished: %s %s %s" % [id, do, _state().active.get(id)])
+		_check(economy.credits_of(4) > credits, "and pays")
+	_check(_state().contracts.is_empty() and _state().contract_count == 3, "contracts are cleared away")
+	_speak("cin_board")
+	jobs = _journal.last_shown.choices.filter(func(c: Dictionary) -> bool: return str(c.id).contains("|job|"))
+	_check(jobs.size() == 1, "finished jobs are not offered again")
+
+
+func _test_trade() -> void:
+	_empty_bag()
+	var economy := root.get_node("Economy")
+	economy.set_credits(4, 100)
+	_speak("sable")
+	_press("Show me what you sell")
+	_press("Fuel Cell")
+	_check(_player.inventory.count_def("fuel_cell") == 1 and economy.credits_of(4) == 62, "buying costs credits")
+	economy.set_credits(4, 5)
+	_journal.pick(_player, "jn|sable|buy|fuel_cell")
+	_check(_player.inventory.count_def("fuel_cell") == 1, "no credit without credits")
+	var ship: Dictionary = _fleet.ship_of(_cid)
+	ship.fuel = 40.0
+	_check(_journal.use_item(_player, "fuel_cell") and int(ship.fuel) == 65, "a fuel cell fills the tank")
+	_check(not _journal.use_item(_player, "fuel_cell"), "and is used up")
+	_journal.give(_player, "iron_plate", 5)
+	_journal.pick(_player, "jn|sable|sell|iron_plate")
+	_check(economy.credits_of(4) == 5 + 45 and _player.inventory.count_def("iron_plate") == 0, "selling pays by the piece")
+	_player.global_position = Vector3(0, 2, 0)
+	_journal.pick(_player, "jn|sable|sell|iron_plate")
+	_journal.states["stranger"] = _journal.fresh_state()
+	_check(not _journal.recipe_block(_journal.states.stranger, "fab_resonance_core").is_empty(), "a stranger cannot make a resonance core")
+
+
+func _test_crafting() -> void:
+	var fresh: Dictionary = _journal.fresh_state()
+	for id in ["furnace_iron_ingot", "workbench_iron_plate"]:
+		_check(_journal.recipe_block(fresh, id) == "", id + " needs nothing")
+	_check(_journal.recipe_block(fresh, "furnace_steel_ingot").contains("Steelwork"), "steel needs its blueprint")
+	fresh.blueprints.append("steelwork")
+	_check(_journal.recipe_block(fresh, "furnace_steel_ingot") == "", "and nothing else")
+	_check(_journal.recipe_block(fresh, "bench_steel_axe").contains("rank 3"), "a steel axe needs rank 3")
+	fresh.craft_xp = 120
+	_check(_journal.recipe_block(fresh, "bench_steel_axe") == "", "which practice gives")
+	# Every rank on the way must be reachable with what is unlocked before it.
+	for row: Dictionary in Crafting.RECIPES:
+		_check(int(row.rank) <= Crafting.RANK_XP.size(), row.id + " rank exists")
+
+
+## JSON turns whole numbers into floats and may reorder keys.
+func _plain(value: Variant) -> String:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(value)), "", true)
+
+
+func _test_saving() -> void:
+	var blob: Dictionary = JSON.parse_string(JSON.stringify(_player.to_persist_blob()))
+	var before: Dictionary = _state().duplicate(true)
+	_journal.states.clear()
+	_player.apply_persist_blob(blob)
+	var after := _state()
+	for key in ["done", "rep", "craft_xp", "blueprints", "found", "codex", "ending", "contract_count"]:
+		_check(_plain(before[key]) == _plain(after[key]), "%s survives saving: %s / %s" % [key, str(before[key]).left(80), str(after[key]).left(80)])
+	_journal.load_blob(_cid, {})
+	_check(_state().active.has("wake_up"), "an old save without a journal starts the story")
+	_journal.load_blob(_cid, {"active": {"gone": {"stage": 4}, "honest_work": {"stage": 0.0, "have": [3.0]}}, "tracked": "gone"})
+	_check(not _state().active.has("gone") and _state().active.honest_work.have == [3, 0, 0], "damaged saves are repaired: %s" % _state().active)

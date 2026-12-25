@@ -30,7 +30,9 @@ func _ready() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = -280
 	_panel.offset_right = 280
-	_panel.offset_top = -250
+	_panel.offset_top = -150
+	_panel.custom_minimum_size.x = 560
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.offset_bottom = -24
 	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.72))
 	root.add_child(_panel)
@@ -57,7 +59,7 @@ func open_dialogue(payload: Dictionary) -> void:
 	_page = 0
 	visible = true
 	_name.text = str(payload.get("name", "NPC"))
-	_style.text = "Dialogue style: %s" % str(payload.get("style", "choices"))
+	_style.text = str(payload.get("role", "Dialogue style: %s" % str(payload.get("style", "choices"))))
 	_refresh()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -77,6 +79,7 @@ func _refresh() -> void:
 	else:
 		_body.text = ""
 	for child in _choices.get_children():
+		_choices.remove_child(child)
 		child.queue_free()
 	var index := 1
 	for choice in _visible_choices():
@@ -86,6 +89,13 @@ func _refresh() -> void:
 		button.pressed.connect(_on_choice.bind(str(choice.get("id", ""))))
 		_choices.add_child(button)
 		index += 1
+	_fit.call_deferred()
+
+
+## As tall as its text, growing up from the bottom edge.
+func _fit() -> void:
+	var tall := _panel.get_combined_minimum_size().y
+	_panel.offset_top = _panel.offset_bottom - tall
 
 
 func _visible_choices() -> Array:

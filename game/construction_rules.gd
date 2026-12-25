@@ -22,7 +22,14 @@ static func snap_pose(def: Dictionary, raw: Vector3, yaw_deg: float, pieces: Arr
 	match role:
 		"decor":
 			var decor_size: Vector3 = def.get("size", Vector3.ONE)
-			snapped = Vector3(snappedf(raw.x, FINE_GRID), raw.y + decor_size.y * 0.5, snappedf(raw.z, FINE_GRID))
+			match str(def.get("mount", "floor")):
+				"ceiling":
+					snapped = Vector3(snappedf(raw.x, FINE_GRID), raw.y - decor_size.y * 0.5, snappedf(raw.z, FINE_GRID))
+				"wall":
+					# The back of the piece touches the wall at the aimed point.
+					snapped = raw + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(yaw)) * (decor_size.z * 0.5 + 0.01)
+				_:
+					snapped = Vector3(snappedf(raw.x, FINE_GRID), raw.y + decor_size.y * 0.5, snappedf(raw.z, FINE_GRID))
 		"foundation":
 			snapped.y = 0.125
 			var neighbor := _nearest_role(pieces, "foundation", raw, 3.1)
@@ -108,7 +115,7 @@ static func validate(def: Dictionary, position: Vector3, yaw_deg: float, pieces:
 		return validate(def, position - down, yaw_deg, lowered(pieces, base_y), player_position - down)
 	if def.is_empty():
 		return "Unknown building."
-	if player_position.distance_to(position) > BuildingRegistry.PLACE_RANGE:
+	if player_position.distance_to(position) > float(def.get("range", BuildingRegistry.PLACE_RANGE)):
 		return "That spot is out of range."
 	if pieces.size() >= BuildingRegistry.STRUCTURE_LIMIT:
 		return "The structure limit has been reached."

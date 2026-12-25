@@ -1,0 +1,202 @@
+extends CanvasLayer
+
+## Quest markers, discovery banners and the survey scanner (U) on the player's screen.
+
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+const Art = preload("res://game/art.gd")
+const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9)}
+
+var _marks: Control
+var _banner: PanelContainer
+var _head: Label
+var _text: Label
+var _site_line: Label
+var _queue: Array = []
+var _show_for := 0.0
+var _points: Array = []
+var _refresh := 0.0
+var _echoes: Array = []
+var _echo_for := 0.0
+var _ready_at := 0
+
+
+func _ready() -> void:
+	layer = 15
+	_marks = Control.new()
+	_marks.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
+	_banner = PanelContainer.new()
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.anchor_left = 0.5
+	_banner.anchor_right = 0.5
+	_banner.offset_left = -168
+	_banner.offset_right = 168
+	_banner.offset_top = 64
+	_banner.custom_minimum_size.x = 336
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.visible = false
+	add_child(_banner)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.add_child(box)
+	_head = Label.new()
+	_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_head)
+	_text = Label.new()
+	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text.custom_minimum_size.x = 316
+	UiTheme.apply_label(_text, 12)
+	box.add_child(_text)
+	Journal.notice.connect(_on_notice)
+	Journal.scanned.connect(_on_scanned)
+
+
+func _player() -> Node:
+	for node in get_tree().get_nodes_in_group("player"):
+		if node.has_method("is_local_owner") and node.is_local_owner():
+			return node
+	return null
+
+
+func _on_notice(kind: String, title: String, text: String) -> void:
+	# Quick updates of the same thing replace each other instead of queueing up.
+	if kind == "info" and not _queue.is_empty() and str(_queue[-1][0]) == "info":
+		_queue.pop_back()
+	_queue.append([kind, title, text])
+	if kind == "info":
+		_show_for = minf(_show_for, 0.2)
+
+
+func _on_scanned(from: Vector3, reach: float, echoes: Array) -> void:
+	_echoes = echoes
+	_echo_for = 12.0
+	_pulse(from, reach)
+	_beep("computerNoise_001" if echoes.is_empty() else "forceField_002")
+	if echoes.is_empty():
+		_on_notice("info", "Survey pulse", "Nothing unusual within %d metres." % int(reach))
+	else:
+		var near := echoes.filter(func(e: Dictionary) -> bool: return bool(e.near)).size()
+		_on_notice("info", "Survey pulse", "%d signal%s, %d of them close." % [echoes.size(), "" if echoes.size() == 1 else "s", near])
+
+
+func _pulse(from: Vector3, reach: float) -> void:
+	var ring := MeshInstance3D.new()
+	ring.mesh = SphereMesh.new()
+	var look := Art.tint(Color(0.35, 0.9, 1.0, 0.13), 0.8)
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring.material_override = look
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(ring)
+	ring.global_position = from
+	var tween := ring.create_tween().set_parallel()
+	tween.tween_property(ring, "scale", Vector3.ONE * reach * 2.0, 1.1)
+	tween.tween_property(look, "albedo_color:a", 0.0, 1.1)
+	tween.chain().tween_callback(ring.queue_free)
+
+
+func _beep(name: String) -> void:
+	var stream := Art.sound(name)
+	if stream == null:
+		return
+	var sound := AudioStreamPlayer.new()
+	sound.stream = stream
+	sound.volume_db = -14.0
+	sound.finished.connect(sound.queue_free)
+	add_child(sound)
+	sound.play()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_U:
+		return
+	var player := _player()
+	if player == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
+		return
+	_ready_at = Time.get_ticks_msec() + int(Journal.SCAN_SEC * 1000.0)
+	Journal.request_scan.rpc_id(1)
+
+
+func _process(delta: float) -> void:
+	_show_for -= delta
+	_echo_for -= delta
+	if _show_for <= 0.0:
+		_banner.visible = false
+		if not _queue.is_empty():
+			var next: Array = _queue.pop_front()
+			UiTheme.apply_label(_head, 15, KIND_COLOR.get(next[0], UiTheme.TEXT))
+			_head.text = {"done": "Completed: ", "quest": ""}.get(next[0], "") + str(next[1])
+			_text.text = str(next[2])
+			_text.visible = not _text.text.is_empty()
+			var style := UiTheme.glass_panel_style(0.62)
+			style.border_color = Color(KIND_COLOR.get(next[0], UiTheme.TEXT), 0.6)
+			_banner.add_theme_stylebox_override("panel", style)
+			_banner.set_size.call_deferred(Vector2(336, 0))
+			_banner.visible = true
+			_show_for = 2.6 if str(next[0]) == "info" else 4.5
+			if str(next[0]) in ["done", "rank", "rep"]:
+				AudioHooks.play_ui("level_up")
+			elif str(next[0]) == "found":
+				_beep("forceField_001")
+	var player := _player()
+	_refresh -= delta
+	if _refresh <= 0.0:
+		_refresh = 0.3
+		_points = Journal.waypoints(player.inventory) if player != null else []
+	visible = player != null and str(player.held_by) != "ship"
+	_marks.queue_redraw()
+
+
+func _draw_marks() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		return
+	var site := Galaxy.site_at(camera.global_position)
+	var font := _marks.get_theme_default_font()
+	var elsewhere := ""
+	for point: Dictionary in _points:
+		if str(point.site) == site and point.has("at"):
+			_mark(camera, font, point.at, Color(0.95, 0.75, 0.3), str(point.label))
+		elif str(point.site) != site and elsewhere.is_empty():
+			elsewhere = str(point.site)
+	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere):
+		var spec: Dictionary = Galaxy.SITES[elsewhere]
+		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
+		var wide := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
+		_marks.draw_string_outline(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.7))
+		_marks.draw_string(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.75, 0.3))
+	if _echo_for > 0.0:
+		for echo: Dictionary in _echoes:
+			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+
+
+func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: String) -> void:
+	var view := _marks.size
+	var behind := camera.is_position_behind(at)
+	var spot := camera.unproject_position(at)
+	var middle := view * 0.5
+	var inside := Rect2(Vector2(40, 70), view - Vector2(80, 170)).has_point(spot) and not behind
+	if not inside:
+		var way := (spot - middle) * (-1.0 if behind else 1.0)
+		if way.length() < 1.0:
+			way = Vector2.DOWN
+		var half := middle - Vector2(46, 90)
+		spot = middle + way * minf(half.x / maxf(1.0, absf(way.x)), half.y / maxf(1.0, absf(way.y)))
+	var size := 6.0 if inside else 5.0
+	var diamond := PackedVector2Array([spot + Vector2(0, -size), spot + Vector2(size, 0), spot + Vector2(0, size), spot + Vector2(-size, 0)])
+	_marks.draw_colored_polygon(diamond, color)
+	diamond.append(diamond[0])
+	_marks.draw_polyline(diamond, Color(0, 0, 0, 0.7 * color.a), 1.5)
+	var gap := camera.global_position.distance_to(at)
+	var text := "%d m" % int(gap)
+	if inside and gap > 5.0:
+		text = "%s  %d m" % [label, int(gap)]
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var under := spot + Vector2(-wide * 0.5, size + 14.0)
+	_marks.draw_string_outline(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.75 * color.a))
+	_marks.draw_string(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)

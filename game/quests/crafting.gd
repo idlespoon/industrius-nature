@@ -1,0 +1,136 @@
+extends RefCounted
+
+## Materials found on other worlds, what is made from them, and what a maker must know first.
+## Fabrication rank grows with every finished job. Blueprints come from quests, traders and caches.
+
+const RANK_XP := [0, 40, 120, 260, 480, 800, 1250, 1850, 2600, 3500]
+const RANK_NAMES := ["Tinkerer", "Hand", "Maker", "Smith", "Machinist", "Engineer", "Fabricator", "Artificer", "Master", "Grandmaster"]
+const TIER_XP := [5, 5, 12, 25, 40]
+## Rank needed for arms and armor of tier 1 to 4.
+const ARMS_RANK := [1, 1, 2, 4, 6]
+
+const PERKS := {
+	3: "10% chance of an extra item",
+	5: "Jobs run 15% faster",
+	7: "20% chance of an extra item",
+	9: "Jobs run 30% faster",
+	10: "30% chance of an extra item",
+}
+
+const ITEMS := [
+	{"id": "steel_ingot", "display_name": "Steel Ingot", "category": "material", "width": 2, "height": 1, "weight": 1.3, "max_stack": 20, "color": [0.66, 0.7, 0.75, 1], "icon_id": "materials.bars_silver"},
+	{"id": "lunite_ore", "display_name": "Lunite Ore", "category": "material", "width": 2, "height": 2, "weight": 0.7, "max_stack": 20, "color": [0.75, 0.78, 0.85, 1], "icon_id": "resources.resource_scandium"},
+	{"id": "lunite_ingot", "display_name": "Lunite Ingot", "category": "material", "width": 2, "height": 1, "weight": 0.6, "max_stack": 20, "color": [0.8, 0.84, 0.92, 1], "icon_id": "materials.bars_iron"},
+	{"id": "cobalt_ore", "display_name": "Cobalt Ore", "category": "material", "width": 2, "height": 2, "weight": 1.1, "max_stack": 20, "color": [0.2, 0.35, 0.75, 1], "icon_id": "resources.gems_blue"},
+	{"id": "cobalt_ingot", "display_name": "Cobalt Ingot", "category": "material", "width": 2, "height": 1, "weight": 1.2, "max_stack": 20, "color": [0.25, 0.42, 0.8, 1], "icon_id": "materials.superalloy"},
+	{"id": "cryo_crystal", "display_name": "Cryo Crystal", "category": "material", "width": 1, "height": 2, "weight": 0.4, "max_stack": 20, "color": [0.45, 0.9, 1.0, 1], "icon_id": "general.gem_blue"},
+	{"id": "lumen_resin", "display_name": "Lumen Resin", "category": "material", "width": 1, "height": 1, "weight": 0.2, "max_stack": 30, "color": [0.8, 0.4, 1.0, 1], "icon_id": "resources.epoxy_resin"},
+	{"id": "alloy_plate", "display_name": "Alloy Plate", "category": "component", "width": 2, "height": 2, "weight": 1.0, "max_stack": 10, "color": [0.72, 0.8, 0.86, 1], "icon_id": "materials.steel_reinforcement"},
+	{"id": "power_cell", "display_name": "Power Cell", "category": "component", "width": 1, "height": 2, "weight": 0.6, "max_stack": 10, "color": [0.3, 0.6, 1.0, 1], "icon_id": "items.battery"},
+	{"id": "cryo_lens", "display_name": "Cryo Lens", "category": "component", "width": 2, "height": 2, "weight": 0.4, "max_stack": 5, "color": [0.6, 0.95, 1.0, 1], "icon_id": "materials.glass"},
+	{"id": "lumen_gel", "display_name": "Lumen Gel", "category": "component", "width": 1, "height": 2, "weight": 0.4, "max_stack": 5, "color": [0.9, 0.5, 1.0, 1], "icon_id": "industrial.scifi_resource_canister"},
+	{"id": "resonance_core", "display_name": "Resonance Core", "category": "component", "width": 3, "height": 3, "weight": 3.0, "max_stack": 1, "color": [0.75, 0.55, 1.0, 1], "icon_id": "items.atomic_sign"},
+	{"id": "fuel_cell", "display_name": "Fuel Cell", "category": "consumable", "width": 2, "height": 2, "weight": 1.5, "max_stack": 5, "color": [1.0, 0.6, 0.2, 1], "icon_id": "navigation.canister_gas"},
+	{"id": "sealed_cargo", "display_name": "Sealed Cargo", "category": "contract", "width": 3, "height": 2, "weight": 6.0, "max_stack": 4, "color": [0.7, 0.55, 0.3, 1], "icon_id": "items.crate_supply"},
+	{"id": "scanner_mk2", "display_name": "Survey Scanner Mk II", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.4, 0.9, 0.8, 1], "icon_id": "industrial.matter_manipulator"},
+	{"id": "scanner_mk3", "display_name": "Choir Scanner", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.8, 0.6, 1.0, 1], "icon_id": "industrial.vr_headset"},
+	{"id": "alloy_axe", "display_name": "Alloy Axe", "category": "tool", "width": 2, "height": 3, "weight": 1.6, "max_stack": 1, "color": [0.72, 0.8, 0.86, 1], "icon_id": "tool.steel_axe", "equip_slot": "tool", "tool_type": "axe", "damage": 24, "attack_cooldown": 0.4, "range_m": 2.1},
+	{"id": "alloy_pickaxe", "display_name": "Alloy Pickaxe", "category": "tool", "width": 2, "height": 4, "weight": 1.7, "max_stack": 1, "color": [0.72, 0.8, 0.86, 1], "icon_id": "tool.steel_pickaxe", "equip_slot": "tool", "tool_type": "pickaxe", "damage": 22, "attack_cooldown": 0.45, "range_m": 2.1},
+]
+
+const RESOURCES := [
+	{"id": "lunite_deposit", "display_name": "Lunite Deposit", "category": "ore", "max_durability": 110, "required_tool": "pickaxe", "yield_def_id": "lunite_ore", "yield_min": 1, "yield_max": 3, "hit_damage": 18, "respawn_sec": 80, "xp_reward": 16, "color": [0.75, 0.78, 0.85, 1], "loot_table_id": ""},
+	{"id": "cobalt_deposit", "display_name": "Cobalt Deposit", "category": "ore", "max_durability": 120, "required_tool": "pickaxe", "yield_def_id": "cobalt_ore", "yield_min": 1, "yield_max": 3, "hit_damage": 18, "respawn_sec": 85, "xp_reward": 18, "color": [0.2, 0.35, 0.75, 1], "loot_table_id": ""},
+	{"id": "cryo_deposit", "display_name": "Cryo Crystals", "category": "ore", "max_durability": 90, "required_tool": "pickaxe", "yield_def_id": "cryo_crystal", "yield_min": 1, "yield_max": 2, "hit_damage": 18, "respawn_sec": 90, "xp_reward": 22, "color": [0.45, 0.9, 1.0, 1], "loot_table_id": ""},
+	{"id": "lumen_growth", "display_name": "Lumen Growth", "category": "plant", "max_durability": 60, "required_tool": "axe", "yield_def_id": "lumen_resin", "yield_min": 1, "yield_max": 3, "hit_damage": 20, "respawn_sec": 75, "xp_reward": 24, "color": [0.8, 0.4, 1.0, 1], "loot_table_id": ""},
+]
+
+## rank: fabrication rank needed. blueprint: must be known, or "" for none.
+const RECIPES := [
+	{"id": "furnace_steel_ingot", "station_type": "furnace", "tier": 1, "duration_sec": 7.0, "rank": 1, "blueprint": "steelwork", "in": [["iron_ingot", 1], ["charcoal", 2]], "out": ["steel_ingot", 1]},
+	{"id": "furnace_lunite_ingot", "station_type": "furnace", "tier": 2, "duration_sec": 8.0, "rank": 2, "blueprint": "", "in": [["lunite_ore", 2], ["charcoal", 1]], "out": ["lunite_ingot", 1]},
+	{"id": "furnace_cobalt_ingot", "station_type": "furnace", "tier": 2, "duration_sec": 8.0, "rank": 2, "blueprint": "", "in": [["cobalt_ore", 2], ["charcoal", 1]], "out": ["cobalt_ingot", 1]},
+	{"id": "bench_iron_axe", "station_type": "workbench", "tier": 1, "duration_sec": 6.0, "rank": 2, "blueprint": "", "in": [["iron_plate", 2], ["tool_handle", 1], ["fastener", 2]], "out": ["iron_axe", 1]},
+	{"id": "bench_iron_pickaxe", "station_type": "workbench", "tier": 1, "duration_sec": 6.0, "rank": 2, "blueprint": "", "in": [["iron_plate", 2], ["tool_handle", 1], ["fastener", 2]], "out": ["iron_pickaxe", 1]},
+	{"id": "bench_steel_axe", "station_type": "workbench", "tier": 2, "duration_sec": 9.0, "rank": 3, "blueprint": "steelwork", "in": [["steel_ingot", 3], ["tool_handle", 1], ["steel_component", 1]], "out": ["steel_axe", 1]},
+	{"id": "bench_steel_pickaxe", "station_type": "workbench", "tier": 2, "duration_sec": 9.0, "rank": 3, "blueprint": "steelwork", "in": [["steel_ingot", 3], ["tool_handle", 1], ["steel_component", 1]], "out": ["steel_pickaxe", 1]},
+	{"id": "bench_alloy_plate", "station_type": "workbench", "tier": 2, "duration_sec": 8.0, "rank": 3, "blueprint": "", "in": [["steel_ingot", 1], ["lunite_ingot", 1]], "out": ["alloy_plate", 1]},
+	{"id": "bench_fuel_cell", "station_type": "workbench", "tier": 2, "duration_sec": 8.0, "rank": 2, "blueprint": "fuel", "in": [["charcoal", 3], ["copper_wire", 1], ["scrap_metal", 2]], "out": ["fuel_cell", 1]},
+	{"id": "bench_cryo_lens", "station_type": "workbench", "tier": 3, "duration_sec": 10.0, "rank": 4, "blueprint": "", "in": [["cryo_crystal", 2], ["steel_component", 1]], "out": ["cryo_lens", 1]},
+	{"id": "fab_power_cell", "station_type": "fabricator", "tier": 3, "duration_sec": 9.0, "rank": 3, "blueprint": "", "in": [["cobalt_ingot", 1], ["circuit_board", 1], ["copper_wire", 2]], "out": ["power_cell", 1]},
+	{"id": "fab_lumen_gel", "station_type": "fabricator", "tier": 3, "duration_sec": 10.0, "rank": 4, "blueprint": "", "in": [["lumen_resin", 3], ["charcoal", 1]], "out": ["lumen_gel", 1]},
+	{"id": "fab_scanner_mk2", "station_type": "fabricator", "tier": 3, "duration_sec": 14.0, "rank": 4, "blueprint": "scanner", "in": [["cryo_lens", 1], ["power_cell", 1], ["circuit_board", 2]], "out": ["scanner_mk2", 1]},
+	{"id": "fab_alloy_axe", "station_type": "fabricator", "tier": 3, "duration_sec": 14.0, "rank": 4, "blueprint": "alloy_tools", "in": [["alloy_plate", 2], ["tool_handle", 1], ["power_cell", 1]], "out": ["alloy_axe", 1]},
+	{"id": "fab_alloy_pickaxe", "station_type": "fabricator", "tier": 3, "duration_sec": 14.0, "rank": 4, "blueprint": "alloy_tools", "in": [["alloy_plate", 2], ["tool_handle", 1], ["power_cell", 1]], "out": ["alloy_pickaxe", 1]},
+	{"id": "fab_resonance_core", "station_type": "fabricator", "tier": 4, "duration_sec": 25.0, "rank": 5, "blueprint": "resonance", "in": [["alloy_plate", 2], ["power_cell", 2], ["cryo_lens", 1], ["lumen_gel", 1]], "out": ["resonance_core", 1]},
+	{"id": "fab_scanner_mk3", "station_type": "fabricator", "tier": 4, "duration_sec": 25.0, "rank": 7, "blueprint": "masterwork", "in": [["scanner_mk2", 1], ["resonance_core", 1], ["lumen_gel", 2]], "out": ["scanner_mk3", 1]},
+]
+
+const BLUEPRINTS := {
+	"steelwork": {"title": "Steelwork", "hint": "Bram, for looking into the dead station"},
+	"fuel": {"title": "Fuel chemistry", "hint": "Sable Vance on Meridian"},
+	"alloy_tools": {"title": "Alloy tools", "hint": "Dax Brannock on Cinder"},
+	"scanner": {"title": "Survey optics", "hint": "Dr. Maren on Frosthollow, or Quill on Meridian"},
+	"resonance": {"title": "Resonance core", "hint": "The main story"},
+	"masterwork": {"title": "Choir works", "hint": "The end of the main story"},
+}
+
+## What traders carry: [item, price, reputation rank needed]. "bp:" entries teach a blueprint.
+const SHOPS := {
+	"compact": [["iron_plate", 14, 0], ["fastener", 3, 0], ["concrete", 6, 0], ["steel_ingot", 26, 1], ["machine_frame", 110, 1], ["alloy_plate", 70, 2], ["bp:alloy_tools", 600, 3]],
+	"freehold": [["ration_pack", 8, 0], ["scrap_metal", 4, 0], ["fuel_cell", 38, 0], ["circuit_board", 24, 1], ["bp:fuel", 220, 1], ["power_cell", 85, 2], ["lumen_gel", 160, 3]],
+	"wayfinders": [["copper_wire", 5, 0], ["repair_kit", 14, 0], ["cryo_crystal", 32, 1], ["bp:scanner", 420, 2], ["cryo_lens", 120, 2], ["lumen_resin", 34, 3]],
+}
+
+## What one unit is worth. Traders buy at this price, and contracts pay more.
+const VALUES := {
+	"wood": 1, "stone": 1, "iron_ore": 3, "copper_ore": 3, "scrap_metal": 2, "charcoal": 2, "wildlife_hide": 5, "scavenger_parts": 5,
+	"wood_plank": 1, "stone_brick": 2, "iron_ingot": 8, "copper_ingot": 8, "iron_plate": 9, "copper_wire": 3, "iron_gear": 20, "circuit_board": 14,
+	"fastener": 2, "steel_component": 15, "machine_frame": 75, "copper_coil": 24, "steel_ingot": 15, "lunite_ore": 6, "lunite_ingot": 16,
+	"cobalt_ore": 7, "cobalt_ingot": 18, "cryo_crystal": 12, "lumen_resin": 10, "alloy_plate": 40, "power_cell": 48, "cryo_lens": 60, "lumen_gel": 55, "fuel_cell": 20,
+}
+
+
+static func rank(xp: int) -> int:
+	var out := 1
+	for i in RANK_XP.size():
+		if xp >= int(RANK_XP[i]):
+			out = i + 1
+	return out
+
+
+static func recipe_row(recipe_id: String) -> Dictionary:
+	for row: Dictionary in RECIPES:
+		if str(row.id) == recipe_id:
+			return row
+	return {}
+
+
+static func extra_chance(rank_now: int) -> float:
+	return 0.3 if rank_now >= 10 else (0.2 if rank_now >= 7 else (0.1 if rank_now >= 3 else 0.0))
+
+
+static func speed(rank_now: int) -> float:
+	return 0.7 if rank_now >= 9 else (0.85 if rank_now >= 5 else 1.0)
+
+
+## How much more a better tool brings home.
+static func tool_bonus(def_id: String) -> int:
+	if def_id.begins_with("alloy_"):
+		return 2
+	return 1 if def_id.begins_with("steel_") else 0
+
+
+static func install() -> void:
+	for data: Dictionary in ITEMS:
+		Items.catalog().register_def(ItemDef.from_dict(data))
+	for data: Dictionary in RESOURCES:
+		var def := ResourceDef.from_dict(data)
+		GameData.resources[def.id] = def
+	for row: Dictionary in RECIPES:
+		if RecipeRegistry.has_recipe(str(row.id)):
+			continue
+		var inputs := []
+		for entry: Array in row["in"]:
+			inputs.append({"def_id": entry[0], "qty": entry[1]})
+		RecipeRegistry._register({"id": row.id, "station_type": row.station_type, "tier": row.tier, "duration_sec": row.duration_sec, "inputs": inputs, "outputs": [{"def_id": row.out[0], "qty": row.out[1]}]})
