@@ -46,7 +46,7 @@ func _text(at: Vector2, text: String, color: Color, size := 13, align := HORIZON
 
 
 func _center(at: Vector2, text: String, color: Color, size := 13) -> void:
-	_text(at - Vector2(300, 0), text, color, size, HORIZONTAL_ALIGNMENT_CENTER, 600)
+	_text(at - Vector2(480, 0), text, color, size, HORIZONTAL_ALIGNMENT_CENTER, 960)
 
 
 func _bar(at: Vector2, wide: float, part: float, color: Color, label: String, value: String) -> void:

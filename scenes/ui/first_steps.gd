@@ -43,27 +43,30 @@ func setup(player: Node3D) -> void:
 func _ready() -> void:
 	layer = 17
 	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_panel.anchor_left = 0.5
-	_panel.anchor_right = 0.5
-	_panel.offset_top = 58
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# Under the health display. The top middle is for messages and the right side for quests.
+	_panel.position = Vector2(12, 122)
+	_panel.custom_minimum_size.x = 226
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.74))
 	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	_panel.add_child(box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	_panel.add_child(row)
+	box.add_child(row)
 	_key = Label.new()
 	_key.add_theme_stylebox_override("normal", UiTheme.primary_style())
 	UiTheme.apply_title(_key, 14, Color.WHITE)
 	row.add_child(_key)
-	_text = Label.new()
-	UiTheme.apply_label(_text, 15)
-	row.add_child(_text)
 	_count = Label.new()
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UiTheme.apply_label(_count, 11, UiTheme.MUTED)
 	row.add_child(_count)
+	_text = Label.new()
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_text, 14)
+	box.add_child(_text)
 	var cfg := ConfigFile.new()
 	if cfg.load(Session.settings_path()) == OK:
 		_at = clampi(int(cfg.get_value(CONFIG_SECTION, _who(), 0)), 0, _steps.size())
@@ -81,6 +84,7 @@ func _process(delta: float) -> void:
 		set_process(false)
 		return
 	_watch()
+	UiTheme.shrink(_panel)
 	visible = _hold <= 0.0 and not _covered()
 	if _hold > 0.0:
 		_hold -= delta
@@ -112,7 +116,6 @@ func _show_step() -> void:
 	_key.text = str(_steps[_at].key)
 	_text.text = str(_steps[_at].text)
 	_count.text = "%d / %d" % [_at + 1, _steps.size()]
-	_panel.reset_size()
 
 
 func _watch() -> void:

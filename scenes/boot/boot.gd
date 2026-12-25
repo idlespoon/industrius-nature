@@ -1,5 +1,6 @@
 extends Node
 
+const WarmUp = preload("res://game/warm_up.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 ## What a server or client started from a command line uses when it names no world.
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
@@ -28,7 +29,7 @@ var _fresh: Button
 var _loading: ProgressBar
 ## World being read from disk in the background, so that joining does not freeze the window.
 var _loading_path := ""
-var _joined := false
+var _loading_then_connect := false
 
 
 func _world_path() -> String:
@@ -64,19 +65,31 @@ func _ready() -> void:
 		_connect_once()
 	Session.restore_window()
 	AudioManager.set_scene_music("Title")
-	if Session.mode == "menu":
-		_load_world()
 
 
+## The server describes its world to a player as soon as they connect, so the world has to be read from
+## disk before that.
 func _load_world() -> void:
+	if _loading_path == _world_path():
+		return
 	_loading_path = _world_path()
-	if ResourceLoader.load_threaded_request(_loading_path) != OK:
-		_loading_path = ""
+	WarmUp.start(_loading_path, Session.model_id, Session.hair_id)
+	_loading.value = 0.0
+	_loading.visible = Session.mode == "menu"
 
 
 func _process(_delta: float) -> void:
-	if _joined:
-		_enter_world()
+	var read := 1.0
+	if not _loading_path.is_empty():
+		read = WarmUp.step()
+		_loading.value = read
+	if _loading_then_connect and read >= 1.0:
+		_loading_then_connect = false
+		_status.text = "Boarding your ship..."
+		# Let the message reach the screen, because building the world takes a moment.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_connect_now()
 		return
 	if _host_deadline > 0.0:
 		_wait_for_host()
@@ -340,6 +353,7 @@ func _on_host_pressed() -> void:
 	if Session.start_hosted_server(_world_path()) != OK:
 		_on_failed("The game could not start its server.")
 		return
+	_load_world()
 	_host_deadline = Time.get_ticks_msec() / 1000.0 + Session.HOST_START_TIMEOUT_SEC
 
 
@@ -447,6 +461,12 @@ func _connect_once() -> void:
 		if not credential_problem.is_empty():
 			_on_failed(credential_problem)
 			return
+	_load_world()
+	_status.text = "Loading the galaxy..."
+	_loading_then_connect = true
+
+
+func _connect_now() -> void:
 	_waiting = true
 	var err := Session.start_client()
 	if err != OK:
@@ -459,32 +479,11 @@ func _connect_once() -> void:
 
 func _on_connected() -> void:
 	_waiting = false
-	if _status:
-		_status.text = "Connected. Loading the galaxy..."
-	if _loading_path != _world_path():
-		_load_world()
-	_loading.visible = true
-	_joined = true
-
-
-## Runs every frame after the server let us in, until the world is ready.
-func _enter_world() -> void:
-	var progress := []
-	var state := ResourceLoader.load_threaded_get_status(_loading_path, progress) if not _loading_path.is_empty() else ResourceLoader.THREAD_LOAD_FAILED
-	if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		_loading.value = float(progress[0])
-		return
-	_joined = false
-	set_process(false)
-	_loading.value = 1.0
-	_status.text = "Preparing your ship..."
-	# Let the message reach the screen before the world is built, which takes a moment.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if state == ResourceLoader.THREAD_LOAD_LOADED:
-		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(_loading_path))
+	var world := WarmUp.world(_world_path())
+	if world != null:
+		get_tree().change_scene_to_packed.call_deferred(world)
 	else:
-		get_tree().change_scene_to_file(_world_path())
+		get_tree().change_scene_to_file.call_deferred(_world_path())
 
 
 func _refresh_hair_and_preview() -> void:
@@ -520,7 +519,8 @@ func _refresh_preview() -> void:
 
 func _on_failed(reason: String) -> void:
 	_waiting = false
-	_joined = false
+	_loading_then_connect = false
+	_loading_path = ""
 	if _loading:
 		_loading.visible = false
 	Session.last_fail_reason = reason

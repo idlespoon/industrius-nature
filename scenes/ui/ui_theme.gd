@@ -198,6 +198,12 @@ static func _bar_style(color: Color, edge: Color) -> StyleBoxFlat:
 	return style
 
 
+## Wrapped text asks for too much height until it knows its width, and a panel keeps that height.
+static func shrink(panel: Control) -> void:
+	if panel.size.y > panel.get_combined_minimum_size().y + 1.0:
+		panel.reset_size()
+
+
 static func transparent_panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0)

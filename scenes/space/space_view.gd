@@ -44,8 +44,7 @@ var _fade: ColorRect
 var _was_pilot := false
 var _engine: AudioStreamPlayer
 var _effect: AudioStreamPlayer
-var _music: AudioStreamPlayer
-var _music_name := ""
+var _music_name := "none yet"
 var _stick := Vector2.ZERO
 var _throttle := 0.0
 var _send_left := 0.0
@@ -92,9 +91,6 @@ func setup(galaxy_world: Node3D) -> void:
 	_engine = _player_for("spaceEngineLow_001", true, -60.0)
 	_effect = AudioStreamPlayer.new()
 	add_child(_effect)
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -22.0
-	add_child(_music)
 	Fleet.ship_event.connect(_on_ship_event)
 	Fleet.combat.shot_fired.connect(_on_shot)
 	Fleet.combat.burst.connect(_on_burst)
@@ -218,15 +214,7 @@ func _choose_music() -> void:
 	if wanted == _music_name:
 		return
 	_music_name = wanted
-	_music.stop()
-	if wanted.is_empty():
-		return
-	var stream := Art.sound(wanted)
-	if stream is AudioStreamMP3:
-		stream.loop = true
-	_music.stream = stream
-	if stream != null:
-		_music.play()
+	AudioManager.set_scene_music(wanted)
 
 
 func _process(delta: float) -> void:

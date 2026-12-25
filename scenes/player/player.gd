@@ -325,7 +325,8 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open and held_by != "ship"
+				_hud.visible = not ui_open and held_by != "ship" and not _panel_open()
+				_hud.set_hotbar_shown(_build == null or not bool(_build.get("active")))
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
 		if _inv_ui != null and _inv_ui.has_method("set_side_view"):
@@ -3063,7 +3064,12 @@ func _refresh_quest_tracker() -> void:
 	var blocked := _ui != null and bool(_ui.is_blocking())
 	var autohide := Session != null and bool(Session.get("quest_autohide"))
 	var stale := autohide and Time.get_ticks_msec() - _quest_seen_msec > 8000
-	_quest_tracker.visible = not blocked and not stale
+	_quest_tracker.visible = not blocked and not stale and not _panel_open()
+
+
+## A window over the middle of the screen. The display behind it would show through.
+func _panel_open() -> bool:
+	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (Fleet and Fleet.blocks_input())
 
 
 func _on_craft_requested(recipe_id: String) -> void:

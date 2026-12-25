@@ -378,7 +378,9 @@ func _open_service(action: String) -> void:
 
 
 func board_at_airlock(player: Node3D, data: Dictionary) -> void:
-	move_player(player, origin(data) + Layout.airlock_point(hull_spec(data)), 0.0)
+	# Two steps in and a little to one side, so the view has room and visitors do not stand in each other.
+	var aside := (int(player.owner_peer_id) % 3 - 1) * 1.1
+	move_player(player, origin(data) + Layout.airlock_point(hull_spec(data)) + Vector3(aside, 0, -2.0), 0.0)
 
 
 func leave(player: Node3D, data: Dictionary) -> void:

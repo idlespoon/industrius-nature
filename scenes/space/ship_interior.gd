@@ -84,7 +84,8 @@ func _build_solid() -> void:
 	_box(Vector3(0, -0.5, middle), Vector3(wide * 2 + 4, 1, length + 4))
 	_box(Vector3(0, top + 0.5, middle), Vector3(wide * 2 + 4, 1, length + 4))
 	_box(Vector3(0, top * 0.5, Layout.COCKPIT_FRONT - 0.4), Vector3(16, top, 1.0))
-	_box(Vector3(0, top * 0.5, back + 0.4), Vector3(16, top, 1.0))
+	# As thick as the airlock door in front of it, or the camera ends up inside the door.
+	_box(Vector3(0, top * 0.5, back + 0.15), Vector3(16, top, 1.5))
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * 6.45, top * 0.5, (Layout.COCKPIT_FRONT + Layout.BAY_FRONT) * 0.5), Vector3(1.0, top, 8.0))
 		_box(Vector3(side * (wide + 0.45), top * 0.5, (Layout.BAY_FRONT + bay_back) * 0.5), Vector3(1.0, top, bay_back - Layout.BAY_FRONT))

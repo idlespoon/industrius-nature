@@ -293,6 +293,11 @@ func set_prompt(text: String, shown: bool) -> void:
 	_prompt.visible = shown and not text.is_empty()
 
 
+## The number keys choose what to build while building, so the hotbar gives way.
+func set_hotbar_shown(shown: bool) -> void:
+	_hotbar.visible = shown and not _gather_overlay
+
+
 func set_crosshair(shown: bool) -> void:
 	if _crosshair:
 		_crosshair.visible = shown

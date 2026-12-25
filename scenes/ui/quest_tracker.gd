@@ -41,6 +41,11 @@ func _ready() -> void:
 	_apply_style()
 
 
+func _process(_delta: float) -> void:
+	if visible:
+		UiTheme.shrink(_panel)
+
+
 func set_transparent(_on: bool = true) -> void:
 	transparent = true
 	_apply_style()
@@ -68,7 +73,6 @@ func apply_quest(quest: Dictionary) -> void:
 		more.text = "and %d more  [J]" % (open.size() - MAX_ROWS)
 		UiTheme.apply_label(more, 11, UiTheme.MUTED)
 		_list.add_child(more)
-	_panel.reset_size.call_deferred()
 
 
 func _row(objective: Dictionary) -> Control:
