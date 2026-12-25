@@ -42,6 +42,8 @@ func _initialize() -> void:
 	_combat(world)
 	_saving()
 	_building()
+	_market()
+	_autopilot()
 	fleet.stop()
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
 	quit(1 if failed else 0)
@@ -118,6 +120,67 @@ func _saving() -> void:
 	fleet.restore([{"slot": "x"}, 5, {"slot": 3, "hull_id": "nope", "site": "gone"}])
 	_check(fleet.ships.size() <= 1, "damaged saves do not break the server")
 	fleet.restore(saved)
+
+
+## The autopilot finds its way between any two places of a system, planets in the way or not.
+func _autopilot() -> void:
+	var data: Dictionary = fleet.ship_of("ann")
+	for system: String in Galaxy.SYSTEMS:
+		var ids: Array = Galaxy.SYSTEMS[system].bodies.keys()
+		for from: String in ids:
+			for to: String in ids:
+				if from == to:
+					continue
+				data.system = system
+				data.mode = fleet.FLYING
+				var start: Vector3 = Galaxy.SYSTEMS[system].bodies[from].at
+				# From the far side, so that the first planet is always in the way.
+				data.pos = start + (start - Galaxy.orbit_point(system, to, 0)).normalized() * (float(Galaxy.SYSTEMS[system].bodies[from].radius) + 60.0)
+				data.rot = Quaternion.IDENTITY
+				data.speed = 0.0
+				data.course = to
+				var ticks := 0
+				while not str(data.course).is_empty() and ticks < 60 * 90:
+					fleet._fly(data, 1.0 / 60.0)
+					ticks += 1
+				_check(str(data.course).is_empty(), "autopilot flies from %s to %s in %d s" % [from, to, ticks / 60])
+	data.mode = fleet.DOCKED
+
+
+func _market() -> void:
+	var market = load("res://game/market.gd")
+	for id: String in market.GOODS:
+		var good: Dictionary = market.GOODS[id]
+		for site: String in good.home + good.wants:
+			_check(Galaxy.SITES.has(site), "%s trades with a real place" % id)
+		_check(market.sell_price(market.price(good.wants[0], id, 7)) > market.price(good.home[0], id, 7), "%s pays when carried" % id)
+		_check(market.sell_price(market.price(good.home[0], id, 7)) < market.price(good.home[0], id, 7), "%s cannot be flipped on the spot" % id)
+	for id: String in market.SUPPLIES:
+		_check(Items.catalog().get_def(id) != null and market.supply_sell_price(id) <= int(market.SUPPLIES[id]), "%s is a real supply" % id)
+	for id: String in Galaxy.HULLS:
+		_check(market.FREIGHT.has(id), "%s has freight room" % id)
+	var data: Dictionary = fleet.ship_of("ann")
+	var economy: Node = root.get_node("Economy")
+	data.hull_id = "wayfarer"
+	data.hulls = ["wayfarer"]
+	economy.set_credits(7, 300)
+	_check(fleet._yard_order(7, data, "upgrade", "engine").contains("level 1"), "an upgrade can be bought")
+	_check(economy.credits_of(7) == 80, "it costs its price")
+	_check(fleet._yard_order(7, data, "hull", "drover").contains("Not enough"), "a hull needs its price")
+	economy.set_credits(7, 1000)
+	fleet._yard_order(7, data, "hull", "drover")
+	_check(data.hull_id == "drover" and economy.credits_of(7) == 100, "a hull can be bought")
+	fleet._yard_order(7, data, "hull", "wayfarer")
+	fleet._yard_order(7, data, "hull", "drover")
+	_check(data.hull_id == "drover" and economy.credits_of(7) == 100, "a bought hull stays yours")
+	fleet._yard_order(7, data, "paint", "1")
+	_check(int(data.paint) == 1, "paint is applied")
+	_check(fleet._yard_order(7, data, "paint", "77").contains("Unknown"), "a made-up finish is refused")
+	data.cargo["biogel"] = 5
+	var saved: Array = JSON.parse_string(JSON.stringify(fleet.snapshots()))
+	fleet.restore(saved)
+	data = fleet.ship_of("ann")
+	_check(data.hull_id == "drover" and int(data.cargo.get("biogel", 0)) == 5 and int(data.paint) == 1 and data.hulls.has("drover") and fleet.upgrade(data, "engine") == 1, "the ship is saved whole")
 
 
 func _building() -> void:

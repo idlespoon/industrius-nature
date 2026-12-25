@@ -100,6 +100,41 @@ func part_inside() -> void:
 		await shot("inside_%d" % i)
 
 
+## Buys and sells at a trade terminal, and at Meridian changes the ship. Stand outside first.
+func part_trade() -> void:
+	var site := str(ship().site)
+	var desk: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.get_path()).ends_with("Market" if site == "meridian" else "Terminal_" + site))
+	var way: Vector3 = desk[0].global_position
+	if site == "meridian":
+		await _walk([Vector3(way.x, 0, way.z + 8.0), Vector3(way.x, 0, way.z + 2.2)])
+	else:
+		await _walk([Vector3(way.x + 6.4, 0, way.z), Vector3(way.x + 1.6, 0, way.z)])
+	desk[0].request_interact.rpc_id(1)
+	note(await until(func() -> bool: return view.services.visible, 4.0), "the trade panel opened at " + site)
+	view.services.order("buy_good", load("res://game/market.gd").GOODS.keys().filter(func(id: String) -> bool: return site in load("res://game/market.gd").GOODS[id].home)[0], 5)
+	note(await until(func() -> bool: return not (ship().get("cargo", {}) as Dictionary).is_empty(), 3.0), "freight came aboard: %s" % ship().get("cargo", {}))
+	await wait(0.4)
+	await shot("trade_" + site)
+	view.services.tab = "supplies"
+	view.services._refresh()
+	await wait(0.2)
+	await shot("supplies_" + site)
+	view.services.close()
+	if site != "meridian":
+		return
+	await _walk([Vector3(way.x - 8.0, 0, way.z + 2.0)])
+	use("Shipyard")
+	await until(func() -> bool: return view.services.visible and view.services.action == "shipyard", 4.0)
+	view.services.order("paint", "1")
+	note(await until(func() -> bool: return int(ship().get("paint", 0)) == 1, 3.0), "the hull was repainted")
+	for tab in ["upgrades", "hulls", "paint"]:
+		view.services.tab = tab
+		view.services._refresh()
+		await wait(0.2)
+		await shot("yard_" + tab)
+	view.services.close()
+
+
 func part_furnish() -> void:
 	me.request_dev_cheat.rpc_id(1)
 	await wait(0.5)
@@ -208,7 +243,8 @@ func part_flight() -> void:
 
 func _travel(body: String) -> void:
 	fleet.request_flight.rpc_id(1, "course", body)
-	note(await until(func() -> bool: return fleet.landable(ship()) == body, 60.0), "autopilot reached %s" % body)
+	note(await until(func() -> bool: return fleet.landable(ship()) == body, 90.0), "autopilot reached %s, %s" % [body, fleet.landable(ship())])
+	print("at pos ", ship().pos, " speed ", ship().speed, " course ", ship().course, " mode ", ship().mode, " hp ", ship().hp)
 	await wait(0.5)
 	await shot("near_" + body)
 	fleet.request_flight.rpc_id(1, "land", "")

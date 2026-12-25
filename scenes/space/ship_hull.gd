@@ -9,6 +9,7 @@ const LENGTHS := {"wayfarer": 13.0, "drover": 14.5, "corsair": 14.5, "leviathan"
 var slot := 0
 var hull_id := ""
 var _label: Label3D
+var _model: Node3D
 
 
 func setup(ship_slot: int, hull: String) -> void:
@@ -31,7 +32,7 @@ func _ready() -> void:
 	add_child(Console.make("Hatch", slot, "hatch", "Board ship", Vector3(3.0, 2.6, 0.8), Vector3(0, 1.3, 3.0)))
 	if DisplayServer.get_name() == "headless":
 		return
-	model(self, hull_id, float(LENGTHS.get(hull_id, 13.0)), Vector3(0, 1.0, -2.0))
+	_model = model(self, hull_id, float(LENGTHS.get(hull_id, 13.0)), Vector3(0, 1.0, -2.0))
 	# Landing gear and boarding ramp.
 	for x in [-1.8, 1.8]:
 		for z in [-4.5, 0.6]:
@@ -69,6 +70,11 @@ func _ready() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_label.modulate = Color(0.65, 0.92, 1.0)
 	add_child(_label)
+
+
+func set_finish(index: int) -> void:
+	if _model != null:
+		load("res://game/furniture_models.gd").paint(_model, index)
 
 
 func set_title(text: String) -> void:
