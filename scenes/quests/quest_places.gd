@@ -85,7 +85,9 @@ func _ask_for_state() -> void:
 			return
 		if not Journal.mine.is_empty():
 			return
-		Journal.request_state.rpc_id(1)
+		var peer := multiplayer.multiplayer_peer
+		if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			Journal.request_state.rpc_id(1)
 		await get_tree().create_timer(1.0).timeout
 
 
