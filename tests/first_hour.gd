@@ -72,7 +72,7 @@ func fight(quiet: float) -> void:
 	for action in ["move_left", "move_right", "move_back", "move_forward"]:
 		Input.action_release(action)
 	if fought > 0:
-		say("FIGHT %s with %s, %d shots: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d, aim off by %.1f m at the middle" % [kinds.keys(), _in_hand(), _shots, (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel"), _middle()])
+		say("FIGHT %s with %s, %d shots: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d, shells %d, loaded %d, aim off by %.1f m at the middle" % [kinds.keys(), _in_hand(), _shots, (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel"), me.inventory.count_def("scatter_shell"), me.magazine, _middle()])
 
 
 func _in_hand() -> String:
@@ -231,7 +231,7 @@ func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
 
 ## Aims at the middle of the body. Skitters are only knee high.
 func _face(foe: Node3D) -> void:
-	var tall := float(load("res://game/combat/bestiary.gd").kind(str(foe.kind_id)).get("height", 1.8))
+	var tall := float(load("res://game/combat/bestiary.gd").kind(str(foe.get("kind_id"))).get("height", 1.8))
 	var eye: Vector3 = root.get_camera_3d().global_position
 	var way := foe.global_position + Vector3.UP * tall * 0.5 - eye
 	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
