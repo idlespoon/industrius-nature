@@ -217,7 +217,7 @@ func _update_ai(delta: float) -> void:
 		state = "attack"
 		_attack_cd = attack_cooldown * randf_range(0.85, 1.2)
 		_windup = WINDUP if style != "melee" else 0.28
-		show_windup.rpc()
+		_tell(show_windup)
 	elif style == "melee":
 		state = "chase"
 		velocity = flat.normalized() * move_speed if dist > attack_range * 0.7 else Vector3.ZERO
@@ -285,10 +285,10 @@ func _strike(style: String) -> void:
 			var to_target := _target.global_position - global_position
 			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0:
 				_hurt(_target, attack_damage)
-			show_shot.rpc(PackedVector3Array(), "melee")
+			_tell(show_shot.bind(PackedVector3Array(), "melee"))
 		"lob":
 			var at := _target.global_position + Vector3(_target.velocity.x, 0, _target.velocity.z) * 0.5
-			show_lob.rpc(_muzzle(), at)
+			_tell(show_lob.bind(_muzzle(), at))
 			_land_lob(at)
 		_:
 			for i in (3 if style == "burst" else 1):
@@ -307,7 +307,7 @@ func _shoot_at(target: Node3D) -> void:
 	var speed: float = Vector2(target.velocity.x, target.velocity.z).length() if target is CharacterBody3D else 0.0
 	var hits := randf() > clampf(0.12 + speed * 0.055, 0.1, 0.62) and _can_strike(target)
 	var end := chest if hits else chest + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)).normalized() * (miss + 0.5) + (chest - from).normalized() * 4.0
-	show_shot.rpc(PackedVector3Array([from, end]), "bolt")
+	_tell(show_shot.bind(PackedVector3Array([from, end]), "bolt"))
 	if hits:
 		await get_tree().create_timer(from.distance_to(chest) / 220.0).timeout
 		if is_instance_valid(target):
@@ -338,17 +338,17 @@ func _on_died() -> void:
 	locomotion = 0
 	var rank := Bestiary.rank(rank_id)
 	var spawner := get_tree().get_first_node_in_group("world_item_spawner")
-	if spawner and spawner.has_method("spawn_item"):
+	if spawner and spawner.has_method("spawn_loot"):
 		var luck := 0.0
 		var hunter := _killer()
 		if hunter and hunter.has_node("Kit"):
 			luck = float(hunter.get_node("Kit").mod("luck"))
 			if randf() < float(hunter.get_node("Kit").mod("loot")):
-				spawner.spawn_item("energy_cell", 20, global_position)
+				spawner.spawn_loot(Items.catalog().make_instance("energy_cell", 20), global_position)
 		for item in Bestiary.roll_gear(kind_id, rank_id, level, luck):
-			spawner.spawn_instance(item, global_position + Vector3(randf_range(-0.7, 0.7), 0.2, randf_range(-0.7, 0.7)))
+			spawner.spawn_loot(item, global_position + Vector3(randf_range(-0.7, 0.7), 0.2, randf_range(-0.7, 0.7)))
 		for drop in Bestiary.roll_loot(str(_def.loot), int(rank.loot)):
-			spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.9, 0.9)))
+			spawner.spawn_loot(Items.catalog().make_instance(str(drop.def_id), int(drop.quantity)), global_position + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.9, 0.9)))
 	var xp := int(float(_def.xp) * float(rank.xp) * (1.0 + 0.1 * (level - 1)))
 	# Everyone close to the fight learns from it. The killer always does.
 	var killer := _killer()
@@ -358,8 +358,9 @@ func _on_died() -> void:
 				node.server_add_xp(xp)
 	if killer and has_node("/root/Journal"):
 		get_node("/root/Journal").note_kill(self, killer)
-	sync_enemy_death.rpc(global_position)
-	show_death.rpc()
+	sync_enemy_death(global_position)
+	_tell(sync_enemy_death.bind(global_position))
+	_tell(show_death)
 	var camp := get_parent()
 	if camp != null and camp.has_method("member_died"):
 		camp.member_died(self)
@@ -412,7 +413,7 @@ func show_death() -> void:
 		_visual.create_tween().tween_property(_visual, "position:y", -_hover, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
-@rpc("authority", "reliable", "call_local")
+@rpc("authority", "reliable", "call_remote")
 func sync_enemy_death(pos: Vector3) -> void:
 	state = "dead"
 	locomotion = 0

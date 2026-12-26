@@ -2,6 +2,9 @@ extends Node
 
 const WORLD_ITEM_SCENE := preload("res://scenes/interact/world_item.tscn")
 
+## Seconds that loot from a defeated enemy waits to be picked up.
+const LOOT_SEC := 600.0
+
 @onready var _spawner: MultiplayerSpawner = $MultiplayerSpawner
 
 
@@ -10,6 +13,8 @@ func _ready() -> void:
 	# Path is relative to the MultiplayerSpawner node (ItemSpawner/MultiplayerSpawner).
 	_spawner.spawn_path = NodePath("../../WorldItems")
 	_spawner.spawn_function = _spawn_for_replicator
+	# With a limit, items beyond it exist only on the server and nobody can see them.
+	_spawner.spawn_limit = 0
 
 
 func spawn_item(def_id: String, quantity: int, at: Vector3, rotated: bool = false) -> Node:
@@ -41,6 +46,20 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 	if Persist:
 		Persist.mark_world_dirty()
 	return spawned
+
+
+## Loot from an enemy. It goes away after a while, so that long sessions do not fill the ground.
+## Things players drop themselves stay.
+func spawn_loot(item: ItemInstance, at: Vector3) -> Node:
+	var node := spawn_instance(item, at)
+	if node != null:
+		var timer := Timer.new()
+		timer.wait_time = LOOT_SEC
+		timer.one_shot = true
+		timer.autostart = true
+		timer.timeout.connect(node.queue_free)
+		node.add_child(timer)
+	return node
 
 
 func _spawn_for_replicator(data: Variant) -> Node:

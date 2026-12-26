@@ -366,7 +366,7 @@ func _duo(id: String) -> void:
 	for node in get_tree().get_nodes_in_group("player"):
 		if node != p:
 			mate = node
-	print("DUO ", id, " sees mate=", mate != null, " class=", mate.class_id if mate else "", " look=", mate.gear_look if mate else "", " holds=", mate.held_def if mate else "")
+	print("DUO ", id, " sees mate=", mate != null, " look=", mate.gear_look if mate else "", " holds=", mate.held_def if mate else "")
 	var lowest := 999.0
 	for i in 12:
 		await track(0.6, "move_forward", 9.0)

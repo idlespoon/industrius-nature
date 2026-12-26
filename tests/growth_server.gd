@@ -12,8 +12,26 @@ func _initialize() -> void:
 	_run()
 
 
+## Puts two players beside the camp that DUO names once both have a class.
+func _send_to_fight() -> void:
+	while get_nodes_in_group("player").filter(func(p: Node) -> bool: return not p._kit.granted.is_empty()).size() < 2:
+		await create_timer(0.2).timeout
+	var side := 1.0
+	var camps := get_nodes_in_group("encounter")
+	var camp: Node3D = camps[0]
+	for one: Node3D in camps:
+		if str(one.members).contains(OS.get_environment("DUO")):
+			camp = one
+	for player in get_nodes_in_group("player"):
+		root.get_node("Fleet").move_player(player, camp.global_position + Vector3(side * 1.6, 0.3, float(camp.radius) + 9.0), 0.0)
+		side = -side
+	print("GROW sent both to ", camp.members)
+
+
 func _run() -> void:
 	var economy: Node = root.get_node("Economy")
+	if OS.get_environment("DUO") != "":
+		_send_to_fight()
 	while true:
 		await create_timer(0.25).timeout
 		for player in get_nodes_in_group("player"):

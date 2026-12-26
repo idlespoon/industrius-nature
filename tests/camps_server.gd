@@ -27,11 +27,57 @@ func _run() -> void:
 	var wanted := 0
 	_check(camps.size() >= 12, "the galaxy has its camps, %d" % camps.size())
 	for camp: Node3D in camps:
-		if only.is_empty() or str(camp.name).to_lower().contains(only.to_lower()):
+		if only.is_empty() or _wanted(camp, only):
 			wanted += 1
 			await _visit(player, camp)
+	if OS.get_environment("LATE") != "":
+		for camp: Node3D in camps:
+			if _wanted(camp, only):
+				await _late(player, camp)
+				break
 	_check(_finished == wanted, "every visit ran to its end, %d of %d" % [_finished, wanted])
 	print("CAMPS OK" if _bad == 0 else "CAMPS FAIL %d" % _bad)
+
+
+func _wanted(camp: Node3D, only: String) -> bool:
+	for part in only.to_lower().split(","):
+		if str(camp.name).to_lower().contains(part):
+			return true
+	return false
+
+
+## A second player joins while the camp is awake, then the camp is cleared and comes back for both.
+func _late(player: Node3D, camp: Node3D) -> void:
+	root.get_node("Fleet").move_player(player, camp.global_position + Vector3(float(camp.radius) + 6.0, 1.5, 0), 0.0)
+	camp._wait = 0.0
+	await create_timer(2.5).timeout
+	var foes: Array = camp._alive.values()
+	_check(foes.size() == camp.members.size(), "%s comes back, %d of %d" % [camp.name, foes.size(), camp.members.size()])
+	print("READY FOR SECOND PLAYER")
+	var clock := 0.0
+	while get_nodes_in_group("player").size() < 2 and clock < 50.0:
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+		clock += 0.2
+	# The world takes a while to load for someone who has just joined.
+	var loading := 0.0
+	while loading < 25.0 and not camp._alive.values().all(func(foe: Node) -> bool: return foe._known_by.size() == 2):
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+		loading += 0.2
+	print("NOTE the second player had the camp after %.1f s" % loading)
+	_check(get_nodes_in_group("player").size() == 2, "a second player joined during the fight")
+	foes = camp._alive.values()
+	_check(not foes.is_empty() and foes.all(func(foe: Node) -> bool: return foe._known_by.size() == 2), "both players have every enemy")
+	for foe: Node in foes:
+		foe.server_receive_damage(99999.0, int(player.owner_peer_id))
+	await create_timer(3.0).timeout
+	camp._wait = 0.0
+	for i in 15:
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+	foes = camp._alive.values()
+	_check(foes.size() == camp.members.size() and foes.all(func(foe: Node) -> bool: return foe._known_by.size() == 2), "the camp comes back for both players")
 
 
 func _visit(player: Node3D, camp: Node3D) -> void:

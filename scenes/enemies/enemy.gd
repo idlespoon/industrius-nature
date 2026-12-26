@@ -108,13 +108,18 @@ func _physics_process(delta: float) -> void:
 ## Camp enemies appear while people play. A position that arrives before the enemy itself is an error on
 ## that computer, and slow ones drown in them, so only players who said they have this enemy get it.
 func _tell_position(pos: Vector3, now_state: String, hp: float, is_alive: bool, loco: int, yaw: float) -> void:
+	_tell(sync_enemy.bind(pos, now_state, hp, is_alive, loco, yaw))
+
+
+## Sends a call with its bound arguments to every player who has this enemy.
+func _tell(message: Callable) -> void:
 	if not get_parent().is_in_group("encounter"):
-		sync_enemy.rpc(pos, now_state, hp, is_alive, loco, yaw)
+		message.rpc()
 		return
 	var here := multiplayer.get_peers()
 	for peer: int in _known_by:
 		if here.has(peer):
-			sync_enemy.rpc_id(peer, pos, now_state, hp, is_alive, loco, yaw)
+			message.rpc_id(peer)
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -269,8 +274,8 @@ func _on_died() -> void:
 	if table:
 		var spawner := get_tree().get_first_node_in_group("world_item_spawner")
 		for drop in table.roll():
-			if spawner and spawner.has_method("spawn_item"):
-				spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5)))
+			if spawner and spawner.has_method("spawn_loot"):
+				spawner.spawn_loot(Items.catalog().make_instance(str(drop.def_id), int(drop.quantity)), global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5)))
 	var killer := _killer()
 	if killer and killer.has_method("server_add_xp"):
 		killer.server_add_xp(20 if kind == Kind.SCAVENGER else 12)
