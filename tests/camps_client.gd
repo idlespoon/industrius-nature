@@ -20,6 +20,11 @@ func _run() -> void:
 			for foe in camp.get_children():
 				if foe.get("kind_id") != null:
 					seen.append("%s/%s%s" % [camp.name, foe.name, " moving" if foe._net_ready else " SILENT"])
+		var session := root.get_node("Session")
+		if not str(session.last_fail_reason).is_empty():
+			print("LATE could not join: %s" % session.last_fail_reason)
+			quit(1)
+			return
 		var now := "camps %d, players %d, foes %s" % [get_nodes_in_group("encounter").size(), get_nodes_in_group("player").size(), seen]
 		if now != _last:
 			_last = now

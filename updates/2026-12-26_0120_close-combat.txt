@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: Blades attack in a chain of light blows, and a heavy blow follows when you keep holding the button.
+added: Blocks cost stamina and can break. A block at the last moment is a parry that staggers the attacker.
+added: Enough hits stagger an enemy and stop its attack.
+changed: Blades strike a moment after you press, and attacks cost stamina.
+changed: Enemies show their blows before they land, so you can step aside or dodge.

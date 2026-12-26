@@ -22,9 +22,7 @@ func _ready() -> void:
 	_load_manifest()
 	# Weapons and armor, drawn from their models by tools/arms/make_icons.gd.
 	for data: Dictionary in Arsenal.item_dicts():
-		# Two things can share one picture, which is named after the first of them.
-		if not _by_id.has(str(data.icon_id)) or not str(_by_id[str(data.icon_id)].path).begins_with("assets/scifi_runtime/icons/arms/"):
-			_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % data.id}
+		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % str(data.icon_id).get_slice(".", 1)}
 	# Older items with a new look get the picture of that look.
 	for id: String in Arsenal.LOOKS:
 		for icon_id: String in ["tool." + id, "weapon." + id]:

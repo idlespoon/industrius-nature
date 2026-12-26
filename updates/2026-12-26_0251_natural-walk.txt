@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Strolling, walking, running and sprinting have new movements, with steps as long and as quick as those of real people.
+changed: A jump grows out of the run and goes on into it. Only a real drop ends in a crouch, small ones are taken by the knees.
+fixed: The body no longer snaps upright at the start of a jump or when it stops.

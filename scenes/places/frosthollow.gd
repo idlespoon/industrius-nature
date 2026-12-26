@@ -714,6 +714,7 @@ func _life() -> void:
 	walker("M_Spacesuit", [[30.0, 11.0, 7], [-30.0, 12.0, 7], [-10.3, 7.0], [-4.0, 4.0, 5]], 1.1)
 	var down := Color(0.9, 0.93, 0.98)
 	critters("puff", 20, 2, 5, 13.0, down, Color(0.62, 0.7, 0.85), 0.8, 1.3, 6.0)
+	animals("Husky", 0, -5, 2, 7.0, 0.24, 1.1)
 	critters("puff", 48, -16, 6, 15.0, down, Color(0.5, 0.62, 0.8), 1.0, 1.3, 6.0)
 	critters("puff", -46, 26, 6, 16.0, down, Color(0.62, 0.7, 0.85), 1.0, 1.3, 6.0)
 	critters("puff", -30, -70, 6, 18.0, down, Color(0.5, 0.62, 0.8), 1.2, 1.2, 6.0)

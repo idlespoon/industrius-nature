@@ -21,10 +21,16 @@ func _process(_delta: float) -> bool:
 			continue
 		if not node.has_meta("watched"):
 			node.set_meta("watched", true)
+			node._motion.acted.connect(func(kind: int) -> void: print("STEPS   server: act %d at %s, breath %.0f" % [kind, node.global_position.snappedf(0.01), node._motion.stamina]))
 			node._health.died.connect(func(_by: int = 0) -> void: print("STEPS the player was killed at %s and starts again at %s" % [node.global_position.snappedf(0.1), node._respawn_at.snappedf(0.1)]))
+		if node._motion.taken != int(node.get_meta("taken", 0)):
+			node.set_meta("taken", node._motion.taken)
+			if node._motion.act == 0:
+				print("STEPS   server: wish %d refused at %s, breath %.0f, floor %s" % [(node._motion.taken >> 3) & 7, node.global_position.snappedf(0.01), node._motion.stamina, node.is_on_floor()])
 		# This measures walking, so the camps may not kill the player. MORTAL=1 lets them.
 		if not OS.has_environment("MORTAL"):
 			node._health.current = node._health.max_health
+	_obey()
 	var now := Time.get_ticks_msec()
 	_relay.poll()
 	while _relay.is_connection_available():
@@ -39,3 +45,35 @@ func _process(_delta: float) -> bool:
 		var one: Dictionary = _held.pop_front()
 		one.to.put_packet(one.data)
 	return false
+
+
+## Tests can ask for things only a server can do, through a file named in ORDERS: "lift 9" puts every player that many
+## metres up, "shift 1 0 0" moves them, "place 1 0 0" puts them there, "hurt 80" takes health, "enemy" puts something hostile in front of them.
+func _obey() -> void:
+	var path := OS.get_environment("ORDERS")
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return
+	var words := FileAccess.get_file_as_string(path).strip_edges().split(" ")
+	if not words[0] in ["lift", "shift", "enemy", "spent", "place"]:
+		return
+	DirAccess.remove_absolute(path)
+	for p in get_nodes_in_group("player"):
+		# Somebody who only watches stays where they are.
+		if "beta" in str(p.character_id):
+			continue
+		match words[0]:
+			"lift":
+				p.global_position.y += float(words[1])
+			"shift":
+				p.global_position += Vector3(float(words[1]), float(words[2]), float(words[3]))
+			"place":
+				p.global_position = Vector3(float(words[1]), float(words[2]), float(words[3]))
+				p.velocity = Vector3.ZERO
+			"spent":
+				p._motion.stamina = 0.0
+				p._motion.client_stamina.rpc_id(int(p.owner_peer_id), 0.0)
+			"enemy":
+				var near := get_nodes_in_group("enemy")
+				if not near.is_empty():
+					near[0].global_position = p.global_position + Vector3(4, 0.2, -4)
+	print("STEPS did ", " ".join(words))

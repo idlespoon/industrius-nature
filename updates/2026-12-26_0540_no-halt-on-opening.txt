@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: The game no longer stands still for everybody when somebody opens an uncharted world.

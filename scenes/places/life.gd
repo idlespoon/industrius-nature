@@ -290,6 +290,15 @@ func _wander(one: Dictionary, eye: Vector3, delta: float) -> void:
 	if not node.visible:
 		return
 	var spec: Dictionary = one.spec
+	if spec.has("model") and not one.has("player"):
+		var wanted: Dictionary = one.get_or_add("wanted", {spec.model: false})
+		load("res://scenes/places/place.gd")._fetch(wanted)
+		if not wanted.is_empty():
+			return
+		var body: Node3D = place.Art.place(node.get_node("Body"), spec.model, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+		one["player"] = body.find_children("*", "AnimationPlayer", true, false).front()
+		one["doing"] = ""
+		one["rest"] = "Idle"
 	var scared: bool = far < 6.5 and float(spec.shy) > 0.0
 	if scared and one.speed < float(spec.shy):
 		var off := node.position - eye
@@ -332,6 +341,13 @@ func _open_way(from: Vector3, to: Vector3) -> bool:
 ## Hops, scurries or creeps, by moving the parts that _animal() named.
 func _pose(one: Dictionary, moving: bool, delta: float) -> void:
 	var body: Node3D = one.node.get_node("Body")
+	if one.spec.has("model"):
+		if moving:
+			one.rest = ["Idle", "Idle_2", "Eating", "Eating"][_rng.randi() % 4] # for the next stop
+			_do(one, "Gallop" if float(one.speed) > 2.5 else "Walk")
+		else:
+			_do(one, one.rest)
+		return
 	one.step += delta * (float(one.speed) * float(one.spec.steps) if moving else 1.3)
 	var beat: float = one.step
 	match str(one.spec.kind):
@@ -378,6 +394,9 @@ func _animal(spec: Dictionary) -> Node3D:
 	leg.bottom_radius = 0.018
 	leg.height = 0.34
 	leg.radial_segments = 6
+	if spec.has("model"):
+		node.scale = Vector3.ONE * float(spec.size) * _rng.randf_range(0.9, 1.08) # the model comes with the first look
+		return node
 	match str(spec.kind):
 		"puff": # a ball of down with ears and two feet
 			_piece(body, round_one, skin, Vector3(0, 0.3, 0), Vector3(0.56, 0.52, 0.56))
