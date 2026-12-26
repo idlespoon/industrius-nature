@@ -77,9 +77,9 @@ func part_lead() -> void:
 	await _people()
 	var line: LineEdit = me._systems.find_children("*", "LineEdit", true, false)[0]
 	line.text = "Lantern Company"
-	await _click("Found a crew")
+	await _click("Found a company")
 	note(await until(func() -> bool: return not _view().crew.is_empty(), 5.0), "founded %s" % _view().crew.get("name", "nothing"))
-	await _click("Invite to crew")
+	await _click("Invite to company")
 	note(await until(func() -> bool: return _view().crew.members.size() == 2, 30.0), "bravo joined the crew")
 	await _click("Put in all materials")
 	note(int(_view().crew.goods.get("wood", 0)) > 0, "the store holds %s" % _view().crew.goods)

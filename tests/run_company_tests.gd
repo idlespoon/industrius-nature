@@ -217,6 +217,10 @@ func _test_crew() -> void:
 	_check(_do("p1", "crew_invite", "p4") and _do("p4", "accept"), "officers invite")
 	_check(not _do("p1", "crew_kick", "p0") and not _do("p2", "crew_kick", "p4") and _do("p1", "crew_kick", "p4"), "officers remove those below them")
 	_check(not _do("p0", "crew_rank", "p2", -1) and not _do("p0", "crew_rank", "p2", 9), "only real ranks")
+	var id: String = _company.crew_of("p1")
+	_check(_company.crew_exists(id) and _company.is_in_crew("p2", id) and not _company.is_in_crew("p5", id) and not _company.is_in_crew("p2", "x"), "halls can ask who belongs")
+	_check(_company.rank_in("p0", id) == 0 and _company.rank_in("p1", id) == 1 and _company.rank_in("p5", id) == 99 and _company.crew_name(id) == "Night bShift", "and which rank")
+	_check(_company.sight(_folk.p1).crew.id == id, "the client knows the id too")
 
 
 ## Everything in the store plus everything people carry stays the same, whatever they try.
@@ -294,4 +298,6 @@ func _test_captain_leaves() -> void:
 	_company.crews[id].goods.clear()
 	_company.crews[id].gear.clear()
 	_company.crews[id].credits = 0
-	_check(_do("p2", "crew_leave") and _company.crews.is_empty(), "an empty crew is gone")
+	var ended := []
+	_company.crew_ended.connect(func(gone: String) -> void: ended.append(gone))
+	_check(_do("p2", "crew_leave") and _company.crews.is_empty() and ended == [id], "an empty crew is gone")

@@ -230,7 +230,8 @@ func _start(cid: String, qid: String) -> void:
 	state.active[qid] = {"stage": 0, "have": []}
 	_enter_stage(cid, qid, 0)
 	var def := quest_def(state, qid)
-	if str(state.tracked).is_empty() or str(def.get("kind", "")) == "main" or not state.active.has(state.tracked):
+	# Whoever takes a job wants to be shown the way to it. A secret found on the way does not get in between.
+	if str(def.get("kind", "")) != "secret" or not state.active.has(state.tracked):
 		state.tracked = qid
 	_touch(cid)
 	if not bool(def.get("auto", false)):

@@ -21,6 +21,23 @@ func _ready() -> void:
 	Journal.company.changed.connect(_sheet.queue_redraw)
 
 
+func _process(_delta: float) -> void:
+	if not _mates().is_empty():
+		_sheet.queue_redraw()
+
+
+## Everybody else in the group who is on the same world as the camera and far enough away to be looked for.
+func _mates() -> Array:
+	var group: Array = Journal.company.view.get("group", [])
+	var camera := get_viewport().get_camera_3d()
+	if group.size() < 2 or camera == null:
+		return []
+	var ids := group.map(func(row: Dictionary) -> int: return int(row.peer) if str(row.id) != str(Journal.company.view.me) else 0)
+	return get_tree().get_nodes_in_group("player").filter(func(p: Node3D) -> bool:
+		var gap := p.global_position.distance_to(camera.global_position)
+		return ids.has(int(p.owner_peer_id)) and gap > 18.0 and gap < 600.0)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not (Journal.company.view.get("invite", {}) as Dictionary).is_empty():
 		Journal.company.request.rpc_id(1, "accept", "", 0)
@@ -29,6 +46,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _draw_group() -> void:
 	var view: Dictionary = Journal.company.view
 	var font: Font = UiTheme.font()
+	var camera := get_viewport().get_camera_3d()
+	for mate: Node3D in _mates():
+		var at := mate.global_position + Vector3.UP * 2.6
+		if camera.is_position_behind(at):
+			continue
+		var on := camera.unproject_position(at)
+		_sheet.draw_colored_polygon(PackedVector2Array([on + Vector2(-5, -8), on + Vector2(5, -8), on]), Color(0.36, 0.78, 0.82, 0.9))
+		_say(font, on + Vector2(9, -2), "%s  %d m" % [str(mate.display_name), int(mate.global_position.distance_to(camera.global_position))], 11, Color(0.75, 0.93, 0.95), 140)
 	var y := TOP
 	for row: Dictionary in view.get("group", []):
 		if str(row.id) == str(view.me):

@@ -1,11 +1,14 @@
 extends Node
 
 ## People who play together. A group is for tonight: up to five players who see each other's health and share
-## quest progress while they are close. A crew lasts: a name, ranks and a shared store, saved with the world.
+## quest progress while they are close. A company lasts: a name, ranks and a shared store, saved with the world.
 ## The server decides everything; clients send wishes and get back what they may see.
 ## The Journal owns this node, so its path is the same on every computer.
 
 signal changed
+## Server: members, ranks or the name of a company changed, or the last member left and it is gone.
+signal crew_changed(crew_id: String)
+signal crew_ended(crew_id: String)
 
 const Crafting = preload("res://game/quests/crafting.gd")
 const Galaxy = preload("res://game/galaxy.gd")
@@ -28,7 +31,7 @@ const OFFICER := 1
 const MEMBER := 2
 const RECRUIT := 3
 const RANKS := ["Captain", "Officer", "Member", "Recruit"]
-const RANK_NOTES := ["Runs the crew and gives out ranks", "Invites and removes people, uses the store", "Uses the store", "Puts things into the store"]
+const RANK_NOTES := ["Runs the company and gives out ranks", "Invites and removes people, uses the store", "Uses the store", "Puts things into the store"]
 
 # Server.
 var groups := {} # group id -> {"lead": cid, "members": [cid]}
@@ -75,6 +78,25 @@ func crew_of(cid: String) -> String:
 		if (crews[id].members as Dictionary).has(cid):
 			return id
 	return ""
+
+
+## For guild halls and anything else that belongs to a company. All of these are for the server.
+## A company keeps its id for as long as it exists, also when the name or the captain changes.
+func crew_exists(crew_id: String) -> bool:
+	return crews.has(crew_id)
+
+
+func is_in_crew(cid: String, crew_id: String) -> bool:
+	return crews.has(crew_id) and (crews[crew_id].members as Dictionary).has(cid)
+
+
+## CAPTAIN 0, OFFICER 1, MEMBER 2, RECRUIT 3, or 99 for somebody who is not in that company. Lower may do more.
+func rank_in(cid: String, crew_id: String) -> int:
+	return int(crews[crew_id].members[cid].rank) if is_in_crew(cid, crew_id) else 99
+
+
+func crew_name(crew_id: String) -> String:
+	return str(crews[crew_id].name) if crews.has(crew_id) else ""
 
 
 ## True when two players are in one group and close enough to work together.
@@ -156,6 +178,9 @@ func act(player: Node, what: String, arg := "", qty := 0) -> bool:
 			ok = _use_store(player, what, arg, qty)
 	if ok:
 		_sent.clear()
+		var crew := crew_of(cid)
+		if what.begins_with("crew_") and crews.has(crew):
+			crew_changed.emit(crew)
 	return ok
 
 
@@ -180,13 +205,13 @@ func _invite(cid: String, kind: String, whom: String) -> bool:
 		if str(id).is_empty() or _rank(cid) > OFFICER:
 			return false
 		if not crew_of(whom).is_empty():
-			_tell(cid, "Already in a crew", "%s flies for somebody else." % _name_of(whom))
+			_tell(cid, "Already in a company", "%s flies for somebody else." % _name_of(whom))
 			return false
 		if (crews[id].members as Dictionary).size() >= CREW_LIMIT:
-			_tell(cid, "The crew is full", "%d people are the most." % CREW_LIMIT)
+			_tell(cid, "The company is full", "%d people are the most." % CREW_LIMIT)
 			return false
 	_invites[whom] = {"kind": kind, "id": id, "from": cid, "by": _name_of(cid), "left": INVITE_SEC}
-	_tell(whom, "%s invites you" % _name_of(cid), "Join their %s with F6, or answer in the journal (J) under People." % ("group" if kind == "group" else "crew, " + str(crews[id].name)))
+	_tell(whom, "%s invites you" % _name_of(cid), "Join their %s with F6, or answer in the journal (J) under People." % ("group" if kind == "group" else "company, " + str(crews[id].name)))
 	_tell(cid, "Invitation sent", "%s has a minute to answer." % _name_of(whom))
 	return true
 
@@ -200,10 +225,11 @@ func _accept(cid: String) -> bool:
 	if str(ask.kind) == "crew":
 		var crew := str(ask.id)
 		if not crews.has(crew) or not crew_of(cid).is_empty() or (crews[crew].members as Dictionary).size() >= CREW_LIMIT:
-			_tell(cid, "Too late", "That crew cannot take you any more.")
+			_tell(cid, "Too late", "That company cannot take you any more.")
 			return false
 		crews[crew].members[cid] = {"name": _name_of(cid), "rank": RECRUIT}
 		_note(crew, "%s joined" % _name_of(cid))
+		crew_changed.emit(crew)
 		_tell_crew(crew, "Welcome aboard", "%s joined %s." % [_name_of(cid), crews[crew].name])
 		_save([])
 		return true
@@ -290,18 +316,18 @@ func _found_crew(player: Node, wanted: String) -> bool:
 		_tell(cid, "That name is too short", "Three letters at least.")
 		return false
 	if crews.values().any(func(c: Dictionary) -> bool: return str(c.name).to_lower() == name.to_lower()):
-		_tell(cid, "That name is taken", "Another crew flies as %s." % name)
+		_tell(cid, "That name is taken", "Another company is called %s." % name)
 		return false
 	var peer := int(player.owner_peer_id)
 	if not Economy.can_afford(peer, CREW_PRICE):
-		_tell(cid, "Not enough credits", "Registering a crew costs %d." % CREW_PRICE)
+		_tell(cid, "Not enough credits", "Registering a company costs %d." % CREW_PRICE)
 		return false
 	Economy.add_credits(peer, -CREW_PRICE)
 	player._push_credits()
 	var id := "crew_%d_%d" % [int(Time.get_unix_time_from_system()), crews.size()]
 	crews[id] = {"name": name, "members": {cid: {"name": _name_of(cid), "rank": CAPTAIN}}, "goods": {}, "gear": [], "credits": 0, "log": []}
-	_note(id, "%s founded the crew" % _name_of(cid))
-	_tell(cid, name, "Your crew is registered. Invite people in the journal under People.")
+	_note(id, "%s founded the company" % _name_of(cid))
+	_tell(cid, name, "Your company is registered. Invite people in the journal under People.")
 	_save([cid])
 	return true
 
@@ -316,10 +342,12 @@ func _leave_crew(cid: String) -> bool:
 		return false
 	var was := int(crew.members[cid].rank)
 	crew.members.erase(cid)
-	_tell(cid, str(crew.name), "You left the crew.")
+	_tell(cid, str(crew.name), "You left the company.")
 	if (crew.members as Dictionary).is_empty():
 		crews.erase(id)
+		crew_ended.emit(id)
 	else:
+		crew_changed.emit.call_deferred(id)
 		_note(id, "%s left" % _name_of(cid))
 		if was == CAPTAIN:
 			# The highest rank takes over, and among equals whoever has been there longest.
@@ -341,7 +369,7 @@ func _kick_crew(cid: String, whom: String) -> bool:
 	var name := _name_of(whom) if Journal._player_of(whom) != null else str(crews[id].members[whom].name)
 	crews[id].members.erase(whom)
 	_note(id, "%s removed %s" % [_name_of(cid), name])
-	_tell(whom, str(crews[id].name), "You are no longer part of the crew.")
+	_tell(whom, str(crews[id].name), "You are no longer part of the company.")
 	_save([])
 	return true
 
@@ -479,7 +507,7 @@ func restore(saved: Variant) -> void:
 		var from: Variant = saved[id]
 		if not from is Dictionary or not from.get("members") is Dictionary or (from.members as Dictionary).is_empty():
 			continue
-		var crew := {"name": str(from.get("name", "Crew")), "members": {}, "goods": {}, "gear": [], "credits": maxi(0, int(from.get("credits", 0))), "log": []}
+		var crew := {"name": str(from.get("name", "Company")), "members": {}, "goods": {}, "gear": [], "credits": maxi(0, int(from.get("credits", 0))), "log": []}
 		for cid: String in from.members:
 			crew.members[cid] = {"name": str(from.members[cid].get("name", cid)), "rank": clampi(int(from.members[cid].get("rank", RECRUIT)), CAPTAIN, RECRUIT)}
 			_names[cid] = str(crew.members[cid].name)
@@ -544,9 +572,10 @@ func sight(player: Node) -> Dictionary:
 		out.lead = str(groups[id].lead)
 		for other: String in groups[id].members:
 			var them: Node = Journal._player_of(other)
-			var row := {"id": other, "name": _name_of(other), "here": them != null, "level": 0, "hp": 0, "max": 1, "site": "", "near": false}
+			var row := {"id": other, "name": _name_of(other), "here": them != null, "level": 0, "peer": 0, "hp": 0, "max": 1, "site": "", "near": false}
 			if them != null:
 				row.level = int(them.level)
+				row.peer = int(them.owner_peer_id)
 				row.hp = ceili(float(them._health.current))
 				row["max"] = maxi(1, ceili(float(them._health.max_health)))
 				row.site = Galaxy.site_at((them as Node3D).global_position)
@@ -560,7 +589,7 @@ func sight(player: Node) -> Dictionary:
 		for other: String in crews[crew].members:
 			rows.append({"id": other, "name": _name_of(other) if Journal._player_of(other) != null else str(crews[crew].members[other].name), "rank": int(crews[crew].members[other].rank), "here": Journal._player_of(other) != null})
 		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.rank) < int(b.rank))
-		out.crew = {"name": crews[crew].name, "rank": _rank(cid), "members": rows, "goods": crews[crew].goods.duplicate(), "gear": crews[crew].gear.duplicate(true), "credits": crews[crew].credits, "log": crews[crew].log.duplicate()}
+		out.crew = {"id": crew, "name": crews[crew].name, "rank": _rank(cid), "members": rows, "goods": crews[crew].goods.duplicate(), "gear": crews[crew].gear.duplicate(true), "credits": crews[crew].credits, "log": crews[crew].log.duplicate()}
 	for other: Node in _players():
 		if other != player:
 			out.people.append({"id": str(other.character_id), "name": _name_of(str(other.character_id)), "level": int(other.level), "grouped": group_of(str(other.character_id)) != 0, "crewed": not crew_of(str(other.character_id)).is_empty()})

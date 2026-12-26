@@ -1,6 +1,7 @@
 extends SceneTree
 
-## A normal server for tours, except that whoever joins for the first time gets 1000 credits, enough to found a crew.
+## A normal server for tours, except that whoever joins for the first time gets 1000 credits, enough to found a company,
+## and as many energy cells as CELLS says.
 
 var _paid := {}
 
@@ -16,3 +17,8 @@ func _initialize() -> void:
 				_paid[cid] = true
 				root.get_node("Economy").add_credits(int(node.owner_peer_id), 1000)
 				node._push_credits()
+				var left := int(OS.get_environment("CELLS"))
+				while left > 0:
+					node.inventory.add_or_stack(root.get_node("ItemCatalog").make_instance("energy_cell", mini(left, 100)))
+					left -= 100
+				node._push_inventory()

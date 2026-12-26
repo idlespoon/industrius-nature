@@ -24,7 +24,7 @@ static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 	var ask: Dictionary = view.invite
 	if not ask.is_empty():
 		var row := _row(body)
-		_text(row, "%s invites you to their %s." % [str(ask.by), "group" if str(ask.kind) == "group" else "crew, %s" % str(ask.crew)], 13, UiTheme.ACCENT)
+		_text(row, "%s invites you to their %s." % [str(ask.by), "group" if str(ask.kind) == "group" else "company, %s" % str(ask.crew)], 13, UiTheme.ACCENT)
 		_wish(row, "Join (F6)", "accept")
 		_wish(row, "No, thanks", "decline")
 	_group(body, view)
@@ -72,21 +72,21 @@ static func _group(body: VBoxContainer, view: Dictionary) -> void:
 static func _crew(body: VBoxContainer, view: Dictionary, player: Node) -> void:
 	var crew: Dictionary = view.crew
 	if crew.is_empty():
-		_text(body, "Crew", 15, UiTheme.ACCENT)
-		_text(body, "A crew lasts longer than an evening. It has a name, ranks, and a store that everybody in it can use from anywhere.", 12, UiTheme.MUTED)
+		_text(body, "Company", 15, UiTheme.ACCENT)
+		_text(body, "A company lasts longer than an evening. It has a name, ranks, and a store that everybody in it can use from anywhere.", 12, UiTheme.MUTED)
 		var row := _row(body)
 		var name := LineEdit.new()
-		name.placeholder_text = "Name of your crew"
+		name.placeholder_text = "Name of your company"
 		name.max_length = 24
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name)
-		row.add_child(_button("Found a crew (%d credits)" % Journal.company.CREW_PRICE, func() -> void:
+		row.add_child(_button("Found a company (%d credits)" % Journal.company.CREW_PRICE, func() -> void:
 			_ask("crew_new", name.text)
 			name.release_focus()
 			name.text = ""))
 		return
 	var rank := int(crew.rank)
-	_text(body, "Crew: %s" % str(crew.name), 15, UiTheme.ACCENT)
+	_text(body, "Company: %s" % str(crew.name), 15, UiTheme.ACCENT)
 	_text(body, "You are %s. %s." % [str(Journal.company.RANKS[rank]).to_lower(), str(Journal.company.RANK_NOTES[rank])], 12, UiTheme.MUTED)
 	for one: Dictionary in crew.members:
 		var row := _row(body)
@@ -97,7 +97,7 @@ static func _crew(body: VBoxContainer, view: Dictionary, player: Node) -> void:
 			if int(one.rank) > 1:
 				_wish(row, "Promote", "crew_rank", str(one.id), int(one.rank) - 1)
 			else:
-				_wish(row, "Hand over the crew", "crew_rank", str(one.id), 0)
+				_wish(row, "Hand over the company", "crew_rank", str(one.id), 0)
 			if int(one.rank) < 3:
 				_wish(row, "Demote", "crew_rank", str(one.id), int(one.rank) + 1)
 		if rank <= 1 and int(one.rank) > rank:
@@ -136,13 +136,13 @@ static func _crew(body: VBoxContainer, view: Dictionary, player: Node) -> void:
 		_text(body, "Lately: " + ". ".join(PackedStringArray((crew.log as Array).slice(0, 6))) + ".", 11, UiTheme.MUTED)
 	var last := _row(body)
 	_text(last, "", 12, UiTheme.MUTED)
-	last.add_child(_button("Leave the crew", func() -> void:
+	last.add_child(_button("Leave the company", func() -> void:
 		# Twice within five seconds, because there is no way back without an invitation.
 		if Time.get_ticks_msec() - _said_leave < 5000:
 			_ask("crew_leave")
 		else:
 			_said_leave = Time.get_ticks_msec()
-			Journal.notice.emit("info", "Leave the crew?", "Press the button again to leave.")))
+			Journal.notice.emit("info", "Leave the company?", "Press the button again to leave.")))
 
 
 static func _around(body: VBoxContainer, view: Dictionary) -> void:
@@ -156,7 +156,7 @@ static func _around(body: VBoxContainer, view: Dictionary) -> void:
 		if not bool(one.grouped):
 			_wish(row, "Invite to group", "invite", str(one.id))
 		if officer and not bool(one.crewed):
-			_wish(row, "Invite to crew", "crew_invite", str(one.id))
+			_wish(row, "Invite to company", "crew_invite", str(one.id))
 
 
 static func _ask(what: String, arg := "", qty := 0) -> void:
