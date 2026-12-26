@@ -360,6 +360,7 @@ static func udp_port_free(number: int) -> bool:
 
 func start_server() -> Error:
 	_clear_peer()
+	preload("res://game/clock.gd").reset()
 	_peer = ENetMultiplayerPeer.new()
 	var err := _peer.create_server(port, 8)
 	if err != OK:

@@ -748,7 +748,7 @@ func _ray_interactable() -> Node3D:
 ## Then the closest thing to the crosshair counts, if it is in reach and nothing is in the way.
 func _near_crosshair() -> Node3D:
 	if Time.get_ticks_msec() < _near_next_msec:
-		return _near_found if is_instance_valid(_near_found) and _near_found.can_reach(global_position) else null
+		return _near_found if is_instance_valid(_near_found) and _near_found.is_inside_tree() and _near_found.can_reach(global_position) else null
 	_near_next_msec = Time.get_ticks_msec() + 100
 	_near_found = null
 	var camera := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
@@ -1455,6 +1455,9 @@ func _push_stats() -> void:
 		"strength": strength,
 		"endurance": endurance,
 		"equipped_uid": equipped_uid,
+		# A loaded character has a class and skills that its own screen does not know yet.
+		"class_id": class_id,
+		"skill_ranks": skill_ranks,
 	}
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
@@ -1467,6 +1470,8 @@ func _push_stats() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func receive_stats(data: Dictionary) -> void:
+	class_id = str(data.get("class_id", class_id))
+	skill_ranks = (data.get("skill_ranks", skill_ranks) as Dictionary).duplicate(true)
 	level = int(data.get("level", level))
 	xp = int(data.get("xp", xp))
 	strength = int(data.get("strength", strength))

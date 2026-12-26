@@ -71,6 +71,8 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var began := Time.get_ticks_msec()
 	var picture := root.get_texture().get_image()

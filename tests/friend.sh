@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: tests/friend.sh <port>. The owner's world as Play_Galaxy starts it, the owner as alpha, and a friend who joins
 # from the menu with a character of their own. A second alpha from this PC's network address must be refused.
-cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/friend"; rm -rf "$O"; mkdir -p "$O/user_guest"
+cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/friend$1"; rm -rf "$O"; mkdir -p "$O/user_guest"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 timeout 230 "$G" --headless --path . -- --server --world galaxy --dev-cheats --cheats-here-only --port "$1" --persist-dir "$R/$O/save" --result "$R/$O/server.txt" > "$O/server.log" 2>&1 & S=$!
 for i in $(seq 160); do grep -q LISTENING "$O/server.txt" 2>/dev/null && break; sleep 0.5; done

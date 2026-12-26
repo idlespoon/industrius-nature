@@ -28,7 +28,7 @@ static var now_override := -1.0
 
 
 static func slot() -> int:
-	return int((now_override if now_override >= 0.0 else Time.get_unix_time_from_system()) / SLOT_SEC)
+	return int((now_override if now_override >= 0.0 else preload("res://game/clock.gd").now()) / SLOT_SEC)
 
 
 ## Which jobs were taken is only remembered for as long as they can still be on a board.
