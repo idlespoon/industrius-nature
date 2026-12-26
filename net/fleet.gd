@@ -388,6 +388,8 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
 		if (slot >= 0 and not ships.has(slot)) or no_home or Galaxy.Frontier.holds(player.global_position) or Pods.in_cabin(player.global_position): # an uncharted world is another one by now
 			board(player, mine)
+		elif PodPath.on:
+			pods.free_from_wall(player)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
 

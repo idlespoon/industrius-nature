@@ -380,6 +380,17 @@ func _room(player: Node3D, at: Vector3) -> Vector3:
 	return at
 
 
+## An old save can put somebody where a tube stands now. They wake up in front of it.
+func free_from_wall(player: Node3D) -> void:
+	var at := station_near(player.global_position)
+	if at == null:
+		return
+	var here := at.global_transform.affine_inverse() * player.global_position
+	for tube: int in at.tubes.size():
+		if Vector2(here.x - at.tubes[tube], here.z - at.TUBE_Z).length() < at.RADIUS + 0.55 and absf(here.y) < at.TALL:
+			fleet.move_player(player, _room(player, at.exit_of(tube)), at.yaw())
+
+
 ## Whoever leaves the game during a ride wakes up aboard; see welcome() in net/fleet.gd.
 func peer_left(peer_id: int) -> void:
 	var ride := ride_of(peer_id)
