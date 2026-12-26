@@ -91,12 +91,15 @@ var _load := 0.0
 var plan := {}
 var ladder: Node3D
 var _no_ladder := 0.0
+var _rolled_at := -100000
 var _seen_at := 0
 var _air := 0.0
 var _eager := 0.0
 ## When the last vault was seen, on every computer.
 var vaulted_msec := -1000
 var _owed_climb := [] # kind, way, seconds left
+## Server: by how many seconds a climb began too late. It goes a little faster until that is made up for.
+var _late := 0.0
 
 
 func _ready() -> void:
@@ -376,6 +379,8 @@ func _tell_climb(kind: int, way: Vector3) -> void:
 ## last movement not quite over, so it tries again for a moment.
 func _follow_climb(kind: int, way: Vector3) -> void:
 	if _tried_climb(kind, way):
+		if not _owed_climb.is_empty() and act in [VAULT, MANTLE]:
+			_late = 0.35 - float(_owed_climb[2])
 		_owed_climb = []
 	elif _owed_climb.is_empty():
 		_owed_climb = [kind, way, 0.35]
@@ -460,9 +465,19 @@ func climbed() -> float:
 	return clampf(act_age / act_time, 0.0, 1.0) if act in [VAULT, MANTLE] else -1.0
 
 
+## For the body on every computer: the share of a roll that is over, or -1.
+func rolled() -> float:
+	if player.is_local_owner() or player.multiplayer.is_server():
+		return clampf(act_age / act_time, 0.0, 1.0) if act == ROLL else -1.0
+	var share := (Time.get_ticks_msec() - _rolled_at) * 0.001 / float(DODGES[ROLL].time)
+	return share if share < 1.0 and shown()[0] == ROLL else -1.0
+
+
 func watch(kind: int, way: Vector3) -> void:
 	if player.is_local_owner() or player.multiplayer.is_server():
 		return
+	if kind == ROLL:
+		_rolled_at = Time.get_ticks_msec()
 	if kind in [VAULT, MANTLE]:
 		_seen_at = Time.get_ticks_msec()
 		plan = Climbing.find(player, way)
@@ -474,6 +489,7 @@ func _begin(kind: int, way: Vector3, seconds: float) -> void:
 	act_way = way
 	act_age = 0.0
 	act_time = seconds
+	_late = 0.0
 	_push = Vector3.ZERO
 	_act_count = (_act_count + 1) % 64
 	if player.multiplayer.is_server():
@@ -512,6 +528,9 @@ func tick(delta: float) -> void:
 	_committed = maxf(0.0, _committed - delta)
 	if act != NONE:
 		act_age += delta
+		if _late > 0.0 and act in [VAULT, MANTLE]:
+			act_age += minf(_late, delta * 0.7)
+			_late -= minf(_late, delta * 0.7)
 		if act_age >= act_time:
 			_end()
 	_watch_fall()

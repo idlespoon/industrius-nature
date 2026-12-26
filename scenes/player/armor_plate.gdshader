@@ -10,8 +10,12 @@ uniform vec3 glow : source_color = vec3(0.3, 0.8, 1.0);
 uniform float glow_power = 2.5;
 uniform int part = 0; // 0 chest, 1 arms, 2 legs
 uniform float lit_from = 1.2; // chest: light only above this height
+uniform vec2 neck = vec2(1000.0, 0.0); // height and depth at the neck: above a slanted line there the cloth ends
 
 void fragment() {
+	if (UV.y + (UV2.x - neck.y) * 0.5 > neck.x && abs(UV.x) < 0.13) {
+		discard;
+	}
 	vec3 at = vec3(UV, UV2.x);
 	float m = COLOR.r;
 	float aa = max(fwidth(m), 0.004);

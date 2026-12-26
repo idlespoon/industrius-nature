@@ -296,6 +296,9 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 
 
 ## Rolls, side steps, hard landings and staggers come from the movement and not from an attack.
+const ROLL_OUT := 0.58
+
+
 static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: CharacterBody3D, action: String, _motion: Vector3) -> String:
 	var body_motion: Node = host.get_node_or_null("Motion") if host != null else null
 	if body_motion == null:
@@ -332,6 +335,10 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 			_fire_action(tree, clip, false, false)
 			if int(act[0]) in Motion.CLIMBS:
 				_action_node(tree, str(tree.get_meta("slot"))).start_offset = float(body_motion.plan.get("skip", 0.0)) * body_motion.act_time
+	# Whoever keeps running comes out of the crouch straight into a stride, and does not stand up first.
+	if int(act[0]) == Motion.ROLL and tree.has_meta("act_clip") and body_motion.rolled() > ROLL_OUT and _motion.length() > 2.0 and action.is_empty():
+		_end_action(tree)
+		tree.remove_meta("act_clip")
 	if int(act[0]) == Motion.NONE:
 		if tree.has_meta("act_clip") and action.is_empty():
 			_end_action(tree)
@@ -1246,6 +1253,8 @@ static func _drive_body(anim: AnimationPlayer, tree: AnimationTree, host: Charac
 	layer.grounded = not rides and locomotion in [Movement.LOCO_IDLE, Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_SPRINT, Movement.LOCO_CROUCH] or (locomotion == Movement.LOCO_AIR and state == "Locomotion")
 	var moves: Node = body.get_node_or_null("Motion")
 	layer.climb = {}
+	var rolled: float = moves.rolled() if moves != null else -1.0
+	layer.tuck = smoothstep(0.14, 0.27, rolled) * (1.0 - smoothstep(0.4, 0.54, rolled))
 	if moves != null and moves.climbed() >= 0.0:
 		layer.climb = moves.plan
 		layer.climb_share = moves.climbed()
