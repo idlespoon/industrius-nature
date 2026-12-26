@@ -243,7 +243,7 @@ func part_first() -> void:
 	await line("tp back")
 	var bad := []
 	for id: String in con.commands._names("place"):
-		if id in ["home", "quest", "back", "ship"]:
+		if id in ["home", "quest", "back", "ship"] or fleet.Galaxy.has_method("is_wild") and fleet.Galaxy.SITES.has(id) and fleet.Galaxy.is_wild(id): # part "worlds" goes there
 			continue
 		said.clear()
 		con.send("tp " + id)
@@ -252,6 +252,13 @@ func part_first() -> void:
 			bad.append(id)
 	printerr("     places that did not work: ", bad)
 	check(bad.size() < 4, "all places on the list work")
+	if con.commands._names("place").has("halcyon_w1"):
+		await line("tp halcyon_w1")
+		var first: String = said[0]
+		await line("tp vesper_w1")
+		check(first.contains("is opening") and said[0].contains("still opening"), "a second world waits for the first: " + said[0])
+		check(await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == "halcyon_w1", 90.0), "which opens all the same")
+		await line("tp industria")
 	await line("tp industria")
 
 	# --- quests ---
@@ -664,3 +671,24 @@ func part_home() -> void:
 		check(await until(func() -> bool: return not aboard.call() and fleet.Galaxy.site_at(me.global_position) == site and str(me.held_by).is_empty(), 60.0), "and the ground of " + site)
 		await wait(2.0)
 		check((await line("state")).contains("on the ground"), "standing there")
+
+
+## Every line of the short list in docs/ADMIN_CONSOLE.md.
+func part_tour() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 60.0)
+	var text := FileAccess.get_file_as_string("res://docs/ADMIN_CONSOLE.md").get_slice("## Ten lines", 1)
+	var every := RegEx.create_from_string("`([a-z][^`]*)`")
+	for row: String in text.split("\n"):
+		if not row.left(1).is_valid_int():
+			continue
+		for found: RegExMatch in every.search_all(row):
+			var typed := found.get_string(1)
+			if typed.begins_with("report") or typed == "skip":
+				continue
+			if con.commands._names("place").has(typed):
+				typed = "tp " + typed
+			await line(typed)
+			await until(func() -> bool: return not said[0].contains("is opening") or me.global_position.y > -500.0 and fleet.Galaxy.site_at(me.global_position) == "halcyon_w0", 90.0)
+			check(last_kind == "ok", "%s: %s" % [typed, said[0].replace("\n", " / ").left(130)])
+			await wait(3.0)

@@ -795,12 +795,13 @@ func _open(player: Node3D, site: String, next: Callable, on_foot := true) -> Dic
 	if wilds == null:
 		return {}
 	var cid := str(player.character_id)
+	# Asked first: opening another world could close the one they wait for.
+	if _going.has(cid) and not _is_ready(site, int(player.owner_peer_id) if on_foot else 1):
+		return no("%s is still opening for you." % Galaxy.SITES[_going[cid]].name)
 	if not wilds.open(site):
 		return no("Every place for a new world is in use by somebody else.")
 	if _is_ready(site, int(player.owner_peer_id) if on_foot else 1):
 		return {}
-	if _going.has(cid):
-		return no("%s is still opening for you." % Galaxy.SITES[_going[cid]].name)
 	_going[cid] = site
 	_wait_for(player, cid, site, next, on_foot)
 	return yes("%s is opening. You go on as soon as it is ready." % Galaxy.SITES[site].name)

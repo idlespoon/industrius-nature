@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Typing tp for a second far world while the first is still opening no longer closes the first one.
