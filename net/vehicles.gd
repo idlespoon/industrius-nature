@@ -11,6 +11,7 @@ const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
+const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
 const Guns = preload("res://net/vehicle_guns.gd")
@@ -18,7 +19,7 @@ const Movement = preload("res://net/movement.gd")
 const HOST := "Vehicles"
 const SEND_EVERY := 2
 const PAD_SCAN_SEC := 1.0
-const MAX_VEHICLES := 48
+const MAX_VEHICLES := 72
 ## Longest drop, in metres, from which people may step out of a flyer.
 const SAFE_DROP := 4.0
 
@@ -104,6 +105,11 @@ func _enter(scene: Node) -> void:
 	_host.name = HOST
 	scene.add_child(_host)
 	_add_terminals()
+	if scene.has_method("ground_height"):
+		var courses := Courses.new()
+		courses.name = "Courses"
+		_host.add_child(courses)
+		courses.build(scene)
 	if _serving():
 		_scan = 0.0
 	elif multiplayer.multiplayer_peer != null:
@@ -153,7 +159,7 @@ func _blob_position(blob: Dictionary) -> Vector3:
 
 ## Server only. Adds a vehicle and shows it to everyone.
 func spawn_vehicle(kind: String, at: Vector3, yaw: float = 0.0, pad_key: String = "") -> Node3D:
-	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or _host.get_child_count() >= MAX_VEHICLES:
+	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or all().size() >= MAX_VEHICLES:
 		return null
 	var vehicle := _make(kind, _next)
 	_next += 1

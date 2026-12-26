@@ -514,6 +514,14 @@ func _ram() -> void:
 				enemy.server_receive_damage(pace * 4.0, driver())
 
 
+## A closed vehicle takes the hits meant for the people in it.
+func takes_hit(amount: float) -> bool:
+	if not bool(def.get("closed", false)) or is_wrecked():
+		return false
+	server_receive_damage(amount, 0)
+	return true
+
+
 func server_receive_damage(amount: float, _source: int) -> void:
 	if not multiplayer.is_server() or is_wrecked() or amount <= 0.0:
 		return

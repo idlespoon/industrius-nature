@@ -1095,6 +1095,8 @@ func _apply_level_ups(announce: bool) -> bool:
 func server_receive_damage(amount: float, source_id: int) -> void:
 	if not multiplayer.is_server() or not is_alive():
 		return
+	if riding != null and riding.takes_hit(amount):
+		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_health.apply_damage(_kit.absorb(mitigated), source_id)
 	AudioHooks.play("player_hurt", global_position)

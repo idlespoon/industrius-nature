@@ -168,7 +168,7 @@ func _update_ai(delta: float) -> void:
 
 func _can_strike(target: Node3D) -> bool:
 	var chest := Vector3(0.0, 0.9, 0.0)
-	return CombatRays.clear_line(get_world_3d().direct_space_state, global_position + chest, target.global_position + chest)
+	return CombatRays.clear_line_to(get_world_3d().direct_space_state, global_position + chest, target.global_position + chest, target)
 
 
 func server_receive_damage(amount: float, source_peer: int) -> void:

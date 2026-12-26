@@ -268,7 +268,7 @@ func _face(direction: Vector3) -> void:
 
 
 func _can_strike(target: Node3D) -> bool:
-	return CombatRays.clear_line(get_world_3d().direct_space_state, _muzzle(), target.global_position + Vector3.UP * 1.0)
+	return CombatRays.clear_line_to(get_world_3d().direct_space_state, _muzzle(), target.global_position + Vector3.UP * 1.0, target)
 
 
 func _muzzle() -> Vector3:
