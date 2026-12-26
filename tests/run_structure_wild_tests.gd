@@ -51,6 +51,7 @@ func _uncharted() -> void:
 		var others: Array = sites.slice(-1)
 		wilds.open(others[0])
 		land.leave(ann, index)
+		# Whether a real player waits for their own game to build the world is a matter for a live test: nobody is connected here.
 		ok(await _built(site), "%s opens again for somebody who leaves the house" % site)
 		for i in 90:
 			await physics_frame
