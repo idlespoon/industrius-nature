@@ -21,7 +21,7 @@ const ROUTES := {
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]],
 		["to the drill lift", 0.0, Vector2(-54, 44), [Vector2(-66, 50), Vector2(-74, 55)], 1.5]],
 	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
-	"glowmire": [["up into the trees", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18)]],
+	"glowmire": [["up into the trees and down the back", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18), Vector2(5.6, -26.8), Vector2(5.4, -37), Vector2(0, -41), Vector2(0, -58)], 1.0],
 		["up the root to the high stone", 0.0, Vector2(52, 12), [Vector2(63.7, 9.4), Vector2(65.7, 5.5), Vector2(69.0, 2.7), Vector2(73.2, 1.4), Vector2(77.5, 2.0), Vector2(81.2, 4.2), Vector2(83.7, 7.8), Vector2(84.6, 12.1), Vector2(83.7, 16.3), Vector2(81.1, 19.9), Vector2(77.4, 22.1), Vector2(73.0, 22.6), Vector2(68.9, 21.3), Vector2(65.6, 18.4), Vector2(63.7, 14.5), Vector2(63.9, 10.2), Vector2(68.1, 8.0), Vector2(71.3, 7.8), Vector2(73, 13)], 1.2],
 		["into the choir", 0.0, Vector2(1, 50), [Vector2(3, 60), Vector2(4, 72)], 1.2],
 		["up to the relay", 0.0, Vector2(-56, -56), [Vector2(-62, -62), Vector2(-68, -67.5), Vector2(-79, -76.4)]],

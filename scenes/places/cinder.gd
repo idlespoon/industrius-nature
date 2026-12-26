@@ -45,6 +45,7 @@ func _build() -> void:
 	_split_star()
 	_first_lander()
 	_open_ground()
+	_life()
 
 
 func _camp() -> void:
@@ -932,3 +933,17 @@ func _open_ground() -> void:
 		if rng.randf() < 0.6:
 			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * 4.0
 			crystals(on(spot.x, spot.y), 5, rng.randf_range(1.2, 2.4), [Color(1.0, 0.55, 0.2), Color(0.35, 0.85, 1.0)][rng.randi() % 2], 1.1, rng.randi())
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("M_Spacesuit", [[0.0, 8.0, 6], [0.0, -20.0, 5], [2.0, -54.0, 10, "Idle_Neutral", 0], [-2.0, -20.0]])
+	walker("F_Worker", [[-7.0, -15.0, 8, "Idle_Neutral", 90], [-9.3, -36.3], [-20.0, -42.0, 9, "Interact", 0], [-4.0, -42.0, 4], [6.8, -22.8], [8.0, -22.0, 7]], 1.1)
+	walker("M_Worker", [[34.0, -36.0, 9, "Interact", -90], [18.0, -44.0, 5], [5.7, -56.7], [4.0, -60.0, 10, "Interact", 0]])
+	walker("M_Swat", [[20.0, 9.0, 6], [-19.3, 10.0], [-30.0, 10.0, 8, "Idle_Neutral", 90], [-6.0, 2.0, 6], [16.2, 9.0]])
+	var hull := Color(0.62, 0.62, 0.6)
+	critters("bot", -10, -6, 2, 12.0, hull, Color(1.0, 0.6, 0.2), 1.0, 0.9, 0.0, 3.0)
+	critters("bot", 14, -34, 2, 12.0, hull, Color(0.4, 0.9, 1.0), 1.0, 0.9, 0.0, 3.0)
+	critters("bot", 60, -20, 3, 16.0, hull, Color(1.0, 0.6, 0.2), 1.2, 0.8, 0.0, 3.0)
+	sky = {"sound": "suit"}
