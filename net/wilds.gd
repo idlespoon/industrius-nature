@@ -216,7 +216,7 @@ func _wanted() -> Dictionary:
 
 ## Whether a player's game has built a world, so that the player can be put there.
 func has_built(peer: int, site: String) -> bool:
-	return not Galaxy.is_wild(site) or (is_ready(site) if peer <= 1 else _has.get(peer, {}).has(site))
+	return not Galaxy.is_wild(site) or (is_ready(site) if peer <= 1 or not multiplayer.get_peers().has(peer) else _has.get(peer, {}).has(site))
 
 
 ## Everybody who needs to hear about something that stands at a point.
