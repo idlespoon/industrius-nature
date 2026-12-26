@@ -11,7 +11,7 @@ const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Water = preload("res://game/water.gd")
 const Art = preload("res://game/art.gd")
-const Courses = preload("res://scenes/world/planet_courses.gd")
+const OpenGround = preload("res://scenes/world/open_ground.gd")
 const TidewaterPlaces = preload("res://scenes/world/tidewater/tidewater_places.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
@@ -648,12 +648,9 @@ func keep_clear(site: String) -> Array:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
-	for course: Node in get_tree().get_nodes_in_group("race_course"):
-		for gate: Vector3 in course.gates:
-			var spot: Vector3 = course.to_global(gate)
-			# A gate high in the sky does not mind a roof far below it.
-			if Galaxy.site_at(spot) == site and (str(course.domain) == "ground" or spot.y - _height(spot) < 18.0):
-				out.append([spot, 7.0, "A race gate needs this spot. Move a little."])
+	if fleet.world != null:
+		for stop: Vector3 in OpenGround.stops(fleet.world, site):
+			out.append([stop, 6.0, "Vehicle deliveries stop here. Move a little."])
 	if site == Galaxy.HOME_SITE:
 		var road := Curve2D.new()
 		for i in VALLEY_ROAD.size():
