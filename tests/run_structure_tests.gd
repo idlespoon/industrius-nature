@@ -183,8 +183,8 @@ func _walk_up(index: int) -> bool:
 	walker.collision_layer = 0
 	walker.floor_max_angle = deg_to_rad(45.0)
 	walker.floor_snap_length = 0.4
-	if absf(base.x) > 9000.0:
-		walker.safe_margin = 0.005 # so far out the usual 0.001 is less than the numbers can tell apart
+	if maxf(absf(base.x), absf(base.z)) > 8000.0:
+		walker.safe_margin = 0.005 # as player.gd does: so far out the usual 0.001 is less than the numbers can tell apart
 	var shape := CollisionShape3D.new()
 	shape.shape = CapsuleShape3D.new()
 	shape.shape.radius = 0.35

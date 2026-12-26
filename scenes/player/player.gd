@@ -332,6 +332,7 @@ func _physics_process(delta: float) -> void:
 			_applied_stance = _stance
 			_apply_stance_shape()
 			var before := velocity
+			_mind_the_distance()
 			move_and_slide()
 			_try_step_up(before)
 			_motion.turn(delta)
@@ -2860,6 +2861,11 @@ func _apply_stance_shape() -> void:
 		_nameplate.position.y = 1.15 if _stance == Movement.STANCE_PRONE else (1.55 if _stance == Movement.STANCE_CROUCH else 2.15)
 
 
+## Far from the middle of the world the usual margin is less than the numbers can tell apart, and stairs would hold people.
+func _mind_the_distance() -> void:
+	safe_margin = 0.005 if maxf(absf(global_position.x), absf(global_position.z)) > 8000.0 else 0.001
+
+
 func _detect_climb() -> bool:
 	if not Movement.CLIMB_ENABLED:
 		return false
@@ -3051,6 +3057,7 @@ func _predict_local(delta: float) -> void:
 	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
 	var before := velocity
+	_mind_the_distance()
 	move_and_slide()
 	_try_step_up(before)
 	_motion.turn(delta)
