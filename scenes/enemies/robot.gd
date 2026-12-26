@@ -740,7 +740,7 @@ func show_windup(sec: float = 0.4) -> void:
 	var person := _has_any(["Sword_Slash", "Punch"])
 	var wide := float(_def.radius) * _size
 	_visual.set_meta("flies", _hover > 0.0)
-	Lunge.play(_visual, sec, wide, 0.8 if person else 1.0, _gap_ahead() - (0.75 if person else wide * 1.45 + 0.25))
+	Lunge.play(_visual, sec, wide, 0.8 if person else 1.0, _gap_ahead() - (0.95 if person else wide * 1.45 + 0.35))
 	# The swing is stretched so that it lands with the blow, and a glint warns when it is about to.
 	if _anim != null and _anim.is_playing():
 		_anim.speed_scale = clampf(_anim.current_animation_length * 0.5 / maxf(sec, 0.1), 0.4, 1.6)

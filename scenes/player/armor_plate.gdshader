@@ -40,5 +40,7 @@ void fragment() {
 	ROUGHNESS = mix(0.88, rough, on_plate);
 	float height = on_plate * 0.0016 - joint * 0.0014 - seam * 0.0005 * on_plate + (1.0 - on_plate) * ribs * 0.0007 * close;
 	NORMAL = worn_bump(VERTEX, NORMAL, height);
-	EMISSION = glow * line * glow_power * lit;
+	// Where the body is flat a border would become a wide patch of light.
+	float steep = fwidth(m) / max(length(vec3(fwidth(at.x), fwidth(at.y), fwidth(at.z))), 0.00001);
+	EMISSION = glow * line * glow_power * lit * smoothstep(2.5, 6.5, steep);
 }
