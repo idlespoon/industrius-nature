@@ -10,8 +10,8 @@ timeout 45 "$G" --headless --path . -- --client --world galaxy --address "$LAN" 
 timeout 200 "$G" --headless --path . -- --client --world galaxy --address 127.0.0.1 --port "$1" --character alpha --dev-token dev-alpha > "$O/owner.log" 2>&1 & A=$!
 sleep 15
 # The friend comes in through the network address, then once more from this computer, where free building is allowed.
-for way in "$LAN no" "127.0.0.1 yes"; do set -- "$1" $way
-APPDATA="$(cygpath -w "$R/$O/user_guest")" ROLE=guest PARTS="${PARTS:-cheat}" JOIN_ADDRESS=$2 CHEATS=$3 NEW_PORT=$1 NEW_OUT="$R/$O" timeout 80 "$G" --path . --resolution 960x540 -s tests/newcomer.gd -- --window-x 40 --window-y 40 >> "$O/guest.log" 2>&1
+for way in "$LAN no" "127.0.0.1 yes"; do set -- "$1" $way # each address gives the friend a separate identity, so also a separate name
+MENU_WITHOUT_WINDOW=1 APPDATA="$(cygpath -w "$R/$O/user_guest")" GUEST_NAME="Rook$3" ROLE=guest PARTS="${PARTS:-cheat}" JOIN_ADDRESS=$2 CHEATS=$3 NEW_PORT=$1 NEW_OUT="$R/$O" timeout 80 "$G" ${VERB:-} --path . --resolution 960x540 -s tests/newcomer.gd -- --window-x 40 --window-y 40 >> "$O/guest.log" 2>&1
 done
 kill $A $S 2>/dev/null; wait 2>/dev/null
 grep -E "^(PASS|FAIL|NOTE|DONE)" "$O/guest.log"
