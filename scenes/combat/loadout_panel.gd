@@ -11,8 +11,9 @@ const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
 const Rigs = preload("res://game/combat/rigs.gd")
+const Companions = preload("res://game/combat/companions.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
-const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear", "suit": "Suit"}
+const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear", "suit": "Suit", "companions": "Companions"}
 
 var player: CharacterBody3D
 var _page := "class"
@@ -118,7 +119,7 @@ func _process(_delta: float) -> void:
 
 func _signature() -> Array:
 	var kit: Node = player._kit
-	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.mastery.hash(), kit.free_talent_points()]
+	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.companions.hash(), kit.companion_out, kit.mastery.hash(), kit.free_talent_points()]
 
 
 func _build() -> void:
@@ -134,6 +135,9 @@ func _build() -> void:
 		"talents":
 			_title.text = "Talents   %d points to spend" % player._kit.free_talent_points()
 			_build_talents()
+		"companions":
+			_title.text = "Companions"
+			_build_companions()
 		"suit":
 			_title.text = "Suit"
 			_build_suit()
@@ -368,6 +372,51 @@ func _build_talents() -> void:
 
 
 # --- Gear ----------------------------------------------------------------------------------------
+
+func _build_companions() -> void:
+	var kit: Node = player._kit
+	var page := _column("companions")
+	_text(page, "Weaken a small creature or drone, then aim a Bond Snare at it. Make snares at a workbench or find them on beasts and machines. One companion walks with you at a time.", 12, UiTheme.MUTED)
+	for i: int in kit.companions.size():
+		var one: Dictionary = kit.companions[i]
+		var out: bool = kit.companion_out == i
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		page.add_child(row)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 1)
+		row.add_child(words)
+		_text(words, "%s   Level %d" % [one.name, one.level], 14, UiTheme.ACCENT if out else UiTheme.TEXT)
+		var grown: bool = int(one.level) >= mini(Companions.TOP_LEVEL, int(player.level))
+		_text(words, "%s.  Health %d, damage %d.  %s" % [Companions.Bestiary.kind(one.kind).name, roundi(Companions.max_health(one)), roundi(Companions.damage(one)), "Level up yourself so that it can grow" if grown else "%d of %d wins to level %d" % [one.xp, Companions.need(int(one.level)), int(one.level) + 1]], 12, UiTheme.MUTED)
+		var entry := LineEdit.new()
+		entry.name = "Name_%d" % i
+		entry.placeholder_text = "New name"
+		entry.max_length = Companions.NAME_LENGTH
+		entry.custom_minimum_size.x = 150
+		entry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		UiTheme.apply_line_edit(entry)
+		entry.text_submitted.connect(func(text: String) -> void: kit.request_companion_name.rpc_id(1, i, text))
+		row.add_child(entry)
+		var call := _button("Send away" if out else "Call")
+		call.name = "Call_%d" % i
+		call.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		call.pressed.connect(func() -> void: kit.request_companion.rpc_id(1, -1 if out else i))
+		row.add_child(call)
+		var free := _button("Release")
+		free.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		free.pressed.connect(func() -> void:
+			# The second press does it.
+			if free.text == "Release":
+				free.text = "Sure?"
+			else:
+				kit.request_companion_release.rpc_id(1, i))
+		row.add_child(free)
+	_text(page, "Can be caught", 15, UiTheme.CYAN)
+	for id: String in Companions.SPECIES:
+		_text(page, "%s, from level %d.  %s" % [Companions.Bestiary.kind(id).name, Companions.SPECIES[id].need, Companions.SPECIES[id].text], 12, UiTheme.MUTED)
+
 
 ## Movement gear: what is worn, what can be worn and how to earn the rest.
 func _build_suit() -> void:

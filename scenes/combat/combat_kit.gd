@@ -13,6 +13,10 @@ const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
 const Rigs = preload("res://game/combat/rigs.gd")
+const Companions = preload("res://game/combat/companions.gd")
+const Bestiary = preload("res://game/combat/bestiary.gd")
+const Companion = preload("res://scenes/combat/companion.gd")
+const CompanionView = preload("res://scenes/combat/companion_view.gd")
 const RigMotion = preload("res://scenes/combat/rig_motion.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
@@ -58,6 +62,13 @@ var deeds := {}
 var rigs: Array = []
 var rig_on := {}
 var motion := RigMotion.new()
+## Caught creatures, and which of them is out (-1 for none).
+var companions: Array = []
+var companion_out := -1
+var _companion: CharacterBody3D
+var _companion_view: Node3D
+var _companion_rest := 0.0
+var _companion_sync := 0.0
 var _relic := {} # the special effect of the weapon in hand
 var _relic_hits := 0
 var _traits_met: Array[String] = []
@@ -211,7 +222,7 @@ func _refresh_speed() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "companions": companions.duplicate(true), "companion_out": companion_out, "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -226,6 +237,9 @@ func from_dict(data: Dictionary) -> void:
 	power_forms = (data.get("power_forms", {}) as Dictionary).duplicate()
 	deeds = (data.get("deeds", {}) as Dictionary).duplicate(true)
 	rigs = (data.get("rigs", []) as Array).filter(func(id: Variant) -> bool: return Rigs.RIGS.has(str(id)))
+	companions = Companions.from_save(data.get("companions", []))
+	companion_out = clampi(int(data.get("companion_out", -1)), -1, companions.size() - 1)
+	_put_companion_away()
 	rig_on = {}
 	var wore: Dictionary = data.get("rig_on", {})
 	for slot: String in wore:
@@ -295,6 +309,7 @@ func _physics_process(delta: float) -> void:
 		player._health.current = minf(player._health.max_health, player._health.current + regen * delta)
 	_run_trigger(delta)
 	_boost_contacts()
+	_run_companion(delta)
 	_flush_hits()
 	_state_left -= delta
 	if _state_left <= 0.0:
@@ -314,7 +329,7 @@ func _push_state(force: bool = false) -> void:
 		cooldowns.map(func(left: float) -> float: return snappedf(left, 0.1)),
 		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
 		mastery.duplicate(), power_ranks.duplicate(), bonus_points, power_forms.duplicate(),
-		deeds.duplicate(true), rigs.duplicate(), rig_on.duplicate(),
+		deeds.duplicate(true), rigs.duplicate(), rig_on.duplicate(), companions.duplicate(true), companion_out,
 	]
 	if state == _last_state and not force:
 		return
@@ -340,6 +355,8 @@ func receive_state(state: Array) -> void:
 	deeds = state[13]
 	rigs = state[14]
 	rig_on = state[15]
+	companions = state[16]
+	companion_out = state[17]
 	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
 		player._health.current = state[8]
 		player._refresh_hud()
@@ -408,6 +425,11 @@ func note_deed(what: String, camp: String = "") -> void:
 			return
 		seen.append(camp)
 		deeds[what] = seen
+	if what == "defeats" and is_instance_valid(_companion):
+		var one: Dictionary = companions[companion_out]
+		if Companions.win(one, int(player.level)):
+			_companion.health.setup(Companions.max_health(one))
+			_tell("%s is now level %d" % [one.name, one.level])
 	for id: String in Rigs.RIGS:
 		if not id in rigs and Rigs.earned(deeds, id):
 			unlock_rig(id)
@@ -544,6 +566,8 @@ func use(def: ItemDef, aim: Vector3) -> bool:
 			_throw(def.id, w, aim, 0.0)
 		"heal":
 			_use_supply(w)
+		"snare":
+			_throw_snare(w, aim)
 	return true
 
 
@@ -560,6 +584,149 @@ func _spend_one() -> bool:
 	player._push_stats()
 	player._mark_persist_dirty()
 	return true
+
+
+func _throw_snare(w: Dictionary, aim: Vector3) -> void:
+	var from: Vector3 = player._muzzle()
+	var dir := CombatRays.direction(from, player._yaw, aim)
+	var enemy := CombatRays.shot_target(player.get_world_3d().direct_space_state, from, dir, float(w.range), get_tree().get_nodes_in_group("enemy"))
+	if enemy == null:
+		_tell("Aim at a weakened creature or drone")
+		return
+	var why := Companions.refusal(enemy, int(player.level), companions.size())
+	if not why.is_empty():
+		_tell(why)
+		return
+	var id := str(enemy.kind_id)
+	var luck := Companions.chance(id, Companions.share(enemy), enemy.is_stunned())
+	if not _spend_one():
+		return
+	player._play_action("throw")
+	fx_line.rpc(from, _middle(enemy), w.color)
+	if randf() > luck:
+		_tell("The %s shook the snare off" % Bestiary.kind(id).name)
+		return
+	bond(enemy)
+
+
+## The wild one is gone and joins this player. It comes out at once when nobody else is out.
+func bond(enemy: Node3D) -> void:
+	var id := str(enemy.kind_id)
+	fx_power.rpc("supply", enemy.global_position, Vector3.ZERO, PackedVector3Array(), Bestiary.kind(id).color)
+	enemy.leave_with_player()
+	companions.append(Companions.make(id))
+	if companion_out < 0:
+		call_companion(companions.size() - 1)
+	_tell("%s joined you. Name it on the Companions page (N)" % Bestiary.kind(id).name)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion(index: int) -> void:
+	if _from_owner():
+		call_companion(index)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion_name(index: int, text: String) -> void:
+	if _from_owner() and index >= 0 and index < companions.size():
+		companions[index].name = Companions.clean_name(text, companions[index].kind)
+		player._mark_persist_dirty()
+		_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion_release(index: int) -> void:
+	if not _from_owner() or index < 0 or index >= companions.size():
+		return
+	release_companion(index)
+
+
+func release_companion(index: int) -> void:
+	if companion_out == index:
+		call_companion(-1)
+	elif companion_out > index:
+		companion_out -= 1
+	companions.remove_at(index)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+## Calls one, or sends the present one away with -1. A beaten one still needs its rest.
+func call_companion(index: int) -> void:
+	if index >= companions.size():
+		return
+	_put_companion_away()
+	companion_out = maxi(-1, index)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+func companion_down() -> void:
+	_companion_rest = Companions.REST_SEC
+	_tell("%s is hurt and rests for %d seconds" % [companions[companion_out].name, int(Companions.REST_SEC)])
+	_put_companion_away.call_deferred()
+
+
+func _put_companion_away() -> void:
+	if is_instance_valid(_companion):
+		_companion.queue_free()
+	_companion = null
+
+
+## Riders, swimmers and the dead have no companion beside them. It returns by itself.
+func _run_companion(delta: float) -> void:
+	_companion_rest = maxf(0.0, _companion_rest - delta)
+	var wanted: bool = companion_out >= 0 and _companion_rest <= 0.0 and player.is_alive() and player.riding == null and int(player.locomotion) not in [8, 9]
+	if not wanted:
+		if _companion != null:
+			_put_companion_away()
+		return
+	if not is_instance_valid(_companion):
+		_companion = Companion.new()
+		_companion.name = "Companion"
+		_companion.kit = self
+		_companion.player = player
+		_companion.one = companions[companion_out]
+		_companion.top_level = true
+		add_child(_companion)
+	_companion_sync -= delta
+	if _companion_sync > 0.0 or not _companion.is_alive():
+		return
+	_companion_sync = 0.08
+	var one: Dictionary = companions[companion_out]
+	var state := [one.kind, one.name, one.level, _companion.global_position, _companion.yaw(), _companion.state, _companion.health.current / _companion.health.max_health, _companion.shown]
+	# Only players who are in the world already have this node.
+	var here := multiplayer.get_peers()
+	for node in get_tree().get_nodes_in_group("player"):
+		var peer := int(node.owner_peer_id)
+		if here.has(peer) and (node as Node3D).global_position.distance_to(_companion.global_position) < 90.0:
+			show_companion.rpc_id(peer, state)
+	_companion.shown = []
+
+
+@rpc("authority", "unreliable_ordered", "call_remote")
+func show_companion(state: Array) -> void:
+	if is_instance_valid(_companion_view) and _companion_view.kind_id != str(state[0]):
+		_companion_view.leave()
+		_companion_view = null
+	if not is_instance_valid(_companion_view) or _companion_view.is_queued_for_deletion():
+		_companion_view = CompanionView.new()
+		_companion_view.kind_id = str(state[0])
+		add_child(_companion_view)
+	_companion_view.show_state(state)
+
+
+func companion_hit(enemy: Node3D, amount: float, at: Vector3) -> void:
+	var before := float(enemy.health.current)
+	enemy.server_receive_damage(amount, int(player.owner_peer_id))
+	var after := float(enemy.health.current)
+	var id := enemy.get_instance_id()
+	var entry: Dictionary = _hits.get(id, {"at": at, "amount": 0.0, "crit": false, "dead": false})
+	entry.amount += maxf(before - after, 0.0)
+	entry.dead = after <= 0.0
+	_hits[id] = entry
 
 
 func _use_supply(w: Dictionary) -> void:

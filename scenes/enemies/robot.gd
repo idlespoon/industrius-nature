@@ -592,6 +592,24 @@ func _land(at: Vector3, size: float, sec: float) -> void:
 			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / size))
 
 
+## Caught by a player: it leaves its camp like a beaten one, but drops nothing and hurts nobody.
+func leave_with_player() -> void:
+	sync_enemy_death(global_position)
+	_tell(sync_enemy_death.bind(global_position))
+	_tell(show_leaving)
+	var camp := get_parent()
+	if camp != null and camp.has_method("member_died"):
+		camp.member_died(self)
+	await get_tree().create_timer(1.0).timeout
+	queue_free()
+
+
+@rpc("authority", "unreliable", "call_remote")
+func show_leaving() -> void:
+	Fx.burst(self, global_position + Vector3.UP * (_hover + 0.5), Color(0.3, 0.95, 1.0), 1.1)
+	visible = false
+
+
 func _on_died() -> void:
 	state = "dead"
 	velocity = Vector3.ZERO

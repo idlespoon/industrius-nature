@@ -59,9 +59,9 @@ const WARD_SHARE := 0.35
 const LOOT := {
 	"machine_small": [["energy_cell", 8, 24, 0.7], ["scavenger_parts", 1, 2, 0.8], ["copper_wire", 1, 2, 0.5], ["circuit_board", 1, 1, 0.25]],
 	"machine_medium": [["energy_cell", 15, 40, 0.8], ["circuit_board", 1, 2, 0.6], ["iron_plate", 1, 2, 0.5], ["scatter_shell", 4, 10, 0.3], ["rail_slug", 2, 5, 0.25], ["frag_grenade", 1, 2, 0.2]],
-	"machine_large": [["energy_cell", 30, 80, 1.0], ["circuit_board", 2, 4, 1.0], ["steel_component", 1, 3, 0.8], ["nova_core", 1, 3, 0.5], ["rail_slug", 4, 10, 0.5], ["proximity_mine", 1, 2, 0.3]],
-	"alien": [["wildlife_hide", 1, 2, 0.6], ["ration_pack", 1, 1, 0.2], ["flux_syringe", 1, 1, 0.12]],
-	"alien_large": [["wildlife_hide", 2, 5, 1.0], ["flux_syringe", 1, 3, 0.7], ["med_gel", 1, 2, 0.5]],
+	"machine_large": [["bond_snare", 1, 2, 0.35], ["energy_cell", 30, 80, 1.0], ["circuit_board", 2, 4, 1.0], ["steel_component", 1, 3, 0.8], ["nova_core", 1, 3, 0.5], ["rail_slug", 4, 10, 0.5], ["proximity_mine", 1, 2, 0.3]],
+	"alien": [["bond_snare", 1, 1, 0.12], ["wildlife_hide", 1, 2, 0.6], ["ration_pack", 1, 1, 0.2], ["flux_syringe", 1, 1, 0.12]],
+	"alien_large": [["bond_snare", 1, 2, 0.35], ["wildlife_hide", 2, 5, 1.0], ["flux_syringe", 1, 3, 0.7], ["med_gel", 1, 2, 0.5]],
 	"raider": [["energy_cell", 10, 30, 0.8], ["scavenger_parts", 1, 3, 0.6], ["med_gel", 1, 1, 0.25], ["frag_grenade", 1, 1, 0.15]],
 	"syndicate": [["energy_cell", 20, 50, 0.9], ["circuit_board", 1, 2, 0.4], ["med_gel", 1, 2, 0.35], ["frag_grenade", 1, 2, 0.25], ["cryo_grenade", 1, 1, 0.15]],
 	"adept": [["flux_syringe", 1, 2, 0.9], ["circuit_board", 1, 3, 0.6], ["med_gel", 1, 2, 0.5]],
