@@ -1210,6 +1210,8 @@ func _grant_loadout(id: String) -> void:
 	var def := Abilities.class_def(id)
 	var weapons: Array[String] = []
 	var left_out := 0
+	if granted.size() == 1:
+		_swap_starter_weapons(def.loadout)
 	for item_id: String in def.loadout:
 		var amount := int(def.loadout[item_id])
 		var stack: int = Items.catalog().get_def(item_id).max_stack
@@ -1261,6 +1263,22 @@ func _grant_loadout(id: String) -> void:
 		_tell("Your bag is full. The rest is on the ground")
 
 
+## The first class takes back the free pistol and blade when its own gear does the same job, which leaves
+## bag space for quest rewards. Improved items and everything else stay.
+func _swap_starter_weapons(loadout: Dictionary) -> void:
+	for pair: Array in [["pulse_pistol", "gun"], ["arc_blade_azure", "blade"]]:
+		var same_job := false
+		for id: String in loadout:
+			same_job = same_job or str(Arsenal.weapon(id).get("kind", "")) == pair[1]
+		if not same_job:
+			continue
+		for uid: String in player.inventory.items.keys():
+			var item: ItemInstance = player.inventory.get_item(uid)
+			if item.def_id == pair[0] and item.traits.is_empty():
+				player.inventory.remove(uid)
+				break
+
+
 ## Puts an item on the ground beside the player.
 func _drop(item: ItemInstance) -> void:
 	var spawner := get_tree().get_first_node_in_group("world_item_spawner")
@@ -1299,7 +1317,10 @@ func spend_talent(id: String) -> bool:
 
 @rpc("any_peer", "reliable", "call_remote")
 func request_reset_talents() -> void:
-	if not _from_owner() or _shield_wait > 0.0:
+	if not _from_owner():
+		return
+	if _shield_wait > 0.0:
+		_tell("Get out of danger first")
 		return
 	for id: String in player.skill_ranks.keys():
 		if not Talents.find(id).is_empty():

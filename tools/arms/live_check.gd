@@ -239,7 +239,7 @@ func _do_guns() -> void:
 ## The older tools and weapons with their new looks, idle and in use.
 func _do_old() -> void:
 	await pick("trooper")
-	for id: String in ["hunting_bow", "pulse_pistol", "ranger_carbine", "rail_lance", "siphon_pistol", "bulwark_repeater"]:
+	for id: String in ["basic_melee", "iron_blade", "nail_bat"]:
 		p._kit.request_dev_weapon.rpc_id(1, id)
 		await wait(0.5)
 		look_at_point(p.global_position + Vector3(4, 1.4, 20))
@@ -260,3 +260,220 @@ func _do_old() -> void:
 			await shot(id + "_" + moment)
 			own.make_current()
 			near.queue_free()
+
+
+## Left click in the middle of a control, as a player would.
+func click(target: Control) -> void:
+	var at := target.get_global_rect().get_center()
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = at
+		event.global_position = at
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
+	await wait(0.6)
+
+
+## The picture button on the gear row with this name.
+func pick_gear(def_name: String) -> void:
+	for node in p.find_children("*", "Label", true, false):
+		if node.is_visible_in_tree() and (node as Label).text.contains(def_name) and node.get_parent().get_index() == 1:
+			await click(node.get_parent().get_parent().get_child(0))
+			return
+	print("CLICK picture of ", def_name, " MISSING")
+
+
+## The first enabled button that shows this text, on itself or on a label inside.
+func button_with(text: String) -> Button:
+	for node in p.find_children("*", "Button", true, false):
+		var button := node as Button
+		if not button.is_visible_in_tree() or button.disabled or button.is_queued_for_deletion():
+			continue
+		if button.text.begins_with(text):
+			return button
+		for label in button.find_children("*", "Label", true, false):
+			if (label as Label).text.begins_with(text):
+				return button
+	return null
+
+
+func press(text: String) -> void:
+	var button := button_with(text)
+	print("CLICK ", text, "" if button else " MISSING")
+	if button:
+		await click(button)
+
+
+## Talents, power training, upgrades and salvage through the real panel. Needs SERVER=tests/growth_server.gd.
+func _do_grow() -> void:
+	await pick("trooper")
+	await wait(1.5)
+	tap("class_menu")
+	await wait(0.6)
+	await shot("1_class")
+	await press("Improve")
+	await shot("2_trained")
+	await press("Talents")
+	await shot("3_talents")
+	var names := []
+	for tree: Dictionary in load("res://game/combat/talents.gd").TREES.values():
+		names.append(str(tree.talents.values()[0].name))
+	for title: String in [names[0], names[0], names[1], names[2], names[3]]:
+		await press(title)
+	await shot("4_spent")
+	await press("Gear")
+	await shot("5_gear")
+	for pair: Array in [["vector_pistol", "Upgrade"], ["ranger_carbine", "Take apart"]]:
+		await pick_gear(Items.catalog().get_def(pair[0]).display_name)
+		await shot("6_picked_" + pair[0])
+		await press(pair[1])
+		await press("Upgrade" if pair[1] == "Upgrade" else "Yes, take it apart")
+		await shot("7_done_" + pair[0])
+	await press("Talents")
+	await press("Take back all points")
+	await shot("8_reset")
+	await press("Close")
+	await shot("9_closed")
+
+
+## Every class page, for the power symbols.
+func _do_glyphs() -> void:
+	await wait(1.0)
+	for id: String in Abilities.CLASSES:
+		await pick(id)
+		p.get_node("CombatControl").panel.open("class") if p.has_node("CombatControl") else tap("class_menu")
+		await wait(0.4)
+		await shot(id)
+		p.get_node("CombatControl").panel.close_panel() if p.has_node("CombatControl") else tap("class_menu")
+		await wait(0.3)
+
+
+## Two players side by side: a trooper shoots the nearest enemy while a medic stays close and heals.
+func _do_duoa() -> void:
+	await _duo("trooper")
+
+
+func _do_duob() -> void:
+	await _duo("medic")
+
+
+func _duo(id: String) -> void:
+	await pick(id)
+	await wait(4.0)
+	var mate: Node3D = null
+	for node in get_tree().get_nodes_in_group("player"):
+		if node != p:
+			mate = node
+	print("DUO ", id, " sees mate=", mate != null, " look=", mate.gear_look if mate else "", " holds=", mate.held_def if mate else "")
+	var lowest := 999.0
+	for i in 12:
+		await track(0.6, "move_forward", 9.0)
+		Input.action_press("attack")
+		await track(1.2)
+		Input.action_release("attack")
+		if mate and is_instance_valid(mate):
+			lowest = minf(lowest, mate._health.current)
+		if i % 3 == 1:
+			tap("power_1")
+			await track(0.3)
+			await shot("%s_power_%d" % [id, i])
+		elif i % 3 == 2:
+			tap("power_2")
+			await track(0.4)
+			await shot("%s_fight_%d" % [id, i])
+	if mate and is_instance_valid(mate):
+		look_at_point(mate.global_position + Vector3.UP)
+		await wait(0.3)
+		await shot(id + "_mate")
+	print("DUO ", id, " xp=", p.xp, " hp=", p._health.current, " mate lowest hp seen=", lowest)
+
+
+## Fights the boss that tests/boss_server.gd sends us to: keeps moving sideways, shoots, and uses every power.
+## CLASS picks who fights.
+func _do_boss() -> void:
+	await pick(OS.get_environment("CLASS") if OS.get_environment("CLASS") != "" else "trooper")
+	while nearest() == null or nearest().global_position.distance_to(p.global_position) > 40.0:
+		await wait(0.2)
+	await wait(1.0)
+	await shot("start")
+	Input.action_press("attack")
+	var side := "move_left"
+	var turn := 0
+	while nearest() != null and p.is_alive() and turn < 120:
+		Input.action_press(side)
+		var far := nearest().global_position.distance_to(p.global_position)
+		var push := "move_forward" if far > 16.0 else ("move_back" if far < 9.0 else "")
+		if push != "":
+			Input.action_press(push)
+		await track(randf_range(1.0, 1.9))
+		Input.action_release(side)
+		if push != "":
+			Input.action_release(push)
+		side = "move_right" if side == "move_left" else "move_left"
+		turn += 1
+		tap("power_%d" % (turn % 4 + 1))
+		if turn == 6:
+			await shot("middle")
+	Input.action_release("attack")
+	await shot("end")
+
+
+## One picture from a camera beside the player, with the interface hidden.
+func portrait(file: String, turn: float = 0.75, far: float = 2.6) -> void:
+	var own := get_viewport().get_camera_3d()
+	var near := Camera3D.new()
+	near.fov = 50.0
+	add_child(near)
+	var middle := p.global_position + Vector3.UP * 1.0
+	var face: Vector3 = p._aim_forward()
+	face = Vector3(face.x, 0, face.z).normalized()
+	near.look_at_from_position(middle + face.rotated(Vector3.UP, -turn) * far + Vector3.UP * 0.35, middle)
+	near.make_current()
+	var hidden := []
+	for layer in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if layer.visible:
+			hidden.append(layer)
+			layer.visible = false
+	await get_tree().process_frame
+	await shot(file)
+	for layer in hidden:
+		layer.visible = true
+	own.make_current()
+	near.queue_free()
+
+
+## Pictures to show how far things are: a fight on a planet, some classes up close, and the pages.
+func _do_show() -> void:
+	await pick("trooper")
+	while nearest() == null or nearest().global_position.distance_to(p.global_position) > 40.0:
+		await wait(0.2)
+	Input.action_press("attack")
+	await track(1.2)
+	await shot("fight_1")
+	await track(0.4)
+	tap("power_2")
+	await track(0.35)
+	await shot("fight_2")
+	await track(0.5)
+	await shot("fight_3")
+	await portrait("gun_1")
+	await track(0.4)
+	Input.action_release("attack")
+	for id: String in ["umbral", "luminar", "vanguard", "ghost", "medic"]:
+		await pick(id)
+		await track(1.0, "move_forward", 3.0)
+		await portrait("hold_" + id)
+		Input.action_press("attack")
+		await track(0.35)
+		await portrait("use_" + id)
+		await shot("own_" + id)
+		Input.action_release("attack")
+		tap("power_2")
+		await track(0.25)
+		await shot("power_" + id)
+	for page: String in ["class", "talents", "armor"]:
+		p.get_node("LoadoutPanel").open(page)
+		await wait(0.5)
+		await shot("page_" + page)
