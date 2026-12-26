@@ -42,6 +42,7 @@ func _initialize() -> void:
 	_travel()
 	_combat(world)
 	_signals()
+	_raiders()
 	_saving()
 	_building()
 	_homes()
@@ -109,6 +110,30 @@ func _combat(world: World) -> void:
 	_check(float(data.shield) < fleet.max_shield(data) and float(data.hp) == fleet.max_hp(data), "shields take the first hits")
 	fleet.damage_ship(data, 9999.0)
 	_check(data.mode == fleet.DOCKED and float(data.hp) > 0.0, "a wrecked ship is towed to a dock")
+
+
+## Raiders must be able to hit a ship that sits still, but not finish it before its pilot can react.
+func _raiders() -> void:
+	var seconds := []
+	for raid in 6:
+		fleet.combat._rng.seed = 100 + raid
+		fleet.combat.raiders.clear()
+		var data: Dictionary = fleet.ship_of("ann")
+		var kept := data.duplicate(true)
+		data.merge({"mode": "flying", "system": "kestrel", "pos": Vector3(0, 0, 2000), "speed": 20.0, "hull_id": "wayfarer", "upgrades": {}, "crew": {}, "hp": 100.0, "shield": 60.0}, true)
+		for side in [-1.0, 1.0]:
+			fleet.combat.spawn_raider("kestrel", (data.pos as Vector3) + Vector3(side * 420.0, 120.0, -320.0))
+		var time := 0.0
+		while time < 180.0 and str(data.mode) == "flying" and float(data.hp) > 12.0:
+			for id: int in fleet.combat.raiders.keys():
+				fleet.combat._step_raider(id, fleet.combat.raiders[id], 1.0 / 60.0)
+			data.shield = minf(60.0, float(data.shield) + 2.5 / 60.0)
+			time += 1.0 / 60.0
+		seconds.append(roundi(time))
+		data.merge(kept, true)
+	fleet.combat.raiders.clear()
+	seconds.sort()
+	_check(seconds[0] >= 20 and seconds[5] < 120, "two raiders wear a still ship down in %s seconds" % [seconds])
 
 
 func _signals() -> void:
@@ -208,6 +233,8 @@ func _homes() -> void:
 	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(0, 0.5, -1.5)).is_empty(), "the entrance stays clear")
 	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(9, 0.5, -7)).is_empty(), "a studio ends at its walls")
 	_check(not fleet.build_zone(homes.origin(5) + Vector3(0, 0.5, -7), []).get("problem", "").is_empty(), "nothing can be built where no home is")
+	_check(fleet.guest_problem("ann", middle).is_empty() and not fleet.guest_problem("bob", middle).is_empty(), "only the owner furnishes a home")
+	_check(fleet.place_owner(middle) == "ann" and fleet.place_owner(Vector3(0, 2, 0)).is_empty(), "a home knows whose it is")
 	var saved: Array = JSON.parse_string(JSON.stringify(homes.snapshots()))
 	homes.restore(saved)
 	_check(str(homes.home_of("ann", "cinder").owner_name) == "Ann" and int(homes.homes[0].trim) == 2 and homes.homes[0].open, "a home is saved whole")

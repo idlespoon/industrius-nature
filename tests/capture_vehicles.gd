@@ -20,6 +20,27 @@ func _run() -> void:
 	camera.make_current()
 	for _i in 120:
 		await process_frame
+	# With "paint": every vehicle of the land and sky in its finishes, one row for each.
+	if OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "paint":
+		for old in root.get_node("Vehicles").all():
+			old.queue_free()
+		await process_frame
+		var line := 0
+		for kind: String in ["hover_bike", "coupe", "sedan", "scout_rover", "patrol_cruiser", "hover_jet"]:
+			for i in 8:
+				var one: Node3D = root.get_node("Vehicles").spawn_vehicle(kind, Vector3(-24 + i * 7.0, 4.3, 24 - line * 8.5), PI + 0.5)
+				one.set_tune({"paint": i})
+			line += 1
+		for _i in 90:
+			await process_frame
+		camera.fov = 60.0
+		camera.look_at_from_position(Vector3(0, 24, 40), Vector3(0, 4, 4))
+		for _i in 6:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(out.path_join("paint.png"))
+		quit()
+		return
 	# With "new" after the folder: a row of the vehicles that only the terminals provide.
 	if OS.get_cmdline_user_args().size() > 1:
 		var row := 0

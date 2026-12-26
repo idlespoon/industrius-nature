@@ -237,7 +237,6 @@ func _test_recipe_cards() -> void:
 	await process_frame
 	var found_output := false
 	var found_need := false
-	var found_missing := false
 	var stack: Array[Node] = [panel]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
@@ -245,14 +244,12 @@ func _test_recipe_cards() -> void:
 			var text := str((node as Label).text)
 			if text.contains("Wood Plank") or text.contains("Copper Wire"):
 				found_output = true
-			if text.contains("Need "):
+			if text.begins_with("0/") and (node.get_parent() as Control).tooltip_text.contains("missing"):
 				found_need = true
-			if text.contains("Missing "):
-				found_missing = true
 		for child in node.get_children():
 			stack.append(child)
 	_check(found_output, "recipe cards show the output item name")
-	_check(found_need and found_missing, "ingredient blocks show required and missing quantities")
+	_check(found_need, "ingredient blocks show required and missing quantities")
 	panel.free()
 	world.free()
 	await process_frame

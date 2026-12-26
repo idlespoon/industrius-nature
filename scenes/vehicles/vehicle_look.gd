@@ -3,6 +3,7 @@ extends Node3D
 ## What a vehicle looks and sounds like. Not made on a dedicated server.
 
 const Catalog = preload("res://game/vehicle_catalog.gd")
+const PAINT = preload("res://scenes/vehicles/vehicle_paint.gdshader")
 const GLOW := {"ground": Color(0.35, 0.85, 1.0), "sky": Color(0.45, 0.7, 1.0), "water": Color(0.3, 1.0, 0.85)}
 
 var _vehicle: Node3D
@@ -68,6 +69,36 @@ func build(vehicle: Node3D) -> void:
 	_smoke.position.y = body.y * 0.7
 	_engine = _voice(str(def.sound), true)
 	_once = _voice("", false)
+
+
+func repaint(finish: Dictionary) -> void:
+	paint(_model, finish)
+
+
+## Gives a model a finish, see PAINTS in game/vehicle_tuning.gd. The first finish is the model's own.
+static func paint(model: Node, finish: Dictionary) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var plain := mesh.mesh.surface_get_material(i) as BaseMaterial3D
+			if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			if int(finish.price) == 0:
+				mesh.set_surface_override_material(i, null)
+				continue
+			var coat := ShaderMaterial.new()
+			coat.shader = PAINT
+			coat.set_shader_parameter("color_map", plain.albedo_texture)
+			coat.set_shader_parameter("color", plain.albedo_color)
+			coat.set_shader_parameter("use_vertex_color", plain.vertex_color_use_as_albedo)
+			if plain.emission_enabled:
+				var dark := plain.emission_texture != null and plain.emission.get_luminance() < 0.01
+				coat.set_shader_parameter("glow_map", plain.emission_texture)
+				coat.set_shader_parameter("glow", Color.WHITE if dark else plain.emission)
+				coat.set_shader_parameter("glow_energy", plain.emission_energy_multiplier)
+			coat.set_shader_parameter("paint", finish.tint)
+			coat.set_shader_parameter("metal", finish.shine[0] if finish.has("shine") else 0.1)
+			coat.set_shader_parameter("rough", finish.shine[1] if finish.has("shine") else 0.5)
+			mesh.set_surface_override_material(i, coat)
 
 
 ## The outline of everything drawn under a node, in the space of another node above it.
