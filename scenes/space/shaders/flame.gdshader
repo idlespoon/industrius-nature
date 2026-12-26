@@ -17,6 +17,9 @@ void fragment() {
 	float tail = pow(1.0 - down, 1.7);
 	float knots = 0.82 + 0.18 * sin(down * 34.0 - TIME * 46.0) * (1.0 - down);
 	float core = pow(face, 5.0) * pow(1.0 - down, 2.6);
-	ALBEDO = tone * body * tail * 2.4 * knots + vec3(1.0) * core * 3.0;
+	// Seen from behind, both walls and the whole length lie on top of each other.
+	float from_behind = abs(normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz * mat3(MODEL_MATRIX)).y);
+	float dim = mix(1.0, 0.28, from_behind * from_behind);
+	ALBEDO = (tone * body * tail * 1.7 * knots + mix(tone, vec3(1.0), 0.6) * core * 1.6) * dim;
 	ALPHA = 1.0;
 }

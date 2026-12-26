@@ -1293,6 +1293,14 @@ func _pick_site(site: String) -> void:
 	await shot("pick_%s_third" % site)
 	note(not view.picker._land.disabled and str(view.picker._land.text).begins_with("Land at"), "the button says: %s" % view.picker._land.text)
 	view.picker._choose()
+	await until(func() -> bool: return str(ship().mode) == "landing", 60.0)
+	for i in 20: # half of the way from the seat, half from outside
+		if str(ship().mode) != "landing":
+			break
+		view.chase = i % 4 > 1
+		await wait(0.35)
+		await shot("down_%s_%02d" % [site, i])
+	view.chase = false
 	note(await until(func() -> bool: return str(ship().mode) == "docked", 90.0), "the ship comes down on " + site)
 	var Sites: GDScript = load("res://game/landing_sites.gd")
 	note(ship().has("spot") and Sites.nearest(site, ship().get("spot", Vector3.ZERO)) == 3, "beside the third site: %s" % [ship().get("spot")])

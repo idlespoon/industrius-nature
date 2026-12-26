@@ -95,7 +95,7 @@ func _hits(near: Array, from: Vector3, to: Vector3) -> Dictionary:
 func _check(id: String) -> void:
 	if Galaxy.is_wild(id):
 		Galaxy.put(id, Galaxy.Frontier.SPOTS[0])
-	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
+	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("wide" if Galaxy.SITES[id].get("wide", false) else "planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
 	site.setup(id)
 	root.add_child(site)
 	if Galaxy.is_wild(id):
