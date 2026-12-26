@@ -20,6 +20,10 @@ const YARDS := {
 		"foe": "raider", "ring": [Vector2(-1.8, 5.4), Vector2(0.0, 6.6), Vector2(1.8, 5.4), Vector2(-5.6, 3.0), Vector2(5.6, 3.0)]},
 	"umbral": {"site": "glowmire", "at": Vector2(-30, 48), "gate": Vector2(-45, 26), "radius": 11.0, "name": "THE HUNGRY ROOTS", "trainer": "edda", "stand": Vector2(4.0, -5.2), "turn": 20.0,
 		"foe": "gnasher", "ring": [Vector2(-2.6, 6.0), Vector2(0.0, 7.4), Vector2(2.6, 6.0), Vector2(-5.8, 4.0), Vector2(5.8, 4.0)]},
+	"medic": {"site": "tidewater", "at": Vector2(-34, -20), "gate": Vector2(-20, -4), "radius": 10.5, "name": "THE WARD", "trainer": "amparo", "stand": Vector2(-3.8, -5.0), "turn": -20.0,
+		"foe": "skitter", "ring": [Vector2(-1.5, 4.8), Vector2(0.0, 6.0), Vector2(1.5, 4.8), Vector2(-5.6, 3.2), Vector2(5.6, 3.2)]},
+	"builder": {"site": "industria", "at": Vector2(-60, 60), "gate": Vector2(-37, 50), "radius": 10.5, "name": "THE PROVING FLOOR", "trainer": "odile", "stand": Vector2(4.0, -5.0), "turn": 20.0,
+		"foe": "strider", "ring": [Vector2(-2.4, 5.6), Vector2(0.0, 7.2), Vector2(2.4, 5.6), Vector2(-6.0, 3.6), Vector2(6.0, 3.6)]},
 }
 
 ## What can be practised, as goals of the type "train". "do" says what counts:
@@ -54,6 +58,18 @@ const DRILLS := {
 	"umb_lamp_1": {"yard": "umbral", "do": "at", "power": 0, "site": "glowmire", "at": Vector2(-54, 72), "reach": 7.0, "hint": "Too far away. Stand close to the dead lantern."},
 	"umb_lamp_2": {"yard": "umbral", "do": "at", "power": 0, "site": "glowmire", "at": Vector2(-42, 86), "reach": 7.0, "hint": "Too far away. Stand close to the dead lantern."},
 	"umb_lamp_3": {"yard": "umbral", "do": "at", "power": 0, "site": "glowmire", "at": Vector2(-26, 80), "reach": 7.0, "hint": "Too far away. Stand close to the dead lantern."},
+	"med_shoot": {"yard": "medic", "do": "hits", "hint": ""},
+	"med_toxin": {"yard": "medic", "do": "catch", "power": 2, "many": 3, "window": 0.4, "hint": "Walk right up to the three in the middle first."},
+	"med_heal": {"yard": "medic", "do": "use", "power": 0, "drone": true, "hint": "Let the drone hit you, then heal."},
+	"med_stim": {"yard": "medic", "do": "hits", "buff": "haste", "power": 1, "hint": "Use Stim Field first, then shoot."},
+	"med_bed_1": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(-7, 62), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
+	"med_bed_2": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(40, 14), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
+	"med_bed_3": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(-60, 8), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
+	"bld_shoot": {"yard": "builder", "do": "hits", "hint": ""},
+	"bld_sentry": {"yard": "builder", "do": "catch", "power": 0, "many": 3, "window": 25.0, "hint": "Set it down where it can see at least three."},
+	"bld_dome": {"yard": "builder", "do": "endure", "buff": "dome", "power": 1, "hint": "Stay inside the dome."},
+	"bld_shock": {"yard": "builder", "do": "catch", "power": 2, "many": 3, "window": 0.4, "hint": "Stand between the three in the middle."},
+	"bld_post": {"yard": "builder", "do": "at", "power": 0, "site": "industria", "at": Vector2(-84, 60), "reach": 9.0, "hint": "Closer to the pump, so that it covers the pump."},
 }
 
 ## Holograms brought down in one minute for bronze, silver and gold, and the class experience each medal pays once.
@@ -78,6 +94,10 @@ const PEOPLE := {
 		"greet": "Listen first. The ice is never quite silent. When you can hear that, draw your blade. Not before."},
 	"edda": {"name": "Edda Voss", "role": "Umbral, not sorry", "faction": "freehold", "site": "glowmire", "anchor": "edda", "at": Vector2(-34, 42), "yaw": 180, "look": "F_Punk", "trains": "umbral",
 		"greet": "They told you it would eat you. It does. You just have to stay hungrier than it is."},
+	"amparo": {"name": "Amparo Reis", "role": "Ward sister of Tidewater", "faction": "wayfinders", "site": "tidewater", "anchor": "amparo", "at": Vector2(-28, -12), "yaw": 180, "look": "F_SciFi", "trains": "medic",
+		"greet": "Wash your hands. Yes, now. Hello, by the way."},
+	"odile": {"name": "Odile Marchetti", "role": "Engineer, builds it twice", "faction": "compact", "site": "industria", "anchor": "odile", "at": Vector2(-52, 58), "yaw": 180, "look": "F_Worker", "trains": "builder",
+		"greet": "Don't lean on that. Or that. The floor is fine, I did the floor myself."},
 }
 
 const TOPICS := {
@@ -105,6 +125,14 @@ const TOPICS := {
 		["What is an Umbral for?", "Winning. Next question. All right: some things out there don't care how calm you are. For those, there's us."],
 		["And Ivo Senn?", "He told you about me? No. He'll have said 'one was angry' and looked at the snow. I still have his good kettle. Tell him nothing."],
 		["How do I get better?", "Hurt more things. The trial counts them for you. When your class rank goes up, feed the point to a power at {class_menu}."]],
+	"amparo": [
+		["What is a Medic for?", "Everyone goes home. That is the whole of it. Sometimes that means a bandage, and sometimes it means whatever is chewing on them has to stop."],
+		["Is it always this busy?", "This? This is quiet. In the storm year we had beds on the pier. One of them floated off. He says he slept beautifully."],
+		["How do I get better?", "The trial, for your hands. For your head: count your people before you count your enemies. And a new class rank is a stronger power, at {class_menu}."]],
+	"odile": [
+		["What is an Engineer for?", "Being somewhere else when it happens. You arrive early, you put something clever on the ground, you go and have a sandwich."],
+		["Builds it twice?", "Once to see how it breaks. Once properly. People only ever pay for the second one, and it's the first that costs."],
+		["How do I get better?", "Trial's always on. Let the sentry work while you shoot, two guns are better than one. When your class rank goes up, {class_menu}, pick a power, make it bigger."]],
 }
 
 const CODEX := {
@@ -114,6 +142,8 @@ const CODEX := {
 	"sco_glass": {"title": "Through Pell's glass", "group": "Zephyr", "text": "The long glass is bolted to its stand and points at one star. Next to the eyepiece, in pencil: 'Industria station. Dark 9 yrs.' The 'dark' has been crossed out, and not by Pell, who says she never touched it."},
 	"lum_bell": {"title": "The bell on the ice", "group": "Frosthollow", "text": "Cast from a ship's hull. Round the rim: STRIKE ONCE AND WAIT. The answer comes back from the wrong side, from above, from the direction of the home star. Ivo says it never used to answer."},
 	"umb_lantern": {"title": "What the lanterns were for", "group": "Glowmire", "text": "They were never meant to light the path. They were meant to be brighter than something else, so that it would look at them and not at the village. Someone stopped feeding them on the night the old station on Industria woke up."},
+	"med_chart": {"title": "Three charts from the Ward", "group": "Tidewater", "text": "Three patients who never met. The same fever, begun in the same minute of the same night, and the same dream: a long corridor in which the lights come on, one after another, towards them. All three can describe the door at the end. None of them has ever been to Industria station."},
+	"bld_meter": {"title": "Pump Two, meter log", "group": "Industria Valley", "text": "Nine years of the same number. Then, on the night the station lit up, the valley's pumps give more than they take, for four minutes. Odile has underlined it three times and written: 'NOT A FAULT. Somebody up there paid the bill.'"},
 }
 
 const SPOTS := {
@@ -129,6 +159,9 @@ const SPOTS := {
 	"lum_field": {"site": "frosthollow", "kind": "landmark", "anchor": "lum_field", "at": Vector2(-88, 14), "title": "The duelling ice"},
 	"lum_bell": {"site": "frosthollow", "kind": "terminal", "look": "none", "anchor": "lum_bell", "at": Vector2(-96, 10), "title": "The bell on the ice", "prompt": "Strike the bell once", "codex": "lum_bell"},
 	"umb_post": {"site": "glowmire", "kind": "terminal", "look": "none", "anchor": "umb_post", "at": Vector2(-40, 74), "title": "Lantern keeper's post", "prompt": "Read the keeper's board", "codex": "umb_lantern"},
+	"med_shed": {"site": "tidewater", "kind": "landmark", "at": Vector2(-60, 8), "title": "The boat shed", "hidden": true},
+	"med_chart": {"site": "tidewater", "kind": "terminal", "look": "none", "anchor": "med_chart", "at": Vector2(-38, -14), "title": "The Ward's charts", "prompt": "Write up the charts", "codex": "med_chart"},
+	"bld_pump": {"site": "industria", "kind": "terminal", "look": "none", "anchor": "bld_pump", "at": Vector2(-84, 60), "title": "Pump Two", "prompt": "Start the pump", "codex": "bld_meter"},
 }
 
 const QUESTS := {
@@ -249,6 +282,47 @@ const QUESTS := {
 		"stages": [{"text": "Go back aboard, take the pilot seat and launch. Open the star map with {star_map}, choose Industria Valley in the Halcyon system and jump. Then find Mara in the outpost.", "do": [{"type": "talk", "target": "quartermaster", "need": 1, "title": "Tell Mara in Industria Valley", "say": "You can put that out, dear, we've lamps in here. That's it. Now, who's hurt?"}]}],
 		"done": "Nobody hurt. Well, that's a start. Lanterns out there, and lights on up here, on one and the same night. Go and frighten Bram a little, he's outside, he's been needing someone to agree with him. And I've work, if you can hold a tool without crushing it.",
 		"reward": {"xp": 60, "credits": 120, "rep": {"compact": 20}}},
+	"med_first": {"title": "Everyone Goes Home", "kind": "main", "class": "medic", "first": true, "finish": "amparo",
+		"summary": "The Ward on Tidewater has three beds too few and one Medic too few. You cannot help with the beds.",
+		"stages": [
+			{"text": "The white roof behind the landing place is the Ward. Somebody in there is shouting for clean towels.", "do": [{"type": "talk", "target": "amparo", "need": 1, "title": "Talk to Amparo Reis", "say": "You're the new one. Good. Can you shoot? Don't look at me like that. I've lost nobody to a fever this year, and two to skitters in the boat shed. Show me, on the light ones."}]},
+			{"text": "Your plasma gun is light and quick. Aim at the holograms and hold {attack}.", "do": [{"type": "train", "target": "med_shoot", "need": 8, "title": "Hit the holograms"}]},
+			{"text": "Toxin Burst ({power_3}) poisons whatever stands close to you, and what it loses, you get back. Walk up to the three in the middle.", "do": [{"type": "train", "target": "med_toxin", "need": 1, "title": "Catch three with one Toxin Burst"}]},
+			{"text": "Stim Field ({power_2}) makes everybody near you quicker, you too. Use it, then shoot.", "do": [{"type": "train", "target": "med_stim", "need": 8, "title": "Hit holograms under Stim Field"}]},
+			{"text": "The drone will hurt you a little now. Nano Cloud ({power_1}) heals you and everybody within ten metres.", "do": [{"type": "train", "target": "med_heal", "need": 1, "title": "Heal yourself with Nano Cloud"}]},
+			{"text": "Three people caught the same fever last night, and none of them can be moved. Go to them and use Nano Cloud ({power_1}) beside each.", "do": [
+				{"type": "train", "target": "med_bed_1", "need": 1, "title": "Treat Joana on the pier"},
+				{"type": "train", "target": "med_bed_2", "need": 1, "title": "Treat Old Beck by the boats"},
+				{"type": "train", "target": "med_bed_3", "need": 1, "title": "Treat Tiago in the shed"}]},
+			{"text": "Skitters are coming for the shed. Tiago cannot walk. Stay near him, and keep healing.", "do": [{"type": "guard", "target": "med_shed", "need": 1, "title": "Protect Tiago"}]},
+			{"text": "All three of them are asleep and breathing well. Go back to the Ward and write up their charts.", "do": [{"type": "use", "target": "med_chart", "need": 1, "title": "Write up the charts"}]}],
+		"done": "Everyone's home. Well done. Now sit, and read me those charts again. The same minute? And the same corridor. No, that's no fever. I've been a nurse for thirty years, and I have never once had three people catch a dream.",
+		"reward": {"xp": 130, "credits": 90, "items": [["ration_pack", 2]], "rep": {"wayfinders": 40}}},
+	"med_word": {"title": "The Same Dream", "kind": "main", "class": "medic", "giver": "amparo", "finish": "quartermaster", "after": ["med_first"], "settles": ["wake_up"],
+		"summary": "Three strangers dreamt of the same corridor on the same night. It sounds like a station on Industria.",
+		"offer": "I know that corridor. My first post was up on Industria station, before they shut it. Nobody should be dreaming of it who hasn't mopped it. There's an outpost in the valley below, in the Halcyon system. Mara runs it, and she'll know if anybody there has the fever. Take towels. No, I'm serious, take some.",
+		"stages": [{"text": "Go back aboard, take the pilot seat and launch. Open the star map with {star_map}, choose Industria Valley in the Halcyon system and jump. Then find Mara in the outpost.", "do": [{"type": "talk", "target": "quartermaster", "need": 1, "title": "Tell Mara in Industria Valley", "say": "A Medic! Nobody's ill, love, thank goodness. Why, should we be? And why have you brought towels?"}]}],
+		"done": "No fever here. But the lights came on up there, that same night, one after another along the whole corridor. You could see it from the yard. Go and tell Bram, he's outside, he'll be glad it isn't only him. And there's always work here for a pair of clean hands.",
+		"reward": {"xp": 60, "credits": 120, "rep": {"compact": 20}}},
+	"bld_first": {"title": "Build It Twice", "kind": "main", "class": "builder", "first": true, "finish": "odile",
+		"summary": "Odile Marchetti keeps the valley's pumps running. One of them has started to behave, which worries her.",
+		"stages": [
+			{"text": "Sparks and swearing, from the workshop floor west of the landing place.", "do": [{"type": "talk", "target": "odile", "need": 1, "title": "Talk to Odile Marchetti", "say": "You're the engineer? Oh, thank heavens, I'd started talking to the pump. Right, quick tour. Those are striders, in light. You'll meet real ones, they come down for the copper. Pop a few with the revolver while I find my good spanner."}]},
+			{"text": "Aim at the holograms with your arc revolver and press {attack}.", "do": [{"type": "train", "target": "bld_shoot", "need": 4, "title": "Hit the holograms"}]},
+			{"text": "Now let something else do it. A Sentry Turret ({power_1}) shoots at whatever it can see. Set one down in the middle of the floor.", "do": [{"type": "train", "target": "bld_sentry", "need": 1, "title": "Let one sentry hit three"}]},
+			{"text": "The drone will shoot at you. Raise a Shield Dome ({power_2}) and stay inside it.", "do": [{"type": "train", "target": "bld_dome", "need": 3, "title": "Take shots inside the dome"}]},
+			{"text": "Shock Field ({power_3}) is for when the clever plan did not work. Stand among them and use it.", "do": [{"type": "train", "target": "bld_shock", "need": 1, "title": "Stun three at once"}]},
+			{"text": "Something has been at Pump Two, west of the yard, and it will be back. Get there first and set up a Sentry Turret ({power_1}) beside the pump.", "do": [{"type": "train", "target": "bld_post", "need": 1, "title": "Set up a sentry at Pump Two"}]},
+			{"text": "Here they come. Keep a sentry standing, fall back into your dome, and stun whatever gets through.", "do": [{"type": "guard", "target": "bld_pump", "need": 1, "title": "Defend Pump Two"}]},
+			{"text": "The pump is in one piece. Start it again, and have a look at the meter.", "do": [{"type": "use", "target": "bld_pump", "need": 1, "title": "Start Pump Two"}]}],
+		"done": "It ran backwards? For four minutes? It can't run backwards, I built it. Twice! Show me. Huh. That power came down the old line, and the only thing at the other end of the old line is... no. That station's been off for nine years. I pulled the breaker with this hand.",
+		"reward": {"xp": 130, "credits": 90, "items": [["ration_pack", 2]], "rep": {"compact": 40}}},
+	"bld_word": {"title": "Somebody Paid the Bill", "kind": "main", "class": "builder", "giver": "odile", "finish": "quartermaster", "after": ["bld_first"], "settles": ["wake_up"],
+		"summary": "The dead station above the valley is sending power down. Mara should know before the lamps start to sing.",
+		"offer": "Take that to Mara, will you, in the outpost, just over there. She'll say I've been at the wiring again. I have. That's got nothing to do with it. Tell her: the station is on, it's really on, and whoever's up there has manners. Four minutes, on the dot, and not one fuse blown. I couldn't have done it better, and I don't say that. Ever.",
+		"stages": [{"text": "Mara is in the outpost on the other side of the landing place.", "do": [{"type": "talk", "target": "quartermaster", "need": 1, "title": "Tell Mara in the outpost", "say": "If Odile wants more copper, the answer is still no. What? It did what?"}]}],
+		"done": "So the lights weren't just lights. Bram said it, and I told him to go to bed. Go and see him, he's outside, tell him I'm sorry, or let him work it out from my face. And stay a while, would you? I've got a list of things that want fixing, and Odile only ever does the interesting ones.",
+		"reward": {"xp": 60, "credits": 80, "rep": {"compact": 20}}},
 }
 
 const GUARDS := {
@@ -262,6 +336,10 @@ const GUARDS := {
 		"waves": [[1.0, ["raider"], 6.0], [0.3, ["raider", "raider"], 7.0], [0.3, ["raider:elite"], 6.0]]},
 	"umb_post": {"site": "glowmire", "spot": "umb_post", "level": 1, "reach": 26.0, "delay": 3.0, "title": "The dark comes to eat", "text": "Eyes, everywhere between the trees. They have seen the light.",
 		"waves": [[1.0, ["gnasher", "gnasher"], 7.0], [0.5, ["skitter", "gnasher", "skitter"], 7.0], [0.3, ["gnasher:elite", "skitter"], 7.0]]},
+	"med_shed": {"site": "tidewater", "spot": "med_shed", "level": 1, "reach": 24.0, "delay": 2.0, "title": "The boat shed", "text": "Something is scratching at the planks, low down.",
+		"waves": [[1.0, ["skitter", "skitter", "skitter"], 7.0], [0.4, ["skitter", "gnasher", "skitter"], 7.5], [0.3, ["gnasher", "gnasher", "skitter"], 7.0]]},
+	"bld_pump": {"site": "industria", "spot": "bld_pump", "level": 1, "reach": 24.0, "delay": 5.0, "title": "Pump Two", "text": "Feet on the rocks. More of them than last time.",
+		"waves": [[1.0, ["skitter", "skitter", "skitter"], 9.0], [0.4, ["watcher", "skitter", "skitter"], 9.0], [0.3, ["strider"], 9.0]]},
 }
 
 

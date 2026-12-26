@@ -147,18 +147,18 @@ static func round_mesh(radius: float, tall: float, top_radius := -1.0) -> Cylind
 
 
 ## A lamp that this player's mission lights: the goal at "index" of a stage, or all of them once the stage is over.
-func lantern(at: Vector3, quest: String, stage: int, index: int, _of: int) -> void:
+func lantern(at: Vector3, quest: String, stage: int, index: int, _of: int, glow := Color(1.0, 0.74, 0.34), radius := 0.32) -> void:
 	moving(at, 0.0, [quest, stage, index], {"path": "Lit", "property": "visible", "to": true, "seconds": 0.1, "sound": "forceField_003"}, func(node: Node3D) -> void:
 		var lit := Node3D.new()
 		lit.name = "Lit"
 		lit.visible = false
 		node.add_child(lit)
 		var ball := SphereMesh.new()
-		ball.radius = 0.32
-		ball.height = 0.64
-		mesh(lit, ball, place.paint(Color(1.0, 0.74, 0.34), 6.0), Vector3.ZERO)
+		ball.radius = radius
+		ball.height = radius * 2.0
+		mesh(lit, ball, place.paint(glow, 6.0), Vector3.ZERO)
 		var lamp := OmniLight3D.new()
-		lamp.light_color = Color(1.0, 0.74, 0.4)
-		lamp.light_energy = 4.0
-		lamp.omni_range = 14.0
+		lamp.light_color = glow
+		lamp.light_energy = 12.0 * radius
+		lamp.omni_range = 44.0 * radius
 		lit.add_child(lamp))
