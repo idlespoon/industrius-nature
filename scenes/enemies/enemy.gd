@@ -35,6 +35,10 @@ var _net_from := Vector3.ZERO
 var _net_to := Vector3.ZERO
 var _net_yaw := 0.0
 var _net_t := 1.0
+var _net_quiet := 0.0 # since the last update
+var _net_wait := SYNC_INTERVAL # usual time between updates
+var _net_uneven := 0.0
+var _net_glide := SYNC_INTERVAL # how long one glide takes
 var _status := {}
 var _knock := Vector3.ZERO
 var _last_source := 0
@@ -127,7 +131,8 @@ func _process(delta: float) -> void:
 		return
 	if not _net_ready or multiplayer.is_server() or state == "dead":
 		return
-	_net_t = minf(1.0, _net_t + delta / SYNC_INTERVAL)
+	_net_quiet += delta
+	_net_t = minf(1.0, _net_t + delta / _net_glide)
 	global_position = _net_from.lerp(_net_to, _net_t)
 	if _visual:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _net_yaw, 1.0 - exp(-18.0 * delta))
@@ -364,6 +369,12 @@ func sync_enemy_death(pos: Vector3) -> void:
 
 ## Glide between server updates. Large jumps are placed directly.
 func _receive_pose(pos: Vector3, yaw: float) -> void:
+	# Updates never come evenly. Gliding a little longer than the usual wait keeps an enemy moving through a late one.
+	if _net_ready and _net_quiet < 0.5:
+		_net_wait = lerpf(_net_wait, _net_quiet, 0.1)
+		_net_uneven = lerpf(_net_uneven, absf(_net_quiet - _net_wait), 0.1)
+		_net_glide = clampf(_net_wait + 2.0 * _net_uneven, SYNC_INTERVAL, 0.16)
+	_net_quiet = 0.0
 	var jumped := not _net_ready or global_position.distance_to(pos) > TELEPORT_M
 	_net_from = pos if jumped else global_position
 	_net_to = pos

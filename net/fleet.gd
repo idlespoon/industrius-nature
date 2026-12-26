@@ -10,7 +10,14 @@ const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
+const Teleporters = preload("res://net/teleporters.gd")
+const Clock = preload("res://game/clock.gd")
+const Structures = preload("res://net/structures.gd")
 const Furnishings = preload("res://game/furnishings.gd")
+
+## Metres a second. Slower falls are jumps and steps; beyond the second one there was nothing to land on.
+const FALLING := 15.0
+const FALLING_FAR := 90.0
 
 signal ships_changed
 signal goods_sold(character_id: String, site: String, good: String, qty: int)
@@ -40,8 +47,11 @@ var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
 var homes: Node
+var teleporters: Node
+var structures: Node
 var _next_name := 0
 var _sync_left := 0.0
+var _fall_check := 0.0
 var _seen := {} # request keys
 
 
@@ -58,6 +68,13 @@ func _ready() -> void:
 	homes.name = "Homes"
 	add_child(homes)
 	homes.setup(self)
+	teleporters = Teleporters.new()
+	teleporters.name = "Teleporters"
+	add_child(teleporters)
+	teleporters.setup(self)
+	structures = Structures.new()
+	structures.setup(self)
+	add_child(structures)
 	set_physics_process(false)
 
 
@@ -68,6 +85,8 @@ func start(galaxy_world: Node3D) -> void:
 	combat.reset()
 	signals.reset()
 	homes.reset()
+	teleporters.reset()
+	structures.start(world)
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -78,6 +97,7 @@ func stop() -> void:
 	world = null
 	ships.clear()
 	combat.reset()
+	structures.stop()
 	set_physics_process(false)
 
 
@@ -114,7 +134,9 @@ func in_space(data: Dictionary) -> bool:
 
 
 func hull_spec(data: Dictionary) -> Dictionary:
-	return Galaxy.HULLS.get(str(data.get("hull_id", "wayfarer")), Galaxy.HULLS.wayfarer)
+	var spec: Dictionary = Galaxy.HULLS.get(str(data.get("hull_id", "wayfarer")), Galaxy.HULLS.wayfarer)
+	var level := upgrade(data, "decks")
+	return spec if level == 0 else spec.merged({"decks": level})
 
 
 func max_hp(data: Dictionary) -> float:
@@ -272,6 +294,8 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	var player := player_of(peer_id)
 	if player == null:
 		return
+	if _remote(peer_id):
+		_receive_clock.rpc_id(peer_id, Clock.now())
 	var cid := str(player.character_id)
 	var mine := ship_of(cid)
 	if mine.is_empty():
@@ -283,6 +307,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	combat.sync_peer(peer_id)
 	signals.sync_peer(peer_id)
 	homes.sync_peer(peer_id)
+	structures.sync_peer(peer_id)
 	if mine.is_empty():
 		tell(peer_id, "Every ship berth is taken.")
 		return
@@ -292,7 +317,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	else:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
-		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0
+		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
 		if (slot >= 0 and not ships.has(slot)) or no_home:
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
@@ -364,6 +389,9 @@ func _remote(peer_id: int) -> bool:
 ## Every fixed control in a ship or on its hull ends up here, on the server.
 func use_console(slot: int, action: String, peer_id: int) -> void:
 	var player := player_of(peer_id)
+	if player != null and (action == "land_office" or slot >= Structures.SLOT_BASE):
+		structures.use(player, slot, action)
+		return
 	if player != null and (action == "home" or slot >= Homes.SLOT_BASE):
 		homes.use(player, slot, action)
 		return
@@ -386,6 +414,13 @@ func use_console(slot: int, action: String, peer_id: int) -> void:
 				tell(peer_id, "%s is locked." % data.name)
 				return
 			board_at_airlock(player, data)
+		"lift":
+			var spec := hull_spec(data)
+			var stop := Layout.lift_stop(spec, player.global_position.y - origin(data).y)
+			if float(stop.y) == 0.0:
+				move_player(player, origin(data) + Layout.lift_point(spec) + Vector3(1.9, 0.1, 0), -PI * 0.5)
+			else:
+				move_player(player, origin(data) + Layout.DECK_LIFT + Vector3(0, float(stop.y) + 0.1, 1.9), PI)
 		"map":
 			if _remote(peer_id):
 				_open_map.rpc_id(peer_id, slot)
@@ -642,7 +677,7 @@ func _yard_order(peer_id: int, data: Dictionary, kind: String, id: String) -> St
 func _change_hull(peer_id: int, data: Dictionary, id: String) -> String:
 	if not Galaxy.HULLS.has(id) or str(data.hull_id) == id:
 		return "That is the ship you fly."
-	var spec: Dictionary = Galaxy.HULLS[id]
+	var spec := hull_spec(data.merged({"hull_id": id}, true))
 	for node in get_tree().get_nodes_in_group("building"):
 		if Galaxy.ship_slot_at(node.global_position) == int(data.slot) and not Layout.in_bay(spec, node.global_position - origin(data), 0.4):
 			return "Some of what you built would not fit in the %s. Pick it up first." % spec.name
@@ -675,14 +710,18 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		if data.is_empty():
 			return {"problem": "There is nothing to build on here."}
 		var deck := Galaxy.ship_origin(slot)
-		if not Layout.in_bay(hull_spec(data), aim - deck - Vector3(0, 0.1, 0), 0.5):
+		var stage := Layout.deck_at(hull_spec(data), aim.y - deck.y - 0.1)
+		deck.y += float(stage.get("y", 0.0))
+		if stage.is_empty() or not Layout.in_bay(hull_spec(data), aim - Galaxy.ship_origin(slot) - Vector3(0, 0.1, 0), 0.5):
 			return {"base_y": deck.y - 0.25, "problem": "Build in the ship's bay."}
 		var pads := []
-		for cell in Layout.build_cells(hull_spec(data)):
+		for cell in Layout.build_cells(stage):
 			var at := deck + Vector3(cell.x, -0.125, cell.y)
 			if at.distance_to(aim) < 9.0:
 				pads.append({"entity_id": "", "def_id": "deck", "role": "foundation", "position": at, "yaw": 0, "size": Vector3(2, 0.25, 2)})
 		return {"base_y": deck.y - 0.25, "pads": pads}
+	if structures.up_here(aim):
+		return structures.build_zone(aim)
 	if absf(aim.y - Homes.ALTITUDE) < 20.0:
 		return homes.build_zone(aim)
 	if Journal.rifts.up_here(aim):
@@ -713,18 +752,25 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 func place_owner(at: Vector3) -> String:
 	if not active:
 		return ""
+	var rooms: int = structures.index_at(at)
+	if rooms >= 0:
+		return str(structures.structures[rooms].owner)
 	var home: int = homes.index_at(at)
 	return str(homes.homes[home].owner) if home >= 0 else str(ship_at(at).get("owner", ""))
 
 
 ## A crew may furnish a ship together. Homes are open to strangers, so only their owner furnishes them.
 func guest_problem(character_id: String, at: Vector3) -> String:
+	if active and structures.index_at(at) >= 0:
+		return "" if structures.level(structures.index_at(at), character_id) >= Structures.HELPER else "Only the owner and trusted helpers can furnish this place."
 	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
 		return "Only the owner can furnish this home."
 	return ""
 
 
 func build_problem(def: Dictionary, at: Vector3) -> String:
+	if str(def.get("does", "")) == "teleport" and at.y < Teleporters.INDOORS:
+		return "A teleporter belongs indoors, aboard a ship or in a home."
 	var slot := Galaxy.ship_slot_at(at)
 	if slot >= 0:
 		var data := ship(slot)
@@ -735,17 +781,26 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 			return "Build in the ship's bay."
 		if bool(def.get("ground", false)):
 			return "That belongs on the ground."
-		if at.y + size.y * 0.5 > Galaxy.SHIP_ALTITUDE + Layout.HEIGHT + 0.05:
+		var spot := at - Galaxy.ship_origin(slot)
+		var stage := Layout.deck_at(hull_spec(data), spot.y)
+		spot.y -= float(stage.y)
+		if spot.y + size.y * 0.5 > Layout.HEIGHT + 0.05:
 			return "That is too tall for the bay."
 		# Both doors of the bay stay walkable. Rugs and things on walls and ceilings are never in the way.
-		var spot := at - Galaxy.ship_origin(slot)
-		if def.get("mount", "floor") == "floor" and size.y > 0.2 and absf(spot.x) < 0.9 + size.x * 0.5:
+		if float(stage.y) != 0.0:
+			if def.get("mount", "floor") == "floor" and size.y > 0.2 and absf(spot.x) < 1.5 + size.x * 0.5 and spot.z - size.z * 0.5 < -3.6:
+				return "Keep the lift clear."
+		elif def.get("mount", "floor") == "floor" and size.y > 0.2 and absf(spot.x) < 0.9 + size.x * 0.5:
 			for door: float in [Layout.BAY_FRONT, Layout.bay_back(hull_spec(data))]:
 				if absf(spot.z - door) < 1.5 + size.z * 0.5:
 					return "Keep the doorway clear."
 		return ""
+	if structures.up_here(at):
+		return structures.build_problem(def, at)
 	if absf(at.y - Homes.ALTITUDE) < 20.0:
 		return homes.build_problem(def, at)
+	if structures.covers(at):
+		return "A structure stands there."
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
 		return "Keep the landing pads clear."
 	return ""
@@ -803,6 +858,10 @@ func pilot_input(stick: Vector3, throttle: float, boost: bool, firing: bool) -> 
 func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: bool, firing: bool) -> void:
 	var data := piloted_by(peer_id)
 	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
+		return
+	# Standing on a pad the controls are dead until the launch.
+	if str(data.mode) in [DOCKED, LANDING]:
+		data.merge({"stick": Vector3.ZERO, "throttle": 0.0, "boost": false, "firing": false}, true)
 		return
 	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
 	data.input_msec = Time.get_ticks_msec()
@@ -941,10 +1000,53 @@ func _physics_process(delta: float) -> void:
 		step_ship(ships[slot], delta)
 	combat.step(delta)
 	signals.step(delta)
+	_fall_check -= delta
+	if _fall_check <= 0.0:
+		_fall_check = 0.25
+		_catch_fallen()
 	_sync_left -= delta
 	if _sync_left <= 0.0:
 		_sync_left = SYNC_SEC
 		_send_motion()
+
+
+## Nobody falls for ever. Whoever drops fast with no ground anywhere below them, or has left the world, is put
+## back beside the landing pads of the world they were on, or aboard their ship when they fell out of a room.
+func _catch_fallen() -> void:
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		if not player is CharacterBody3D or not player.is_inside_tree():
+			continue
+		var peer_id := int(player.owner_peer_id)
+		var ride: Node3D = Vehicles.vehicle_of(peer_id)
+		var body: Node3D = ride if ride != null else player
+		var at := body.global_position
+		if at.is_finite() and Galaxy.PLAY_BOUNDS.has_point(at):
+			# A pilot who dives past the edge of the map can still pull up.
+			if float(body.velocity.y) > -FALLING or (ride != null and at.y > -20.0):
+				continue
+			var skip: Array[RID] = [player.get_rid()]
+			if ride != null:
+				skip.append(ride.get_rid())
+			var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 2600.0, 1, skip)
+			if float(body.velocity.y) > -FALLING_FAR and not player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				continue
+		if ride != null:
+			Vehicles.server_leave(peer_id, true)
+			Vehicles.server_wreck(ride)
+		_bring_back(player, at)
+
+
+func _bring_back(player: Node3D, at: Vector3) -> void:
+	var peer_id := int(player.owner_peer_id)
+	print("Peer %d fell out of the world at %s and was brought back" % [peer_id, at])
+	var mine := ship_of(str(player.character_id))
+	var site := Galaxy.site_at(at) if at.is_finite() else ""
+	if (site.is_empty() or at.y > 300.0) and not mine.is_empty():
+		board(player, mine)
+	else:
+		var way: Dictionary = world.pad_exit(site if not site.is_empty() else Galaxy.HOME_SITE, 0)
+		move_player(player, way.position, float(way.yaw))
+	tell(peer_id, "You fell out of the world and were brought back.")
 
 
 func step_ship(data: Dictionary, delta: float) -> void:
@@ -1122,6 +1224,11 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 
 # --- telling clients ---------------------------------------------------------------------------
 
+@rpc("authority", "reliable", "call_remote")
+func _receive_clock(server_time: float) -> void:
+	Clock.follow(server_time)
+
+
 func _event(data: Dictionary, kind: String, text: String) -> void:
 	ship_event.emit(int(data.slot), kind, text)
 	if _online():
@@ -1175,7 +1282,7 @@ func _send_motion() -> void:
 		var data: Dictionary = ships[slot]
 		if str(data.mode) == DOCKED:
 			continue
-		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer])
+		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer, data.boost])
 	if not packed.is_empty():
 		_receive_motion.rpc(packed)
 
@@ -1194,6 +1301,7 @@ func _receive_motion(packed: Array) -> void:
 		data.shield = row[6]
 		data.fuel = row[7]
 		data.timer = row[8]
+		data.boost = row[9]
 
 
 func _on_peer_left(peer_id: int) -> void:

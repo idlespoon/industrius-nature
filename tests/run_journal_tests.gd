@@ -105,8 +105,8 @@ func _test_data() -> void:
 						_check(_item(target), "%s item %s exists" % [qid, target])
 					"talk":
 						_check(talkers.has(target), "%s talks to %s" % [qid, target])
-					"race":
-						_check(Contracts.RACES.has(target), qid + " race exists")
+					"drive":
+						_check(Story.STOPS.has(target) and str(Story.STOPS[target].get("domain", "")) == str(do.domain), qid + " drives to a real place")
 					"ride":
 						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
 					"solve":
@@ -339,10 +339,19 @@ func _play(qid: String, option := "") -> void:
 					_journal.event(_player, str(do.type), "cinder", int(do.need))
 				"ride":
 					_journal.event(_player, "ride", target)
-				"race":
-					root.get_node("Vehicles").race_finished.emit(4, target, 0, 200.0)
-					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "a race without a medal does not count")
-					root.get_node("Vehicles").race_finished.emit(4, target, 1, 60.0)
+				"drive":
+					_journal.event(_player, "drive", target, 1, {"domain": "none"})
+					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "the wrong kind of vehicle does not count")
+					var car := Node3D.new()
+					car.set_script(load("res://tests/fake_vehicle.gd"))
+					car.kind = {"water": "wave_runner", "sky": "hover_jet"}.get(str(do.domain), "hover_bike")
+					_player.global_position = _journal.stop_point(target)
+					_look()
+					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "nor does walking there")
+					_player.riding = car
+					_look()
+					_player.riding = null
+					car.free()
 				"salvage":
 					_fleet.signals.salvaged.emit(int(_fleet.ship_of(_cid).slot), "halcyon", "wreck", "x")
 					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "salvage counts for who is on board")
@@ -435,9 +444,30 @@ func _test_fragments() -> void:
 
 
 func _test_races() -> void:
-	var ids := get_nodes_in_group("race_course").map(func(c: Node) -> String: return c.course_id)
-	for id: String in Contracts.RACES:
-		_check(ids.has(id), "the course %s is in the world" % id)
+	# Races are gone. A save from before, with race work in it, must go on.
+	var old := {"id": "job-tid_board-1-2", "title": "Race: Harbor Run", "kind": "contract", "summary": "x", "finish": "board", "done": "x", "reward": {"credits": 170, "xp": 90, "rep": {}},
+		"stages": [{"text": "x", "do": [{"type": "race", "target": "tidewater_harbor_run", "medal": 1, "need": 1, "title": "x"}]}]}
+	_journal.load_blob("racer", {"active": {old.id: {"stage": 0, "have": [0]}, "sea_legs": {"stage": 1, "have": [0]}, "above_it_all": {"stage": 0, "have": [1, 0]}}, "contracts": {old.id: old}, "goals": {"day": _today(), "daily": {"d_race": 1, "d_kill": 3}}})
+	var state: Dictionary = _journal.state_of("racer")
+	_check(state.active.sea_legs.have == [0, 0] and state.active.above_it_all.have == [1, 0], "the quests of Naila go on: %s" % state.active)
+	var jobs: Array = _journal.current_stage(state, old.id).get("do", [])
+	_check(jobs.size() == 2 and jobs.all(func(d: Dictionary) -> bool: return d.type == "drive" and Story.STOPS.has(d.target)) and state.active[old.id].have.size() == 2 and int(state.contracts[old.id].reward.credits) == 170, "a race contract becomes a delivery round: %s" % [jobs])
+	var Pursuits: GDScript = load("res://game/quests/pursuits.gd")
+	Pursuits.renew(state.goals, 5)
+	_check(not state.goals.daily.has("d_race") and state.goals.daily.size() == 2 and int(state.goals.daily.d_kill) == 3 and not Pursuits.all_done(state.goals.daily), "a race goal gives way to another: %s" % state.goals)
+	_journal.states.erase("racer")
+	for id: String in Story.STOPS:
+		var at: Vector3 = _journal.stop_point(id)
+		var ball := PhysicsShapeQueryParameters3D.new()
+		ball.shape = SphereShape3D.new()
+		ball.shape.radius = 1.5
+		ball.transform.origin = at + Vector3.UP * 0.5
+		ball.collision_mask = 1
+		_check(Galaxy.site_at(at) == str(Story.STOPS[id].site) and _player.get_world_3d().direct_space_state.intersect_shape(ball, 1).is_empty(), "%s is free at %s" % [id, at])
+
+
+func _today() -> int:
+	return load("res://game/quests/pursuits.gd").day()
 
 
 func _empty_bag() -> void:

@@ -236,6 +236,7 @@ func _salvage() -> void:
 	var pipes := ["WallPipe_Straight", "TopCables_Straight"]
 	var band := ["WallBand_Straight", "TopSimple_Straight"]
 	var shell := ["WallBand_Straight", "TopPlates_Straight"]
+	zone("SalvageHall", from + Vector3(6, 2, 4), 230.0) # the building itself, seen from afar; what stands inside comes later
 	hall(from, Vector2i(3, 2), ["Platform_Metal2", "Platform_DarkPlates"], "Platform_DarkPlates", {
 		"N": [pipes, band, pipes], "S": [band, band, pipes], "W": ["door", band], "E": [pipes, band]}, {
 		"N": [shell, shell, shell], "S": [shell, pipes, shell], "W": ["door", shell], "E": [shell, shell]},

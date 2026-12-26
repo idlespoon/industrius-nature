@@ -48,6 +48,7 @@ func _run() -> void:
 	_test_growth()
 	_test_newcomer()
 	await _test_camp()
+	await _test_blade_light()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -479,3 +480,50 @@ func _test_class_kit(id: String) -> void:
 	_check(used <= 48, "%s leaves room in the bag, %d of 80 cells used" % [id, used])
 	print("KIT ", id, " ", used, " cells ", bar)
 	fresh.free()
+
+
+func _test_blade_light() -> void:
+	const LIT := 512
+	var blade: ItemInstance = Items.catalog().make_instance("arc_blade_azure", 1)
+	var baton: ItemInstance = Items.catalog().make_instance("shock_baton", 1)
+	for uid: String in _player.inventory.items.keys():
+		_player.inventory.remove(uid)
+	_player.inventory.add_or_stack(blade)
+	_player.inventory.add_or_stack(baton)
+	_player.equipped_uid = blade.uid
+	_player.global_position = Vector3(60, 0.05, 60)
+	await _ticks(3)
+	_check(_player.combat_flags & LIT == 0, "an energy blade starts switched off")
+	_player._attack_cd = 0.0
+	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
+	_check(_player.combat_flags & LIT != 0, "a swing lights it, for everybody")
+	_kit._lit_left = 0.05
+	await _ticks(8)
+	_check(_player.combat_flags & LIT == 0, "it goes out after a while")
+	_kit.reload()
+	_check(_player.combat_flags & LIT != 0, "the key lights it")
+	_player.equipped_uid = baton.uid
+	await _ticks(3)
+	_check(_player.combat_flags & LIT == 0, "putting it away puts it out")
+	_player._attack_cd = 0.0
+	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
+	_check(_player.combat_flags & LIT == 0, "other weapons do not light")
+	_player.equipped_uid = blade.uid
+	_kit._set_guard(true)
+	_check(_player.combat_flags & LIT != 0 and _kit.has_buff("guard"), "guarding lights it")
+	_kit.reload()
+	_check(_player.combat_flags & LIT == 0 and not _kit.has_buff("guard"), "the key puts it out and ends the guard")
+	# What players see: the beam grows out of the hilt and the hilt stays.
+	var model: Node3D = load("res://art/weapons/arc_blade_azure.tscn").instantiate()
+	var core := model.get_node("Core") as MeshInstance3D
+	var middle := core.position.y
+	var Light := load("res://scenes/combat/blade_light.gd")
+	Light.extend(model, 0.0)
+	_check(not core.visible and model.find_children("*", "MeshInstance3D", true, false).any(func(part: Node) -> bool: return part.visible), "an unlit blade shows only its hilt")
+	Light.extend(model, 0.5)
+	_check(core.visible and core.position.y < middle, "the beam grows out of the hilt")
+	Light.extend(model, 1.0)
+	_check(is_equal_approx(core.position.y, middle) and is_equal_approx(core.scale.y, 1.0), "and reaches its full length")
+	model.free()
+
+

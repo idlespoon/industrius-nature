@@ -40,6 +40,7 @@ const UPGRADES := {
 	"plating": {"name": "Hull Plating", "note": "+25% hull per level", "price": 200},
 	"lasers": {"name": "Pulse Lasers", "note": "+25% damage per level", "price": 280},
 	"hidden": {"name": "Hidden Hold", "note": "Patrols find illegal freight less often: 20% of the time at first, 5% less per level", "price": 240},
+	"decks": {"name": "Extra Decks", "note": "Level 1 adds a lower deck to furnish, level 2 doubles it, level 3 adds a glass deck on top. The lift is by the airlock", "price": 300},
 	"cargo": {"name": "Freight Racks", "note": "+50% freight room per level", "price": 180},
 }
 const UPGRADE_LEVELS := 3
@@ -97,4 +98,4 @@ static func supply_sell_price(id: String) -> int:
 
 
 static func bucket_now() -> int:
-	return int(Time.get_unix_time_from_system()) / DRIFT_SECONDS
+	return int(preload("res://game/clock.gd").now()) / DRIFT_SECONDS

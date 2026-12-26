@@ -431,7 +431,7 @@ func _production_now() -> float:
 	var production := get_node_or_null("/root/Production")
 	if production != null and production.has_method("now"):
 		return float(production.now())
-	return float(Time.get_unix_time_from_system())
+	return preload("res://game/clock.gd").now()
 
 
 func _refresh_queue_view(station: Node) -> void:
