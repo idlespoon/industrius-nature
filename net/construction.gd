@@ -251,6 +251,9 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 	if not (def.get("makes", []) as Array).is_empty():
 		_tell(player, collect(player, piece))
 		return
+	if str(def.get("does", "")) == "teleport":
+		Fleet.teleporters.show_panel(player, piece)
+		return
 	if str(def.get("does", "")) != "":
 		_tell(player, _comfort(player, piece, str(def.does)))
 		return
