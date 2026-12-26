@@ -312,11 +312,12 @@ func _pave(x: float, z: float, wide: float, deep: float, material: Material, lif
 
 func _streets() -> void:
 	zone("Streets", Vector3(0, 0, -30), 260.0)
+	var worn := weathered(Color(0.1, 0.105, 0.125), Color(0.17, 0.17, 0.2), 0.0, 0.5, 0.09) # side streets, rough enough to show the light of their lamps
 	_pave(0, -42, 14, 72, road, 0.03) # Halflight Street
 	_pave(0, -39, 216, 10, road, 0.035) # Cable Row
 	for x in [-52.0, 52.0]:
-		_pave(x, -44, 9, 76, road, 0.025)
-	_pave(0, -86, 110, 12, road, 0.03)
+		_pave(x, -44, 9, 76, worn, 0.025)
+	_pave(0, -86, 110, 12, worn, 0.03)
 	_pave(0, -1, 150, 17, walkway, 0.05)
 	_pave(0, -106, 34, 30, walkway, 0.05)
 	for x in [-8.4, 8.4]:
@@ -350,9 +351,9 @@ func _streets() -> void:
 	for x in [-34.0, -12.0, 12.0, 34.0, 56.0]:
 		lamp(x, 5.5, Color(0.75, 0.88, 1.0), 5.0)
 	for i in 4: # the side streets and the back street
-		lamp(-57.2, -16.0 - i * 19.0, AMBER.lerp(Color.WHITE, 0.3), 5.0)
-		lamp(57.2, -16.0 - i * 19.0, Color(0.7, 0.85, 1.0), 5.0)
-		lamp(-40.0 + i * 26.0, -92.8, PINK.lerp(Color.WHITE, 0.55), 5.0)
+		lamp(-57.2, -16.0 - i * 19.0, AMBER.lerp(Color.WHITE, 0.3), 5.0, 4.0, 17.0)
+		lamp(57.2, -16.0 - i * 19.0, Color(0.7, 0.85, 1.0), 5.0, 4.0, 17.0)
+		lamp(-40.0 + i * 26.0, -92.8, PINK.lerp(Color.WHITE, 0.55), 5.0, 4.0, 17.0)
 	# Steam from under the street.
 	for spot in [Vector3(3.5, 0.6, -25), Vector3(-4.0, 0.6, -58), Vector3(24, 0.6, -40), Vector3(-30, 0.6, -38)]:
 		tube(spot - Vector3(0, 0.6, 0), 0.6, 0.07, steel, 1.0, false, 12)

@@ -149,6 +149,7 @@ func _refresh() -> void:
 	if _land.disabled:
 		_land.text = "No free landing pad there"
 	queue_redraw()
+	_show_picked()
 
 
 func _row(index: int) -> void:
@@ -247,6 +248,13 @@ func _pick(index: int) -> void:
 	_refresh()
 
 
+## The chosen site is always in sight in the list.
+func _show_picked() -> void:
+	await get_tree().process_frame
+	if visible and picked >= 0 and picked < _rows.get_child_count():
+		(_rows.get_parent() as ScrollContainer).ensure_control_visible(_rows.get_child(picked))
+
+
 func _label(parent: Node, size_px: int, color: Color) -> Label:
 	var label := Label.new()
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -275,11 +283,11 @@ func _button(parent: Node) -> Button:
 # --- the map -----------------------------------------------------------------------------------------
 
 func _middle() -> Vector2:
-	return Vector2((size.x - LIST) * 0.5, size.y * 0.5 + 6.0)
+	return Vector2((size.x - LIST) * 0.5, size.y * 0.5 - 8.0)
 
 
 func _reach() -> float:
-	return minf((size.x - LIST) * 0.5 - 40.0, size.y * 0.5 - 62.0)
+	return minf((size.x - LIST) * 0.5 - 40.0, size.y * 0.5 - 76.0)
 
 
 func _on_map(index: int) -> Vector2:

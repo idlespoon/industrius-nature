@@ -554,7 +554,7 @@ func _falls() -> void:
 	block(FALLS + Vector3(-7.4, 0.6, 1.0), Vector3(1.6, 1.2, 2.6), stone, 12)
 	block(FALLS + Vector3(-7.4, 1.24, 1.0), Vector3(1.2, 0.05, 2.0), paint(Color(0.5, 0.95, 1.0), 1.8), 12, false)
 	light(FALLS + Vector3(-7.0, 2.0, 1.0), Color(0.5, 0.95, 1.0), 1.4, 7.0)
-	sign_text("| | | | | | | | | | | | .", FALLS + Vector3(-6.55, 0.7, 1.18), 102, 0.3, Color(0.5, 0.95, 1.0))
+	sign_text("| | | | | | | | | | | | .", FALLS + Vector3(-6.59, 0.62, 0.83), 102, 0.22, Color(0.5, 0.95, 1.0))
 	person("Sister Alba", "F_SciFi", FALLS + Vector3(-3.6, 0, 6.4), 150, "Counts the drops", {"lines": [
 		"The water comes out of the stone. The stone gets it from the clouds. The clouds get it from the water. I have been trying to find the beginning for nine years.",
 		"Twelve marks and a dot. It is on every isle, if you dig. Twelve that hold, one that listens. You have been to the Harp? Then you know which one is quiet."]}, "Idle_Neutral")
