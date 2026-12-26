@@ -10,6 +10,7 @@ const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
+const Teleporters = preload("res://net/teleporters.gd")
 const Clock = preload("res://game/clock.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
@@ -45,6 +46,7 @@ var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
 var homes: Node
+var teleporters: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _fall_check := 0.0
@@ -64,6 +66,10 @@ func _ready() -> void:
 	homes.name = "Homes"
 	add_child(homes)
 	homes.setup(self)
+	teleporters = Teleporters.new()
+	teleporters.name = "Teleporters"
+	add_child(teleporters)
+	teleporters.setup(self)
 	set_physics_process(false)
 
 
@@ -74,6 +80,7 @@ func start(galaxy_world: Node3D) -> void:
 	combat.reset()
 	signals.reset()
 	homes.reset()
+	teleporters.reset()
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -731,6 +738,8 @@ func guest_problem(character_id: String, at: Vector3) -> String:
 
 
 func build_problem(def: Dictionary, at: Vector3) -> String:
+	if str(def.get("does", "")) == "teleport" and at.y < Teleporters.INDOORS:
+		return "A teleporter belongs indoors, aboard a ship or in a home."
 	var slot := Galaxy.ship_slot_at(at)
 	if slot >= 0:
 		var data := ship(slot)

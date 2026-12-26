@@ -1101,6 +1101,10 @@ func server_treat() -> void:
 		_push_stats()
 
 
+func server_in_fight() -> bool:
+	return Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS
+
+
 ## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.
 func server_rest() -> String:
 	if Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS:
