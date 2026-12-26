@@ -51,6 +51,7 @@ func _checks() -> void:
 	await _test_defence()
 	await _test_powers()
 	await _test_supplies()
+	await _test_flyers()
 	_test_saving()
 	_test_growth()
 	_test_newcomer()
@@ -616,6 +617,32 @@ func _test_traits() -> void:
 func _ticks(count: int) -> void:
 	for i in count:
 		await physics_frame
+
+
+## Flying enemies stay in the air, and fit under a low roof.
+func _test_flyers() -> void:
+	for kind: String in ["watcher", "stinger", "drifter_moth"]:
+		await _clear()
+		var foe := _foe(Vector3(9, 1.0, 9), kind, false)
+		foe.calm = true
+		await _ticks(90)
+		_check(absf(foe.global_position.y) < 0.3, "%s hovers over the ground (%.2f)" % [kind, foe.global_position.y])
+	await _clear()
+	var roof := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(20, 0.2, 20)
+	roof.add_child(shape)
+	roof.position = Vector3(9, 2.4, 9)
+	_world.add_child(roof)
+	await _ticks(2)
+	var low := _foe(Vector3(9, -1.0, 9), "watcher", false)
+	low.calm = true
+	await _ticks(90)
+	var body: Dictionary = low.combat_body()
+	_check(body.low.y - body.radius > 0.05 and body.high.y + body.radius < 2.3, "a watcher fits under a low roof")
+	roof.queue_free()
+	await _clear()
 
 
 func _check(condition: bool, message: String, quiet: bool = false) -> void:

@@ -6,6 +6,7 @@ const ALIEN_SKIN := preload("res://scenes/enemies/alien_skin.gdshader")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
+const Lunge = preload("res://scenes/combat/lunge.gd")
 const WINDUP := 0.45
 const LOB_SEC := 1.1
 const STOMP_SEC := 0.95
@@ -41,6 +42,8 @@ var _leap_rest := 3.0
 var _leap_way := Vector3.ZERO
 var _size := 1.0
 var _hover := 0.0
+var _float_at := INF # the height a flyer keeps its feet at
+var _float_wait := 0
 var _windup := -1.0
 var _blow_way := Vector3.FORWARD
 var _strafe := 1.0
@@ -434,6 +437,7 @@ func show_landing(at: Vector3) -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func show_broken() -> void:
+	Lunge.stop(_visual)
 	rings.clear()
 	Fx.word(self, _muzzle() + Vector3.UP * 0.8, "INTERRUPTED", Color(0.6, 0.9, 1.0))
 
@@ -527,7 +531,46 @@ func _wander(delta: float, home: float) -> void:
 
 
 func _fall(delta: float) -> void:
+	if _hover > 0.0:
+		_float_wait -= 1
+		if _float_wait <= 0:
+			_float_wait = 6
+			_float_at = _float_height()
+		velocity.y = clampf((_float_at - global_position.y) * 4.0, -5.0, 4.0) if _float_at < INF else maxf(velocity.y - 19.6 * delta, -8.0)
+		return
 	velocity.y = -1.0 if is_on_floor() else velocity.y - 19.6 * delta
+
+
+## A flyer keeps its distance to the ground, and comes down for doors and low ceilings. INF where there is no ground.
+func _float_height() -> float:
+	var space := get_world_3d().direct_space_state
+	var wide := float(_def.radius) * _size
+	var tall := maxf(float(_def.height) * _size, wide * 2.0)
+	var middle := global_position + Vector3.UP * (_hover + tall * 0.5)
+	var ahead := Vector3(velocity.x, 0.0, velocity.z).limit_length(1.0) * (wide + 0.8)
+	# One that bites comes down to its prey.
+	var near := str(_def.style) == "melee" and is_instance_valid(_target) and global_position.distance_to(_target.global_position) < attack_range * 1.6 + _hover
+	var high := _hover * (0.35 if near else 1.0)
+	var free := -INF
+	var under := INF
+	for spot: Vector3 in [Vector3.ZERO, ahead]:
+		# Looks from low down, where a door is open, if something stands in the way up there.
+		var from := middle + spot
+		if spot != Vector3.ZERO and not CombatRays.clear_line(space, middle, from):
+			from.y = global_position.y + maxf(0.6, tall * 0.5)
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (_hover + 12.0), 1))
+		if down.is_empty():
+			continue
+		var ground: float = down.position.y
+		var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(down.position + Vector3.UP * 0.05, down.position + Vector3.UP * (_hover + tall + 0.3), 1))
+		var room: float = INF if up.is_empty() else up.position.y - ground
+		if room < high + tall + 0.25:
+			under = minf(under, ground - _hover + maxf(0.15, room - tall - 0.25))
+		else:
+			free = maxf(free, ground - _hover + high)
+	if under < INF:
+		return under
+	return free if free > -INF else INF
 
 
 func _face(direction: Vector3) -> void:
@@ -691,6 +734,8 @@ func show_windup(sec: float = 0.4) -> void:
 	if str(_def.style) != "melee":
 		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius), _def.color, 0.16)
 		return
+	# People have a swing of their own and only lean into it. Machines throw the whole body.
+	Lunge.play(_visual, sec, float(_def.radius) * _size, 0.6 if _has_any(["Sword_Slash", "Punch"]) else 1.0)
 	# The swing is stretched so that it lands with the blow, and a glint warns when it is about to.
 	if _anim != null and _anim.is_playing():
 		_anim.speed_scale = clampf(_anim.current_animation_length * 0.5 / maxf(sec, 0.1), 0.4, 1.6)
@@ -783,6 +828,7 @@ func show_death() -> void:
 	var at := _muzzle()
 	Fx.burst(self, at, _def.color, 1.2 + float(_def.radius) * _size)
 	Fx.sound("explosionCrunch_003", at, 0.0)
+	Lunge.stop(_visual)
 	_play(["Death", "TurnOff", "Idle_Hit_Backwards"], false, true)
 	if _anim == null or not _has_any(["Death", "TurnOff"]):
 		_visual.create_tween().tween_property(_visual, "scale", Vector3.ONE * 0.01, 0.35)

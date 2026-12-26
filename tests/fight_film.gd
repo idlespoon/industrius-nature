@@ -24,7 +24,7 @@ func _checks() -> void:
 	if wanted.is_empty() or wanted.has("guard"):
 		await _guards()
 	if wanted.is_empty() or wanted.has("enemies"):
-		for kind: String in ["raptor", "yard_breaker", "scrap_hound", "debt_collector"]:
+		for kind: String in ["raptor", "yard_breaker", "scrap_hound", "debt_collector", "watcher"]:
 			await _enemy(kind)
 	for one in _pictures:
 		(one.image as Image).save_jpg("%s/%s_%03d.jpg" % [_out, one.shot, one.at], 0.9)
@@ -76,7 +76,7 @@ func _film(shot: String, seconds: float, foe: Node3D) -> void:
 		_last_health = now
 		if hit:
 			_back.color = Color(0.85, 0.1, 0.1)
-			if not shot.begins_with("enemy"):
+			if not (shot.begins_with("enemy") or shot.begins_with("hurt") or shot.begins_with("guard")):
 				_kit.fx_contact([foe.get_path()], shot.ends_with("heavy")) # the server does not send it to itself
 		elif i % 2 == 1 and not _was_hit:
 			_back.color = Color(0.1, 0.1, 0.12)
@@ -146,4 +146,5 @@ func _enemy(kind: String) -> void:
 		await _ticks(1)
 		if foe.get("_windup") != null and float(foe._windup) >= 0.0:
 			break
+	foe.show_windup(maxf(float(foe._windup), 0.1)) # the server does not send it to itself
 	await _film("enemy_" + kind, 1.3, foe)

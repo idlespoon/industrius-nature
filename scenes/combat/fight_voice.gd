@@ -23,9 +23,9 @@ func clip(action: String) -> void:
 	var name := action.get_slice("@", 0)
 	if name.begins_with("Hit_"):
 		_say("hurt", 1.0)
-	elif Tempo.is_heavy(name):
+	elif Tempo.is_heavy(action):
 		_say("strike", 1.0)
-	elif Tempo.is_light(name) and randf() < LIGHT_SHARE:
+	elif Tempo.is_light(action) and randf() < LIGHT_SHARE:
 		_say("swing", 5.0)
 
 

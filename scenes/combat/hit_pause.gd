@@ -4,6 +4,7 @@ extends RefCounted
 
 const LIGHT_SEC := 0.05
 const HEAVY_SEC := 0.11
+const REACH_SEC := 0.035 # the weapon on the screen is this much behind the blow, because movements blend into each other
 
 
 static func hold(who: Node, seconds: float) -> void:
@@ -14,13 +15,12 @@ static func hold(who: Node, seconds: float) -> void:
 		body = who.find_child("AnimationPlayer", true, false)
 	if body == null:
 		return
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	if until <= int(body.get_meta("held_until", 0)):
-		return
-	body.set_meta("held_until", until)
+	# Only the last of several holds lets go.
+	var turn := int(body.get_meta("hold", 0)) + 1
+	body.set_meta("hold", turn)
 	body.process_mode = Node.PROCESS_MODE_DISABLED
 	who.get_tree().create_timer(seconds).timeout.connect(func() -> void:
-		if is_instance_valid(body) and Time.get_ticks_msec() >= int(body.get_meta("held_until", 0)) - 4:
+		if is_instance_valid(body) and int(body.get_meta("hold", 0)) == turn:
 			body.process_mode = Node.PROCESS_MODE_INHERIT)
 
 
@@ -59,17 +59,26 @@ static func jolt(enemy: Node3D, from: Vector3, heavy: bool) -> void:
 	model.set_meta("jolt", tween)
 
 
+static var _shine: Shader
+
+
+## Bright at the edges, so that the shape of the body stays to be seen.
+static func _shine_shader() -> Shader:
+	if _shine == null:
+		_shine = Shader.new()
+		_shine.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled; uniform float power; void fragment() { float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2); ALBEDO = vec3(1.0, 0.86, 0.66) * (0.05 + 0.75 * edge) * power; }"
+	return _shine
+
+
 static func _light_up(model: Node3D) -> void:
-	var shine := StandardMaterial3D.new()
-	shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shine.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shine.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	shine.albedo_color = Color(1.0, 0.92, 0.8, 0.32)
+	var shine := ShaderMaterial.new()
+	shine.shader = _shine_shader()
+	shine.set_shader_parameter("power", 1.0)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.material_overlay == null:
 			mesh.material_overlay = shine
 	var tween := model.create_tween()
-	tween.tween_property(shine, "albedo_color:a", 0.0, 0.14)
+	tween.tween_method(func(power: float) -> void: shine.set_shader_parameter("power", power), 1.0, 0.0, 0.16)
 	tween.tween_callback(func() -> void:
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			if mesh.material_overlay == shine:

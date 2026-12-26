@@ -21,8 +21,8 @@ const CLIPS := {
 ## too soon for one of them uses the clips above, and so does a computer that does not have the files.
 const RECORDED := {
 	"1H": [[], [], [], ["Attack1H02_R", 0.42]],
-	"2H": [["Attack2H04", 0.48], ["Attack2H01", 0.57], ["Attack2H04", 0.48], ["Attack2H02", 0.73]],
-	"Polearm": [["AttackPolearm04", 0.35], ["AttackPolearm01", 0.40], ["AttackPolearm02", 0.45], ["AttackPolearm03", 0.52]],
+	"2H": [["Attack2H01", 0.57], ["Attack2H02", 0.76], ["Attack2H04", 0.48], ["Attack2H02", 0.83]],
+	"Polearm": [["AttackPolearm04", 0.35], ["AttackPolearm01", 0.40], ["AttackPolearm02", 0.45], ["AttackPolearm03", 0.62]],
 }
 const GUARDS := {"1H": "Parry1H01_R", "2H": "Parry2H01", "Polearm": "ParryPolearm01"}
 const GUARD_LOOP := 1.2 # the guard pose starts again after this long
@@ -107,7 +107,11 @@ static func strike_time(action: String) -> float:
 	return 0.2 / speed
 
 
-static func is_heavy(name: String) -> bool:
+## One movement may be a quick light attack and a slow heavy one.
+static func is_heavy(action: String) -> bool:
+	var name := action.get_slice("@", 0)
+	if name == "Attack2H02" and action.get_slice("@", 1).to_float() > 1.8:
+		return false
 	for table: Dictionary in [CLIPS, RECORDED]:
 		for kind: String in table:
 			if not table[kind][3].is_empty() and table[kind][3][0] == name:
@@ -115,7 +119,8 @@ static func is_heavy(name: String) -> bool:
 	return false
 
 
-static func is_light(name: String) -> bool:
+static func is_light(action: String) -> bool:
+	var name := action.get_slice("@", 0)
 	for table: Dictionary in [CLIPS, RECORDED]:
 		for kind: String in table:
 			for one: Array in table[kind].slice(0, 3):

@@ -2199,6 +2199,9 @@ func fx_swing(def_id: String) -> void:
 func fx_contact(struck: Array, heavy: bool) -> void:
 	if multiplayer.get_remote_sender_id() != 0 and not heavy and own_swing.knows_contact():
 		return
+	await get_tree().create_timer(HitPause.REACH_SEC).timeout
+	if not is_inside_tree():
+		return
 	var seconds := HitPause.HEAVY_SEC if heavy else HitPause.LIGHT_SEC
 	HitPause.hold(player, seconds)
 	for path: NodePath in struck:
