@@ -170,8 +170,11 @@ func _make(id: int, kind: String, rank: String, enemy_level: int, at: Vector3) -
 
 ## A boss calls for help twice during its fight.
 func reinforce(boss: Node3D) -> void:
-	for i in 3:
-		_add("stinger" if str(boss.kind_id).begins_with("mech") or boss._def.model.begins_with(Bestiary.KIT) else "skitter", boss.global_position - global_position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 3.0) * 4.0)
+	# Two for someone alone, one more for each friend in the fight.
+	var near := get_tree().get_nodes_in_group("player").filter(func(one: Node3D) -> bool: return one.global_position.distance_to(boss.global_position) < 45.0).size()
+	var count := clampi(near + 1, 2, 5)
+	for i in count:
+		_add("stinger" if str(boss.kind_id).begins_with("mech") or boss._def.model.begins_with(Bestiary.KIT) else "skitter", boss.global_position - global_position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / count) * 4.0)
 
 
 func member_died(enemy: Node) -> void:
