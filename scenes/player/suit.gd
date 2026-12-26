@@ -7,6 +7,8 @@ extends RefCounted
 const SHADER := preload("res://scenes/player/suit.gdshader")
 const NEAR := 0.004
 const ROUNDS := 36
+## The cloth ends this far above the joint of the neck. Lower down the line would run out over the shoulders of the men.
+const NECK_LINE := 0.03
 ## Work clothes: cloth, trim.
 const COLORS := [
 	[Color(0.2, 0.225, 0.26), Color(0.62, 0.36, 0.12)],
@@ -33,12 +35,14 @@ static func dress(inst: MeshInstance3D, data: Dictionary, model_id: String, slot
 	material.set_shader_parameter("tall", Vector4(b.pelvis.y, b.calf_l.y, b.spine_03.y, b.neck_01.y))
 	material.set_shader_parameter("wide", Vector4(absf(b.upperarm_l.x), absf(b.lowerarm_l.x), absf(b.hand_l.x), absf(b.thigh_l.x)))
 	material.set_shader_parameter("deep", Vector2(b.lowerarm_l.z, b.calf_l.z))
+	if slot == "chest":
+		material.set_shader_parameter("neck", Vector2(b.neck_01.y + NECK_LINE, b.neck_01.z))
 	if _made.has(key):
 		_put(inst, _made[key], material)
 		return
 	if not _waiting.has(key):
 		_waiting[key] = []
-		WorkerThreadPool.add_task(func() -> void: _ready_for.call_deferred(key, _cut(data, slots, cuff)))
+		WorkerThreadPool.add_task(func() -> void: _ready_for.call_deferred(key, _cut(data, slots, cuff, slot == "chest")))
 	_waiting[key].append([weakref(inst), material])
 
 
@@ -59,8 +63,14 @@ static func _ready_for(key: String, mesh: ArrayMesh) -> void:
 	_waiting.erase(key)
 
 
+## Around the neck, skin and cloth overlap. The shader ends the cloth there along a clean line, hidden by the collar.
+static func at_neck(v: Vector3, neck: Vector3) -> bool:
+	var over := v.y - neck.y + (v.z - neck.z) * 0.5
+	return absf(v.x) < 0.13 and absf(v.z - neck.z) < 0.16 and absf(over - NECK_LINE) < 0.05
+
+
 ## slots says for each bone of the skin: 0 bare (head, hands), 1 cloth, 2 cloth of this slot, 3 a glove of this slot.
-static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float) -> ArrayMesh:
+static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float, chest: bool) -> ArrayMesh:
 	var verts: PackedVector3Array = data.verts
 	var arrays: Array = data.arrays
 	var ids: Variant = arrays[Mesh.ARRAY_BONES]
@@ -148,7 +158,10 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float) -> Array
 	var kept := PackedInt32Array()
 	for t in range(0, index.size(), 3):
 		var high := maxf(verts[index[t]].y, maxf(verts[index[t + 1]].y, verts[index[t + 2]].y))
-		if high < cuff - 0.03 or maxf(ours[group[index[t]]], maxf(ours[group[index[t + 1]]], ours[group[index[t + 2]]])) <= 0.35:
+		if high < cuff - 0.03:
+			continue
+		var rim := chest and (at_neck(verts[index[t]], b.neck_01) or at_neck(verts[index[t + 1]], b.neck_01) or at_neck(verts[index[t + 2]], b.neck_01))
+		if not rim and maxf(ours[group[index[t]]], maxf(ours[group[index[t + 1]]], ours[group[index[t + 2]]])) <= 0.35:
 			continue
 		for e in 3:
 			kept.append(index[t + e])

@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Suits and armor end in a clean line inside the collar, and stray stitches on shoulders and sides are gone.

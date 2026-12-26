@@ -85,7 +85,7 @@ static func _leave_head(body: MeshInstance3D, data: Dictionary, model_id: String
 			for k in range(i * per, i * per + per):
 				if bare[ids[k]]:
 					share += weights[k]
-			seen[i] = 1 if share > 0.02 else 0
+			seen[i] = 1 if share > 0.02 or Suit.at_neck(data.verts[i], data.bones.neck_01) else 0
 		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var kept := PackedInt32Array()
 		for t in range(0, index.size(), 3):
@@ -126,6 +126,9 @@ static func _add_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: Str
 	material.set_shader_parameter("glow_power", 2.2 if not s.is_empty() else 0.0)
 	material.set_shader_parameter("part", ["chest", "arms", "legs"].find(slot))
 	material.set_shader_parameter("lit_from", _body_data(skeleton, body, model_id).bones["spine_02"].y + 0.03)
+	if slot == "chest":
+		var neck: Vector3 = _body_data(skeleton, body, model_id).bones.neck_01
+		material.set_shader_parameter("neck", Vector2(neck.y + Suit.NECK_LINE, neck.z))
 	inst.material_override = material
 	if s.is_empty():
 		var data := _body_data(skeleton, body, model_id)
@@ -216,7 +219,8 @@ static func _build_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: S
 	for t in range(0, index.size(), 3):
 		if maxf(verts[index[t]].y, maxf(verts[index[t + 1]].y, verts[index[t + 2]].y)) < below:
 			continue
-		if inside[index[t]] + inside[index[t + 1]] + inside[index[t + 2]] >= 1:
+		var rim := slot == "chest" and (Suit.at_neck(verts[index[t]], data.bones.neck_01) or Suit.at_neck(verts[index[t + 1]], data.bones.neck_01) or Suit.at_neck(verts[index[t + 2]], data.bones.neck_01))
+		if rim or inside[index[t]] + inside[index[t + 1]] + inside[index[t + 2]] >= 1:
 			kept.append(index[t])
 			kept.append(index[t + 1])
 			kept.append(index[t + 2])

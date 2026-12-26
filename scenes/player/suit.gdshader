@@ -7,6 +7,7 @@ uniform vec3 trim : source_color = vec3(0.6, 0.35, 0.1);
 uniform vec4 tall = vec4(0.95, 0.54, 1.3, 1.5); // pelvis, knee, chest, neck
 uniform vec4 wide = vec4(0.18, 0.45, 0.7, 0.09); // shoulder, elbow, hand, middle of the thigh
 uniform vec2 deep = vec2(-0.05, -0.03); // how far back elbow and knee lie
+uniform vec2 neck = vec2(1000.0, 0.0); // height and depth at the neck: above a slanted line there the cloth ends
 
 float hash(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -26,7 +27,7 @@ float box(vec2 p, vec2 half_size, float round) {
 }
 
 float inside(float d) {
-	float aa = max(fwidth(d), 0.0003);
+	float aa = clamp(fwidth(d), 0.0003, 0.02); // a pattern that ends at once would draw a line there
 	return 1.0 - smoothstep(-aa, aa, d);
 }
 
@@ -35,6 +36,9 @@ float seam(float d, float w) {
 }
 
 void fragment() {
+	if (UV.y + (UV2.x - neck.y) * 0.5 > neck.x && abs(UV.x) < 0.13) {
+		discard;
+	}
 	vec3 at = vec3(UV, UV2.x);
 	float x = abs(at.x);
 	float side = sign(at.x);
