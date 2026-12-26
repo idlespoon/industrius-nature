@@ -199,9 +199,10 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 	var teal := Color(0.4, 1.0, 0.85)
 	Metal._part(root, Vector3(0, -DEPTH * 0.5 - 0.01, 0), Vector3(half.x * 2.0, DEPTH - 0.02, half.y * 2.0), Color(0.5, 0.49, 0.46), 0.0)
 	var cell := (half.x * 2.0 - 0.8) / 3.0
+	var deep := (half.y * 2.0 - 0.8) / 4.0
 	for x in 3:
-		for z in 3:
-			Metal._kit(root, "Platform_Simple" if (x + z) % 2 == 0 else "Platform_Squares", Vector3((x - 1) * cell, 0.06, (z - 1) * cell), Vector3.ZERO, Vector3(cell / 4.0, 0.3, cell / 4.0))
+		for z in 4:
+			Metal._kit(root, "Platform_Simple" if (x + z) % 2 == 0 else "Platform_Squares", Vector3((x - 1) * cell, 0.06, (z - 1.5) * deep), Vector3.ZERO, Vector3(cell / 4.0, 0.3, deep / 4.0))
 	# The mast: a round foot to sit on, a tall pole and a banner on both sides.
 	var foot := Vector3(0, 0.05, -2.6)
 	Metal._tube(root, foot, foot + Vector3(0, 0.45, 0), 1.25, Color(0.55, 0.53, 0.5), 0.0)

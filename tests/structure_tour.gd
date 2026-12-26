@@ -430,6 +430,14 @@ func _press(text: String, in_row := "") -> bool:
 	return false
 
 
+## Waits for the panel to say something, and tells what it says instead.
+func _shows(text: String) -> bool:
+	var good := await until(func() -> bool: return _words().contains(text), 6.0)
+	if not good:
+		print("at panel saying ", _words().replace("\n", " / ").left(400))
+	return good
+
+
 func _words() -> String:
 	return "\n".join(view.land.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
 
@@ -519,12 +527,12 @@ func part_town() -> void:
 	await _press("Settlement")
 	for box: SpinBox in view.land.find_children("*", "SpinBox", true, false):
 		box.value = 2000
-	note(await _press("Put in") and _words().contains("Chest: 2000 credits"), "2000 credits in the chest")
+	note(await _press("Put in") and await _shows("Chest: 2000 credits"), "2000 credits in the chest")
 	await shot("panel_town")
 	await _press("People at work")
 	for i in 4:
 		await _press("Hire")
-	note(_words().contains("Paid for 24 more hours"), "people work here")
+	note(await _shows("Paid for 24 more hours"), "people work here")
 	await shot("panel_town_staff")
 	view.land.close()
 	note(land().structures[mine_of("settlement")].town.staff.size() == 4, "all four of them")
@@ -534,7 +542,7 @@ func part_town() -> void:
 	await _press("Put up for sale")
 	note(await _press("Sell"), "something is on the stall")
 	await _press("For sale")
-	note(_words().contains("credits each, from"), "and can be seen there")
+	note(await _shows("credits each, from"), "and can be seen there")
 	await shot("panel_stall")
 	view.land.close()
 	await _at_town("Bank", "")
@@ -558,11 +566,11 @@ func part_town_back() -> void:
 	var index := mine_of("settlement")
 	note(index >= 0 and land().structures[index].name == "Amber Rest" and land().structures[index].town.staff.size() == 4, "Amber Rest is back with everybody who works there")
 	await _at_town("Door", "town")
-	note(_words().contains("Chest: 1620 credits"), "the chest is as it was")
+	note(await _shows("Chest: 1620 credits"), "the chest is as it was")
 	await order("test_towns")
 	view.land.close()
 	await _at_town("Door", "town")
-	note(_words().contains("Chest: 1240 credits"), "a day later everybody is paid")
+	note(await _shows("Chest: 1240 credits"), "a day later everybody is paid")
 	view.land.close()
 
 
@@ -580,7 +588,7 @@ func _at_town(part: String, what: String) -> void:
 
 ## Without a window the world makes no panels, so the tour adds the real ones itself.
 func with_view() -> void:
-	if view == null:
+	if view == null or view.get("land") == null:
 		view = load("res://scenes/space/space_view.gd").new()
 		view.name = "SpaceView"
 		current_scene._view = view

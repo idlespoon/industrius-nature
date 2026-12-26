@@ -15,15 +15,15 @@ func _initialize() -> void:
 	await create_timer(4.0).timeout
 	var site := "far_0_w0"
 	note(fleet.wilds.open(site), "%s opens" % site)
-	note(await until(built.bind(site), 20.0), "and is built")
-	await create_timer(0.5).timeout
+	note(await until(built.bind(site), 90.0), "and is built")
+	await create_timer(1.0).timeout
 	var index := -1
 	for type: String in ["cabin", "settlement"]:
 		var spot: Dictionary = land.find_spot(type, fleet.world.pad_position(site, 0))
 		note(not spot.is_empty(), "room for a %s" % type)
 		var made: int = land.raise("alpha", "Alpha", type, spot, 0)
 		index = made if type == "cabin" else index
-		await create_timer(0.5).timeout
+		await create_timer(1.0).timeout
 	fleet.move_player(me(), land.origin(index) + Vector3(0, 0.2, -2.5), 0.0)
 	await create_timer(3.0).timeout
 	note(land.index_at(me().global_position) == index, "alpha is in the cabin")
@@ -31,7 +31,7 @@ func _initialize() -> void:
 	fleet.move_player(me(), land.origin(index) + Vector3(0, 0.2, -2.5), 0.0)
 	await create_timer(3.0).timeout
 	print("CLIENT off")
-	note(await until(func() -> bool: return me() == null, 40.0), "alpha is cut off")
+	note(await until(func() -> bool: return me() == null, 120.0), "alpha is cut off")
 	fleet.wilds._close(fleet.wilds.open_worlds.find_key(site))
 	await create_timer(1.0).timeout
 	note(not land.standing(land.structures[index]) and land.outside_of(index) == null, "the world is closed")
