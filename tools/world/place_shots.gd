@@ -45,6 +45,8 @@ func _initialize() -> void:
 	sky.set_shader_parameter("nebula", Galaxy.SYSTEMS[str(spec.system)].nebula)
 	sky.set_shader_parameter("star_color", Galaxy.SYSTEMS[str(spec.system)].star_color)
 	root.add_child(env)
+	var haze := env.environment.fog_density
+	process_frame.connect(func() -> void: env.environment.fog_density = haze) # as the space view does; weather adds to it
 	var sun := DirectionalLight3D.new()
 	root.add_child(sun)
 	sun.look_at_from_position(Vector3.ZERO, -view.STAR_DIR)
@@ -75,7 +77,7 @@ func _initialize() -> void:
 		var way := item.get_slice(":", 1).split(">")
 		camera.position = _point(way[0])
 		camera.look_at(_point(way[1]))
-		for _i in 10:
+		for _i in maxi(10, int(OS.get_environment("SHOT_FRAMES"))):
 			await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [args[1], args[0], label], 0.9)

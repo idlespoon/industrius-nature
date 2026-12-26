@@ -11,6 +11,7 @@ const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
+const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
 const Guns = preload("res://net/vehicle_guns.gd")
@@ -18,7 +19,8 @@ const Movement = preload("res://net/movement.gd")
 const HOST := "Vehicles"
 const SEND_EVERY := 2
 const PAD_SCAN_SEC := 1.0
-const MAX_VEHICLES := 48
+const OPEN_ROAD := 26.0
+const MAX_VEHICLES := 72
 ## Longest drop, in metres, from which people may step out of a flyer.
 const SAFE_DROP := 4.0
 
@@ -104,8 +106,14 @@ func _enter(scene: Node) -> void:
 	_host.name = HOST
 	scene.add_child(_host)
 	_add_terminals()
+	if scene.has_method("ground_height"):
+		var courses := Courses.new()
+		courses.name = "Courses"
+		_host.add_child(courses)
+		courses.build(scene)
 	if _serving():
-		_scan = 0.0
+		# Walls can only be felt after the world has been through a few steps.
+		_scan = 0.1
 	elif multiplayer.multiplayer_peer != null:
 		request_vehicles.rpc_id(1)
 
@@ -131,6 +139,9 @@ func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
 	if _pads.has(key) or not Catalog.has_kind(kind):
 		return
 	_pads[key] = true
+	if not str(Catalog.def(kind).domain) == Catalog.WATER:
+		at = open_spot(kind, at, yaw)
+		yaw = open_yaw(at, yaw)
 	var spot := at
 	var turn := yaw
 	var hull := -1.0
@@ -147,13 +158,66 @@ func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
 			vehicle.hull = minf(hull, float(vehicle.def.hull))
 
 
+## The nearest place around a parking spot where the vehicle fits, in case something was built there.
+func open_spot(kind: String, at: Vector3, yaw: float) -> Vector3:
+	var space := _scene.get_viewport().world_3d.direct_space_state
+	var body := Catalog.def(kind).body as Vector3
+	var box := BoxShape3D.new()
+	box.size = Vector3(body.x + 1.0, body.y, body.z + 1.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.collision_mask = 1
+	for ring in 5:
+		for i in (1 if ring == 0 else 8):
+			var spot := at + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0) * ring * 4.0
+			if ring > 0:
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 5.0, spot + Vector3.DOWN * 6.0, 1))
+				if hit.is_empty() or absf(hit.position.y - at.y) > 1.6:
+					continue
+				spot.y = hit.position.y + 0.1
+			query.transform = Transform3D(Basis(Vector3.UP, yaw), spot + Vector3.UP * (body.y * 0.5 + 0.8))
+			if space.intersect_shape(query, 1).is_empty():
+				return spot
+	return at
+
+
+## Turns a parked vehicle so that it can simply drive off: the wanted way if that is free, or the way with
+## the most room. Towns grow around the parking places.
+func open_yaw(at: Vector3, wanted: float) -> float:
+	var space := _scene.get_viewport().world_3d.direct_space_state
+	var best := wanted
+	var most := -1.0
+	for i in 8:
+		var turn := wanted + TAU * i / 8.0
+		var ahead := Basis(Vector3.UP, turn) * Vector3.FORWARD
+		var side := ahead.cross(Vector3.UP) * 1.6
+		var room := OPEN_ROAD
+		for off: Vector3 in [Vector3.ZERO, side, -side, Vector3.DOWN * 0.75, Vector3.DOWN * 1.05]:
+			# From beyond the vehicle itself, a little above low bumps.
+			var from := at + ahead * 4.5 + off + Vector3.UP * 1.3
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * OPEN_ROAD, 1))
+			var inside := PhysicsPointQueryParameters3D.new()
+			inside.position = from
+			inside.collision_mask = 1
+			if not space.intersect_point(inside, 1).is_empty():
+				room = 0.0
+			elif not hit.is_empty() and (hit.normal as Vector3).y < 0.7:
+				room = minf(room, from.distance_to(hit.position))
+		if room >= OPEN_ROAD:
+			return turn
+		if room > most + 1.0:
+			most = room
+			best = turn
+	return best
+
+
 func _blob_position(blob: Dictionary) -> Vector3:
 	return Vector3(float(blob.get("x", 0.0)), float(blob.get("y", 0.0)), float(blob.get("z", 0.0)))
 
 
 ## Server only. Adds a vehicle and shows it to everyone.
 func spawn_vehicle(kind: String, at: Vector3, yaw: float = 0.0, pad_key: String = "") -> Node3D:
-	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or _host.get_child_count() >= MAX_VEHICLES:
+	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or all().size() >= MAX_VEHICLES:
 		return null
 	var vehicle := _make(kind, _next)
 	_next += 1
@@ -300,6 +364,11 @@ func server_sync(vehicle: Node3D, left: Dictionary = {}, moved: bool = false) ->
 
 
 func _send_states() -> void:
+	# A request can still arrive from a player who has just left.
+	var here := multiplayer.get_peers()
+	for peer: int in _listeners.keys():
+		if not here.has(peer):
+			_listeners.erase(peer)
 	if _listeners.is_empty():
 		return
 	for vehicle in all():
@@ -613,9 +682,12 @@ func server_call_vehicle(key: String, kind: String, peer_id: int) -> Dictionary:
 		var mine: Array = owned.get_or_add(who, [])
 		mine.append(kind)
 		text = "%s is yours. It is ready in the bay." % def.label
-	var why := swap_pad_vehicle(mark, kind, bay, float(from.bay_yaw))
+	var turn := float(from.bay_yaw)
+	if str(def.domain) != Catalog.WATER:
+		turn = open_yaw(bay, turn)
+	var why := swap_pad_vehicle(mark, kind, bay, turn)
 	if not why.is_empty() and _drop_oldest_call():
-		why = swap_pad_vehicle(mark, kind, bay, float(from.bay_yaw))
+		why = swap_pad_vehicle(mark, kind, bay, turn)
 	if Persist:
 		Persist.mark_peer_dirty(peer_id)
 		Persist.mark_world_dirty()

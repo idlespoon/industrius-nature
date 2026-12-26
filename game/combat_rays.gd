@@ -34,6 +34,14 @@ static func clear_line(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vect
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK)).is_empty()
 
 
+## The same towards a player, whose own vehicle does not count as cover.
+static func clear_line_to(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, target: Node3D) -> bool:
+	var ride: Variant = target.get("riding")
+	if space == null or not ride is CollisionObject3D:
+		return clear_line(space, from, to)
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK, [ride.get_rid()])).is_empty()
+
+
 ## Nearest living enemy on the shot line that is not behind world geometry, or null.
 static func shot_target(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, range_m: float, enemies: Array[Node]) -> Node3D:
 	if space == null:

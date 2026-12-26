@@ -122,7 +122,7 @@ func fire(data: Dictionary) -> String:
 				best_d = d
 				best = "rock:%d" % i
 	var end := from + ahead * best_d
-	var amount: float = LASER_DAMAGE * float(fleet.hull_spec(data).damage) * (1.0 + 0.25 * fleet.upgrade(data, "lasers"))
+	var amount: float = LASER_DAMAGE * float(fleet.hull_spec(data).damage) * (1.0 + 0.25 * fleet.upgrade(data, "lasers") + fleet.Crew.adds(data, "damage"))
 	if best.begins_with("raider:"):
 		var id := int(best.get_slice(":", 1))
 		end = raiders[id].pos

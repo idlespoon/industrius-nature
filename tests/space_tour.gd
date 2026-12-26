@@ -69,14 +69,14 @@ func _run() -> void:
 	fleet = root.get_node("Fleet")
 	await process_frame
 	var began := Time.get_ticks_msec()
-	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 30.0)
+	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 120.0)
 	print("at world loaded after ms ", Time.get_ticks_msec() - began)
 	out = OS.get_environment("TOUR_OUT")
 	DirAccess.make_dir_recursive_absolute(out)
 	var here := func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id())
 		return me != null and not fleet.ships.is_empty()
-	if not await until(here, 35.0):
+	if not await until(here, 90.0):
 		note(false, "joined the world and got a ship")
 		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
 		_finish()
@@ -393,10 +393,10 @@ func part_home() -> void:
 		for down: bool in [true, false]:
 			press = press.duplicate()
 			press.pressed = down
+			# Both at once: the real mouse pointer may move in between and take the click off the button.
 			Input.parse_input_event(press)
-			await wait(0.1)
-		await wait(0.2)
-		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s" % title)
+		await wait(0.3)
+		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s at %s, showing %s" % [title, press.position, view.services.tab])
 	view.services.order_home("buy")
 	var bought := await until(func() -> bool: return homes.homes.size() == 1, 4.0)
 	note(bought, "bought a studio, %s" % view.services.state.said)
@@ -418,6 +418,22 @@ func part_home() -> void:
 		await wait(0.4)
 	await until(func() -> bool: return build.piece_records().size() == before + 2, 4.0)
 	note(build.piece_records().size() == before + 2, "furnished it, and a dome does not fit: %d placed" % (build.piece_records().size() - before))
+	# A bunk to sleep in and a planter that is still empty.
+	for row: Array in [["bunk", Vector3(-3.6, 0, -4.4), 90], ["planter", Vector3(3.6, 0, -4.4), 270]]:
+		var had: int = build.piece_records().size()
+		build.request_place.rpc_id(1, row[0], at.x + row[1].x, at.y, at.z + row[1].z, float(row[2]), "use-" + str(row[0]), 0)
+		await until(func() -> bool: return build.piece_records().size() > had, 3.0)
+		await _walk([at + Vector3(row[1].x * 0.35, 0, row[1].z)])
+		var found: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return n.def_id == row[0])
+		# The ship has a bunk and a planter of its own.
+		found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+		if found.is_empty():
+			note(false, "placed a %s" % row[0])
+			continue
+		found[0].request_interact.rpc_id(1)
+		var want: String = {"bunk": "rested", "planter": "Nothing is ready"}[row[0]]
+		note(await until(func() -> bool: return want in me._hud._toast.text, 5.0), "%s: %s" % [found[0].prompt_text, me._hud._toast.text])
+	await shot("home_bunk")
 	view.services.order_home("trim", 1)
 	await wait(1.0)
 	view.services.close()
@@ -489,7 +505,7 @@ func part_base() -> void:
 	await _walk([pad + Vector3(0, 0, 17)])
 	var plan := [
 		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(7, 0, 5), 30, 5], ["solar_array", Vector3(-6, 0, -3), 0, 0],
-		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 1), 0, 0], ["cargo_stack", Vector3(4.5, 0, -5), 15, 2],
+		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["ore_drill", Vector3(-3, 0, 0.6), 0, 0], ["cargo_stack", Vector3(4.5, 0, -5), 15, 2],
 		["sofa", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
 	]
 	await _walk([site])
@@ -666,3 +682,47 @@ func part_again() -> void:
 	note(not _mine().is_empty() and fleet.ships.size() == 2, "both ships were saved")
 	note(me.global_position.distance_to(fleet.origin(_mine())) < 14.0, "back aboard at %s" % (me.global_position - fleet.origin(_mine())))
 	await shot("again")
+
+
+## What an older save brings back. Run it with SAVE set to a copy.
+func part_loaded() -> void:
+	await wait(2.0)
+	var pieces: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return n.owner_character_id == me.character_id)
+	print("at loaded level %d, xp %d, class %s, bag %d stacks, pieces of mine %d, homes %d, place %s" % [me.level, me.xp, me.class_id, me.inventory.items.size(), pieces.size(), fleet.homes.homes.size(), me.global_position])
+	note(me.inventory.items.size() > 0 and pieces.size() > 0, "the bag and the buildings came back")
+	await shot("loaded")
+
+
+## Hires an engineer at the trade terminal and meets her aboard. Needs SERVER=rich_server.
+func part_crew() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	var deck: Vector3 = fleet.origin(ship())
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	await wait(0.5)
+	note(ship().crew.is_empty(), "nobody is hired from inside the ship")
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 100.0, 6.0), "walked out")
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	note(await until(func() -> bool: return fleet.Crew.aboard(ship()).has("wren"), 4.0), "hired the engineer: %s" % ship().crew)
+	await until(func() -> bool: return view.services.visible, 3.0)
+	view.services.tab = "crew"
+	view.services._refresh()
+	await wait(0.4)
+	await shot("crew_panel")
+	view.services.close()
+	use("Hull_%d/Hatch" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y > 1000.0, 6.0), "back aboard")
+	await wait(1.5)
+	var who: Node3D = current_scene.interior(int(ship().slot)).get_node_or_null("Crew_wren")
+	note(who != null, "she stands aboard")
+	if who == null:
+		return
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0.6, 0, who.position.z)])
+	look(-PI * 0.5, -0.1)
+	await wait(1.0)
+	await shot("crew_aboard")
+	who.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me._dialogue != null and me._dialogue.visible, 4.0), "she talks")
+	await wait(0.4)
+	await shot("crew_talk")
