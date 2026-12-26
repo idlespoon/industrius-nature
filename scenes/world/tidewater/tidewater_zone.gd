@@ -100,10 +100,7 @@ func _corner(x: int, z: int) -> Vector3:
 
 
 func _build_ground() -> void:
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.vertex_color_is_srgb = true
-	paint.roughness = 0.95
+	var paint: Material = _soil() if _draws else null
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.collision_layer = 1
@@ -114,7 +111,6 @@ func _build_ground() -> void:
 		for cx in range(0, _count - 1, CHUNK):
 			var points := PackedVector3Array()
 			var normals := PackedVector3Array()
-			var colors := PackedColorArray()
 			for z in range(cz, mini(cz + CHUNK, _count - 1)):
 				for x in range(cx, mini(cx + CHUNK, _count - 1)):
 					var a := _corner(x, z)
@@ -124,11 +120,8 @@ func _build_ground() -> void:
 					for three: Array in [[a, b, c], [b, d, c]]:
 						points.append_array(PackedVector3Array(three))
 						if shown:
-							var normal := ((three[2] - three[0]) as Vector3).cross(three[1] - three[0]).normalized()
-							var tint := _tint((three[0] + three[1] + three[2]) / 3.0, normal)
-							for _i in 3:
-								normals.append(normal)
-								colors.append(tint)
+							for corner: Vector3 in three:
+								normals.append(_upright(corner))
 			var solid := ConcavePolygonShape3D.new()
 			solid.set_faces(points)
 			var shape_node := CollisionShape3D.new()
@@ -139,7 +132,6 @@ func _build_ground() -> void:
 				arrays.resize(Mesh.ARRAY_MAX)
 				arrays[Mesh.ARRAY_VERTEX] = points
 				arrays[Mesh.ARRAY_NORMAL] = normals
-				arrays[Mesh.ARRAY_COLOR] = colors
 				var mesh := ArrayMesh.new()
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 				mesh.surface_set_material(0, paint)
@@ -148,20 +140,44 @@ func _build_ground() -> void:
 				add_child(drawn)
 
 
-func _tint(at: Vector3, normal: Vector3) -> Color:
-	var grain := _noise.get_noise_2d(at.x * 9.0, at.z * 9.0) * 0.07
-	var out: Color
-	if at.y < 0.4:
-		out = Color(0.52, 0.47, 0.42).lerp(Color(0.10, 0.16, 0.22), clampf(-at.y / 16.0, 0.0, 1.0))
-	elif at.y < 2.3:
-		out = Color(0.86, 0.76, 0.62)
-	elif normal.y < 0.80:
-		out = Color(0.36, 0.31, 0.42)
-	elif at.y > 20.0:
-		out = Color(0.60, 0.56, 0.68)
-	else:
-		out = Color(0.20, 0.47, 0.44).lerp(Color(0.44, 0.34, 0.56), clampf(_noise.get_noise_2d(at.x * 2.0 + 90.0, at.z * 2.0) * 1.6 + 0.35, 0.0, 1.0))
-	return out.lightened(grain) if grain > 0.0 else out.darkened(-grain)
+## Which way the ground faces at one of its points.
+func _upright(at: Vector3) -> Vector3:
+	var x := roundi((at.x + SIZE * 0.5) / CELL)
+	var z := roundi((at.z + SIZE * 0.5) / CELL)
+	var high := func(gx: int, gz: int) -> float: return _heights[clampi(gz, 0, _count - 1) * _count + clampi(gx, 0, _count - 1)]
+	return Vector3(high.call(x - 1, z) - high.call(x + 1, z), CELL * 2.0, high.call(x, z - 1) - high.call(x, z + 1)).normalized()
+
+
+## Green hills on pale sand and dark island rock.
+func _soil() -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = load("res://scenes/space/shaders/ground.gdshader")
+	for bumps in [false, true]:
+		paint.set_shader_parameter("detail_normal" if bumps else "noise_tex", load("res://scenes/space/planet_site.gd")._grain(bumps))
+	load("res://scenes/look/ground.gd").paint(paint, "ocean", {"sea": global_position.y, "patch": Color.WHITE})
+	for row: Array in [["flat_color", Color(0.24, 0.33, 0.11)], ["patch_color", Color(0.42, 0.40, 0.2)], ["steep_color", Color(0.33, 0.3, 0.27)], ["shore_color", Color(0.93, 0.82, 0.6)], ["shore_wide", 4.6]]:
+		paint.set_shader_parameter(row[0], row[1])
+	return paint
+
+
+## Grass on the hills and stones on the beach, clear of the harbor and the pads.
+func _meadow() -> void:
+	var ground: Script = load("res://scenes/look/ground.gd")
+	var data := PackedFloat32Array()
+	data.resize(_count * _count * 3)
+	for z in _count:
+		for x in _count:
+			var i := z * _count + x
+			var at := Vector2(x, z) * CELL - Vector2.ONE * SIZE * 0.5
+			var high := _heights[i]
+			data[i * 3] = high + global_position.y
+			if high > 0.5 and not _on_level(at) and not Places.near_lane(at, 5.0):
+				data[i * 3 + 1] = smoothstep(2.4, 4.4, high)
+				data[i * 3 + 2] = 1.0
+	var image := Image.create_from_data(_count, _count, false, Image.FORMAT_RGBF, data.to_byte_array())
+	var spec := {"grass": 1.0, "tall": 1.0, "stones": 0.4, "tip": Color(0.36, 0.46, 0.13), "dry": Color(0.54, 0.5, 0.22), "flowers": ["Flower_3_Group", "Fern_1"]}
+	var from := Vector2(global_position.x, global_position.z) - Vector2.ONE * SIZE * 0.5
+	add_child(load("res://scenes/look/meadow.gd").make(image, from, CELL, ground.layers(spec, Color(0.15, 0.22, 0.06), Color(0.3, 0.3, 0.13), Color(0.4, 0.37, 0.33), global_position.y, 0.4)))
 
 
 func _build_sea() -> void:
@@ -302,6 +318,8 @@ func _dress() -> void:
 	for islet in ISLETS:
 		spots.append(Vector3(islet[0].x, islet[0].y, islet[1]))
 	var batches := {}
+	var woods := []
+	var trees: Script = load("res://scenes/look/trees.gd")
 	for i in 520:
 		var spot := spots[0] if rng.randf() < 0.6 else spots[rng.randi_range(1, spots.size() - 1)]
 		var at := Vector2(spot.x, spot.y) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * spot.z
@@ -327,12 +345,31 @@ func _dress() -> void:
 			part.shape = post
 			part.position = Vector3(at.x, ground + size * 0.4, at.y)
 			solids.add_child(part)
+		if not stony and _draws and trees.here():
+			woods.append(_tree(trees, pick, size, Transform3D(Basis(Vector3.UP, turn), Vector3(at.x, ground - 0.12, at.y)), slope))
+			continue
 		var list: Array = batches.get_or_add(file, [])
 		list.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(at.x, ground - 0.12, at.y)))
 	if not _draws:
 		return
+	trees.plant(self, woods)
+	_meadow()
 	for file: String in batches:
 		_scatter(file, batches[file])
+
+
+## Palms by the water, broad trees up the hill, bushes and ferns between them.
+func _tree(trees: Script, pick: int, size: float, at: Transform3D, slope: float) -> Array:
+	var label := "Bush_Common" if pick % 2 == 0 else "Fern_%d" % (1 + pick / 9 % 2)
+	var colors := {"leaf": Color(0.12, 0.25, 0.05), "leaf_two": Color(0.27, 0.38, 0.09)}
+	if pick % 9 < 6:
+		if at.origin.y < 9.0 and pick % 9 < 5:
+			label = "Palm_%d" % (1 + pick / 9 % 5)
+		else:
+			label = "TwistedTree_%d" % (1 + pick / 9 % 5)
+		size *= 1.15
+	var mesh: Mesh = trees.mesh(label, colors)
+	return [label, colors, at.scaled_local(Vector3.ONE * size / maxf(0.3, mesh.get_aabb().end.y))]
 
 
 func _on_level(at: Vector2) -> bool:
@@ -342,13 +379,13 @@ func _on_level(at: Vector2) -> bool:
 	return false
 
 
-## The rock models are orange. Here the stone is violet and only the crystals keep their colour, lit from inside.
+## The rock models are orange. Here the stone is dark grey and only the crystals keep their colour, lit from inside.
 func _violet_stone(mesh: Mesh) -> Mesh:
 	var out := mesh.duplicate() as Mesh
 	for i in out.get_surface_count():
 		var paint := (out.surface_get_material(i) as StandardMaterial3D).duplicate() as StandardMaterial3D
 		if paint.albedo_color.r > paint.albedo_color.g:
-			paint.albedo_color = Color(0.42, 0.37, 0.48)
+			paint.albedo_color = Color(0.36, 0.34, 0.32)
 		else:
 			paint.emission_enabled = true
 			paint.emission = paint.albedo_color

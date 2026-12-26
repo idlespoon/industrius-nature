@@ -298,6 +298,29 @@ func _play(site: String) -> void:
 	var ore: String = land.structures[at.mine].ore
 	ok(absi(int(work.call("mine").store.get(ore, 0)) - roundi(2.0 * Works.per_hour("mine", rich, ore))) <= 2, "%s: the mine dug %s in two hours, ground %.2f, %s" % [site, work.call("mine").store, rich, work.call("mine").state])
 	ok(int(work.call("well").store.get("water", 0)) > 5, "%s: the well has %s" % [site, work.call("well").store])
+	# Shared with a company, for taking, bringing and fuel only.
+	stand.call("well")
+	bob.global_position = ann.global_position
+	var company: Node = land._company()
+	if company != null:
+		company.crews["t"] = {"name": "T", "members": {"ann": {"name": "Ann", "rank": 0}, "bob": {"name": "Bob", "rank": 2}}, "goods": {}, "gear": [], "credits": 0, "log": [], "renown": 0, "week": -1, "ventures": {}}
+		ok(land.order(6, at.well, "take", "") == "not yours", "a company alone does not share a machine")
+		land.order(5, at.well, "share", "", 1)
+		ok(land.order(6, at.well, "share", "", 0) == "not yours" and land.order(6, at.well, "pack", "") == "not yours" and not land.works.helps("bob", land.structures[at.mine]), "others cannot change it, and the mine stays private")
+		company.crews.t.members.bob.rank = 3
+		ok(land.order(6, at.well, "take", "") == "not yours", "recruits take nothing")
+		company.crews.t.members.bob.rank = 2
+		var there := int(work.call("well").store.get("water", 0))
+		land.order(6, at.well, "take", "")
+		ok(there > 0 and bob.inventory.count_def("water") - there in [0, 1] and Works.amount(work.call("well").store) <= 1, # the well may add one meanwhile
+			 "%s: a member takes all %d water, once: %d in the bag, %s left" % [site, there, bob.inventory.count_def("water"), work.call("well").store])
+		ok(bool(Works.clean(JSON.parse_string(JSON.stringify(work.call("well"))), 1e12, func(_id: String) -> bool: return true).share), "sharing survives a save")
+		land.order(5, at.well, "share", "", 0)
+		ok(land.order(6, at.well, "take", "") == "not yours", "and it can be taken back")
+		company.crews.erase("t")
+		back.call(2.0)
+	else:
+		ok(false, "there is a company node to test with")
 	# Taking it.
 	stand.call("well")
 	var water := int(work.call("well").store.water)

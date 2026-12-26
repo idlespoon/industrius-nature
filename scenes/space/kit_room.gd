@@ -8,6 +8,9 @@ const HEIGHT := 5.0
 const TURN := {"W": 0.0, "N": -90.0, "E": 180.0, "S": 90.0}
 
 var root: Node3D
+var closed_ends := false ## The deep west and east walls get a plate at both ends, or one sees out past them.
+
+static var _worn := {}
 
 
 func _init(parent: Node3D) -> void:
@@ -16,7 +19,25 @@ func _init(parent: Node3D) -> void:
 
 func kit(piece: String, at: Vector3, yaw := 0.0, tilt := Vector3.ZERO) -> Node3D:
 	var turn := Basis.from_euler(Vector3(deg_to_rad(tilt.x), deg_to_rad(yaw), deg_to_rad(tilt.z)))
-	return Art.place(root, Art.KIT + piece + ".gltf", Transform3D(turn, at))
+	var made := Art.place(root, Art.KIT + piece + ".gltf", Transform3D(turn, at))
+	if piece.begins_with("WallAstra_Straight_Flat") or piece == "WallPipe_Straight":
+		_wear(made)
+	return made
+
+
+## Seams, bolts and dirt on the big white panels.
+static func _wear(piece: Node3D) -> void:
+	for part: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count() if part.mesh != null else 0:
+			if part.mesh.surface_get_material(i) == null or part.mesh.surface_get_material(i).resource_name != "MI_Trim_03":
+				continue
+			var paint := part.get_active_material(i)
+			if not _worn.has(paint):
+				var copy := paint.duplicate() as Material
+				copy.next_pass = ShaderMaterial.new()
+				copy.next_pass.shader = load("res://scenes/space/shaders/wall_wear.gdshader")
+				_worn[paint] = copy
+			part.set_surface_override_material(i, _worn[paint])
 
 
 func prop(piece: String, at: Vector3, yaw := 0.0) -> Node3D:
@@ -40,6 +61,17 @@ func room(from: Vector2, cells: Vector2i, floors: Array, ceiling: String, sides:
 			for piece: String in row[i]:
 				kit(piece, at, TURN[side])
 	var size := Vector2(cells) * CELL
+	if closed_ends:
+		for side: String in ["W", "E"]:
+			for z: float in [0.06, size.y - 0.06]:
+				var beside: Variant = (sides[side] as Array)[0 if z < 1.0 else -1]
+				var deep := 0.95 if beside == null or "Window" in str(beside) else 2.4 # longer, but not in view of a window
+				var plate := MeshInstance3D.new()
+				plate.mesh = BoxMesh.new()
+				plate.mesh.size = Vector3(deep, HEIGHT, 0.08)
+				plate.mesh.material = Art.tint(Color(0.05, 0.06, 0.08), 0.0)
+				plate.position = Vector3(from.x - deep * 0.5 if side == "W" else from.x + size.x + deep * 0.5, HEIGHT * 0.5, from.y + z)
+				root.add_child(plate)
 	var probe := ReflectionProbe.new()
 	probe.position = Vector3(from.x + size.x * 0.5, 2.4, from.y + size.y * 0.5)
 	probe.size = Vector3(size.x + 0.6, 5.6, size.y + 0.6)

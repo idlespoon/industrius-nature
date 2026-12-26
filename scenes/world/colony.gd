@@ -117,7 +117,9 @@ static func dress(world: Node3D) -> void:
 			_lamp(child)
 		elif str(child.name) in ["Workshop", "Store", "Shelter", "Gate"] or str(child.name).begins_with("YardFence"):
 			_repaint(child)
-	_alien_trees(world)
+	if not load("res://scenes/look/trees.gd").here():
+		_alien_trees(world)
+	load("res://scenes/look/valley_look.gd").dress(world)
 	_sky_worlds(world)
 	_townspeople(world)
 	var skyline := Node3D.new()

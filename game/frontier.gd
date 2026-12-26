@@ -27,7 +27,7 @@ const LAST := ["dis", "ra", "thus", "mir", "vex", "lon", "nea", "ros", "tis", "d
 
 ## What a kind of world is made of. Hues run from 0 to 1. ground, sky and glow are [hue, spread, saturation, value].
 const KINDS := {
-	"verdant": {"word": "Verdant world", "ground": [0.27, 0.09, 0.5, 0.34], "sky": [0.56, 0.1, 0.55, 0.72], "plant": [0.3, 0.2, 0.6, 0.45], "glow": [0.12, 0.5, 0.6, 1.0],
+	"verdant": {"word": "Verdant world", "ground": [0.27, 0.045, 0.5, 0.32], "sky": [0.57, 0.035, 0.55, 0.74], "plant": [0.27, 0.11, 0.6, 0.45], "glow": [0.12, 0.5, 0.6, 1.0],
 		"form": "hills", "relief": 19.0, "sea": [0.52, 0.06, 0.6, 0.35, 0.05], "air": 1.0, "fog": 0.0026, "sun": 1.7, "ambient": 0.75, "plants": 150, "species": 4,
 		"props": ["Tree_Blob_1", "Tree_Blob_2", "Tree_Swirl_1", "Tree_Spiral_2", "Bush_1", "Bush_3", "Grass_1", "Grass_2", "Plant_2"], "ore": {"iron_deposit": 7, "copper_deposit": 6, "tree": 16, "lumen_growth": 3},
 		"foes": ["gnasher", "skitter", "drifter_moth"], "sound": "night", "grains": 500, "storm": 0.4, "beasts": 4,

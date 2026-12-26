@@ -165,7 +165,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 
 
 static func _round_text(site: String) -> String:
-	return "Parcels for people who live too far out to walk. %s Drive close to each marker and stay in the vehicle." % ("Boats lie at the pier, and other vehicles stand near the harbour and the landing pads." if site == "tidewater" else "Vehicles are parked near the landing pads.")
+	return "Parcels for people who live too far out to walk. %s Drive close to each marker and stay in the vehicle." % ("Boats lie at the pier, and other vehicles stand near the harbour and the arrival deck." if site == "tidewater" else "Vehicles are parked near the arrival deck.")
 
 
 ## Two places to drive to. On Tidewater both can be reached with the same vehicle.

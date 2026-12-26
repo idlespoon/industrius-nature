@@ -23,7 +23,7 @@ static func start(world: String, model_id: String, hair_id: String) -> void:
 		for id in ["regular_male", "regular_female", model_id]:
 			_add(str(Catalog.MODELS.get(id, "")))
 		for id in ["male_simple_parted", "female_bob", hair_id]:
-			_add(str(Catalog.HAIR.get(id, "")))
+			_add(str(Catalog.hair_path(id)))
 		for file in ResourceLoader.list_directory(Art.KIT):
 			if file.ends_with(".gltf"):
 				_add(Art.KIT + file)

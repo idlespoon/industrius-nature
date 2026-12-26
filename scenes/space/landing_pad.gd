@@ -18,6 +18,8 @@ static func make(label: String, at: Vector3, height := 1.2) -> Node3D:
 
 
 func _ready() -> void:
+	set_meta("half", 8.3 if drop > 0.9 else 11.9)
+	add_to_group("bare_ground") # no grass grows through it, see meadow.gd
 	var body := StaticBody3D.new()
 	body.name = "Solid"
 	body.collision_layer = 1

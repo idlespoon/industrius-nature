@@ -19,7 +19,7 @@ const MORE := {
 	"fungal": ["crude_oil", "silica", "copper_ore"], "husk": ["titanium_ore", "silica", "lunite_ore"],
 	"valley": ["copper_ore", "crude_oil", "silica"], "moon": ["lunite_ore", "titanium_ore", "silica"], "desert": ["silica", "crude_oil", "cobalt_ore"],
 	"ice": ["iron_ore", "crude_oil", "cobalt_ore"], "alien": ["crude_oil", "copper_ore", "silica"], "city": ["titanium_ore", "copper_ore", "crude_oil"],
-	"cloud": ["lunite_ore", "silica", "titanium_ore"], "ocean": ["silica", "crude_oil", "iron_ore"],
+	"cloud": ["lunite_ore", "silica", "titanium_ore"], "ocean": ["silica", "crude_oil", "iron_ore"], "steppe": ["iron_ore", "silica", "crude_oil"],
 }
 ## In the narrow home valley few places are free, so its deposits lie on those. Found with tests/strata_places.gd.
 const PLACES := {

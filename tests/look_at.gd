@@ -50,12 +50,12 @@ func _run() -> void:
 		"boots": [[-55.0, 1.7, 0.13, 12.0], [-120.0, 1.7, 0.13, 6.0], [150.0, 1.7, 0.13, 20.0], [-80.0, 1.5, 0.05, -12.0]],
 		"body": [[-20.0, 6.2, 0.93, 4.0], [-90.0, 6.2, 0.93, 4.0], [160.0, 6.2, 0.93, 4.0]],
 		"suit": [[-25.0, 3.0, 1.25, 4.0], [-85.0, 3.0, 0.75, 4.0], [165.0, 3.0, 1.2, 6.0], [20.0, 3.0, 0.6, 4.0]],
-		"hair": [[-25.0, 2.0, 1.62, 5.0], [-90.0, 2.0, 1.62, 5.0], [170.0, 2.0, 1.62, 10.0]],
+		"hair": [[-3.0, 1.6, 1.58, 3.0], [-40.0, 1.6, 1.58, 5.0], [-90.0, 2.0, 1.62, 5.0], [170.0, 2.0, 1.62, 10.0]],
 	}[args[1]]
 	var people := args.slice(2)
 	var sheet := Image.create(CELL * views.size(), CELL * people.size(), false, Image.FORMAT_RGB8)
 	for row in people.size():
-		var who := people[row].split(":")
+		var who := people[row].split(":", true, 3) # the hair may have a color: female_bob:auburn
 		var doll := Doll.new()
 		doll.character_id = "doll%d" % row
 		var visual := Node3D.new()

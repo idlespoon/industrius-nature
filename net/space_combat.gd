@@ -18,6 +18,7 @@ const AIM_HELP := 0.035
 const ROCK_RESPAWN_SEC := 240.0
 const RAIDER_RESPAWN_SEC := 75.0
 const RAIDER_SIGHT := 1500.0
+const AMBUSH_REST_MSEC := 150000
 const RAIDER_FIRE_RANGE := 620.0
 const RAIDER_SHIPS := ["Spitfire", "Striker", "Executioner"]
 const SYNC_SEC := 0.1
@@ -174,13 +175,36 @@ func _load_cargo(data: Dictionary, def_id: String, qty: int) -> void:
 		fleet._event(data, "cargo", "+%d %s to the cargo hold" % [qty - left, title])
 
 
+func raider_near(system: String, at: Vector3) -> bool:
+	for id: int in raiders:
+		if str(raiders[id].system) == system and at.distance_to(raiders[id].pos) < RAIDER_SIGHT:
+			return true
+	return false
+
+
+## Raiders also lie in wait on the long way between the planets, where a system has any.
+func cruising(data: Dictionary, delta: float) -> void:
+	var many := int(Galaxy.SYSTEMS[str(data.system)].pirates)
+	if many <= 0 or _rng.randf() > delta * many / 240.0 or Time.get_ticks_msec() < int(data.get("calm_until", 0)):
+		return
+	data.calm_until = Time.get_ticks_msec() + AMBUSH_REST_MSEC
+	for old: int in raiders.keys(): # those that lost their prey have gone home
+		if raiders[old].has("stray") and not fleet.ships.values().any(func(other: Dictionary) -> bool: return str(other.system) == str(raiders[old].system) and (other.pos as Vector3).distance_to(raiders[old].pos) < 4000.0):
+			raiders.erase(old)
+	var ahead: Vector3 = (data.rot as Quaternion) * Vector3.FORWARD
+	var side: Vector3 = (data.rot as Quaternion) * Vector3.RIGHT
+	var id := spawn_raider(str(data.system), (data.pos as Vector3) + ahead * RAIDER_SIGHT * 0.9 + side * _rng.randf_range(-350, 350))
+	raiders[id].stray = true
+	fleet._event(data, "alert", "A raider pulls you out of cruise.")
+
+
 func _keep_raiders(system: String, delta: float) -> void:
 	var wanted := int(Galaxy.SYSTEMS[system].pirates)
 	if wanted <= 0:
 		return
 	var here := 0
 	for id: int in raiders:
-		if str(raiders[id].system) == system:
+		if str(raiders[id].system) == system and not raiders[id].has("stray"):
 			here += 1
 	if here >= wanted:
 		_spawn_wait[system] = RAIDER_RESPAWN_SEC

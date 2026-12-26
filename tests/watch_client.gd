@@ -37,6 +37,9 @@ func _run() -> void:
 			looks = look
 			print("WATCH looks: ", look)
 		var act := int(other._motion.shown()[0])
+		if OS.has_environment("TRACE") and act in Motion.CLIMBS:
+			var play = other._playback
+			print("TRACE %d ms delta %.0f step %d raw %s shown %s clock %.2f newest %.2f late %.2f" % [Time.get_ticks_msec(), root.get_process_delta_time() * 1000.0, other.net_step, play._places[-1].snappedf(0.01) if play._places.size() > 0 else "-", other.global_position.snappedf(0.01), play._clock, play._times[-1] if play._times.size() > 0 else 0.0, play.late])
 		var by := other.global_position.distance_to(last)
 		var took := maxf(float(Time.get_ticks_usec() - before) / 1e6, 0.001)
 		before = Time.get_ticks_usec()

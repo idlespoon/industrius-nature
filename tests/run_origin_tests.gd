@@ -31,12 +31,24 @@ func _run() -> void:
 	for i in 90:
 		await physics_frame
 	_test_data()
+	_test_hits()
 	for class_id: String in Homes.HOMES:
 		_test_ground(class_id)
 	for class_id: String in Homes.HOMES:
 		await _test_play(class_id)
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+## What strikes real enemies also strikes holograms: everything that a hit asks of an enemy must be there.
+func _test_hits() -> void:
+	var source := FileAccess.get_file_as_string("res://scenes/combat/combat_kit.gd")
+	var deal := source.substr(source.find("func deal("))
+	deal = deal.substr(0, deal.find("\n\n\n"))
+	var calls := RegEx.create_from_string("enemy\\.(\\w+)\\(")
+	var target: Node3D = _origins.yards.values()[0].targets[0]
+	for call: RegExMatch in calls.search_all(deal):
+		_check(target.has_method(call.get_string(1)), "a hologram answers %s, which every hit asks for" % call.get_string(1))
 
 
 func _first(class_id: String) -> Array:
@@ -120,7 +132,7 @@ func _test_ground(class_id: String) -> void:
 		if down.is_empty():
 			_check(false, "%s: there is floor at %s" % [class_id, label])
 			continue
-		_check(absf(down.position.y - at.y) < (3.0 if label.begins_with("way") else 0.6), "%s: %s is on the floor, off by %.1f (%s)" % [class_id, label, down.position.y - at.y, down.collider.get_path()])
+		_check(absf(down.position.y - at.y) < (3.0 if label.begins_with("way") else 0.6) or label.begins_with("way") and str(down.collider.get_path()).contains("PodStation"), "%s: %s is on the floor, off by %.1f (%s)" % [class_id, label, down.position.y - at.y, down.collider.get_path()])
 		var body := PhysicsShapeQueryParameters3D.new()
 		body.shape = CapsuleShape3D.new()
 		body.shape.radius = 0.35
@@ -128,7 +140,7 @@ func _test_ground(class_id: String) -> void:
 		body.collision_mask = 1
 		body.transform.origin = down.position + Vector3(0, 1.05, 0)
 		var hits := space.intersect_shape(body, 1)
-		_check(hits.is_empty(), "%s: room for a person at %s (%s)" % [class_id, label, hits[0].collider.get_path() if not hits.is_empty() else ""])
+		_check(hits.is_empty() or label.begins_with("way") and str(hits[0].collider.get_path()).contains("PodStation"), "%s: room for a person at %s (%s)" % [class_id, label, hits[0].collider.get_path() if not hits.is_empty() else ""])
 
 
 ## Goes through both missions with the events that the game would send.

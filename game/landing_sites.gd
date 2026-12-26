@@ -53,6 +53,16 @@ static func pad_spot(site_id: String, pad: int) -> Vector3:
 	return (home.at as Vector3) + Vector3(((pad - BEACON_PADS) % EACH - (EACH - 1) * 0.5) * GAP, 0, 0)
 
 
+## The landing site closest to a point, measured from the middle of the world.
+static func nearest(site_id: String, at: Vector3) -> int:
+	var all := of(site_id)
+	var best := 0
+	for i in all.size():
+		if Vector2(all[i].at.x - at.x, all[i].at.z - at.z).length() < Vector2(all[best].at.x - at.x, all[best].at.z - at.z).length():
+			best = i
+	return best
+
+
 ## Structures of players around a landing site.
 static func buildings(site_id: String, index: int, structures: Dictionary) -> int:
 	var at: Vector3 = of(site_id)[index].at

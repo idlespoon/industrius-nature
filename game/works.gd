@@ -28,7 +28,7 @@ const MOST_EXTRA := 0.25 # more pieces from the purest materials
 
 
 static func blank(now: float) -> Dictionary:
-	return {"at": now, "fuel": 0.0, "store": {}, "made": 0.0, "inputs": {}, "recipe": "", "left": 0, "state": "", "extra": 0.0, "feed": true, "endless": false}
+	return {"at": now, "fuel": 0.0, "store": {}, "made": 0.0, "inputs": {}, "recipe": "", "left": 0, "state": "", "extra": 0.0, "feed": true, "endless": false, "share": false}
 
 
 ## Pieces an hour at full power.
@@ -217,6 +217,7 @@ static func clean(saved: Variant, now: float, known: Callable) -> Dictionary:
 				out[key][id] = mini(int(out[key].get(id, 0)) + int(stock[saved_id]), SAVED_MOST)
 	out.feed = bool(saved.get("feed", true))
 	out.endless = bool(saved.get("endless", false))
+	out.share = bool(saved.get("share", false))
 	out.recipe = str(saved.get("recipe", ""))
 	out.left = clampi(int(saved.get("left", 0)), 0, BATCH_LIMIT)
 	return out

@@ -75,6 +75,8 @@ func place_name(at: Vector3) -> PackedStringArray:
 
 
 func _where(data: Dictionary) -> String:
+	if str(data.mode) == fleet.ORBIT:
+		return "In orbit above %s" % Galaxy.SITES[str(data.site)].name
 	return "In flight" if fleet.in_space(data) else "Docked at %s" % Galaxy.SITES[str(data.site)].name
 
 

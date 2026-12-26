@@ -1,6 +1,8 @@
 build: 0.2.0a
-added: New Vanguards now begin on Cinder, a world of their own. More classes follow. Existing characters stay where they are.
+added: New Vanguards now begin on Cinder, Ghosts on Nocturne and Pathfinders on Zephyr, each on a world of their own. More classes follow. Existing characters stay where they are.
 added: Eight worlds have a training ground for one class, with a teacher, holograms to practise on and a timed trial with medals.
 added: A new Vanguard's first mission is to learn the class with Hedda Rusk and hold a mine shaft.
+added: A new Ghost's first mission is to learn the class with Vesper Lin and open a strongbox of the Lender.
+added: A new Pathfinder's first mission is to learn the class with Pell Anders and run her course round the village.
 added: Any character can visit all the training grounds. Teachers only train their own class.
 changed: The opening mission leads to Mara in Industria Valley, where the main story goes on as before.

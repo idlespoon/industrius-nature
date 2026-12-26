@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/../.."; R="$LOCALAPPDATA/Godot/4.8"; P=${PORT:-28611}; W=${WORLD:-proving}
 OUT="$(cygpath -m "$(pwd)")/tests/results/live"; mkdir -p "$OUT"; rm -rf "$OUT/save_$P"
 rm -f "$OUT"/client_*.log
-. tools/arms/turn.sh; take_turn || exit 1; trap end_turn EXIT
+. tools/arms/turn.sh; TURN="${TURNS:-$PWD/..}/IN_window_turn_3"; take_turn || exit 1; trap end_turn EXIT
 timeout ${T:-100} "$R/Godot_v4.8-stable_win64_console.exe" --headless --path . ${SERVER:+-s "$SERVER"} -- --server --world $W --port $P --persist-dir "$OUT/save_$P" --allow-dev-auth --dev-cheats --exit-when-empty > "$OUT/server.log" 2>&1 &
 S=$!; sleep 7; N=0; PIDS=()
 for J in "$@"; do

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://scenes/player/worn.gdshaderinc"
+
 // One rounded shape, painted and cut into five kinds of headgear.
 uniform vec3 plate : source_color = vec3(0.8);
 uniform vec3 cloth : source_color = vec3(0.1);
@@ -42,7 +44,7 @@ void fragment() {
 		light = glow * 3.2 * inside(slit);
 		float brow = min(min(p.y + 0.02, 0.3 - p.y), front - 0.1);
 		color = mix(color, cloth, inside(brow));
-		float vent = min(min(-0.3 - p.y, p.y + 0.78), 0.3 - x) * step(0.35, front);
+		float vent = min(min(min(-0.3 - p.y, p.y + 0.78), 0.3 - x), front - 0.35);
 		color = mix(color, cloth * 0.6, inside(vent) * step(0.5, fract(p.y * 9.0)));
 		color = mix(color, cloth, inside(0.05 - x) * inside(p.y - 0.32));
 	} else if (kind == 2) {
@@ -73,6 +75,17 @@ void fragment() {
 		}
 		light = glow * 1.5 * step(-0.74, p.y);
 	}
+	// The paint is worn, visor glass and cloth are not. The shell has a seam over the crown and one around the jaw.
+	float painted = 1.0 - smoothstep(0.02, 0.12, distance(color, plate));
+	float gap = min(abs(p.y + 0.52), abs(p.z + 0.18) + step(p.y, -0.5));
+	vec3 worn = color;
+	float worn_metal = metal - 0.15;
+	float worn_rough = rough + 0.1;
+	worn_paint(p * half_size + 1.3, 1.0 - smoothstep(0.012, 0.05, gap), worn, worn_metal, worn_rough);
+	worn = mix(worn, vec3(0.015), 1.0 - smoothstep(0.008, 0.016, gap));
+	color = mix(color, worn, painted);
+	metal = mix(metal, worn_metal, painted);
+	rough = mix(rough, worn_rough, painted);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

@@ -63,7 +63,6 @@ static func _roots(g: RefCounted) -> void:
 	place.sign_text("STAY HUNGRY", g.spot(-6.6, 6.6, 1.5), g.facing(46), 0.5, Color(1.0, 0.35, 0.35))
 	place.motes(g.spot(0, 0, 1.6), Vector3(18, 3, 18), 60, Color(1.0, 0.25, 0.25, 0.8), 0.05, 0.12, 0.25, 3.0, 6.0)
 	g.prop("Prop_Crate_Tarp", 8.0, -3.4, 100.0)
-	g.prop("Prop_Mug", 8.0, -3.4, 10.0, 1.2, Color.WHITE, 1.62)
 
 
 static func _lanterns(g: RefCounted) -> void:

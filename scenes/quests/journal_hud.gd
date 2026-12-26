@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 		for point: Dictionary in _points:
 			point.label = _short_name(str(point.label))
 		_follow_roads(player)
-	visible = player != null and str(player.held_by) != "ship"
+	visible = player != null and not str(player.held_by) in ["ship", "pod"]
 	_marks.queue_redraw()
 
 
@@ -197,7 +197,7 @@ func _draw_marks() -> void:
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
 		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
-		if not aboard.is_empty() and str(aboard.mode) == Fleet.DOCKED and str(aboard.site) == elsewhere:
+		if not aboard.is_empty() and Fleet.is_at(aboard, elsewhere):
 			# The way out is marked at the door itself; the quest list already says what to do there.
 			_mark(camera, font, Fleet.origin(aboard) + Layout.airlock_point(Fleet.hull_spec(aboard)) + Vector3(0, 1.6, 0), Color(0.95, 0.75, 0.3), str(spec.name))
 			note = ""

@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The shipping container that hands out one of everything for testing has room for the crops, meals and relics too.

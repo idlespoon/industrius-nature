@@ -76,6 +76,9 @@ func open(site: String) -> bool:
 			for slot: int in fleet.ships: # the owner finds it in orbit, with everything aboard
 				var data: Dictionary = fleet.ships[slot]
 				if str(data.site) == str(open_worlds[place]) and str(data.mode) == fleet.DOCKED:
+					if fleet.PodPath.on:
+						fleet.pods.hold(data, str(data.site), true)
+						continue
 					fleet._put_in_orbit(data)
 					data.speed = 0.0
 					data.throttle = 0.0
@@ -90,6 +93,8 @@ func open(site: String) -> bool:
 func _deserted(place: int) -> bool:
 	var site := str(open_worlds[place])
 	var here := {}
+	if fleet.pods.busy(site):
+		return false
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		if player.is_queued_for_deletion():
 			continue
@@ -99,7 +104,7 @@ func _deserted(place: int) -> bool:
 		here[Galaxy.ship_slot_at(player.global_position)] = true
 	for slot: int in fleet.ships:
 		var data: Dictionary = fleet.ships[slot]
-		if str(data.site) == site and (str(data.mode) != fleet.DOCKED or here.has(str(data.owner)) or here.has(slot)):
+		if str(data.site) == site and str(data.mode) != fleet.ORBIT and (str(data.mode) != fleet.DOCKED or here.has(str(data.owner)) or here.has(slot)):
 			return false
 	return true
 
@@ -219,6 +224,9 @@ func _wanted() -> Dictionary:
 		return out
 	out[_where(player)] = true
 	var data: Dictionary = fleet.ships.get(Galaxy.ship_slot_at(player.global_position), {})
+	var ride: Dictionary = fleet.pods.ride_of(multiplayer.get_unique_id())
+	if not ride.is_empty():
+		out[str(ride.site)] = true
 	if str(data.get("mode", "")) in [fleet.DOCKED, fleet.LANDING]:
 		out[str(data.site)] = true
 	return out
@@ -339,6 +347,8 @@ func step(delta: float) -> void:
 		var data: Dictionary = fleet.ships[slot]
 		if str(data.mode) in [fleet.DOCKED, fleet.LANDING, fleet.LAUNCHING]:
 			busy[str(data.site)] = true
+	for ride: Dictionary in fleet.pods.rides.values():
+		busy[str(ride.site)] = true
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		if player.is_queued_for_deletion():
 			continue
