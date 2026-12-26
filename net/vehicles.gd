@@ -364,6 +364,11 @@ func server_sync(vehicle: Node3D, left: Dictionary = {}, moved: bool = false) ->
 
 
 func _send_states() -> void:
+	# A request can still arrive from a player who has just left.
+	var here := multiplayer.get_peers()
+	for peer: int in _listeners.keys():
+		if not here.has(peer):
+			_listeners.erase(peer)
 	if _listeners.is_empty():
 		return
 	for vehicle in all():

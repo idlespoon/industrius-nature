@@ -74,8 +74,10 @@ func _race(course: Node3D, kind: String, player: Node3D, peer: int) -> void:
 	_done.erase(peer)
 	var next := 1
 	var stuck := 0.0
-	var began := Time.get_ticks_msec()
-	while not _done.has(peer) and Time.get_ticks_msec() - began < 110000 and stuck < 12.0:
+	# Counted in game time, since a busy computer runs the game slower.
+	var steps := 0
+	while not _done.has(peer) and steps < 110 * 60 and stuck < 12.0:
+		steps += 1
 		var run: Dictionary = course._runs.get(peer, {})
 		if not run.is_empty():
 			next = mini(int(run.next), gates.size() - 1)

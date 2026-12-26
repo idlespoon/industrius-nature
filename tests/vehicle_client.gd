@@ -146,7 +146,7 @@ func _race(vehicles: Node, craft: Node3D) -> void:
 		var goal: Vector3 = course.next_gate() - craft.global_position
 		var off := wrapf(craft.yaw - atan2(-goal.x, -goal.z), -PI, PI)
 		vehicles.scripted = Vector4(clampf(off * 2.5, -1.0, 1.0), 1.0 if absf(off) < 0.5 else 0.4, 0.0, 0.0)
-		if t < 3.5:
+		if t < 3.5 and str(craft.def.domain) == "water":
 			vehicles.scripted = Vector4(0, 1, 0, 0) # clear of the pier first
 		if not shots.is_empty() and t > shots[0]:
 			shots.pop_front()
