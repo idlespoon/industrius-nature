@@ -1,6 +1,6 @@
 # Admin console
 
-For debugging and quick testing until the full release. Press the key left of 1 (`~` on an American keyboard) to open and close it. Esc closes it too.
+For debugging and quick testing until the full release. Press the key left of 1 (`~` on an American keyboard) to open and close it. Esc closes it too. Another key can be chosen in Settings, Controls.
 
 ## First use
 
