@@ -4,8 +4,10 @@ extends Control
 ## to come closer or go further out. The circle shows how far the fuel goes.
 
 const Galaxy = preload("res://game/galaxy.gd")
+const Riches = preload("res://game/riches.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
-const PANEL := 300.0
+const PANEL := 360.0
+const HAZARDS := {"heat": ["HEAT", Color(1.0, 0.55, 0.3)], "cold": ["COLD", Color(0.55, 0.8, 1.0)], "toxic": ["TOXIC", Color(0.7, 0.95, 0.35)]}
 
 var view: Node3D
 var slot := -1
@@ -16,6 +18,7 @@ var _go: Button
 var _launch: Button
 var _shut: Button
 var _bodies: VBoxContainer
+var _note: Label
 var _title: Label
 var _about: Label
 var _status: Label
@@ -44,12 +47,15 @@ func _ready() -> void:
 	add_child(side)
 	_title = _label(side, 22, CYAN)
 	_about = _label(side, 13, Color(0.75, 0.86, 0.92))
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(roll)
 	_bodies = VBoxContainer.new()
-	_bodies.add_theme_constant_override("separation", 5)
-	side.add_child(_bodies)
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side.add_child(gap)
+	_bodies.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bodies.add_theme_constant_override("separation", 4)
+	roll.add_child(_bodies)
+	_note = _label(side, 13, Color(0.85, 0.93, 0.97))
 	_status = _label(side, 13, Color(1.0, 0.75, 0.4))
 	_launch = _button(side, "Launch")
 	_launch.pressed.connect(func() -> void: view.order("launch"))
@@ -120,16 +126,13 @@ func _refresh() -> void:
 	_about.text = "You are here. %s space." % spec.danger if here else "%.1f light years away. %s space. Jump cost: %d fuel." % [Galaxy.distance_ly(str(data.system), system), spec.danger, int(Fleet.jump_cost(data, system))]
 	for child in _bodies.get_children():
 		child.queue_free()
-	for id: String in spec.bodies:
-		var body: Dictionary = spec.bodies[id]
-		var site := str(body.get("site", ""))
-		var kind: String = {"planet": "Planet", "moon": "Moon", "gas": "Gas giant", "station": "Station", "belt": "Asteroids"}[str(body.kind)]
-		var button := _button(_bodies, "%s   %s%s" % [body.name, kind, "" if site.is_empty() else ("   UNCHARTED" if Galaxy.is_wild(site) and not Fleet.wilds.found.has(site) else "   LANDING SITE")])
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if id == target:
-			button.add_theme_color_override("font_color", Color(0.4, 1.0, 0.7))
-		button.tooltip_text = _about_site(site)
-		button.pressed.connect(_pick_body.bind(id))
+	var rows: Array = spec.bodies.keys()
+	rows.sort_custom(func(a: String, b: String) -> bool: return _rank(spec.bodies[a]) < _rank(spec.bodies[b]))
+	for id: String in rows:
+		_row(id, spec.bodies[id])
+	var picked := str((spec.bodies.get(target, {}) as Dictionary).get("site", ""))
+	_note.text = _about_site(picked)
+	_note.visible = not picked.is_empty()
 	_launch.visible = mode == Fleet.DOCKED
 	_status.text = "Fuel %d of %d" % [int(data.fuel), int(Galaxy.MAX_FUEL)]
 	if mode == Fleet.DOCKED:
@@ -142,7 +145,91 @@ func _refresh() -> void:
 		_go.disabled = mode != Fleet.FLYING or float(data.fuel) < Fleet.jump_cost(data, system)
 
 
-func _pick_body(id: String) -> void:
+## People first, then worlds to land on, the easy ones before the hard ones, and what cannot be landed on last.
+func _rank(body: Dictionary) -> float:
+	var site := str(body.get("site", ""))
+	if site.is_empty():
+		return 1000.0
+	return 100.0 + float(Galaxy.SITES[site].level) if Galaxy.is_wild(site) else float(Galaxy.SITES[site].get("level", 0))
+
+
+## One planet, station or belt: its colour, its name, and small signs for what it is like there.
+func _row(id: String, body: Dictionary) -> void:
+	var site := str(body.get("site", ""))
+	var button := _button(_bodies, "")
+	button.custom_minimum_size.y = 42
+	button.tooltip_text = _about_site(site)
+	button.pressed.connect(_pick_body.bind(id))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 12
+	row.offset_right = -8
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2.ONE * (18.0 if str(body.kind) == "planet" else 13.0)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ball := StyleBoxFlat.new()
+	ball.bg_color = (body.colors[1] as Color).lightened(0.25) if body.has("colors") else Color(0.6, 0.68, 0.75)
+	ball.set_corner_radius_all(9)
+	dot.add_theme_stylebox_override("panel", ball)
+	row.add_child(dot)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_theme_constant_override("separation", -3)
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(words)
+	var spec: Dictionary = Galaxy.SITES.get(site, {})
+	var kind: String = {"planet": "Planet", "moon": "Moon", "gas": "Gas giant", "station": "Station", "belt": "Asteroids to mine"}.get(str(body.kind), "")
+	if Galaxy.is_wild(site):
+		kind = str(Galaxy.Frontier.KINDS[spec.wild].word)
+	elif site.is_empty() and str(body.kind) != "belt":
+		kind += ", no landing"
+	var title := _label(words, 14, Color(0.4, 1.0, 0.7) if id == target else Color(0.88, 0.97, 1.0))
+	var under := _label(words, 11, Color(0.62, 0.75, 0.82))
+	title.text = str(body.name)
+	under.text = kind
+	for one: Label in [title, under]:
+		one.autowrap_mode = TextServer.AUTOWRAP_OFF
+		one.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		one.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if site.is_empty():
+		return
+	if Fleet.structures.has_method("owns_on") and Fleet.structures.owns_on(site):
+		_sign(row, "YOURS", Color(0.4, 1.0, 0.7))
+	if not Galaxy.is_wild(site):
+		_sign(row, "PEOPLE", Color(1.0, 0.82, 0.45))
+	elif bool(spec.trader):
+		_sign(row, "TRADER", Color(1.0, 0.82, 0.45))
+	if HAZARDS.has(str(spec.get("hazard", ""))):
+		_sign(row, HAZARDS[spec.hazard][0], HAZARDS[spec.hazard][1])
+	if Galaxy.is_wild(site):
+		_sign(row, "CALM" if bool(spec.calm) else "LV %d" % int(spec.level), {"Low": Color(0.5, 0.9, 0.7), "Medium": Color(1.0, 0.75, 0.35)}.get(str(spec.danger), Color(1.0, 0.42, 0.36)))
+
+
+func _sign(row: Control, text: String, color: Color) -> void:
+	var label := _label(row, 10, color)
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(color, 0.14)
+	frame.border_color = Color(color, 0.6)
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(3)
+	frame.content_margin_left = 5
+	frame.content_margin_right = 5
+	frame.content_margin_top = 1
+	frame.content_margin_bottom = 1
+	label.add_theme_stylebox_override("normal", frame)
+
+
+func _pick_body
+(id: String) -> void:
 	target = id
 	view.play("computerNoise_003", -18.0)
 	_refresh()
@@ -163,7 +250,20 @@ func _about_site(site: String) -> String:
 	var text := str(Galaxy.SITES[site].note)
 	if Fleet.wilds.found.has(site):
 		text += "\nFirst landing: %s." % Fleet.wilds.found[site].by
+	if Galaxy.is_wild(site):
+		text += "\nBest for: %s." % _best(site)
 	return text
+
+
+## What lies under the ground there most.
+func _best(site: String) -> String:
+	var sum := {"ore": 0.0, "water": 0.0, "gas": 0.0}
+	for spot: Dictionary in Riches.spots(site):
+		sum[spot.kind] += float(spot.power)
+	var order := sum.keys()
+	order.sort_custom(func(a: String, b: String) -> bool: return sum[a] > sum[b])
+	var words := {"ore": "mines (%s)" % Items.catalog().get_def(Riches.ore_of(site)).display_name.to_lower(), "water": "water wells", "gas": "gas wells"}
+	return "%s, then %s" % [words[order[0]], words[order[1]]]
 
 
 func _middle() -> Vector2:
@@ -237,7 +337,7 @@ func _draw() -> void:
 		draw_circle(at, 3.5, Color.WHITE)
 		var bodies: Dictionary = Galaxy.SYSTEMS[id].bodies
 		for i in bodies.size() if not small else 0:
-			var reach := 17.0 + i * 6.0
+			var reach := 16.0 + i * minf(6.0, 24.0 / bodies.size())
 			draw_arc(at, reach, 0, TAU, 40, Color(CYAN, 0.14), 1.0, true)
 			var turn := i * 2.1 + Time.get_ticks_msec() * 0.00025 / (1 + i)
 			var body: Dictionary = bodies.values()[i]

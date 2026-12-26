@@ -328,7 +328,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
 		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
-		if (slot >= 0 and not ships.has(slot)) or no_home or (player.global_position.z > 5000.0 and player.global_position.y < 600.0): # an uncharted world is another one by now
+		if (slot >= 0 and not ships.has(slot)) or no_home or Galaxy.Frontier.holds(player.global_position): # an uncharted world is another one by now
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
@@ -485,6 +485,9 @@ func board_at_airlock(player: Node3D, data: Dictionary) -> void:
 
 func leave(player: Node3D, data: Dictionary) -> void:
 	if world == null or not world.has_method("pad_exit"):
+		return
+	if not wilds.has_built(int(player.owner_peer_id), str(data.site)):
+		tell(int(player.owner_peer_id), "The airlock is still matching the air outside. One moment.")
 		return
 	var way: Dictionary = world.pad_exit(str(data.site), int(data.pad))
 	move_player(player, way.position, float(way.yaw))

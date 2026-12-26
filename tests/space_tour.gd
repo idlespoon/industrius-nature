@@ -927,8 +927,6 @@ func part_back() -> void:
 ## Stays where it is until it is stopped. For tests that a server script leads.
 func part_idle() -> void:
 	await wait(600.0)
-
-
 ## Goes and stands somewhere, looking at something. Needs SERVER=look_server.
 func _go(label: String, at: Vector3, target: Vector3) -> void:
 	var order := FileAccess.open(out + "/part.txt", FileAccess.WRITE)
