@@ -10,6 +10,7 @@ const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
+const Clock = preload("res://game/clock.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
 signal ships_changed
@@ -272,6 +273,8 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	var player := player_of(peer_id)
 	if player == null:
 		return
+	if _remote(peer_id):
+		_receive_clock.rpc_id(peer_id, Clock.now())
 	var cid := str(player.character_id)
 	var mine := ship_of(cid)
 	if mine.is_empty():
@@ -1119,6 +1122,11 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 
 
 # --- telling clients ---------------------------------------------------------------------------
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_clock(server_time: float) -> void:
+	Clock.follow(server_time)
+
 
 func _event(data: Dictionary, kind: String, text: String) -> void:
 	ship_event.emit(int(data.slot), kind, text)
