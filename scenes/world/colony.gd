@@ -1,7 +1,7 @@
 extends RefCounted
 
-## Dresses the home valley as a frontier colony: new models stand where the old ones were, inside the
-## same collision boxes, so nothing changes for walking, saves or the server. Art only.
+## Dresses the home valley as a frontier colony: new models stand where the old ones were.
+## dress() is what a player sees. solidify() is what stops them, and runs on the server too.
 
 const Art = preload("res://game/art.gd")
 const Models = preload("res://game/world_models.gd")
@@ -27,12 +27,96 @@ const SWAPS := {
 
 ## Buildings around the outpost that are only there to be seen: model, place, turn, longest side.
 const SKYLINE: Array[Array] = [
-	[ENV + "GeodesicDome.gltf", Vector3(-46, -0.4, 104), 20.0, 17.0], [ENV + "Base_Large.gltf", Vector3(-44, -0.4, 80), 90.0, 13.0],
+	[ENV + "GeodesicDome.gltf", Vector3(-46, -0.4, 104), 20.0, 17.0], [ENV + "Base_Large.gltf", Vector3(-46.5, -2.9, 80), 90.0, 13.0],
 	[ENV + "House_Long.gltf", Vector3(-24, -0.2, 106), 90.0, 10.0], [ENV + "House_Cylinder.gltf", Vector3(-10, -0.2, 112), 0.0, 8.0],
 	[ENV + "SolarPanel_Structure.gltf", Vector3(-46, 0, 62), 0.0, 6.0], [ENV + "SolarPanel_Structure.gltf", Vector3(-46, 0, 54), 0.0, 6.0],
-	[KEN + "hangar_largeA.glb", Vector3(44, -0.2, 84), 270.0, 18.0], [KEN + "satelliteDish_large.glb", Vector3(30, 0, 98), 200.0, 10.0],
-	[ENV + "GeodesicDome.gltf", Vector3(36, -0.4, 66), 0.0, 13.0], [KEN + "rocket_baseA.glb", Vector3(48, 0, 58), 0.0, 9.0],
+	[KEN + "hangar_largeA.glb", Vector3(49, -1.5, 84), 270.0, 18.0], [KEN + "satelliteDish_large.glb", Vector3(27.5, 0, 93.7), 200.0, 10.0],
+	[ENV + "GeodesicDome.gltf", Vector3(38, -0.3, 66), 0.0, 8.0], [KEN + "rocket_baseA.glb", Vector3(48, 0, 58), 0.0, 9.0],
 ]
+
+
+static func swap_for(prop_name: String) -> String:
+	var best := ""
+	for key: String in SWAPS:
+		if prop_name.begins_with(key) and key.length() > best.length():
+			best = key
+	return best
+
+
+## Gives every new model the solid form it really has. Needs scenes/world/colony_solids.gd made again after a change to the lists above.
+static func solidify(world: Node3D) -> void:
+	if not ResourceLoader.exists(ESS + "Prop_Desk_Medium.gltf"):
+		return
+	var parts: Dictionary = load("res://scenes/world/colony_solids.gd").PARTS
+	var outpost := world.get_node("Outpost") as Node3D
+	for group in ["Yard", "Interiors", "BuildingField"]:
+		for prop in outpost.get_node(group).get_children():
+			var key := swap_for(str(prop.name))
+			var solid := prop.get_node_or_null("Collision") as CollisionShape3D
+			if key.is_empty() or SWAPS[key][1] != "size" or solid == null or not solid.shape is BoxShape3D:
+				continue
+			var size: Vector3 = (solid.shape as BoxShape3D).size
+			var made: Array = parts.get("%s:%.2f" % [key, maxf(size.x, maxf(size.y, size.z))], [])
+			if made.is_empty():
+				continue
+			solid.disabled = true
+			_add_solids(solid.get_parent(), made, solid.position - Vector3(0, size.y * 0.5, 0))
+	var bodies := Node3D.new()
+	bodies.name = "SkylineSolids"
+	outpost.add_child(bodies)
+	for i in SKYLINE.size():
+		var body := StaticBody3D.new()
+		body.name = "Solid%d" % i
+		body.collision_layer = 1
+		body.collision_mask = 0
+		body.position = _skyline_spot(world, SKYLINE[i])
+		body.rotation_degrees.y = SKYLINE[i][2]
+		bodies.add_child(body)
+		var made: Array = parts.get("Skyline%d" % i, [])
+		_add_solids(body, made, Vector3.ZERO)
+		_fell(world, body, made)
+
+
+## Takes away the trees that would grow through a building.
+static func _fell(world: Node3D, body: Node3D, parts: Array) -> void:
+	var back := body.transform.affine_inverse()
+	for tree: Node3D in world.get_node("Trees").get_children():
+		var at := back * tree.position
+		for part: Array in parts:
+			var line := PackedVector2Array()
+			for i in range(0, part[2].size(), 2):
+				line.append(Vector2(part[2][i], part[2][i + 1]))
+			var wide := Geometry2D.offset_polygon(line, 0.6)
+			if at.y < part[1] and at.y + 5.0 > part[0] and not wide.is_empty() and Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), wide[0]):
+				tree.visible = false
+				for shape: CollisionShape3D in tree.find_children("*", "CollisionShape3D", true, false):
+					shape.disabled = true
+				break
+
+
+static func _add_solids(body: Node, parts: Array, foot: Vector3) -> void:
+	for part: Array in parts:
+		var points := PackedVector3Array()
+		var line: Array = part[2]
+		for i in range(0, line.size(), 2):
+			points.append(Vector3(line[i], part[0], line[i + 1]))
+			points.append(Vector3(line[i], part[1], line[i + 1]))
+		var form := ConvexPolygonShape3D.new()
+		form.points = points
+		var shape := CollisionShape3D.new()
+		shape.shape = form
+		shape.position = foot
+		body.add_child(shape)
+
+
+static func _skyline_spot(world: Node3D, row: Array) -> Vector3:
+	var at: Vector3 = row[1]
+	var terrain: Node = world.get_node_or_null("Terrain3D")
+	if terrain != null:
+		var ground: float = terrain.data.get_height(at)
+		if not is_nan(ground):
+			at.y += ground
+	return at
 
 
 static func dress(world: Node3D) -> void:
@@ -53,17 +137,11 @@ static func dress(world: Node3D) -> void:
 	var skyline := Node3D.new()
 	skyline.name = "Skyline"
 	outpost.add_child(skyline)
-	var terrain: Node = world.get_node_or_null("Terrain3D")
 	for row in SKYLINE:
 		if not ResourceLoader.exists(row[0]):
 			continue
-		var at: Vector3 = row[1]
-		if terrain != null:
-			var ground: float = terrain.data.get_height(at)
-			if not is_nan(ground):
-				at.y += ground
 		var spot := Node3D.new()
-		spot.position = at
+		spot.position = _skyline_spot(world, row)
 		spot.rotation_degrees.y = row[2]
 		skyline.add_child(spot)
 		Models.show_prop(spot, row[0], row[3])
@@ -72,10 +150,7 @@ static func dress(world: Node3D) -> void:
 static func _swap(prop: Node3D) -> void:
 	if prop == null:
 		return
-	var best := ""
-	for key: String in SWAPS:
-		if str(prop.name).begins_with(key) and key.length() > best.length():
-			best = key
+	var best := swap_for(str(prop.name))
 	var solid := prop.get_node_or_null("Collision") as CollisionShape3D
 	if best.is_empty() or solid == null or not solid.shape is BoxShape3D or not ResourceLoader.exists(SWAPS[best][0]):
 		return
