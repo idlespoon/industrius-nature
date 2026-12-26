@@ -474,10 +474,11 @@ func server_leave(peer_id: int, forced: bool = false) -> String:
 	var spot: Vector3 = vehicle.exit_point()
 	if not spot.is_finite():
 		# Resting on a slope or between rocks: step out on top rather than being stuck inside. Never under water.
-		var resting: bool = str(vehicle.def.domain) != Catalog.WATER and vehicle.grounded and vehicle.velocity.length() < 1.5
+		var resting: bool = str(vehicle.def.domain) != Catalog.WATER and (vehicle.grounded and vehicle.velocity.length() < 1.5 or vehicle.global_position.y < vehicle.wide_ground(vehicle.global_position) + 2.0)
 		if not forced and not resting:
 			return "Land first." if str(vehicle.def.domain) == Catalog.SKY else "There is no room to get out here."
 		spot = vehicle.global_position + Vector3.UP * (float((vehicle.def.body as Vector3).y) + 0.6)
+		spot.y = maxf(spot.y, vehicle.wide_ground(spot) + 0.1)
 	if not forced and vehicle.velocity.length() > 9.0:
 		return "Slow down first."
 	vehicle.seats[vehicle.seat_of(peer_id)] = 0
