@@ -955,6 +955,8 @@ func _menu(player: Node, who: String) -> Array:
 	if not shop.is_empty():
 		out.append(_choice(who, "shop", "", "Show me what you sell"))
 		out.append(_choice(who, "sell", "", "I have materials to sell"))
+		if not _spare_gear(player).is_empty():
+			out.append(_choice(who, "sell_gear", "", "I have spare weapons and armor to sell"))
 	if Crafting.FRAGMENT_TRADERS.has(who):
 		out.append(_choice(who, "swap", "", "Trade Choir Fragments"))
 	if who == "rus_lock" and not state.found.has("vault"):
@@ -1076,6 +1078,10 @@ func pick(player: Node, choice_id: String) -> void:
 		"sell":
 			if arg.is_empty() or _sell(player, who, arg):
 				_show_sell(player, who, back)
+		"sell_gear":
+			if not arg.is_empty():
+				_sell_gear(player, who, arg)
+			_show_gear(player, who, back)
 		"swap":
 			if Crafting.FRAGMENT_TRADERS.has(who):
 				_swap(player, who, arg, back)
@@ -1209,6 +1215,49 @@ func _sell(player: Node, who: String, def_id: String) -> bool:
 	player._push_credits()
 	player._mark_persist_dirty()
 	return true
+
+
+## Weapons and armor in the bag that are neither in hand nor on the hotbar. What is worn is not in the bag.
+func _spare_gear(player: Node) -> Array:
+	var out := []
+	for uid: String in player.inventory.items:
+		var item: ItemInstance = player.inventory.items[uid].item
+		if _is_gear(item.def_id) and uid != str(player.equipped_uid) and not uid in player.hotbar:
+			out.append(item)
+	out.sort_custom(func(a: ItemInstance, b: ItemInstance) -> bool: return gear_price(a) < gear_price(b))
+	return out
+
+
+## Arms and armor, but not tools, which are carved from a log.
+func _is_gear(def_id: String) -> bool:
+	return Quality.applies(def_id) and (Quality.Arsenal.WEAPONS.has(def_id) or def_id.begins_with("armor_"))
+
+
+## Less than its materials cost, so making things to sell to a trader never pays.
+func gear_price(item: ItemInstance) -> int:
+	return 12 * Quality.tier(item.def_id) + [0, 5, 15, 40, 110][clampi(Quality.of(item.traits), 0, 4)]
+
+
+func _show_gear(player: Node, who: String, back: Dictionary) -> void:
+	if str(Story.NPCS.get(who, {}).get("shop", "")).is_empty():
+		return
+	var out := []
+	for item: ItemInstance in _spare_gear(player).slice(0, 8):
+		out.append(_choice(who, "sell_gear", item.uid, "%s  (%d credits)" % [Quality.title(item), gear_price(item)]))
+	_show(player, who, "I leave what is on your belt alone. The rest I can use." if not out.is_empty() else "Nothing spare in that bag.", out + [back])
+
+
+func _sell_gear(player: Node, who: String, uid: String) -> void:
+	if str(Story.NPCS.get(who, {}).get("shop", "")).is_empty():
+		return
+	for item: ItemInstance in _spare_gear(player):
+		if item.uid == uid:
+			player.inventory.remove(uid)
+			Economy.add_credits(int(player.owner_peer_id), gear_price(item))
+			player._push_inventory()
+			player._push_credits()
+			player._mark_persist_dirty()
+			return
 
 
 # --- puzzles in conversation -----------------------------------------------------------------------

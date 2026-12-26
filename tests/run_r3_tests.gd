@@ -272,9 +272,15 @@ func _test_attachments_and_npcs() -> void:
 		_check(held != null, "%s creates a held visual" % item_id)
 		if item_id == "basic_melee" and held:
 			var points := CharacterVisual._hold_points(held)
-			var info := CharacterVisual._grip_info(points, false, true)
-			var grip: Vector3 = info.grip
-			_check(grip.x > 0.1, "blade grip sits on the thicker handle end")
+			# The blade's own model has its handle at the origin, and that is where the fist closes.
+			var low := INF
+			var high := -INF
+			for point: Vector3 in points:
+				low = minf(low, point.y)
+				high = maxf(high, point.y)
+			_check(low > -0.15 and low < -0.04 and high > 0.4, "blade grip sits on the handle end, model spans %.2f to %.2f" % [low, high])
+			var fist := (held.get_parent() as Node3D).global_position
+			_check(held.global_position.distance_to(fist) < 0.16, "the fist closes on the handle, %.2f m apart" % held.global_position.distance_to(fist))
 	player.free()
 	var scavenger: CharacterBody3D = load("res://scenes/enemies/enemy.gd").new()
 	scavenger.set("kind", 1)
