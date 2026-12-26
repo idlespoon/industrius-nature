@@ -11,8 +11,10 @@ const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Water = preload("res://game/water.gd")
 const Art = preload("res://game/art.gd")
+const Clock = preload("res://game/clock.gd")
+const Tenants = preload("res://game/tenants.gd")
+const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
-const TidewaterPlaces = preload("res://scenes/world/tidewater/tidewater_places.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
@@ -23,6 +25,8 @@ const OWNER_LIMIT := 6
 const ALTITUDE := 1000.0
 ## Doors and controls of a structure use this plus its index as their slot.
 const SLOT_BASE := 3000
+## Seconds between two looks at who could live where.
+const ROUNDS := 15.0
 ## How deep a hill may bury the back wall.
 const BURIED := 3.5
 ## How high the floor may be above the ground at the door.
@@ -69,17 +73,26 @@ var fleet: Node
 var structures := {} # index -> Dictionary, see _blank()
 var _root: Node3D
 var _walk := {} # squares of the home valley a player can walk to
+var _edge := {} # site -> metres from its middle
 var _loose := {} # site -> rocks and trees that may be cleared away
 var _cleared := {} # what is cleared away -> its collision layer
 var _art_count := 0
 var _keep := {} # site -> Array[Vector3] of x, z, radius
 var _next_good := 1
+var _ready_since := {} # index of a house -> when it was ready for somebody to move in
+var _rounds: Timer
 
 
 func setup(owner_fleet: Node) -> void:
 	fleet = owner_fleet
 	name = "Structures"
 	set_process(false)
+	_rounds = Timer.new()
+	_rounds.wait_time = ROUNDS
+	_rounds.timeout.connect(func() -> void:
+		if fleet.active and fleet._online() and multiplayer.is_server():
+			visit(Clock.now()))
+	add_child(_rounds)
 
 
 ## Called while the world loads, before anything saved comes back.
@@ -89,8 +102,11 @@ func start(world: Node3D) -> void:
 	_root = Node3D.new()
 	_root.name = "Structures"
 	world.add_child(_root)
+	_ready_since.clear()
+	_rounds.start()
 	_loose.clear()
 	_walk.clear()
+	_edge.clear()
 	_cleared.clear()
 	_add_offices(world)
 	var company := _company()
@@ -103,6 +119,7 @@ func start(world: Node3D) -> void:
 func stop() -> void:
 	structures.clear()
 	_keep.clear()
+	_rounds.stop()
 	_root = null
 	set_process(false)
 
@@ -133,7 +150,7 @@ static func _blank(index: int, type: String) -> Dictionary:
 	return {
 		"index": index, "type": type, "owner": "", "owner_name": "Nomad", "name": Catalog.spec(type).name, "site": Galaxy.HOME_SITE,
 		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
-		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0,
+		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {},
 	}
 
 
@@ -241,6 +258,7 @@ func restore(saved: Variant) -> void:
 						data[key] = entry[key].duplicate(true)
 		for key: String in ["paint", "trim", "deck"]:
 			data[key] = clampi(int(data[key]), 0, Furnishings.FINISHES.size() - 1)
+		data.tenant = Tenants.clean(data.tenant, Market.SUPPLIES)
 		for good: Dictionary in data.stock:
 			good.id = int(good.id)
 			good.price = int(good.price)
@@ -273,12 +291,27 @@ func refresh() -> void:
 			outside.get_node("Door").prompt_text = "Enter %s" % data.name
 			outside.dress(int(data.paint), str(data.name))
 			inside_of(index).set_finish(int(data.trim), int(data.deck))
+			_show_tenant(index)
 		for child in _root.get_children():
 			if (str(child.name).begins_with("Out_") or str(child.name).begins_with("In_")) and not structures.has(int(child.index)):
 				_root.remove_child(child)
 				child.queue_free()
 		_tidy()
 	changed.emit()
+
+
+func _show_tenant(index: int) -> void:
+	var data: Dictionary = structures[index]
+	var rooms := inside_of(index)
+	var there := rooms.get_node_or_null("Tenant")
+	if there != null and ((data.tenant as Dictionary).is_empty() or there.display_name != str(data.tenant.name)):
+		rooms.remove_child(there)
+		there.queue_free()
+		there = null
+	if there == null and not (data.tenant as Dictionary).is_empty():
+		there = Tenant.new()
+		there.setup(index, str(data.type), data.tenant)
+		rooms.add_child(there)
 
 
 func _drop(index: int) -> void:
@@ -321,7 +354,7 @@ func _add_offices(world: Node3D) -> void:
 	if not world.has_method("pad_position"):
 		return
 	for site: String in Galaxy.SITES:
-		if str(Galaxy.SITES[site].kind) == "station":
+		if str(Galaxy.SITES[site].kind) in ["station", "wild"]:
 			continue
 		var side: float = world._hatch_side(site)
 		var desk: Node3D = Console.make("LandOffice_" + site, -1, "land_office", "Land office", Vector3(1.2, 1.8, 1.0), office_point(world, site) + Vector3(0, 0.9, 0))
@@ -363,12 +396,15 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 
 
 ## Everything but the distance. Open ground is free by default. What is refused: settlements, landing pads,
-## water, cliffs, and small spots that would spoil the game for others, such as doors, quest objects and race gates.
+## water, cliffs, and small spots that would spoil the game for others, such as doors and quest objects.
 func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var out := {"position": spot, "ground": 0.0, "problem": ""}
 	var site := Galaxy.site_at(spot)
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
 		out.problem = "Structures stand on open ground."
+		return out
+	if str(Galaxy.SITES[site].kind) == "wild":
+		out.problem = "This world is uncharted. Nobody can own land here."
 		return out
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
@@ -531,11 +567,24 @@ func _soil(space: PhysicsDirectSpaceState3D, at_point: Vector2) -> float:
 	return -1.0e6
 
 
+## Metres from the middle of a world to the last ground a building may touch, a little before its walls.
+func edge_of(site: String) -> float:
+	if _edge.has(site):
+		return _edge[site]
+	var size := 0.0
+	var zone: Node = fleet.world.sites.get(site)
+	for part: Node in ([zone] + zone.get_children() if zone != null else []):
+		if part.get_script() != null:
+			size = maxf(size, float(part.get_script().get_script_constant_map().get("SIZE", 0.0)))
+	_edge[site] = maxf(0.0, size * 0.5 - 17.0)
+	return _edge[site]
+
+
 ## True when the building and the ground in front of its door lie where a player can be.
 func _inside_world(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
 	var half := Catalog.half(type)
 	var middle: Vector3 = Galaxy.SITES[site].at
-	var edge := 390.0 if site == "tidewater" else 143.0
+	var edge := edge_of(site)
 	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y + 3.0), Vector3(half.x, 0, half.y + 3.0)]:
 		var point := spot + turn * corner
 		if site != Galaxy.HOME_SITE and maxf(absf(point.x - middle.x), absf(point.z - middle.z)) > edge:
@@ -745,7 +794,7 @@ func pack_problem(index: int) -> String:
 	if pieces > 0:
 		return "Pick up the furniture first. %d pieces are left." % pieces
 	if not (data.stock as Array).is_empty() or int(data.till) > 0:
-		return "Empty the counter and the till first."
+		return "Empty the counter and the till first." if str(spec(data).kind) == "shop" else "Take the rent out of the box first."
 	var rooms := inside_of(index)
 	if rooms != null:
 		if not rooms.vault.inventory.items.is_empty():
@@ -814,6 +863,8 @@ func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
 		var data: Dictionary = structures[index]
 		state.level = level(index, cid)
 		state.note = data.note
+		if str(spec(data).kind) == "home":
+			state.home = _home(player, data, what == "tenant" and int(state.level) == OWNER)
 		if str(spec(data).kind) == "shop":
 			state.stock = data.stock
 			state.till = data.till if int(state.level) == OWNER else 0
@@ -823,6 +874,119 @@ func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
 			state.crew = _crew_label(data)
 			state.near = _others_around(cid, data)
 	fleet._open_service.rpc_id(peer_id, what, state)
+
+
+# --- tenants -----------------------------------------------------------------------------------
+
+## The furniture of every home, by the index of the home: Array of piece ids.
+func _furniture() -> Dictionary:
+	var out := {}
+	var homes := []
+	for index: int in structures:
+		if str(spec(structures[index]).kind) == "home":
+			homes.append([index, origin(index), str(structures[index].type)])
+			out[index] = []
+	for piece: Node3D in get_tree().get_nodes_in_group("building"):
+		var at_point := piece.global_position
+		if not up_here(at_point):
+			continue
+		for home: Array in homes:
+			var away: Vector3 = at_point - home[1]
+			if absf(away.x) < 24.0 and absf(away.z) < 48.0 and Catalog.in_room(home[2], away, 0.9):
+				out[home[0]].append(str(piece.def_id))
+				break
+	return out
+
+
+## Somebody moves into every house that has been ready for a while, and out of every house that was let go.
+func visit(now: float) -> void:
+	var furniture := _furniture()
+	var moved := false
+	for index: int in furniture:
+		var data: Dictionary = structures[index]
+		var verdict := Tenants.judge(furniture[index])
+		var fits := not str(verdict.kind).is_empty()
+		if (data.tenant as Dictionary).is_empty():
+			if not fits:
+				_ready_since.erase(index)
+			elif not _ready_since.has(index):
+				_ready_since[index] = now
+			elif now - float(_ready_since[index]) >= Tenants.SETTLE_SECONDS:
+				_ready_since.erase(index)
+				data.tenant = Tenants.move_in(str(verdict.kind), now, randi())
+				_tell_owner(data, "%s, a %s, has moved into %s." % [data.tenant.name, str(Tenants.KINDS[verdict.kind].title).to_lower(), data.name])
+				moved = true
+		elif fits:
+			data.tenant.bad = 0.0
+		elif float(data.tenant.bad) <= 0.0:
+			data.tenant.bad = now
+			_tell_owner(data, "%s misses %s in %s and will leave soon." % [data.tenant.name, ", ".join(verdict.missing), data.name])
+		elif now - float(data.tenant.bad) >= Tenants.NOTICE_SECONDS:
+			# What they owe stays in the rent box.
+			data.till = int(data.till) + Tenants.rent(data.tenant, now)
+			_tell_owner(data, "%s has moved out of %s." % [data.tenant.name, data.name])
+			data.tenant = {}
+			moved = true
+	if moved:
+		refresh()
+		broadcast()
+		Persist.mark_world_dirty()
+
+
+func _tell_owner(data: Dictionary, text: String) -> void:
+	var peer: int = Persist.peer_of_character(str(data.owner))
+	if peer > 1:
+		fleet.tell(peer, text)
+
+
+## What the panel says about who lives here. Meeting the tenant is what brings up a new job.
+func _home(player: Node3D, data: Dictionary, meets: bool) -> Dictionary:
+	var out := {"missing": PackedStringArray(), "rent": 0, "job": {}, "have": 0}
+	if int(level(int(data.index), str(player.character_id))) < OWNER:
+		return out
+	out.rent = int(data.till)
+	if (data.tenant as Dictionary).is_empty():
+		out.missing = Tenants.judge(_furniture().get(int(data.index), [])).missing
+		return out
+	var now := Clock.now()
+	out.rent = int(data.till) + Tenants.rent(data.tenant, now)
+	if meets:
+		data.tenant.job = Tenants.job(data.tenant, now, Market.SUPPLIES, randi())
+		Persist.mark_world_dirty()
+	out.job = data.tenant.job
+	if not (out.job as Dictionary).is_empty():
+		out.have = player.inventory.count_def(str(out.job.item))
+	return out
+
+
+func _keep_home(player: Node3D, peer_id: int, data: Dictionary, kind: String) -> String:
+	if str(spec(data).kind) != "home":
+		return "Nobody rents rooms here."
+	var now := Clock.now()
+	var tenant: Dictionary = data.tenant
+	if kind == "rent":
+		var due := Tenants.rent(tenant, now) if not tenant.is_empty() else 0
+		var money := int(data.till) + due
+		if money <= 0:
+			return "The rent box is empty."
+		if not tenant.is_empty():
+			# The part of a credit that is not due yet keeps counting, but never more than the box holds.
+			tenant.paid = maxf(float(tenant.paid), now - Tenants.RENT_HOURS * 3600.0) + due * 3600.0 / Tenants.RENT_PER_HOUR
+		data.till = 0
+		Economy.add_credits(peer_id, money)
+		Persist.commit_related([str(player.character_id)], true)
+		return "You took %d credits of rent." % money
+	if tenant.is_empty() or (tenant.job as Dictionary).is_empty():
+		return "There is nothing to do right now."
+	var task: Dictionary = tenant.job
+	if not player.inventory.consume_def(str(task.item), int(task.qty)):
+		return "You need %d %s for that." % [int(task.qty), Items.catalog().get_def(str(task.item)).display_name]
+	tenant.job = {}
+	tenant.job_at = now + Tenants.JOB_SECONDS
+	Economy.add_credits(peer_id, int(task.pay))
+	_bag_changed(player)
+	Persist.commit_related([str(player.character_id)], true)
+	return "%s thanks you and pays %d credits." % [tenant.name, int(task.pay)]
 
 
 func _crew_label(data: Dictionary) -> String:
@@ -870,6 +1034,9 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 	elif kind in ["stock", "unstock", "price", "till"]:
 		panel = "counter"
 		said = _keep_shop(player, peer_id, data, kind, id, value)
+	elif kind in ["rent", "job"]:
+		panel = "tenant" if value == 1 and not (data.tenant as Dictionary).is_empty() else "structure"
+		said = _keep_home(player, peer_id, data, kind)
 	elif kind == "note":
 		panel = "board"
 		data.note = _clean(id, 240)
@@ -964,6 +1131,8 @@ func _pack(player: Node3D, index: int) -> String:
 	var problem := pack_problem(index)
 	if not problem.is_empty():
 		return problem
+	if not (data.tenant as Dictionary).is_empty() and Tenants.rent(data.tenant, Clock.now()) > 0:
+		return "Take the rent out of the box first."
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)
 	if player.inventory.find_fit(deed).x < 0:
 		return "The deed needs room in your bag."
@@ -1171,14 +1340,14 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				return "unknown"
 			var near := player.global_position
 			var site := Galaxy.site_at(near)
-			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) == "station":
+			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) in ["station", "wild"]:
 				# From a ship or a room: beside the landing pads of the same world.
-				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" else Galaxy.HOME_SITE
+				site = site if not site.is_empty() and not str(Galaxy.SITES[site].kind) in ["station", "wild"] else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
 			var found := find_spot(id, near)
 			for other: String in Galaxy.SITES:
 				# This world is full, so another one has to do.
-				if found.is_empty() and other != site and str(Galaxy.SITES[other].kind) != "station":
+				if found.is_empty() and other != site and not str(Galaxy.SITES[other].kind) in ["station", "wild"]:
 					found = find_spot(id, fleet.world.pad_position(other, 0))
 			if found.is_empty():
 				said = "There is no free ground anywhere."
@@ -1213,6 +1382,15 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			else:
 				fleet.board_at_airlock(player, home)
 				return "moved"
+		"tenant":
+			var index := index_at(player.global_position)
+			if index < 0 or not _furniture().has(index):
+				said = "Stand inside a cabin, homestead or manor first."
+			else:
+				var missing: PackedStringArray = Tenants.judge(_furniture()[index]).missing
+				_ready_since[index] = 0.0
+				visit(Clock.now())
+				said = "Somebody lives here now." if missing.is_empty() else "Nobody moves in yet. Missing: %s." % ", ".join(missing)
 		"credits":
 			Economy.add_credits(peer_id, 5000)
 			player._push_credits()
@@ -1237,6 +1415,8 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 ## What everybody may know, and what this one character may do.
 func _public(data: Dictionary, character_id: String) -> Dictionary:
 	var out := {"mine": level(int(data.index), character_id)}
+	var tenant: Dictionary = data.tenant
+	out.tenant = {} if tenant.is_empty() else {"kind": tenant.kind, "name": tenant.name}
 	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "paint", "trim", "deck", "open", "crew"]:
 		out[key] = data[key]
 	return out
