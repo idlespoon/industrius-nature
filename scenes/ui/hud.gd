@@ -296,11 +296,11 @@ func _lay_icon(icon: TextureRect, texture: Texture2D) -> void:
 		return
 	var shape := texture.get_size()
 	var long := maxf(shape.x, shape.y) / maxf(1.0, minf(shape.x, shape.y))
-	var side := SLOT * (1.04 if long > 1.6 and shape.y > shape.x else 0.84)
+	var side := SLOT * (1.04 if long > 2.0 and shape.y > shape.x else 0.84)
 	icon.size = Vector2(side, side)
 	icon.pivot_offset = icon.size * 0.5
 	icon.position = (Vector2(SLOT, SLOT) - icon.size) * 0.5
-	icon.rotation = PI * 0.25 if long > 1.6 and shape.y > shape.x else 0.0
+	icon.rotation = PI * 0.25 if long > 2.0 and shape.y > shape.x else 0.0
 
 
 ## Everything along the bottom is placed from the middle, so that it fits every window.
