@@ -235,7 +235,7 @@ func _test_saving() -> void:
 	_player.apply_persist_blob(blob)
 	for key in ["catalog", "sets"]:
 		_check(_state()[key].size() == before[key].size() and not before[key].is_empty(), key + " survives saving")
-	_check(_home.rests(_state(), "dig_cinder_1") > 0, "and so does what was dug up")
+	_check(_state().garden.size() == before.garden.size() and _state().garden.has("dig_cinder_1"), "and so does what was dug up")
 
 
 func _fill_bag() -> void:
