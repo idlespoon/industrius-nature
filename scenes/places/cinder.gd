@@ -139,7 +139,7 @@ func _operations() -> void:
 		"N": [pipes, plain, rib, pipes], "S": [plain, window, window, plain], "W": [rib, plain, rib], "E": [plain, "door", plain]}, {
 		"N": [shell, shell, shell, shell], "S": [shell, shell_window, shell_window, shell], "W": [shell, shell, shell], "E": [shell, "door", shell]},
 		Color.WHITE, Color(1.0, 0.86, 0.7), Color(0.15, 0.145, 0.14), AMBER)
-	sign_text("CANTEEN", Vector3(-10.0, 4.75, -14), 90, 0.75, AMBER)
+	sign_text("CANTEEN", Vector3(-9.86, 4.75, -14), 90, 0.75, AMBER)
 	art("Prop_Fan_Big", pose(from + Vector3(4, 5.6, 4)))
 	art("Prop_Fan_Small", pose(from + Vector3(11, 5.6, 8)))
 	prop("Column_Pipes", from + Vector3(14, 5.5, 2))
@@ -186,7 +186,7 @@ func _stores() -> void:
 		"N": [band, pipes, pipes, band], "S": [band, band, band, band], "W": ["door", band], "E": [band, "door"]}, {
 		"N": [shell, shell_pipes, shell_pipes, shell], "S": [shell, shell, shell_pipes, shell], "W": ["door", shell], "E": [shell, "door"]},
 		Color(1.1, 1.05, 1.0), Color(1.0, 0.86, 0.7), Color(0.15, 0.145, 0.14), AMBER)
-	sign_text("STORES AND REPAIR", Vector3(21, 5.55, -6.1), 0, 0.72, AMBER)
+	sign_text("STORES AND REPAIR", Vector3(21, 5.55, -5.92), 0, 0.72, AMBER)
 	zone("Stores", from + Vector3(8, 2, 4), 55.0)
 	for spot in [["Prop_Shelves_WideTall", 5.4, 0.7, 0.0], ["Prop_Shelves_WideTall", 7.6, 0.7, 0.0], ["Prop_Shelves_WideTall", 9.8, 0.7, 0.0], ["Prop_Crate_Tarp", 13.8, 1.6, 10.0], ["Prop_Crate", 12.0, 1.3, 85.0],
 			["Prop_Desk_Large", 6.4, 5.2, 0.0], ["Prop_GunRack", 11.4, 7.1, 180.0], ["Prop_Locker", 2.4, 7.5, 180.0], ["Prop_Locker", 3.5, 7.5, 180.0], ["Prop_Barrel1", 13.0, 7.2, 0.0], ["Prop_Barrel1", 12.4, 6.6, 0.0]]:
@@ -248,7 +248,7 @@ func _refinery() -> void:
 	for spot in [[31.5, -48.0, 0.8], [34.4, -49.6, 1.0], [30.0, -51.0, 0.7]]:
 		art("Rock_Large_1", pose(on(spot[0], spot[1]) - Vector3(0, 0.6, 0), spot[0] * 40.0, spot[2] * 0.7), Color(0.42, 0.4, 0.4))
 		solid_round(on(spot[0], spot[1]) - Vector3(0, 1, 0), 2.6 * spot[2] * 0.7, 2.6)
-	for spot in [["Prop_Crate_Large", 34.5, -26.0, 0.0], ["Prop_Crate_Large", 34.5, -28.0, 3.0], ["Prop_Barrel1", 51.0, -25.0, 0.0], ["Prop_Barrel1", 51.8, -25.6, 0.0], ["Prop_Computer", 42.6, -28.5, 200.0]]:
+	for spot in [["Prop_Crate_Large", 34.5, -26.0, 0.0], ["Prop_Crate_Large", 35.6, -28.0, 3.0], ["Prop_Barrel1", 51.0, -25.0, 0.0], ["Prop_Barrel1", 51.8, -25.6, 0.0], ["Prop_Computer", 42.6, -28.5, 200.0]]:
 		prop(spot[0], Vector3(spot[1], 0.35, spot[2]), spot[3])
 	for z in [-24.5, -47.5]:
 		light(Vector3(33, 5, z), WARM, 2.0, 12.0)
@@ -328,7 +328,7 @@ func _headframe() -> void:
 		prop(spot[0], Vector3(spot[1], base, spot[2]), spot[3])
 	hum("engineCircular_001", top, -8.0, 45.0, 0.6)
 	clear(LIFT.x, LIFT.y, 13)
-	person("Ivo Tarn", "M_Spacesuit", Vector3(LIFT.x + 2.4, base, LIFT.y + 3.1), 60, "Lift keeper", {"lines": [
+	person("Ivo Tarn", "M_Spacesuit", Vector3(LIFT.x + 4.4, base, LIFT.y + 2.6), 60, "Lift keeper", {"lines": [
 		"Going down? The cage stops where the light stops. After that you walk.",
 		"They sank nine shafts here. Eight found iron. Nine found a hole that was already there.",
 		"The old crew kept a camp on the west side. If you find a gap behind their bunks, you did not hear it from me."]}, "Idle_Neutral")
@@ -698,6 +698,7 @@ func _fallen_dish(shell: Material) -> void:
 	block(hatch + Vector3(0, 1.1, -1.0), Vector3(1.6, 1.6, 0.12), yellow, 0, true, Vector3(-14, 0, 0))
 	light(hatch + Vector3(0, 0.9, 0.2), Color(0.45, 1.0, 0.65), 1.6, 5.0)
 	passage("StationThreeHatch", hatch + Vector3(0, 0.9, 0), "Climb down the open hatch", STATION + Vector3(2.0, 0.15, 2.4), -90.0, Vector3(1.8, 1.4, 1.8))
+	block(foot + Vector3(-2.17, 2.4, 0), Vector3(0.08, 0.4, 4.7), dark, 0, false)
 	sign_text("STATION 3   CLOSED: STORM DAMAGE", foot + Vector3(-2.25, 2.4, 0), -90, 0.24, Color(0.9, 0.85, 0.75), false)
 
 
@@ -818,7 +819,7 @@ func _split_star() -> void:
 	for spot in [Vector2(-8.4, 52), Vector2(STAR.x + 3.6, STAR.y - 21)]:
 		lamp(spot.x, spot.y, AMBER, 3.0)
 	board("THE SPLIT STAR", -13.0, 54.5, 180.0, AMBER, 5.0)
-	stand("Prop_Crate_Tarp", STAR.x - 7.4, STAR.y - 14.0, 20)
+	stand("Prop_Crate_Tarp", STAR.x - 7.4, STAR.y - 12.8, 20)
 	stand("Prop_Barrel1", STAR.x - 9.0, STAR.y - 13.0, 0)
 	person("Petra Lind", "F_Worker", on(STAR.x - 4.6, STAR.y - 13.4), 150, "Assayer", {"lines": [
 		"Walk through, everybody does. It is warm in the middle. Nobody has a good reason for that.",
@@ -898,7 +899,9 @@ func _first_lander() -> void:
 		var low := on(FIRST.x + front.x * 3.6, FIRST.y + front.z * 3.6)
 		var step := low.lerp(hull + front * 2.75 + Vector3(0, 3.2, 0), (i + 0.6) / 9.6)
 		bar(step - across * 0.4, step + across * 0.4, 0.06, steel)
-	sign_text("FIRST FOOT", hull + front * 2.72 + Vector3(0, 1.5, 0), FIRST_FACE, 0.75, Color(0.95, 0.92, 0.85), false)
+	var beside := Basis(Vector3.UP, deg_to_rad(FIRST_FACE + 45.0)) * Vector3(0, 0, 1) # on a plate, clear of the ladder
+	block(hull + beside * 2.62 + Vector3(0, 1.5, 0), Vector3(2.9, 0.8, 0.1), dark, FIRST_FACE + 45.0, false)
+	sign_text("FIRST FOOT", hull + beside * 2.69 + Vector3(0, 1.5, 0), FIRST_FACE + 45.0, 0.48, Color(0.95, 0.92, 0.85), false)
 	light(hull + front * 5.0 + Vector3(0, 1.5, 0), WARM, 2.6, 12.0)
 	light(hull + Vector3(0, 16.2, 0), Color(1.0, 0.2, 0.1), 1.6, 9.0)
 	ball(hull + Vector3(0, 16.1, 0), 0.15, paint(Color(1.0, 0.15, 0.08), 6.0))
@@ -1009,7 +1012,7 @@ func _driver() -> void:
 	hum("spaceEngineLow_002", foot, -14.0, 40.0, 0.5)
 	anchor("cin_driver", on(DRIVER.x - flat.x * 7.6 + side.x * 3.0, DRIVER.y - flat.z * 7.6 + side.z * 3.0, 0.05), yaw)
 	cache("LoadersChest", hut + flat * 4.2, yaw, "Open the loaders' chest", [["iron_plate", 8], ["copper_coil", 3], ["steel_component", 4], ["repair_kit", 1]])
-	var spot := on(desk.x - side.x * 1.7, desk.z - side.z * 1.7)
+	var spot := on(desk.x - side.x * 1.15, desk.z - side.z * 1.15)
 	person("Bashir Quill", "M_Worker", spot, yaw + 90.0, "Driver hand", {"lines": [
 		"One every fifty seconds. Two tonnes, and Industria catches it eleven hours later. I have never missed. They would have said.",
 		"You feel it in your teeth first. There is no air out here to carry the noise. That is the ground, telling you about it.",
