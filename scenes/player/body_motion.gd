@@ -17,6 +17,8 @@ const NEAR := 26.0
 const HEARD := 20.0
 const LEGS := [["thigh_l", "calf_l", "foot_l", "ball_l"], ["thigh_r", "calf_r", "foot_r", "ball_r"]]
 const ARMS := [["upperarm_l", "lowerarm_l", "hand_l"], ["upperarm_r", "lowerarm_r", "hand_r"]]
+## How far below the edge's height the shoulders begin when both hands pull the body up, in metres.
+const HANG := 0.34
 const SPINE := ["spine_01", "spine_02", "spine_03"]
 ## A sole this close to the ground carries weight, and one this far up no longer does.
 const TOUCH := 0.03
@@ -475,6 +477,10 @@ func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]
 		for side: int in hands:
 			grips += (world * skeleton.get_bone_global_pose(_arms[side][2])).origin.y / hands.size()
 		shift = lerpf(shift, float(climb.top) + 0.05 - grips, hold)
+		if hands.size() == 2:
+			# First it hangs from stretched arms, then the elbows bend and pull it up. The feet stay above the ground.
+			var hang := HANG * hold * (1.0 - smoothstep(0.3, 0.56, share))
+			shift = maxf(shift - hang, minf(shift, (climb.from as Vector3).y - low))
 	var into := world.affine_inverse()
 	var pelvis := skeleton.get_bone_global_pose(_pelvis)
 	pelvis.origin += into.basis * Vector3(0.0, clampf(shift, -1.6, 1.6) * ease, 0.0)
@@ -495,6 +501,15 @@ func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]
 		if now.cross(fingers).length() > 0.01:
 			hand.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, fingers), hold)) * hand.basis
 		_solve_leg(skeleton, _arms[side], into * hand, into.basis * (Vector3.DOWN - inward * 0.5))
+	# One boot pushes against the wall meanwhile, the knee out to the side.
+	var push := 0.0 if vault or hands.size() < 2 else smoothstep(0.22, 0.36, share) * (1.0 - smoothstep(0.5, 0.64, share))
+	if push > 0.001 and not -1 in _bones[1]:
+		var foot := world * skeleton.get_bone_global_pose(_bones[1][2])
+		var hips := (world * skeleton.get_bone_global_pose(_pelvis)).origin
+		var step := (climb.edge as Vector3) + right * 0.14 - inward * 0.16
+		step.y = minf(hips.y - 0.5, float(climb.top) - 0.25)
+		foot.origin = foot.origin.lerp(step, push)
+		_solve_leg(skeleton, _bones[1], into * foot, into.basis * (inward * 0.6 + right * 0.6 + Vector3.UP * 0.4))
 
 
 func _solve_leg(skeleton: Skeleton3D, leg: Array, goal: Transform3D, ahead: Vector3) -> void:
