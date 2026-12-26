@@ -29,7 +29,7 @@ func _ready() -> void:
 	player = get_parent() as CharacterBody3D
 	for i in Abilities.KEYS.size():
 		_bind("power_%d" % (i + 1), OS.find_keycode_from_string(Abilities.KEYS[i]))
-	if DisplayServer.get_name() == "headless":
+	if player._no_screen():
 		set_process(false)
 		return
 	_hud = CombatHud.new()
@@ -65,7 +65,7 @@ func _connected() -> bool:
 
 ## True while the player is in the world with nothing open.
 func in_world() -> bool:
-	if (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not player.ui_capture_active and not player.has_meta("live_check")) or not player.is_alive() or panel.visible:
+	if (not Session.steering() and not player.ui_capture_active and not player.has_meta("live_check")) or not player.is_alive() or panel.visible:
 		return false
 	if not str(player.held_by).is_empty() or Fleet.blocks_input():
 		return false

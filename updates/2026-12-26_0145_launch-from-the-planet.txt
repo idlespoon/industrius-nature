@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: Your ship lifts off from its landing pad and climbs through the air before it reaches space, and it lands the same way. Anyone standing nearby sees it too.
+added: Press Space to skip a launch or landing, once you have seen your first launch.
+added: The windows of a docked ship show the real place outside, with its people, vehicles and weather.
+added: The view moves smoothly into the pilot seat and back out of it.
+added: The airlock, ship doors and lift make sounds, and you hear the engines of ships that take off or land near you.

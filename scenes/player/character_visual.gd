@@ -10,6 +10,7 @@ const FrontGrip = preload("res://scenes/player/front_grip.gd")
 const BodyMotion = preload("res://scenes/player/body_motion.gd")
 const Motion = preload("res://scenes/player/motion.gd")
 const Climbing = preload("res://scenes/player/climbing.gd")
+const SwimLook = preload("res://scenes/player/swim_look.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -270,6 +271,7 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	_drive_stance(anim, tree, host, locomotion, delta)
 	_drive_locomotion(anim, tree, locomotion, motion, delta)
 	_drive_body(anim, tree, host, locomotion, action, motion)
+	SwimLook.pose(host, locomotion == Movement.LOCO_SWIM, motion.length() > 0.5, delta)
 	_rest_soles(tree, host, locomotion, motion.length(), delta)
 
 

@@ -8,6 +8,7 @@ const Tuning = preload("res://game/vehicle_tuning.gd")
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
+const MechLook = preload("res://scenes/vehicles/mech_look.gd")
 const Movement = preload("res://net/movement.gd")
 const GRAVITY := 18.0
 const BOOST := 1.45
@@ -15,6 +16,12 @@ const BOOST := 1.45
 const MAX_LEDGE := 0.9
 const MAX_STEP := 0.6
 const MAX_CLIMB := 0.72
+## Walking machines step higher, climb steeper, and hurt what they land on at speed.
+const LEG_STEP := 1.3
+const LEG_CLIMB := 1.15
+const LEG_WADE := 1.9
+const STOMP_SPEED := 9.0
+const STOMP_REACH := 6.5
 const REACH := 3.2
 const INPUT_TIMEOUT_MSEC := 500
 const SNAP_M := 6.0
@@ -45,6 +52,8 @@ var grounded := true
 var input := Vector3.ZERO
 var boost := false
 var look: Node3D
+## What is left in the jump jets, 0 to 1.
+var fuel := 1.0
 
 var _tilt := Vector3.UP
 var _bank := 0.0
@@ -100,7 +109,7 @@ func _ready() -> void:
 	shape.position.y = float(def.clear) + box.size.y * 0.5 - float(def.ride)
 	add_child(shape)
 	if DisplayServer.get_name() != "headless":
-		look = Look.new()
+		look = MechLook.new() if str(def.drive) == "legs" else Look.new()
 		add_child(look)
 		look.build(self)
 		look.repaint(Tuning.PAINTS[Tuning.paint(tune)])
@@ -308,6 +317,8 @@ func simulate(delta: float) -> void:
 			_sail(delta)
 		"sub":
 			_dive(delta)
+		"legs":
+			_walk(delta)
 		_:
 			_roll(delta)
 
@@ -364,6 +375,55 @@ func _roll(delta: float) -> void:
 		vertical = maxf(vertical - GRAVITY * delta, -45.0)
 	_bank = lerpf(_bank, -input.x * 0.35 * clampf(speed() / top, 0.0, 1.0) if hover else 0.0, 1.0 - exp(-6.0 * delta))
 	_advance(delta)
+
+
+func _walk(delta: float) -> void:
+	var ground := _probe(LEG_STEP + 0.2)
+	var top := float(def.top)
+	var wet := Water.surface(get_tree(), global_position + Vector3.UP * 3.0)
+	if not is_nan(wet) and wet - LEG_WADE > float(ground.height):
+		# It floats low in deep water, like the rovers, so nobody is stranded.
+		ground = {"height": wet - LEG_WADE, "normal": Vector3.UP, "slope": 0.0}
+		top = minf(top, 5.0)
+	var gap := global_position.y - (float(ground.height) + _ledge(ground, LEG_STEP))
+	var lifting := input.z > 0.0 and fuel > (0.25 if grounded else 0.0)
+	var fell := -vertical
+	var was_down := grounded
+	grounded = gap < 0.35 and not lifting
+	var along := _throttle(delta, top)
+	if grounded:
+		if not was_down and fell > STOMP_SPEED:
+			_stomp(fell)
+		fuel = minf(1.0, fuel + delta / 1.6)
+		var uphill := float(ground.slope) * signf(along)
+		if uphill > LEG_CLIMB:
+			along = move_toward(along, -signf(along) * 2.0, 45.0 * delta)
+		_steer(delta, along, 0.9)
+		_slide(along, float(def.grip), delta)
+		vertical = clampf(-gap * 14.0, -9.0, 9.0) + planar.dot(Vector3(-ground.normal.x, 0.0, -ground.normal.z)) * 0.9
+	else:
+		_steer(delta, along, 0.7)
+		_slide(along, 1.5, delta)
+		if lifting:
+			fuel = maxf(0.0, fuel - delta / float(def.fuel))
+			vertical = move_toward(maxf(vertical, -4.0), float(def.climb), 40.0 * delta)
+		elif input.z < 0.0:
+			vertical = move_toward(vertical, -30.0, 90.0 * delta)
+		else:
+			vertical = maxf(vertical - GRAVITY * delta, -30.0)
+	_tilt = _tilt.lerp(Vector3.UP, 1.0 - exp(-9.0 * delta)).normalized()
+	_bank = 0.0
+	_advance(delta)
+
+
+## Landing hard throws what stands near off its feet.
+func _stomp(fell: float) -> void:
+	if not multiplayer.is_server():
+		return
+	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var off := enemy.global_position - global_position
+		if off.length() < STOMP_REACH and enemy.has_method("server_receive_damage"):
+			enemy.server_receive_damage(fell * 3.5 * (1.0 - 0.5 * off.length() / STOMP_REACH), driver())
 
 
 func _fly(delta: float) -> void:
@@ -550,7 +610,7 @@ func _probe(above: float, below: float = 60.0) -> Dictionary:
 # --- damage ------------------------------------------------------------------------------------
 
 func _crash_damage(before: Vector3) -> void:
-	if get_slide_collision_count() == 0:
+	if get_slide_collision_count() == 0 or str(def.drive) == "legs":
 		return
 	var lost := before.length() - get_real_velocity().length()
 	if before.length() > 12.0 and lost > 9.0 and Time.get_ticks_msec() >= _crash_msec:
@@ -576,9 +636,9 @@ func _ram() -> void:
 				enemy.server_receive_damage(pace * 4.0, driver())
 
 
-## A closed vehicle takes the hits meant for the people in it.
+## A closed or armored vehicle takes the hits meant for the people in it.
 func takes_hit(amount: float) -> bool:
-	if not bool(def.get("closed", false)) or is_wrecked():
+	if not (bool(def.get("closed", false)) or bool(def.get("armored", false))) or is_wrecked():
 		return false
 	server_receive_damage(amount, 0)
 	return true
@@ -636,7 +696,10 @@ func _follow_server(delta: float) -> void:
 	global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_net_quat, 1.0 - exp(-12.0 * delta)))
 	var before := yaw
 	yaw = global_basis.get_euler().y
+	velocity = _net_vel
 	planar = Vector3(_net_vel.x, 0.0, _net_vel.z)
 	vertical = _net_vel.y
+	if str(def.drive) == "legs":
+		grounded = global_position.y - float(_probe(LEG_STEP).height) < 0.9
 	if seat_of(multiplayer.get_unique_id()) > 0:
 		Vehicles.turn_camera(wrapf(yaw - before, -PI, PI))

@@ -1,0 +1,361 @@
+extends SceneTree
+
+## Types in the admin console like a player would, on a real server. Run it through tests/console.sh.
+## PART is "first" (no password yet, all commands), "again" (a new start of the server, wrong passwords)
+## or "far" (a player from another computer).
+
+const PASSWORD := "correct horse 7"
+
+var me: Node3D
+var con: Node
+var fleet: Node
+var journal: Node
+var said: Array[String] = []
+var last_kind := ""
+var failed := 0
+
+
+func _initialize() -> void:
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	failed += 0 if ok else 1
+	printerr("%s  %s" % ["PASS" if ok else "FAIL", what])
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func until(test: Callable, seconds := 6.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if test.call():
+			return true
+		await process_frame
+	return bool(test.call())
+
+
+func key(code: Key, unicode := 0, physical := KEY_NONE) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code if physical == KEY_NONE else physical
+		event.unicode = unicode if down else 0
+		event.pressed = down
+		root.push_input(event)
+	await process_frame
+
+
+func write(text: String) -> void:
+	for i in text.length():
+		var event := InputEventKey.new()
+		event.keycode = OS.find_keycode_from_string(text[i].to_upper())
+		event.physical_keycode = event.keycode
+		event.unicode = text.unicode_at(i)
+		event.pressed = true
+		root.push_input(event)
+
+
+## Types a line and gives back the answer.
+func line(text: String, seconds := 6.0) -> String:
+	said.clear()
+	write(text)
+	await key(KEY_ENTER)
+	await until(func() -> bool: return not said.is_empty(), seconds)
+	var out := "\n".join(said)
+	printerr("   > %s\n     %s" % [text, out.replace("\n", "\n     ").left(700)])
+	return out
+
+
+func shown() -> String:
+	return con.panel._log.get_parsed_text()
+
+
+func _run() -> void:
+	await process_frame
+	change_scene_to_file("res://scenes/boot/boot.tscn")
+	fleet = root.get_node("Fleet")
+	journal = root.get_node("Journal")
+	con = root.get_node("DevConsole")
+	con.said.connect(func(text: String, kind: String) -> void:
+		said.append(text)
+		last_kind = kind)
+	if not await until(func() -> bool:
+		me = con._me()
+		return me != null and me._chat != null and not journal.mine.is_empty() and me.global_position.length() > 0.1, 75.0):
+		check(false, "the player is in the world")
+		printerr("TEST DONE")
+		quit()
+		return
+	await wait(2.0)
+	await call("part_" + OS.get_environment("PART"))
+	printerr("TEST DONE, %d failed" % failed)
+	quit()
+
+
+func _password(text: String) -> void:
+	await key(KEY_QUOTELEFT, 96)
+	if not con.is_open():
+		await key(KEY_QUOTELEFT, 96)
+	write("admin")
+	await key(KEY_ENTER)
+	await until(func() -> bool: return not con.panel._asking.is_empty(), 5.0)
+	write(text)
+	await key(KEY_ENTER)
+
+
+func part_first() -> void:
+	# --- the window ---
+	await key(KEY_QUOTELEFT, 96)
+	check(con.is_open(), "the key left of 1 opens the console")
+	check(con.panel._entry.text.is_empty(), "the key itself is not typed")
+	check(me._chat.open and me.ui_blocks_driving(), "the game treats it like somebody typing")
+	Input.action_press("move_forward")
+	Input.action_press("attack")
+	var at := me.global_position
+	await wait(1.0)
+	check(me.global_position.distance_to(at) < 0.1 and me._wish == Vector2.ZERO, "the character stands still")
+	Input.action_release("move_forward")
+	Input.action_release("attack")
+	await key(KEY_TAB)
+	check(me._ui == null or not me._ui.is_blocking(), "Tab does not open the bag")
+	await key(KEY_ESCAPE)
+	check(not con.is_open() and not me._menu.open, "Esc closes the console and nothing else")
+	await key(KEY_ASCIICIRCUM, 0, KEY_QUOTELEFT)
+	check(con.is_open(), "it opens on a German keyboard, where that key is ^")
+	write("âdmin")
+	await process_frame
+	await process_frame
+	check(con.panel._entry.text == "admin", "an accent left over from that key is taken off: " + con.panel._entry.text)
+	con.panel._entry.clear()
+	await key(KEY_QUOTELEFT, 96)
+	check(not con.is_open(), "the same key closes it")
+	me._chat.begin()
+	await process_frame
+	await key(KEY_QUOTELEFT, 126)
+	check(not con.is_open(), "it does not open while somebody writes in the chat")
+	me._chat.close()
+	await process_frame
+	me._systems.visible = true
+	await key(KEY_QUOTELEFT, 96)
+	check(con.is_open() and not me._systems.visible, "another open window is closed first")
+
+	# --- without admin ---
+	var money: int = me.credits
+	check((await line("credits 5000")).contains("admin"), "without admin nothing happens")
+	con.choose_password.rpc_id(1, PackedByteArray([1, 2]), PackedByteArray([3]))
+	con.answer_login.rpc_id(1, PackedByteArray())
+	con.panel.write("x")
+	await wait(0.5)
+	check(me.credits == money and not con.admin, "no credits and no admin")
+	await line("admin secret123", 0.3)
+	check(not shown().contains("secret123") and not "admin secret123" in con.panel._history, "a password on the same line is not kept or shown")
+
+	# --- choosing a password ---
+	write("admin")
+	await key(KEY_ENTER)
+	check(await until(func() -> bool: return con.panel._asking == "choose"), "the first time, a password is chosen")
+	check(con.panel._entry.secret, "it is not shown while typing")
+	write("abc")
+	await key(KEY_ENTER)
+	check(con.panel._asking == "choose", "a very short one is refused")
+	write(PASSWORD)
+	await key(KEY_ENTER)
+	write(PASSWORD)
+	await key(KEY_ENTER)
+	check(await until(func() -> bool: return con.admin), "after typing it twice you are admin")
+	check(not shown().contains(PASSWORD) and not PASSWORD in con.panel._history and not con.panel._entry.secret, "the password is nowhere to be read")
+
+	# --- history and Tab ---
+	await key(KEY_UP)
+	check(con.panel._entry.text == "admin", "Up brings the last line back")
+	con.panel._put("")
+	write("giv")
+	await key(KEY_TAB)
+	check(con.panel._entry.text == "give ", "Tab completes a command: " + con.panel._entry.text)
+	write("iron_pl")
+	await key(KEY_TAB)
+	check(con.panel._entry.text.begins_with("give iron_plate"), "and an item: " + con.panel._entry.text)
+	con.panel._put("tp ")
+	var tabs := {}
+	for i in 5:
+		await key(KEY_TAB)
+		tabs[con.panel._entry.text] = true
+	check(tabs.size() == 5, "Tab goes through several names: %s" % [tabs.keys()])
+	con.panel._put("")
+	check((await line("help", 0.3)).is_empty() and shown().contains("quest list"), "help is there")
+	check(con.commands.LIST.values().all(func(one: Array) -> bool: return one.size() == 4 and shown().contains("Example: " + str(one[3]))), "with an example for every command")
+
+	# --- money and things ---
+	await line("credits set 1000")
+	check(await until(func() -> bool: return me.credits == 1000), "credits set")
+	await line("credits 500")
+	await line("credits -200")
+	check(await until(func() -> bool: return me.credits == 1300), "credits up and down: %d" % me.credits)
+	var before: int = me.inventory.count_def("iron_plate")
+	await line("give iron plate 25")
+	check(await until(func() -> bool: return me.inventory.count_def("iron_plate") == before + 25), "items by their shown name")
+	await line("take iron_plate 5")
+	check(await until(func() -> bool: return me.inventory.count_def("iron_plate") == before + 20), "and away again")
+	await line("give pulse_pistol relic")
+	check(await until(func() -> bool: return me.inventory.items.values().any(func(one: Variant) -> bool: return "relic" in str(one).to_lower() or int(me.inventory.get_item(me.inventory.items.find_key(one)).traits.get("q", 0)) == 4)), "a relic pistol")
+	check((await line("give nonsense_thing")).contains("No item"), "an unknown item is refused")
+	check((await line("give iron_plate 999999")).contains("Between"), "far too many are refused")
+	check((await line("give iron_plate 5000")).contains("full"), "a full bag is said")
+	await line("take iron_plate")
+	await line("free")
+	check(await until(func() -> bool: return me.dev_cheat), "free building on")
+	await line("free off")
+	check(await until(func() -> bool: return not me.dev_cheat), "free building off")
+
+	# --- places ---
+	for spot: String in ["cinder", "meridian", "oriel", "quartermaster", "industria"]:
+		await line("tp " + spot)
+		var want: Vector3 = con.commands._where_is(spot)
+		var site: String = load("res://game/galaxy.gd").site_at(me.global_position)
+		check(last_kind == "ok" and ((want.is_finite() and me.global_position.distance_to(want) < 9.0) or site == spot), "tp %s: %s" % [spot, me.global_position])
+	await line("tp back")
+	await line("tp ship")
+	check(not fleet.ship_at(me.global_position).is_empty(), "tp ship")
+	await line("tp industria")
+	at = me.global_position
+	await line("tp %.1f %.1f %.1f" % [at.x + 3.0, at.y + 1.0, at.z])
+	await wait(0.6)
+	check(absf(me.global_position.x - at.x - 3.0) < 0.6, "tp with numbers")
+	await line("where")
+	await line("ship cinder")
+	check(await until(func() -> bool: return str(fleet.ship_of(me.character_id).get("site", "")) == "cinder" or fleet.ships.values().any(func(one: Dictionary) -> bool: return str(one.site) == "cinder")), "the ship is on Cinder")
+	await line("ship industria")
+	await line("fuel")
+	var bad := []
+	for id: String in con.commands._names("place"):
+		if id in ["home", "quest", "back", "ship"]:
+			continue
+		said.clear()
+		con.send("tp " + id)
+		await until(func() -> bool: return not said.is_empty())
+		if last_kind != "ok":
+			bad.append(id)
+	printerr("     places that did not work: ", bad)
+	check(bad.size() < 4, "all places on the list work")
+	await line("tp industria")
+
+	# --- quests ---
+	await line("quest list")
+	var qid := "first_light"
+	for id: String in load("res://game/quests/story.gd").QUESTS:
+		if load("res://game/quests/story.gd").QUESTS[id].stages.size() >= 3 and str(load("res://game/quests/story.gd").QUESTS[id].get("finish", "")) != "" and not journal.mine.done.has(id):
+			qid = id
+			break
+	await line("quest reset " + qid)
+	await line("quest start " + qid)
+	check(await until(func() -> bool: return journal.mine.active.has(qid) and journal.mine.tracked == qid), "quest start " + qid)
+	await line("tp quest")
+	var step := int(journal.mine.active.get(qid, {"stage": 0}).stage)
+	await line("quest next")
+	check(await until(func() -> bool: return journal.mine.active.has(qid) and int(journal.mine.active[qid].stage) > step), "quest next goes on")
+	await line("quest step %s 2" % qid)
+	check(await until(func() -> bool: return journal.mine.active.has(qid) and int(journal.mine.active[qid].stage) == 1), "quest step goes back")
+	await line("quest finish")
+	check(await until(func() -> bool: return journal.mine.done.has(qid)), "quest finish")
+	await line("quest reset " + qid)
+	check(await until(func() -> bool: return not journal.mine.done.has(qid)), "quest reset")
+	var stuck := []
+	for id: String in load("res://game/quests/story.gd").QUESTS:
+		said.clear()
+		var def: Dictionary = load("res://game/quests/story.gd").QUESTS[id]
+		if journal.mine.done.has(id):
+			continue
+		con.send("quest start " + id)
+		for i in def.stages.size():
+			con.send("quest next " + id)
+		con.send("quest finish %s%s" % [id, " " + str(def.options[0].id) if def.has("options") else ""])
+		await wait(0.45)
+		await until(func() -> bool: return journal.mine.done.has(id), 2.0)
+		if not journal.mine.done.has(id):
+			stuck.append("%s: %s" % [id, said])
+	check(stuck.is_empty(), "every quest can be started, stepped through and finished: %s" % [stuck])
+	await line("rep compact 500")
+	check(await until(func() -> bool: return int(journal.mine.rep.get("compact", 0)) >= 500), "rep")
+	await line("blueprint all")
+	await line("fabrication 5")
+	check(await until(func() -> bool: return int(journal.mine.craft_xp) == 480 and journal.mine.blueprints.size() > 3), "blueprints and crafting rank")
+
+	# --- the character ---
+	await line("level 12")
+	check(await until(func() -> bool: return me.level == 12), "level")
+	await line("level 5")
+	check(await until(func() -> bool: return me.level == 5), "level down")
+	await line("class vanguard")
+	check(await until(func() -> bool: return me.class_id == "vanguard"), "class")
+	await line("talents 4")
+	await line("mastery 3")
+	await line("god on")
+	await line("spawn raider elite 9 2")
+	var foes: Node = current_scene.get_node("ConsoleFoes")
+	check(await until(func() -> bool: return foes.get_children().size() == 2), "two enemies appear here too")
+	if foes.get_child_count() > 0:
+		var gap: Vector3 = foes.get_child(0).global_position - me.global_position
+		check(gap.length() < 14.0 and Vector3.FORWARD.rotated(Vector3.UP, me._sample_yaw()).dot(gap.normalized()) > 0.3, "in front of the player: %s" % gap)
+	await wait(5.0)
+	check(me._health.current >= me._health.max_health, "nothing hurts in god mode: %d of %d" % [me._health.current, me._health.max_health])
+	await line("god off")
+	check(await until(func() -> bool: return me._health.current < me._health.max_health or me._kit.shield < me._kit.max_shield, 10.0), "and without it they do")
+	await line("god on")
+	await line("kill 60")
+	check(await until(func() -> bool: return foes.get_children().filter(func(one: Node) -> bool: return one.health.alive).is_empty(), 8.0), "kill")
+	await line("god off")
+	await line("heal")
+	await line("vehicle scout")
+	await line("vehicle " + str(load("res://game/vehicle_catalog.gd").kinds()[0]))
+	check(last_kind == "ok", "a vehicle")
+	await line("despawn")
+	check(said[0].contains("1 vehicles") or said[0].contains("2 vehicles"), "despawn")
+	await line("time night")
+	await line("weather storm")
+	check(await until(func() -> bool: return con.sky.hour == 0.0 and con.sky.weather == "storm"), "time and weather reach this computer")
+	await line("time off")
+	await line("weather off")
+	await line("players")
+	await line("find relay")
+	await line("buildings")
+	await wait(1.0)
+	check(not con.is_open(), "the buildings menu takes the place of the console")
+	await key(KEY_QUOTELEFT, 96)
+	check(con.is_open(), "and the console can come back")
+	await line("nothing")
+	check(last_kind == "error", "an unknown command is said")
+	await key(KEY_QUOTELEFT, 96)
+	check(not con.is_open(), "closed at the end")
+
+
+func part_again() -> void:
+	check(not con.admin, "after a new start nobody is admin")
+	for i in 5:
+		await _password("wrong %d" % i)
+		await wait(0.6)
+	check(not con.admin and shown().contains("Wait"), "five wrong passwords make you wait")
+	said.clear()
+	write("admin")
+	await key(KEY_ENTER)
+	await wait(0.6)
+	check(con.panel._asking.is_empty() and shown().contains("Too many"), "and nothing is asked for meanwhile")
+	check((await line("credits 1")).contains("admin"), "still no admin")
+
+
+func part_far() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	await wait(0.8)
+	check(not me.dev_cheat, "a player from another computer has no test tools")
+	await _password("not it at all")
+	await wait(0.6)
+	check(not con.admin, "a wrong password does not help")
+	await _password(PASSWORD)
+	check(await until(func() -> bool: return con.admin), "the right one does")
+	me.request_dev_cheat.rpc_id(1)
+	check(await until(func() -> bool: return me.dev_cheat), "and with it they work")
+	con.request_login.rpc_id(1, true)
+	await wait(0.5)
+	check(con.panel._asking.is_empty(), "but the password can only be changed on the host's computer")

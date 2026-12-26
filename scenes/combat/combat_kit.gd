@@ -2184,6 +2184,7 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 func fx_swing(def_id: String) -> void:
 	if multiplayer.get_remote_sender_id() != 0 and own_swing.knows_sound():
 		return
+	Fx.WaterFx.swing(player)
 	var name := "blade_swing" if BladeLight.is_light(def_id) else ("swing_heavy" if float(Arsenal.weapon(def_id).get("cooldown", 0.0)) > 0.7 else "swing_light")
 	Fx.cue(name, player._muzzle(), -5.0, 35.0)
 

@@ -248,7 +248,7 @@ func _watch_day(places: Node3D) -> void:
 			life = node
 	note(life != null, "the life of the site is there")
 	var spot := OS.get_environment("WALK_SPOT").split_floats(",")
-	await _go(_spot(spot[0], spot[1]))
+	await _stroll_to(_spot(spot[0], spot[1]))
 	var sun: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
 	var speed := float(OS.get_environment("DAY_SPEED"))
 	var began := Time.get_ticks_msec()
