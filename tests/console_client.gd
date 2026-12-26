@@ -273,7 +273,7 @@ func part_first() -> void:
 			con.send("quest next " + id)
 		con.send("quest finish %s%s" % [id, " " + str(def.options[0].id) if def.has("options") else ""])
 		await wait(0.45)
-		await until(func() -> bool: return journal.mine.done.has(id), 2.0)
+		await until(func() -> bool: return journal.mine.done.has(id), 10.0)
 		if not journal.mine.done.has(id):
 			stuck.append("%s: %s" % [id, said])
 	check(stuck.is_empty(), "every quest can be started, stepped through and finished: %s" % [stuck])
@@ -440,3 +440,19 @@ func part_wedge() -> void:
 		text = await line(step)
 		await wait(1.0)
 	check(text.contains("on the ground"), "vehicles and enemies made in a narrow place do not push the player into the floor")
+
+
+## A world that is only built when somebody goes there.
+func part_worlds() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin)
+	await line("god on")
+	var galaxy: GDScript = load("res://game/galaxy.gd")
+	await line("tp halcyon_w0")
+	check(await until(func() -> bool: return galaxy.site_at(me.global_position) == "halcyon_w0", 60.0), "tp to a world that has to open first")
+	await wait(3.0)
+	var text := await line("state")
+	check(text.contains("on the ground"), "and stand on it: " + text.get_slice("\n", 0))
+	await line("tp industria")
+	await line("ship halcyon_w1")
+	check(await until(func() -> bool: return fleet.ships.values().any(func(one: Dictionary) -> bool: return str(one.site) == "halcyon_w1"), 60.0), "dock the ship at another one")

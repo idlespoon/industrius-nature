@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: tests/console.sh <port> [first|again|far|places|wedge] [address]. The admin console on a real server with one client, no window.
+# Usage: tests/console.sh <port> [first|again|far|places|wedge|worlds] [address]. The admin console on a real server with one client, no window.
 # Parts run after each other and share a save: "first" chooses the password that the others need.
 # For "far", give this computer's own network address, so that the server does not see a local player.
 cd "$(dirname "$0")/.."; P=${2:-first}; O=tests/results/console; R="$(cygpath -m "$PWD")"
