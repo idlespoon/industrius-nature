@@ -7,8 +7,14 @@ const Arsenal = preload("res://game/combat/arsenal.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Forms = preload("res://game/combat/forms.gd")
+const Reactions = preload("res://game/combat/reactions.gd")
+const Relics = preload("res://game/combat/relics.gd")
+const Rigs = preload("res://game/combat/rigs.gd")
+const Modules = preload("res://game/combat/modules.gd")
+const Companions = preload("res://game/combat/companions.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
-const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear"}
+const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear", "suit": "Suit", "companions": "Companions"}
 
 var player: CharacterBody3D
 var _page := "class"
@@ -114,7 +120,7 @@ func _process(_delta: float) -> void:
 
 func _signature() -> Array:
 	var kit: Node = player._kit
-	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.mastery.hash(), kit.free_talent_points()]
+	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.companions.hash(), kit.companion_out, kit.modules.hash(), kit.modules_on.hash(), kit.mastery.hash(), kit.free_talent_points()]
 
 
 func _build() -> void:
@@ -130,6 +136,12 @@ func _build() -> void:
 		"talents":
 			_title.text = "Talents   %d points to spend" % player._kit.free_talent_points()
 			_build_talents()
+		"companions":
+			_title.text = "Companions"
+			_build_companions()
+		"suit":
+			_title.text = "Suit"
+			_build_suit()
 		_:
 			_title.text = "Gear"
 			_build_gear()
@@ -203,10 +215,14 @@ func _build_class() -> void:
 	if rank < Talents.MASTERY_MAX:
 		progress += "   %d / %d experience to the next rank" % [mastery - Talents.mastery_xp(rank), Talents.mastery_xp(rank + 1) - Talents.mastery_xp(rank)]
 	if active and kit.free_power_points() > 0:
-		progress += "   %d power points to spend" % kit.free_power_points()
+		progress += "   %d power point%s to spend" % [kit.free_power_points(), "" if kit.free_power_points() == 1 else "s"]
 	_text(info, progress, 12, UiTheme.ACCENT)
 	for i in Abilities.KEYS.size():
 		_power_row(info, def, i, active, rank)
+	var mixes := PackedStringArray()
+	for id: String in Reactions.KINDS:
+		mixes.append("%s: %s" % [str(Reactions.KINDS[id].name).capitalize(), Reactions.KINDS[id].text])
+	_text(info, "Reactions, from weapons and powers of anyone in the fight\n" + "\n".join(mixes), 11, UiTheme.MUTED)
 	var goods := PackedStringArray()
 	for item_id: String in def.loadout:
 		var item: ItemDef = Items.catalog().get_def(item_id)
@@ -228,7 +244,8 @@ func _build_class() -> void:
 func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int) -> void:
 	var kit: Node = player._kit
 	var trained := int(kit.power_ranks.get("%s/%s" % [_pick, Abilities.power_of(_pick, i).id], 0))
-	var power := Abilities.ranked(Abilities.power_of(_pick, i), trained)
+	var chosen_form := int(kit.power_forms.get("%s/%s" % [_pick, Abilities.power_of(_pick, i).id], 0)) if trained >= Forms.RANK else 0
+	var power := Forms.apply(Abilities.ranked(Abilities.power_of(_pick, i), trained), chosen_form)
 	var open_now := i < 3 or mastery >= Talents.ULTIMATE_AT
 	var color: Color = def.color if open_now else UiTheme.MUTED
 	var row := HBoxContainer.new()
@@ -252,6 +269,9 @@ func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int)
 		title += "   Rank %d" % trained
 	_text(words, title, 14, UiTheme.TEXT if open_now else UiTheme.MUTED)
 	_text(words, "%s  Costs %d flux, ready again in %d s." % [power.text, power.cost, roundi(power.cool)], 12, UiTheme.MUTED)
+	var forms := Forms.of(str(power.id))
+	if active and not forms.is_empty():
+		_form_row(words, i, forms, trained, def.color)
 	if active and open_now and trained < Talents.POWER_RANK_MAX:
 		var train := _button("Improve")
 		train.tooltip_text = "12% stronger and 5% quicker to recharge"
@@ -259,6 +279,32 @@ func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int)
 		train.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		train.pressed.connect(func() -> void: kit.request_train_power.rpc_id(1, i))
 		row.add_child(train)
+
+
+## The two forms of a power, side by side.
+func _form_row(words: Node, index: int, forms: Array, trained: int, color: Color) -> void:
+	if trained < Forms.RANK:
+		_text(words, "Improve it %s to choose between %s and %s" % ["twice" if trained == 0 else "once more", forms[0].name, forms[1].name], 11, UiTheme.MUTED)
+		return
+	var kit: Node = player._kit
+	var chosen := int(kit.power_forms.get("%s/%s" % [_pick, Abilities.power_of(_pick, index).id], 0))
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 6)
+	words.add_child(pair)
+	for choice in [1, 2]:
+		var form: Dictionary = forms[choice - 1]
+		var pick := _button("%s\n%s" % [form.name, form.text])
+		pick.name = "Form%d_%d" % [index, choice]
+		pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.custom_minimum_size.y = 44
+		pick.add_theme_font_size_override("font_size", 11)
+		if choice == chosen:
+			pick.add_theme_stylebox_override("normal", UiTheme.slot_style(true))
+			pick.add_theme_color_override("font_color", color)
+		pick.pressed.connect(func() -> void: kit.request_power_form.rpc_id(1, index, choice))
+		pair.add_child(pick)
 
 
 func _strengths(mods: Dictionary) -> String:
@@ -328,6 +374,117 @@ func _build_talents() -> void:
 
 # --- Gear ----------------------------------------------------------------------------------------
 
+func _build_companions() -> void:
+	var kit: Node = player._kit
+	var page := _column("companions")
+	_text(page, "Weaken a small creature or drone, then aim a Bond Snare at it. Make snares at a workbench or find them on beasts and machines. One companion walks with you at a time.", 12, UiTheme.MUTED)
+	for i: int in kit.companions.size():
+		var one: Dictionary = kit.companions[i]
+		var out: bool = kit.companion_out == i
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		page.add_child(row)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 1)
+		row.add_child(words)
+		_text(words, "%s   Level %d" % [one.name, one.level], 14, UiTheme.ACCENT if out else UiTheme.TEXT)
+		var grown: bool = int(one.level) >= mini(Companions.TOP_LEVEL, int(player.level))
+		_text(words, "%s.  Health %d, damage %d.  %s" % [Companions.Bestiary.kind(one.kind).name, roundi(Companions.max_health(one)), roundi(Companions.damage(one)), "Level up yourself so that it can grow" if grown else "%d of %d wins to level %d" % [one.xp, Companions.need(int(one.level)), int(one.level) + 1]], 12, UiTheme.MUTED)
+		var entry := LineEdit.new()
+		entry.name = "Name_%d" % i
+		entry.placeholder_text = "New name"
+		entry.max_length = Companions.NAME_LENGTH
+		entry.custom_minimum_size.x = 150
+		entry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		UiTheme.apply_line_edit(entry)
+		entry.text_submitted.connect(func(text: String) -> void: kit.request_companion_name.rpc_id(1, i, text))
+		row.add_child(entry)
+		var call := _button("Send away" if out else "Call")
+		call.name = "Call_%d" % i
+		call.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		call.pressed.connect(func() -> void: kit.request_companion.rpc_id(1, -1 if out else i))
+		row.add_child(call)
+		var free := _button("Release")
+		free.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		free.pressed.connect(func() -> void:
+			# The second press does it.
+			if free.text == "Release":
+				free.text = "Sure?"
+			else:
+				kit.request_companion_release.rpc_id(1, i))
+		row.add_child(free)
+	_text(page, "Can be caught", 15, UiTheme.CYAN)
+	for id: String in Companions.SPECIES:
+		_text(page, "%s, from level %d.  %s" % [Companions.Bestiary.kind(id).name, Companions.SPECIES[id].need, Companions.SPECIES[id].text], 12, UiTheme.MUTED)
+
+
+## Movement gear: what is worn, what can be worn and how to earn the rest.
+func _build_suit() -> void:
+	var kit: Node = player._kit
+	var page := _column("suit")
+	_text(page, "Movement gear works for every class. Wear one piece on your legs and one in your thrusters.", 12, UiTheme.MUTED)
+	for slot: String in Rigs.SLOTS:
+		_text(page, Rigs.SLOTS[slot], 15, UiTheme.CYAN)
+		for id: String in Rigs.RIGS:
+			var rig: Dictionary = Rigs.RIGS[id]
+			if rig.slot != slot:
+				continue
+			var have: bool = id in kit.rigs
+			var on: bool = str(kit.rig_on.get(slot, "")) == id
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			page.add_child(row)
+			var words := VBoxContainer.new()
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			words.add_theme_constant_override("separation", 1)
+			row.add_child(words)
+			_text(words, rig.name, 14, UiTheme.ACCENT if on else (UiTheme.TEXT if have else UiTheme.MUTED))
+			_text(words, rig.text, 12, UiTheme.MUTED)
+			if not have:
+				_text(words, "%s   %d / %d" % [rig.how, mini(Rigs.done(kit.deeds, id), int(rig.need)), rig.need], 12, UiTheme.CYAN)
+				continue
+			var wear := _button("Take off" if on else "Wear")
+			wear.name = "Rig_" + id
+			wear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			wear.pressed.connect(func() -> void: kit.request_rig.rpc_id(1, slot, "" if on else id))
+			row.add_child(wear)
+	_build_modules(_column("modules", 400.0))
+
+
+func _build_modules(page: VBoxContainer) -> void:
+	var kit: Node = player._kit
+	var room := Modules.room(int(player.level))
+	_text(page, "Suit modules   %d of %d fitted" % [kit.modules_on.size(), room], 15, UiTheme.CYAN)
+	_text(page, "Hot, frozen and poisonous places wear you down without them.%s" % ("" if room > 2 else " Level %d makes room for a third." % Modules.THIRD_AT), 12, UiTheme.MUTED)
+	for id: String in Modules.MODULES:
+		var module: Dictionary = Modules.MODULES[id]
+		var rank := int(kit.modules.get(id, 0))
+		var on: bool = id in kit.modules_on
+		_text(page, "%s%s" % [module.name, "   rank %d of %d" % [rank, Modules.TOP] if rank > 0 else ""], 14, UiTheme.ACCENT if on else (UiTheme.TEXT if rank > 0 else UiTheme.MUTED))
+		var shown := maxi(1, rank)
+		_text(page, "%s Keeps out %d%%. Also gives %s." % [module.text, roundi(Modules.GUARD[shown] * 100), Modules.gain(id, shown)], 12, UiTheme.MUTED)
+		var cost := Modules.cost(id, rank)
+		if not cost.is_empty():
+			var parts := PackedStringArray()
+			for need: String in cost:
+				parts.append("%s %d/%d" % [Items.catalog().get_def(need).display_name, player.inventory.count_def(need), cost[need]])
+			_text(page, ("Next rank: " if rank > 0 else "Build: ") + ", ".join(parts), 12, UiTheme.CYAN)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		page.add_child(row)
+		if not cost.is_empty():
+			var build := _button("Improve" if rank > 0 else "Build")
+			build.name = "Module_" + id
+			build.disabled = cost.keys().any(func(need: String) -> bool: return player.inventory.count_def(need) < int(cost[need]))
+			build.pressed.connect(func() -> void: kit.request_module.rpc_id(1, id))
+			row.add_child(build)
+		if rank > 0:
+			var fit := _button("Take out" if on else "Fit")
+			fit.pressed.connect(func() -> void: kit.request_module_fit.rpc_id(1, id, not on))
+			row.add_child(fit)
+
+
 func _build_gear() -> void:
 	var kit: Node = player._kit
 	var left := _column("worn", 290)
@@ -337,7 +494,12 @@ func _build_gear() -> void:
 		_gear_row(left, item, Arsenal.SLOT_LABELS[slot], "Take off" if item else "", func() -> void: kit.request_unwear.rpc_id(1, slot))
 	var totals := Arsenal.armor_totals(kit.worn)
 	_text(left, "Armor %d%%, shield %d, flux +%d, speed %+d%%" % [roundi(totals.resist * 100.0), roundi(totals.shield), roundi(totals.flux), roundi(totals.speed * 100.0)], 12, UiTheme.ACCENT)
-	_text(left, "Four pieces of one set add 25% to that set's shield.", 11, UiTheme.MUTED)
+	var pieces := Arsenal.set_pieces(kit.worn)
+	for id: String in pieces:
+		_text(left, "%s set, %d of 4" % [Arsenal.SETS[id].name, pieces[id]], 12, UiTheme.CYAN)
+		for need: int in Relics.SETS[id]:
+			_text(left, "%d pieces: %s" % [need, Relics.SETS[id][need].text], 11, UiTheme.TEXT if int(pieces[id]) >= need else UiTheme.MUTED)
+	_text(left, "Four pieces of one set also add 25% to that set's shield.", 11, UiTheme.MUTED)
 	var bag := _column("bag")
 	_text(bag, "Weapons and armor in your bag", 15, UiTheme.CYAN)
 	var found: Array[ItemInstance] = []

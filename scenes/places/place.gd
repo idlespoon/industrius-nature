@@ -67,6 +67,7 @@ var flocks: Array[Dictionary] = []
 var flights: Array[Dictionary] = []
 var geysers: Array[Dictionary] = []
 var beasts: Array[Dictionary] = []
+var by_night: Array = [] ## [thing, property, by day, by night], for lamps and lights in the sky
 var sky := {}
 static var _templates := {}
 static var _paints := {}
@@ -465,6 +466,12 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 		var mesh: PrimitiveMesh
 		if label == "box":
 			mesh = BoxMesh.new()
+		elif label == "puff": # a ball for things that come in hundreds
+			mesh = SphereMesh.new()
+			mesh.radius = 1.0
+			mesh.height = 2.0
+			mesh.radial_segments = 10
+			mesh.rings = 5
 		elif label == "ball":
 			mesh = SphereMesh.new()
 			mesh.radius = 1.0
@@ -488,7 +495,7 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 	_batch(data, key, _shapes[key], at)
 
 
-func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := false) -> void:
+func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := false, street := false) -> void:
 	job(func(data: Dictionary) -> void:
 		var made := OmniLight3D.new()
 		made.position = at
@@ -500,7 +507,10 @@ func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := fa
 		made.distance_fade_enabled = true
 		made.distance_fade_begin = maxf(45.0, reach * 3.0)
 		made.distance_fade_length = 15.0
-		data.node.add_child(made))
+		data.node.add_child(made)
+		if street:
+			by_night.append([made, "light_energy", energy * 0.3, energy * 1.5])
+			by_night.append([made, "omni_range", reach, reach * 1.35]))
 
 
 ## A lamp post for streets and paths.
@@ -511,7 +521,7 @@ func lamp(x: float, z: float, color: Color, tall := 4.2) -> void:
 	tube(foot, 0.07, tall, steel, 0.8, false, 8)
 	tube(foot + Vector3(0, tall - 0.05, 0), 0.34, 0.1, steel, 0.7, false, 12)
 	tube(foot + Vector3(0, tall - 0.22, 0), 0.2, 0.18, paint(color, 4.0), 1.2, false, 12)
-	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0)
+	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0, false, true)
 
 
 func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true, wide := INF) -> void:
@@ -1254,3 +1264,12 @@ func geyser(at: Vector3, every: float, lasts: float, offset: float, tall: float)
 ## A worm as long as a street that goes from one hole in the ground to another, by the clock.
 func great_worm(from: Vector3, to: Vector3, tall: float, radius: float, every: float, lasts: float, offset := 0.0) -> void:
 	beasts.append({"from": from, "to": to, "tall": tall, "radius": radius, "every": every, "lasts": lasts, "offset": offset})
+
+
+func site_name() -> String:
+	return str(site.get("site_id")) if site != null and site.get("site_id") != null else ""
+
+
+## A light ball, for blossom, foam and anything else that comes in hundreds.
+func puff(middle: Vector3, radius: float, material: Material) -> void:
+	job(func(data: Dictionary) -> void: _shape(data, "puff", material, pose(middle, 0.0, radius)))

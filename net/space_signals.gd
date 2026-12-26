@@ -83,7 +83,8 @@ func fill(system: String) -> void:
 		return
 	_filled[system] = true
 	_wait[system] = []
-	found["lost_" + system] = {"system": system, "kind": "lost", "pos": LOST[system].at, "model": "Imperial", "turn": Quaternion(Vector3(0.4, 0.8, 0.3).normalized(), 1.1)}
+	if LOST.has(system):
+		found["lost_" + system] = {"system": system, "kind": "lost", "pos": LOST[system].at, "model": "Imperial", "turn": Quaternion(Vector3(0.4, 0.8, 0.3).normalized(), 1.1)}
 	for i in PER_SYSTEM:
 		add(system, ["wreck", "cache", "distress"][i % 3])
 

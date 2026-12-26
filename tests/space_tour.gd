@@ -44,6 +44,8 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	if DisplayServer.get_name() != "headless":
 		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
@@ -780,7 +782,7 @@ func part_trap() -> void:
 
 ## Visits every star system and lands once in each. Needs SERVER=pilot_server, because no tank lasts that long.
 func part_circuit() -> void:
-	for system: String in ["kestrel", "vesper", "ashmere", "tidewater", "halcyon"]:
+	for system: String in (["kestrel", "vesper", "ashmere", "tidewater", "veil", "halcyon"] if OS.get_environment("TOUR_SYSTEMS").is_empty() else Array(OS.get_environment("TOUR_SYSTEMS").split(","))):
 		var began := Time.get_ticks_msec()
 		if ship().mode == "docked":
 			if int(ship().pilot) == 0:
