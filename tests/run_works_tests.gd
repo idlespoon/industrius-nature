@@ -301,8 +301,9 @@ func _play(site: String) -> void:
 	# Taking it.
 	stand.call("well")
 	var water := int(work.call("well").store.water)
-	land.order(5, at.well, "take")
-	ok(ann.inventory.count_def("water") >= water and work.call("well").store.is_empty(), "%s: %d water in the bag" % [site, water])
+	var said: String = land.order(5, at.well, "take")
+	ok(ann.inventory.count_def("water") >= water and int(work.call("well").store.get("water", 0)) <= 1, # it pumps on meanwhile
+		 "%s: %d water in the bag, %s, left %s, %.1f m away, steps %.1f, ground %.1f" % [site, water, said, work.call("well").store, ann.global_position.distance_to(land.at(land.structures[at.well])), land.structures[at.well].steps, land.structures[at.well].ground])
 	stand.call("mine")
 	land.order(5, at.mine, "take")
 	ok(ann.inventory.count_def(ore) + Works.amount(work.call("mine").store) >= roundi(2.0 * Works.per_hour("mine", rich, ore)) - 2, "nothing is lost on the way to the bag")
