@@ -125,32 +125,22 @@ func part_sea() -> void:
 	await _walk([Vector3(boat.global_position.x - 2.6, 0, boat.global_position.z)])
 	boat.request_interact.rpc_id(1)
 	note(await until(func() -> bool: return me.riding == boat, 3.0), "boarded the boat")
-	var course: Node3D = get_nodes_in_group("race_course").filter(func(c: Node) -> bool: return c.course_id == "tidewater_harbor_run")[0]
 	vehicles.use_scripted = true
-	var began := false
-	var far := 0
-	var stop := Time.get_ticks_msec() + 60000
-	var seen := {}
-	while Time.get_ticks_msec() < stop:
-		var next: int = course._next
-		var to: Vector3 = course.next_gate() - boat.global_position
-		if not began and boat.global_position.z < home.z + 112:
-			to = home + Vector3(14, 0, 130) - boat.global_position
-		var turn := wrapf(atan2(-to.x, -to.z) - boat.yaw, -PI, PI)
-		vehicles.scripted = Vector4(clampf(-turn * 2.5, -1, 1), 1.0 if absf(turn) < 0.6 else 0.45, 0, 1.0 if absf(turn) < 0.25 else 0.0)
-		if next < far:
-			far = -1
-			break # over, or already on the next lap
-		far = next
-		began = next > 0
-		if not seen.has(next) and next in [0, 1, 4]:
-			seen[next] = true
-			shot("race_%d" % next)
-		await process_frame
+	for id: String in ["tid_east", "tid_south"]:
+		var stop := Time.get_ticks_msec() + 60000
+		var goal: Vector3 = journal.stop_point(id)
+		var ways: Array = [home + Vector3(14, 0, 135)] + ([home + Vector3(140, 0, 128)] if id == "tid_east" else [home + Vector3(130, 0, 175), home + Vector3(60, 0, 225)]) + [goal]
+		while Time.get_ticks_msec() < stop and not ways.is_empty():
+			var to: Vector3 = ways[0] - boat.global_position
+			if Vector2(to.x, to.z).length() < 11.0:
+				ways.pop_front()
+				continue
+			var turn := wrapf(atan2(-to.x, -to.z) - boat.yaw, -PI, PI)
+			vehicles.scripted = Vector4(clampf(-turn * 2.5, -1, 1), 1.0 if absf(turn) < 0.6 else 0.45, 0, 0)
+			await process_frame
+		note(ways.is_empty(), "drove the boat to %s" % id)
+		await shot("mail_" + id)
 	vehicles.scripted = Vector4.ZERO
-	await wait(0.8)
-	await shot("race_done")
-	note(far == -1, "finished the race")
 	vehicles.use_scripted = false
 
 

@@ -10,6 +10,7 @@ const Contracts = preload("res://game/quests/contracts.gd")
 const Professions = preload("res://game/quests/professions.gd")
 const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
 const Quality = preload("res://game/combat/quality.gd")
 ## A quest teaches the class you play about as much as it teaches you.
@@ -146,6 +147,8 @@ func load_blob(character_id: String, blob: Dictionary) -> void:
 	state.contract_count = int(state.contract_count)
 	for id: String in state.rep.keys():
 		state.rep[id] = int(state.rep[id])
+	for id: String in state.contracts:
+		state.contracts[id] = Contracts.without_race(state.contracts[id])
 	# Quests that no longer exist, or have fewer steps than they had, must not block the journal.
 	for qid: String in state.active.keys():
 		var def := quest_def(state, qid)
@@ -470,7 +473,7 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 
 
 func _wants(do: Dictionary, target: String, site: String, more: Dictionary) -> bool:
-	if int(more.get("medal", 9)) < int(do.get("medal", 0)):
+	if not str(do.get("domain", "")).is_empty() and str(more.get("domain", "")) != str(do.domain):
 		return false
 	if not str(do.get("site", "")).is_empty() and str(do.site) != site:
 		return false
@@ -736,12 +739,6 @@ func _on_vehicle_job(peer_id: int, kind: String, _pay: int) -> void:
 		event(player, "vehicle_job", kind)
 
 
-func _on_race_finished(peer_id: int, course_id: String, medal: int, _seconds: float) -> void:
-	var player: Node = Fleet.player_of(peer_id)
-	if player != null:
-		event(player, "race", course_id, 1, {"medal": medal})
-
-
 func _crew(slot: int) -> Array:
 	return get_tree().get_nodes_in_group("player").filter(func(p: Node3D) -> bool: return Galaxy.ship_slot_at(p.global_position) == slot)
 
@@ -753,8 +750,7 @@ func _look_around() -> void:
 		Fleet.combat.connect("rock_mined", _on_rock_mined)
 	if not Fleet.signals.salvaged.is_connected(_on_salvaged):
 		Fleet.signals.salvaged.connect(_on_salvaged)
-	if not Vehicles.race_finished.is_connected(_on_race_finished):
-		Vehicles.race_finished.connect(_on_race_finished)
+	if not Vehicles.jobs.job_finished.is_connected(_on_vehicle_job):
 		Vehicles.jobs.job_finished.connect(_on_vehicle_job)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var cid := str(player.character_id)
@@ -789,6 +785,10 @@ func _look_around() -> void:
 		var riding: Variant = player.get("riding")
 		if is_instance_valid(riding):
 			event(player, "ride", str(riding.kind))
+			for id: String in Story.STOPS:
+				var gap: Vector3 = stop_point(id) - at
+				if str(Story.STOPS[id].site) == site and Vector2(gap.x, gap.z).length() < Story.STOP_RANGE and absf(gap.y) < 60.0:
+					event(player, "drive", id, 1, {"domain": str(VehicleCatalog.DEFS.get(str(riding.kind), {}).get("domain", ""))})
 		for id: String in spots:
 			var kind := str(Story.SPOTS[id].kind)
 			if not kind in ["landmark", "salvage", "lamp"] or state.found.has(id) or not is_instance_valid(spots[id]):
@@ -1947,7 +1947,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1976,10 +1976,8 @@ func waypoints(inventory: InventoryGrid) -> Array:
 			"bring":
 				if inventory.count_def(str(do.target)) + int((mine.get("case", {}) as Dictionary).get(str(do.target), 0)) >= int(do.need):
 					_add_waypoint(out, str(do.to), str(do.title))
-			"race":
-				for course: Node3D in get_tree().get_nodes_in_group("race_course"):
-					if str(course.course_id) == str(do.target):
-						out.append({"site": Galaxy.site_at(course.global_position), "at": course.to_global(course.gates[0]), "label": str(do.title)})
+			"drive":
+				out.append({"site": str(Story.STOPS[do.target].site), "at": stop_point(str(do.target)), "label": str(do.title)})
 			"anomaly":
 				for site: String in anomalies.here:
 					var spot: Dictionary = anomalies.here[site]
@@ -2063,3 +2061,12 @@ func _add_vehicle(out: Array, kind: String, label: String) -> void:
 			best = vehicle
 	if best != null:
 		out.append({"site": Galaxy.site_at(best.global_position), "at": best.global_position + Vector3(0, 2.0, 0), "label": label})
+
+
+## Where a delivery goes, a little above the ground or the water.
+func stop_point(id: String) -> Vector3:
+	var stop: Dictionary = Story.STOPS[id]
+	var at: Vector3 = (Galaxy.SITES[stop.site].at as Vector3) + Vector3(stop.at.x, float(stop.get("y", 2.0)), stop.at.y)
+	if not stop.has("y") and _built_for != null and is_instance_valid(_built_for) and _built_for.has_method("ground_height"):
+		at.y = _built_for.ground_height(str(stop.site), at.x, at.z) + 2.0
+	return at
