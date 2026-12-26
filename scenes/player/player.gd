@@ -122,6 +122,8 @@ var endurance := 1
 var magazine := 0
 var _health: Health
 var _kit: CombatKit
+const REST_AFTER_HURT_MS := 10000
+var _hurt_at := -REST_AFTER_HURT_MS
 var _inv_ui: CanvasLayer
 var _trade_ui: CanvasLayer
 var _prod_ui: CanvasLayer
@@ -1092,10 +1094,22 @@ func _apply_level_ups(announce: bool) -> bool:
 	return raised
 
 
+## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.
+func server_rest() -> String:
+	if Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS:
+		return "You are too tense to sleep. Wait until the fight is over."
+	_health.current = _health.max_health
+	_kit.flux = _kit.max_flux
+	_kit.rested_until = Time.get_ticks_msec() + CombatKit.RESTED_MS
+	_push_stats()
+	return "You feel rested: 25% more experience for 20 minutes."
+
+
 func server_receive_damage(amount: float, source_id: int) -> void:
 	if not multiplayer.is_server() or not is_alive():
 		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
+	_hurt_at = Time.get_ticks_msec()
 	_health.apply_damage(_kit.absorb(mitigated), source_id)
 	AudioHooks.play("player_hurt", global_position)
 	_push_stats()

@@ -178,6 +178,17 @@ static func _make(root: Node3D, what: String, def: Dictionary) -> void:
 			_tube(root, Vector3(0, 0.06, 0), 0.18, 0.12, dark)
 			_tube(root, Vector3(0, 0.95, 0), 0.09, 1.7, glow, 2.6)
 			_tube(root, Vector3(0, 1.84, 0), 0.14, 0.12, dark)
+		"drill":
+			for i in 3:
+				var leg := _tube(root, Vector3(0, 1.0, 0) + Vector3(0.45, 0, 0).rotated(Vector3.UP, TAU * i / 3.0), 0.05, 2.1, dark)
+				leg.rotation = Vector3(0, TAU * i / 3.0, 0) 
+				leg.rotate_object_local(Vector3.BACK, 0.36)
+			_tube(root, Vector3(0, 0.06, 0), 0.5, 0.12, dark)
+			_tube(root, Vector3(0, 0.75, 0), 0.09, 1.4, pale)
+			_box(root, Vector3(0, 1.75, 0), Vector3(0.62, 0.7, 0.62), pale)
+			_tube(root, Vector3(0, 2.3, 0), 0.2, 0.4, dark)
+			_tube(root, Vector3(0, 2.54, 0), 0.08, 0.1, Color(1.0, 0.62, 0.2), 2.4)
+			_box(root, Vector3(0.62, 0.32, 0), Vector3(0.5, 0.5, 0.6), dark)
 		"poster":
 			_box(root, Vector3(0, size.y * 0.5, -0.01), Vector3(size.x, size.y, 0.03), dark)
 			var sheet := MeshInstance3D.new()

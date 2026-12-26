@@ -28,6 +28,7 @@ func _build() -> void:
 	_stash()
 	_view()
 	_hall()
+	_life()
 
 
 # --- the station around the deck ---------------------------------------------------------------
@@ -428,3 +429,18 @@ func _hall() -> void:
 		"Welcome to Meridian. You are arrival number three this week. Would you like that in writing? I have a great deal of paper.",
 		"Two hundred and twelve ships were due the night of the Quiet. I have not taken them off the board. It would be a decision, and I am only a clerk.",
 		"Fuel on the right, shipyard on the left, market behind me. Regret is downstairs, in the bar."]}, "Idle")
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("F_Casual", [[0.0, 6.0, 5], [22.0, 2.6, 8, "Interact", 0], [28.6, 2.6, 6, "Interact", 0], [35.2, 2.6, 7, "Interact", 0], [0.0, 3.0]])
+	walker("M_Worker", [[-40.0, 5.0, 5], [-54.0, 20.0, 8, "Interact", 90], [-54.0, 40.0, 6, "Interact", 90], [-10.0, 40.0, 9, "Idle_Neutral", 180]], 1.1)
+	walker("M_Suit", [[8.0, 41.0, 12, "Idle_Neutral", 180], [50.0, 42.0, 9, "Idle_Neutral", 180], [54.0, 14.0, 4], [30.0, 6.0, 6]])
+	walker("F_SciFi", [[-4.0, -7.0, 8], [4.0, -11.0, 5], [6.0, -16.0, 7, "Interact", -90], [1.3, -17.3], [-3.3, -17.3], [-7.0, -15.0, 6], [-6.3, -10.8]])
+	walker("M_Punk", [[-50.0, 3.0, 5], [-47.3, 4.7], [-20.0, 6.0, 7], [-30.0, 44.0, 11, "Idle_Neutral", 180]])
+	var hull := Color(0.75, 0.77, 0.8)
+	critters("bot", 0, 5, 3, 16.0, hull, Color(0.4, 0.9, 1.0), 0.9, 0.9, 0.0, 3.0)
+	critters("bot", 10, 42, 2, 16.0, hull, Color(1.0, 0.6, 0.2), 0.9, 0.9, 0.0, 3.0)
+	critters("bot", 0, -12, 1, 8.0, hull, Color(0.5, 1.0, 0.6), 0.8, 0.7, 0.0, 3.0)
+	sky = {"sound": "station"}
