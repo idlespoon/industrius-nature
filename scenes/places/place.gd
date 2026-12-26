@@ -516,6 +516,12 @@ func track(points: Array, width: float, color: Color) -> void:
 		data.node.add_child(node))
 
 
+## Godot works a noise texture out in the first frame, a quarter of a second each. A server never shows one.
+static func _fill(texture: NoiseTexture2D, noise: FastNoiseLite) -> void:
+	if DisplayServer.get_name() != "headless":
+		texture.noise = noise
+
+
 static func _track_material() -> StandardMaterial3D:
 	if not _paints.has("track"):
 		var made := StandardMaterial3D.new()
@@ -532,7 +538,7 @@ static func _track_material() -> StandardMaterial3D:
 		texture.height = 256
 		texture.seamless = true
 		texture.generate_mipmaps = true
-		texture.noise = noise
+		_fill(texture, noise)
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(0.6, 0.6, 0.6))
 		ramp.set_color(1, Color(1.15, 1.15, 1.15))
@@ -902,7 +908,7 @@ static func rock(looks: Dictionary) -> ShaderMaterial:
 				texture.generate_mipmaps = true
 				texture.as_normal_map = bumps
 				texture.bump_strength = 7.0
-				texture.noise = noise
+				_fill(texture, noise)
 				_paints[texture_key] = texture
 			made.set_shader_parameter("detail_normal" if bumps else "noise_tex", _paints[texture_key])
 		_paints[key] = made
@@ -966,7 +972,7 @@ static func weathered(color: Color, worn: Color, metal := 0.0, rough := 0.85, si
 		texture.height = 512
 		texture.seamless = true
 		texture.generate_mipmaps = true
-		texture.noise = noise
+		_fill(texture, noise)
 		texture.color_ramp = ramp
 		made.albedo_texture = texture
 		made.uv1_triplanar = true
