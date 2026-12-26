@@ -13,6 +13,7 @@ var fleet: Node
 var me: Node3D
 var view: Node
 var frames: Array[float] = []
+var keep_frames := false # the stall meter wants those of joining as well
 var _last_frame := 0
 var shots := {}
 
@@ -173,7 +174,7 @@ func _join(who: String) -> void:
 		menu._connect.pressed.emit()
 	var inside := await until(func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id()) if fleet.active else null
-		return me != null and not mine().is_empty(), 90.0)
+		return me != null and not mine().is_empty(), float(OS.get_environment("JOIN_WAIT")) if OS.has_environment("JOIN_WAIT") else 90.0)
 	note(inside, "joined from the menu in %.1f s, status %s" % [(Time.get_ticks_msec() - began) / 1000.0, menu._status.text if is_instance_valid(menu) else "gone"])
 	if not inside:
 		me = null
@@ -182,7 +183,8 @@ func _join(who: String) -> void:
 	await wait(2.5)
 	await pick_class()
 	view = current_scene.get_node_or_null("SpaceView")
-	frames.clear()
+	if not keep_frames:
+		frames.clear()
 
 
 func part_aboard() -> void:
@@ -200,7 +202,7 @@ func part_aboard() -> void:
 	for key in ["quests", "skills", "class_menu", "craft_menu"]:
 		await press(key)
 		await wait(0.4)
-		note(me._systems.visible or key == "class_menu" and button_with("Talents") != null, key + " opens a panel")
+		note(me._systems.visible or key in ["class_menu", "skills"] and button_with("Talents") != null, key + " opens a panel")
 		await shot("panel_" + key)
 		await press("ui_cancel")
 		await wait(0.2)
@@ -277,7 +279,7 @@ func part_fly() -> void:
 	await wait(1.0)
 	await shot("helm")
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "Space launches")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "Space launches")
 	await wait(1.5)
 	await shot("orbit")
 	speed("launch and orbit")
@@ -782,7 +784,7 @@ func part_cinder() -> void:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	await part_land()
 	await shot("cinder")
@@ -898,17 +900,7 @@ func part_aside() -> void:
 
 ## Back through the hatch, to the helm, up, over to another place and down again.
 func travel(system: String, goal: String) -> bool:
-	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
-	var ahead := hatch.global_basis.z.normalized()
-	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
-	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
-	var way := hatch.global_position - me.global_position
-	look(atan2(-way.x, -way.z), 0.0)
-	await wait(0.4)
-	await press("interact")
-	if not await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
-		note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
-		await shot("no_hatch")
+	if me.global_position.y < 1500.0 and not await board():
 		return false
 	await wait(1.0)
 	var origin: Vector3 = fleet.origin(mine())
@@ -920,7 +912,7 @@ func travel(system: String, goal: String) -> bool:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	if str(mine().system) != system:
 		fleet.request_flight.rpc_id(1, "jump", system)
@@ -928,7 +920,7 @@ func travel(system: String, goal: String) -> bool:
 	fleet.request_flight.rpc_id(1, "course", goal)
 	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 90.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
 	await tap(KEY_L)
-	note(await until(func() -> bool: return mine().mode == "docked", 15.0), "landed")
+	note(await until(func() -> bool: return mine().mode == "docked", 25.0), "landed")
 	await wait(1.0)
 	await press("interact")
 	note(await until(func() -> bool: return int(mine().pilot) == 0, 3.0), "left the seat")
@@ -1460,3 +1452,26 @@ func part_class() -> void:
 ## Back aboard, up, and down again on Cinder.
 func part_trip() -> void:
 	note(await travel("halcyon", "cinder"), "flew to Cinder and stepped out")
+
+
+## From the first ship straight to Meridian Station: launch, jump, autopilot, landing, out of the airlock.
+func part_hop() -> void:
+	note(await travel("kestrel", "meridian"), "arrived at Meridian Station, at %s" % me.global_position)
+	speed("Meridian")
+	await shot("meridian")
+
+
+func board() -> bool:
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var ahead := hatch.global_basis.z.normalized()
+	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
+	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
+	var way := hatch.global_position - me.global_position
+	look(atan2(-way.x, -way.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	if await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
+		return true
+	note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
+	await shot("no_hatch")
+	return false

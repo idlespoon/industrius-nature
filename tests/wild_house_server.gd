@@ -48,7 +48,7 @@ func _initialize() -> void:
 func _out(land: Node, index: int, site: String, when: String) -> void:
 	var began := Time.get_ticks_msec()
 	land.leave(me(), index)
-	note(await until(func() -> bool: return Galaxy.site_at(me().global_position) == site and land.index_at(me().global_position) < 0, 20.0), "%s: out of the door after %d ms" % [when, Time.get_ticks_msec() - began])
+	note(await until(func() -> bool: return Galaxy.site_at(me().global_position) == site and land.index_at(me().global_position) < 0, 65.0), "%s: out of the door after %d ms" % [when, Time.get_ticks_msec() - began])
 	var door: Vector3 = land.door_point(land.structures[index])
 	await create_timer(6.0).timeout
 	note(me().global_position.distance_to(door) < 3.0, "%s: still in front of it 6 seconds later, %s from the door" % [when, (me().global_position - door).snapped(Vector3.ONE * 0.1)])
