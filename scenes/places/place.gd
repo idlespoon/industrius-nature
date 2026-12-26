@@ -434,14 +434,17 @@ func tube(foot: Vector3, radius: float, tall: float, material: Material, top := 
 
 ## A round bank with sloping sides, wide at the foot.
 func bank(foot: Vector3, radius: float, top_radius: float, tall: float, material: Material) -> void:
-	var points := PackedVector3Array()
+	var faces := PackedVector3Array()
 	for i in 32:
-		var way := Vector2.from_angle(TAU * i / 32.0)
-		points.append(Vector3(way.x * radius, 0, way.y * radius))
-		points.append(Vector3(way.x * top_radius, tall, way.y * top_radius))
+		var from := Vector2.from_angle(TAU * i / 32.0)
+		var to := Vector2.from_angle(TAU * (i + 1) / 32.0)
+		var low := [Vector3(from.x * radius, 0, from.y * radius), Vector3(to.x * radius, 0, to.y * radius)]
+		var high := [Vector3(from.x * top_radius, tall, from.y * top_radius), Vector3(to.x * top_radius, tall, to.y * top_radius)]
+		faces.append_array(PackedVector3Array([low[0], high[0], low[1], low[1], high[0], high[1]]))
 	var shape := CollisionShape3D.new()
-	shape.shape = ConvexPolygonShape3D.new()
-	shape.shape.points = points
+	shape.shape = ConcavePolygonShape3D.new()
+	shape.shape.backface_collision = true
+	shape.shape.set_faces(faces)
 	shape.position = foot
 	_solids.add_child(shape)
 	tube(foot, radius, tall, material, top_radius / radius, false, 32)
