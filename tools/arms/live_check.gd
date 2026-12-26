@@ -29,6 +29,8 @@ func wait(sec: float) -> void:
 
 
 func shot(file: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join(file + ".png"))
 
@@ -457,6 +459,8 @@ func _do_boss() -> void:
 	_steer(Vector3.ZERO, false)
 	Input.action_release("attack")
 	await shot("end")
+	if OS.has_environment("DIE"):
+		await _come_back()
 	await wait(1.0)
 
 
@@ -580,3 +584,28 @@ func _do_elites() -> void:
 	await wait(0.8)
 	await shot("forms_chosen")
 	print("LIVE form ", p._kit.power_forms, " ranks ", p._kit.power_ranks)
+
+
+## The server kills the player after the fight. Says whether they stand up again and can walk and fight.
+func _come_back() -> void:
+	for i in 300:
+		if not p.is_alive():
+			break
+		await wait(0.1)
+	print("LIVE died: ", not p.is_alive(), " at ", p.global_position)
+	for i in 100:
+		if p.is_alive():
+			break
+		await wait(0.1)
+	await wait(1.5)
+	var from: Vector3 = p.global_position
+	print("LIVE back: alive ", p.is_alive(), " health ", p._health.current, " at ", from, " on the ground ", p.is_on_floor(), " holds ", p.held_def)
+	Input.action_press("move_forward")
+	await wait(1.5)
+	Input.action_release("move_forward")
+	var rounds: int = p.magazine
+	var step: int = p._kit.fight.step
+	Input.action_press("attack")
+	await wait(1.2)
+	Input.action_release("attack")
+	print("LIVE after coming back: walked %.1f m, rounds %d to %d, action %s, step %d to %d" % [from.distance_to(p.global_position), rounds, p.magazine, p._action_clip, step, p._kit.fight.step])

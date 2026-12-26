@@ -56,3 +56,15 @@ func _run() -> void:
 		await create_timer(0.1).timeout
 		clock += 0.1
 	print("BOSS RESULT %s after %.0f s, lowest health %.0f, energy cells used %d" % ["player died" if not player.is_alive() else ("time ran out" if clock >= 180.0 else "boss defeated"), clock, lowest, ammo - player.inventory.count_def("energy_cell")])
+	if OS.has_environment("DIE") and is_instance_valid(player):
+		await create_timer(3.0).timeout
+		var at: Vector3 = player.global_position
+		for i in 40:
+			if player.is_alive():
+				player.server_receive_damage(500.0, 0)
+			else:
+				break
+			await physics_frame
+		print("BOSS killed the player: %s, at %s" % [not player.is_alive(), at])
+		await create_timer(3.0).timeout
+		print("BOSS the player is alive: %s, health %.0f, at %s" % [player.is_alive(), player._health.current, player.global_position])
