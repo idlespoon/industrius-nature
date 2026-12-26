@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: The game has a name: Voidstead. Your saved characters and worlds stay as they are.
+fixed: You can no longer walk through large buildings and props in Industria Valley, or into the domes and boulders on Cinder.
+fixed: Contracts boards stand on the ground, with their sign fixed on top.
+fixed: Your power bar shows the powers of your own class when you come back.
+changed: Your own world stays open a little longer after you leave, so coming straight back works.

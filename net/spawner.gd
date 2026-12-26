@@ -169,7 +169,8 @@ func join_rejected(reason: String) -> void:
 	Session.join_rejected.emit(reason)
 	Session.client_failed.emit(reason)
 	if Session.report_path.is_empty():
-		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+		# Not in the middle of reading what the server sent.
+		Session.lose_connection.call_deferred(reason)
 	else:
 		Session.write_report("FAIL join %s" % reason)
 		get_tree().quit(1)

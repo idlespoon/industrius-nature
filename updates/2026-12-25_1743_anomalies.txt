@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Anomalies: timed fights and tasks on the wild worlds with rewards of their own.
+added: Quests, people and salvage on the ocean world.

@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Furniture that does something: bunks, food growers, wall med kits, solar ammunition and an ore drill.

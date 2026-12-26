@@ -2,6 +2,8 @@
 
 Two-player prototype. A headless dedicated server simulates characters, inventory, combat, and manufacturing. Clients send input and render the synchronized result.
 
+**Every change a player can notice brings a note.** Add one small text file to `updates/` in the same commit; the main menu shows it under What's new. The format is in [updates/README.md](updates/README.md), and `tests/run_updates_tests.gd` fails when a note is missing or malformed.
+
 Build 0.2.0a turns the valley into one stop in a galaxy: every player has a walkable starship, five star systems to jump between, planets and a station to land on, asteroid mining and raiders. It needs protocol 18 on both client and server.
 
 Build 0.1.1b.R4 adds a Play on this PC button that starts and joins a local game, rests feet on the ground, drops slow computers less easily, and lets a player who crashed come straight back. It needs protocol 16 on both client and server.

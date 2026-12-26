@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: Nine counters where people really buy or sell.
+added: A proper noodle stall.
+changed: People turn towards you when you come near.
+removed: Two oversized crates on Meridian's market.

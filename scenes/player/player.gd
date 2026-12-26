@@ -905,7 +905,7 @@ func handle_cancel() -> bool:
 		_systems.close_panel()
 		return true
 	if _menu != null and bool(_menu.get("open")):
-		_menu.close()
+		_menu.back()
 		return true
 	if _build != null and _build.cancel():
 		return true

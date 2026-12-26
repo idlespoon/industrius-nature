@@ -1,0 +1,3 @@
+build: 0.1.0a.R3
+changed: Recipes show pictures, needed materials and time. Stacks join when you drop one on the other.
+fixed: Getting up again after crouching or crawling, and creatures that walked sideways or backwards.

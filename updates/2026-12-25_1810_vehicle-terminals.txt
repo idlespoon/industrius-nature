@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Terminals that sell vehicles and bring yours to you, with hover cars and two flyers.
+added: More guns to find and build, and better effects in combat.
+fixed: Talking, gathering and the first steps for new players.

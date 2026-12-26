@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: The Next Shift, a trail of letters in hidden rooms, and new places on Cinder, Rustfall and Frosthollow.
+changed: Quests suggest a level, and you are told why a game would not let you in.

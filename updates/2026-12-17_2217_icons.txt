@@ -1,0 +1,2 @@
+build: 0.0.5a
+added: Pictures for items, abilities and places.

@@ -1,0 +1,3 @@
+build: 0.1.0a.R4
+changed: You stand still while you chop or mine, and a bar shows how long it takes.
+fixed: Movement, collisions and the menu.
