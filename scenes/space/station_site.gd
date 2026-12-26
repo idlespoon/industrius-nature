@@ -72,7 +72,7 @@ func _build_art() -> void:
 	art.name = "Art"
 	add_child(art)
 	var make := KitRoom.new(art)
-	var floors := ["Platform_Squares", "Platform_3Plates", "Platform_Squares", "Platform_DarkPlates"]
+	var floors := ["Platform_Metal2", "Platform_3Plates", "Platform_Metal2", "Platform_DarkPlates"]
 	for x in 32:
 		for z in 13:
 			make.kit(floors[(x * 7 + z * 3) % 4], Vector3(DECK.position.x + (x + 0.5) * 4.0, 0, DECK.position.y + (z + 0.5) * 4.0))

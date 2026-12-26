@@ -15,6 +15,8 @@ uniform float shore_at = -1000.0; // the water line: wet below it, sand a little
 uniform float shore_wide = 1.7;
 uniform float under = 0.0; // how thick grass stands on it
 uniform float snow_at = 10000.0; // the height where snow stays
+uniform float wooded = 0.0; // far land only: red in the points marks where trees stand
+uniform vec3 wood_color : source_color = vec3(0.07, 0.12, 0.05);
 uniform vec3 shore_color : source_color = vec3(0.6, 0.52, 0.38);
 uniform float strata = 0.0; // layers in the rock faces
 uniform float cliff = 0.78; // how upright ground may stand before rock shows
@@ -109,6 +111,8 @@ void fragment() {
 		float high = world_pos.y + (medium - 0.5) * 0.35 + (broad - 0.5) * 0.8 + (vast - 0.5) * 5.0;
 		float bands = texture(noise_tex, vec2(high * 0.017, 0.37)).r * 0.65 + texture(noise_tex, vec2(high * 0.085, 0.71)).r * 0.35;
 		bands = smoothstep(0.4, 0.6, bands);
+		// Far off only the thick layers are left, or they would shimmer.
+		bands = mix(bands, smoothstep(0.35, 0.65, texture(noise_tex, vec2(high * 0.006, 0.53)).r), smoothstep(150.0, 700.0, far));
 		rock_look *= mix(1.0, 0.5 + bands * 0.95, strata);
 	}
 	vec3 rock = steep_color * rock_look;
@@ -116,6 +120,7 @@ void fragment() {
 	col = mix(col, rock, steep);
 	// Grass shades the soil between its blades.
 	col *= mix(1.0, 0.62, under * (1.0 - steep) * (1.0 - smoothstep(30.0, 85.0, far)));
+	col = mix(col, wood_color * (0.55 + medium * 0.9), wooded * COLOR.r * 0.88);
 	if (snow_at < 9000.0) {
 		float snow = smoothstep(snow_at, snow_at + 45.0, world_pos.y + (broad - 0.5) * 60.0 + (medium - 0.5) * 25.0) * smoothstep(0.42, 0.72, n.y + (medium - 0.5) * 0.2);
 		col = mix(col, vec3(0.80, 0.85, 0.92), snow);

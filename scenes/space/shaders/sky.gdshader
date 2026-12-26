@@ -130,8 +130,10 @@ vec4 clouds(vec3 d, vec2 at) {
 	if (d.y < 0.012 || cover + storm <= 0.01) return vec4(0.0);
 	float from = shell(d, LOW_EDGE);
 	float to = min(shell(d, HIGH_EDGE), from + 7000.0);
-	const int STEPS = 44;
-	float stride = (to - from) / float(STEPS);
+	const int STEPS = 84;
+	// Large steps through clear air, small ones inside a cloud.
+	float small = clamp((to - from) / 110.0, 16.0, 70.0);
+	float large = small * 3.5;
 	float dither = fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 	vec3 sun = normalize(star_dir + vec3(0.0, 0.04, 0.0));
 	float mu = dot(d, sun);
@@ -144,13 +146,32 @@ vec4 clouds(vec3 d, vec2 at) {
 	float through = 1.0;
 	float mean = 0.0;
 	float weight = 0.0;
-	for (int i = 0; i < STEPS; i++) {
-		float t = from + (float(i) + 0.35 + dither * 0.3) * stride;
+	float t = from + dither * small;
+	bool inside = false;
+	int clear = 0;
+	for (int i = 0; i < STEPS && t < to; i++) {
 		vec3 p = d * t;
 		float high = length(p + vec3(0.0, GLOBE, 0.0)) - GLOBE;
 		float tall = (high - LOW_EDGE) / (HIGH_EDGE - LOW_EDGE);
+		if (!inside) {
+			if (cloud_at(p, tall, false) > 0.0) {
+				inside = true;
+				clear = 0;
+				t = max(from + dither * small, t - large + small);
+			} else {
+				t += large;
+			}
+			continue;
+		}
+		float stride = small;
+		t += small;
 		float thick = cloud_at(p, tall, true);
-		if (thick <= 0.003) continue;
+		if (thick <= 0.003) {
+			clear++;
+			if (clear > 6) inside = false;
+			continue;
+		}
+		clear = 0;
 		float shade = 0.0;
 		float reach = 90.0;
 		vec3 s = p;

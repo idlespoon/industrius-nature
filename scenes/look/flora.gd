@@ -32,11 +32,7 @@ static func grow(kind: String, species: int, foot: Vector3, size: float, turn: f
 	var spec: Dictionary = KINDS[kind]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(foot.snapped(Vector3.ONE * 0.01))
-	var colors := {"leaf": spec.get("leaf", leaf.darkened(0.35)), "leaf_two": spec.get("leaf_two", leaf_two), "bark": spec.get("bark", Color(0.85, 0.8, 0.76))}
-	if species % 3 == 1: # the second kind is a shade apart
-		colors.leaf = (colors.leaf as Color).lerp(colors.leaf_two, 0.45)
-	if spec.has("glow"):
-		colors["set"] = {"lit": spec.glow}
+	var colors := _colors(spec, species, leaf, leaf_two)
 	var out := []
 	if tree:
 		out.append(_one(spec.trees[species % (spec.trees as Array).size()], colors, foot, size, turn, rng))
@@ -46,6 +42,28 @@ static func grow(kind: String, species: int, foot: Vector3, size: float, turn: f
 			var way := Vector2.from_angle(rng.randf() * TAU) * (rng.randf_range(0.7, 3.0) if tree else 0.0)
 			out.append(_one(low[rng.randi() % low.size()], colors, foot + Vector3(way.x, 0, way.y), rng.randf_range(0.7, 1.3), rng.randf() * TAU, rng, way))
 	return out.filter(func(one: Array) -> bool: return one[0] != null)
+
+
+## The trees of a world for its far hills, see vista.gd.
+static func far(kind: String, leaf: Color, leaf_two: Color) -> Array:
+	var spec: Dictionary = KINDS[kind]
+	var out := []
+	for i in (spec.trees as Array).size():
+		var one: Array = spec.trees[i]
+		var colors := _colors(spec, i, leaf, leaf_two)
+		colors.leaf = (colors.leaf as Color).darkened(0.3) # a wood is darker than one tree in the sun
+		colors.leaf_two = (colors.leaf_two as Color).darkened(0.35)
+		out.append([one[0] + "_%d" % (i + 1), colors, float(one[2]) * 1.25])
+	return out
+
+
+static func _colors(spec: Dictionary, species: int, leaf: Color, leaf_two: Color) -> Dictionary:
+	var colors := {"leaf": spec.get("leaf", leaf.darkened(0.35)), "leaf_two": spec.get("leaf_two", leaf_two), "bark": spec.get("bark", Color(0.85, 0.8, 0.76))}
+	if species % 3 == 1: # the second kind is a shade apart
+		colors.leaf = (colors.leaf as Color).lerp(colors.leaf_two, 0.45)
+	if spec.has("glow"):
+		colors["set"] = {"lit": spec.glow}
+	return colors
 
 
 static func _one(what: Array, colors: Dictionary, foot: Vector3, size: float, turn: float, rng: RandomNumberGenerator, away := Vector2.ZERO) -> Array:

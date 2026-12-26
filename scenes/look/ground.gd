@@ -39,7 +39,7 @@ const COVERS := {
 	"shard": {"stones": 0.9, "tufts": 0.08, "tall": 0.7}, "fungal": {"stones": 0.4, "grass": 0.7, "tall": 0.45, "flowers": ["Mushroom_Common", "Fern_1"]},
 }
 
-const SIZES := {"Flower_3_Group": 0.24, "Flower_4_Group": 0.2, "Clover_1": 0.2, "Fern_1": 0.24}
+const SIZES := {"Flower_3_Group": 0.19, "Flower_4_Group": 0.17, "Clover_1": 0.2, "Fern_1": 0.24}
 
 
 static func paint(material: ShaderMaterial, biome_id: String, biome: Dictionary) -> void:
@@ -86,7 +86,7 @@ static func layers(spec: Dictionary, flat: Color, second: Color, steep: Color, s
 		out.append({"mesh": "pebble", "density": 0.16, "reach": 75.0, "shadow": true, "set": stones.merged({"fill": spec.stones, "clump": 0.6, "patch_size": 0.03, "patch_shift": shift + 0.3, "tall": 3.6, "gone_from": 45.0})})
 	for i in (spec.get("flowers", []) as Array).size():
 		var small := str(spec.flowers[i]).begins_with("Clover")
-		out.append({"mesh": spec.flowers[i], "density": 0.6 if small else 0.28, "reach": 45.0, "set": tones.merged({"fill": 0.6, "clump": 1.0, "patch_size": 0.031, "patch_shift": shift + 0.21 * (i + 1), "tall": float(SIZES.get(spec.flowers[i], 0.42)), "give": 0.3, "gone_from": 28.0})})
+		out.append({"mesh": spec.flowers[i], "density": 0.7 if small else 0.45, "reach": 45.0, "set": tones.merged({"fill": 0.6, "clump": 1.0, "patch_size": 0.031, "patch_shift": shift + 0.21 * (i + 1), "tall": float(SIZES.get(spec.flowers[i], 0.42)), "give": 0.3, "gone_from": 28.0})})
 	return out
 
 
@@ -130,6 +130,10 @@ const BEYOND := {
 }
 
 
+## How many trees are tried for on the slopes out there.
+const WOODS := {"verdant": 22000, "alien": 12000, "toxic": 5000, "fungal": 9000, "glacial": 14000, "ice": 10000, "shard": 3600}
+
+
 static func beyond(site: Node3D) -> Node3D:
 	var form: Dictionary = BEYOND.get(Look.kind_of(str(site.spec.biome)), {})
 	if form.is_empty():
@@ -141,4 +145,17 @@ static func beyond(site: Node3D) -> Node3D:
 	material.set_shader_parameter("vein", 0.0)
 	if Look.kind_of(str(site.spec.biome)) == "verdant":
 		material.set_shader_parameter("snow_at", site.global_position.y + 170.0)
-	return preload("res://scenes/look/vista.gd").make(material, rim, site.height, form.merged({"seed": int(site.spec.seed), "base": 4.0}))
+	var vista: Script = preload("res://scenes/look/vista.gd")
+	var kind := Look.kind_of(str(site.spec.biome))
+	var flora: Script = load("res://scenes/look/flora.gd")
+	form = form.merged({"seed": int(site.spec.seed), "base": 4.0})
+	if not WOODS.has(kind) or not flora.has(kind):
+		return vista.make(material, rim, site.height, form)
+	var biome: Dictionary = site.biome
+	var kinds: Array = flora.far(kind, biome.get("plant", Color(0.2, 0.3, 0.1)), biome.get("plant_two", Color(0.3, 0.4, 0.12)))
+	form["woods"] = {"seed": int(site.spec.seed) + 7, "count": WOODS[kind], "reach": 1300.0, "low": float(biome.get("sea", -50.0)) + 2.5, "top": 150.0, "kinds": kinds}
+	material.set_shader_parameter("wooded", 1.0)
+	material.set_shader_parameter("wood_color", (kinds[0][1].leaf as Color).darkened(0.35))
+	var land: MeshInstance3D = vista.make(material, rim, site.height, form)
+	land.set_meta("then", vista.woods.bind(land, form.woods))
+	return land

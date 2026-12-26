@@ -138,9 +138,10 @@ void fragment() {
 		sea = wet * (1.0 - coast);
 		float up = smoothstep(0.50, 0.70, h);
 		float dry = fbm(at * 2.3 + 31.0, px * 5.0, 6, 0.55).x;
-		vec3 plain = mix(mid, mix(mid, high, 0.45), smoothstep(0.42, 0.62, dry));
+		vec3 plain = mix(mid, mix(mid, high, mix(0.45, 0.16, wet)), smoothstep(0.42, 0.62, dry));
 		vec3 land = mix(plain, mix(mid, low, 0.4) * 0.7, smoothstep(0.5, 0.36, dry) * 0.6);
-		land = mix(land, high, smoothstep(0.35, 0.95, up + (dry - 0.5) * 0.5));
+		// Where it rains, only the highest land and the poles are white.
+		land = mix(land, high, mix(smoothstep(0.35, 0.95, up + (dry - 0.5) * 0.5), smoothstep(0.62, 1.0, up + (dry - 0.5) * 0.4 + max(0.0, abs(p.y) - 0.6)), wet));
 		vec3 deep = mix(low * 0.55, low * 1.15, smoothstep(0.38, 0.497, h));
 		ground = mix(mix(deep, mix(low, mid, smoothstep(0.36, 0.52, h)) , 1.0 - wet), land, mix(smoothstep(0.42, 0.56, h), coast, wet));
 		ground = mix(ground, mix(low, mid, 0.6) * 1.35, wet * coast * (1.0 - smoothstep(0.500 - soft, 0.512 + soft, h)) * 0.6);

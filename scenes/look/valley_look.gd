@@ -116,36 +116,17 @@ func _far_land() -> void:
 	var half := Vector2(_size) * 0.5 - Vector2.ONE * 1.5
 	var rim := func(way: Vector2) -> float: return minf(half.x / maxf(absf(way.x), 0.0001), half.y / maxf(absf(way.y), 0.0001))
 	var high := func(x: float, z: float) -> float: return _high(x + middle.x, z + middle.y)
-	var land: MeshInstance3D = Vista.make(material, rim, high, {"seed": 23, "relief": 150.0, "wave": 820.0, "base": 6.0, "far": 3500.0, "join": 220.0})
+	var form := {"seed": 23, "relief": 150.0, "wave": 820.0, "base": 6.0, "far": 3500.0, "join": 220.0}
+	if Trees.here():
+		form["woods"] = {"seed": 404, "count": 24000, "reach": 1300.0, "low": 1.0, "top": 165.0,
+			"kinds": [["Pine_1", FIR, 13.0], ["Pine_4", FIR, 15.0], ["Pine_1", FIR, 11.0], ["CommonTree_3", LEAF, 11.0]]}
+		material.set_shader_parameter("wooded", 1.0)
+		material.set_shader_parameter("wood_color", Color(0.06, 0.11, 0.055))
+	var land: MeshInstance3D = Vista.make(material, rim, high, form)
 	land.position = Vector3(middle.x, 0, middle.y)
 	add_child(land)
 	if Trees.here():
-		land.set_meta("then", _woods.bind(land.position))
-
-
-## Woods on the slopes past the fence, thick at the foot and thin towards the top.
-func _woods(shape: Array, middle: Vector3) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 404
-	var points: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
-	var index: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
-	var inner := mini(index.size(), 40 * Vista.SPOKES * 6)
-	var where := []
-	for i in 9000:
-		var k := (rng.randi() % (inner / 3)) * 3
-		var a := points[index[k]]
-		var b := points[index[k + 1]]
-		var c := points[index[k + 2]]
-		var at := a + (b - a) * rng.randf() * 0.5 + (c - a) * rng.randf() * 0.5
-		var out := Vector2(at.x, at.z).length()
-		var slope := (b - a).cross(c - a).normalized()
-		if out > 1100.0 or absf(slope.y) < 0.74 or rng.randf() > 1.25 - at.y / 150.0:
-			continue
-		var spread := sin(at.x * 0.013) * sin(at.z * 0.011 + 0.8)
-		if spread < -0.25 and rng.randf() < 0.85:
-			continue
-		where.append(_tree(rng, at + middle, rng.randf_range(9.0, 15.0), 0.85))
-	Trees.plant(self, where, 220.0)
+		land.set_meta("then", Vista.woods.bind(land, form.woods))
 
 
 func _meadow() -> void:
