@@ -48,7 +48,9 @@ func _picture(label: String, from: Vector3, to: Vector3, seconds := 1.2) -> void
 	eye.look_at(to)
 	eye.current = true
 	for layer: CanvasLayer in root.find_children("*", "CanvasLayer", true, false): # the world alone
-		layer.visible = false
+		if layer.visible:
+			layer.visible = false
+			layer.set_meta("hidden_by_tour", true)
 	await wait(seconds)
 	await shot(label)
 
@@ -92,4 +94,5 @@ func part_homes() -> void:
 			await _picture("%s_6_%s" % [class_id, more[0]], _ground(site, more[2]) + Vector3(0, more[3], 0), _ground(site, more[1]) + Vector3(0, 1.0, 0), 2.6)
 		me.visible = true
 		for layer: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
-			layer.visible = true
+			if layer.has_meta("hidden_by_tour"):
+				layer.visible = true
