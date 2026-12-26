@@ -27,6 +27,15 @@ var _columns: BoxContainer
 var _backdrop: ColorRect
 var _fresh: Button
 var _loading: ProgressBar
+var _credits: Control
+const CREDITS: PackedStringArray = [
+	"Hover car models by Papptimus, CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted and recolored",
+	"Characters, animations, ships, guns and sci-fi models by Quaternius",
+	"Buildings, props, effects and interface sounds by Kenney (kenney.nl)",
+	"Icons from the polyperfect Low Poly Icon Pack",
+	"Terrain3D by Cory Petkovsek, Roope Palmroos and contributors, MIT license",
+	"Made with Godot Engine, MIT license (godotengine.org/license)",
+]
 ## World being read from disk in the background, so that joining does not freeze the window.
 var _loading_path := ""
 var _loading_then_connect := false
@@ -78,7 +87,7 @@ func _load_world() -> void:
 	if _preview != null:
 		_preview.pause(true)
 	_loading.value = 0.0
-	_loading.visible = Session.mode == "menu"
+	_loading.visible = true
 
 
 func _process(_delta: float) -> void:
@@ -208,6 +217,11 @@ func _build_ui(show_form: bool) -> void:
 	_fresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_fresh.pressed.connect(_on_new_character)
 	actions.add_child(_fresh)
+	var credits := Button.new()
+	credits.text = "Credits"
+	credits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	credits.pressed.connect(func() -> void: _credits.visible = true)
+	actions.add_child(credits)
 	var quit := Button.new()
 	quit.text = "Quit"
 	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -218,7 +232,42 @@ func _build_ui(show_form: bool) -> void:
 	UiTheme.apply_label(version, 11, UiTheme.MUTED)
 	box.add_child(version)
 	_columns.add_child(_appearance_panel())
+	_credits = _credits_panel()
+	root.add_child(_credits)
 	call_deferred("_refresh_preview")
+
+
+## Who made what the game is built from. The licences of some of it ask for this.
+func _credits_panel() -> Control:
+	var shade := ColorRect.new()
+	shade.color = Color(0.0, 0.01, 0.02, 0.86)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.visible = false
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var holder := VBoxContainer.new()
+	holder.custom_minimum_size = Vector2(560, 0)
+	center.add_child(holder)
+	var box := _section(holder, "CREDITS")
+	for line: String in CREDITS:
+		var label := Label.new()
+		label.text = line
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(530, 0)
+		UiTheme.apply_label(label, 14, UiTheme.TEXT)
+		box.add_child(label)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void: shade.visible = false)
+	box.add_child(close)
+	return shade
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _credits != null and _credits.visible and event.is_action_pressed("ui_cancel"):
+		_credits.visible = false
+		get_viewport().set_input_as_handled()
 
 
 func _appearance_panel() -> Control:
