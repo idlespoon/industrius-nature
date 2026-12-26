@@ -100,11 +100,16 @@ func _ground() -> void:
 		if str(Galaxy.SITES[site].kind) == "station":
 			ok(not str(land.survey("cabin", pad + Vector3(20, 0, 20), 0).problem).is_empty(), "nothing is built on the station")
 			continue
+		if site == Galaxy.HOME_SITE:
+			for at: Vector2 in land.VALLEY_ROAD:
+				var middle := Vector3(at.x, world.ground_height(site, at.x, at.y), at.y)
+				ok(not str(land.survey("cabin", middle, 0).problem).is_empty(), "the valley road stays open at %s" % at)
 		ok(not str(land.survey("cabin", pad, 0).problem).is_empty(), "%s pads stay clear" % site)
 		for type: String in ["cabin", "hall"]:
 			var began := Time.get_ticks_msec()
 			var found: Dictionary = land.find_spot(type, pad)
-			ok(not found.is_empty(), "%s has room for a %s" % [site, type])
+			# The home valley is small: houses and shops fit there, a hall goes to another world.
+			ok(not found.is_empty() or (site == Galaxy.HOME_SITE and type == "hall"), "%s has room for a %s" % [site, type])
 			if not found.is_empty():
 				print("SPOT %s %s %s, %d m from the pad, yaw %d, step %.2f, %d ms" % [site, type, found.position - Galaxy.SITES[site].at, found.position.distance_to(pad), found.yaw, found.ground, Time.get_ticks_msec() - began])
 		if OS.has_environment("MAP"):

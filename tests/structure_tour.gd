@@ -82,6 +82,20 @@ func part_build() -> void:
 	note(not found.is_empty(), "the client finds free ground too, %d m away" % found.position.distance_to(me.global_position))
 	var spot: Vector3 = found.position
 	await _walk([me.global_position.lerp(spot, maxf(0.0, 1.0 - 22.0 / spot.distance_to(me.global_position)))])
+	# The real build mode, aimed at the same spot. There is none without a window.
+	var build: Node = me.get_node_or_null("BuildMode")
+	if build != null:
+		build.toggle()
+		build.select_category(Array(build.categories()).find("structures"))
+		for i in build._ids().size():
+			if build.current_id() != "structure_house":
+				build.cycle(1)
+		var way: Vector3 = spot - me.global_position
+		look(atan2(-way.x, -way.z), -0.12)
+		await wait(0.8)
+		await shot("preview")
+		note(build.active and build.current_id() == "structure_house" and build.last_position.distance_to(me.global_position) > 5.0, "build mode shows the house, fits here: %s, %s" % [build.last_valid, build.last_error])
+		build.toggle()
 	root.get_node("Construction").request_place.rpc_id(1, "structure_house", spot.x, spot.y, spot.z, float(found.yaw), "tour-house", 0)
 	if not await until(func() -> bool: return mine_of("house") >= 0, 5.0):
 		note(false, "placed a house")

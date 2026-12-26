@@ -28,6 +28,10 @@ const RELIEF := 5.5
 const STOCK_LIMIT := 24
 const PRICE_LIMIT := 100000
 ## Places in the home valley that stay open: x, z, radius.
+## The road between the outpost and the research station, as tools/world/build_valley.gd lays it.
+const VALLEY_ROAD: Array[Vector2] = [
+	Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -88),
+]
 const VALLEY_KEEP: Array[Vector3] = [Vector3(-3, 82, 52), Vector3(0, -150, 62)]
 
 ## What somebody may do in a structure.
@@ -345,6 +349,9 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if str(Galaxy.SITES[site].kind) == "planet" and maxf(absf(local.x), absf(local.y)) + half.x > 138.0:
 		out.problem = "Too close to the edge of the map."
 		return out
+	if site == Galaxy.HOME_SITE and spot.y > 10.0:
+		out.problem = "That is too far up the mountain."
+		return out
 	for keep: Vector3 in keep_clear(site):
 		var away := (Vector3(keep.x, 0, keep.y) - Vector3(spot.x, 0, spot.z)) * turn
 		if Vector2(maxf(absf(away.x) - half.x, 0.0), maxf(absf(away.z) - half.y, 0.0)).length() < keep.z:
@@ -434,6 +441,13 @@ func keep_clear(site: String) -> Array:
 		out.append(Vector3(spot.x + middle.x, spot.y + middle.z, spot.z))
 	if site == Galaxy.HOME_SITE:
 		out.append_array(VALLEY_KEEP)
+		var road := Curve2D.new()
+		for i in VALLEY_ROAD.size():
+			var tangent := (VALLEY_ROAD[mini(i + 1, VALLEY_ROAD.size() - 1)] - VALLEY_ROAD[maxi(i - 1, 0)]) / 6.0
+			road.add_point(VALLEY_ROAD[i], -tangent, tangent)
+		for step in int(road.get_baked_length() / 4.0) + 1:
+			var spot := road.sample_baked(step * 4.0)
+			out.append(Vector3(spot.x, spot.y, 5.0))
 	_keep[site] = out
 	return out
 
