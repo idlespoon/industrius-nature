@@ -90,7 +90,7 @@ func _deserted(place: int) -> bool:
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		if player.is_queued_for_deletion():
 			continue
-		if Galaxy.site_at(player.global_position) == site:
+		if _where(player) == site:
 			return false
 		here[str(player.get("character_id"))] = true
 		here[Galaxy.ship_slot_at(player.global_position)] = true
@@ -99,6 +99,11 @@ func _deserted(place: int) -> bool:
 		if str(data.site) == site and (str(data.mode) != fleet.DOCKED or here.has(str(data.owner)) or here.has(slot)):
 			return false
 	return true
+
+
+## The world somebody is on, also when they are inside a house that stands there.
+func _where(player: Node3D) -> String:
+	return fleet.structures.site_for(player.global_position) if fleet.structures != null else Galaxy.site_at(player.global_position)
 
 
 func _raise(place: int, site: String) -> void:
@@ -202,9 +207,7 @@ func _wanted() -> Dictionary:
 	var player: Node3D = fleet.player_of(multiplayer.get_unique_id())
 	if player == null:
 		return out
-	out[Galaxy.site_at(player.global_position)] = true
-	if fleet.structures.has_method("site_for"): # inside a house that stands there
-		out[fleet.structures.site_for(player.global_position)] = true
+	out[_where(player)] = true
 	var data: Dictionary = fleet.ships.get(Galaxy.ship_slot_at(player.global_position), {})
 	if str(data.get("mode", "")) in [fleet.DOCKED, fleet.LANDING]:
 		out[str(data.site)] = true
@@ -213,7 +216,7 @@ func _wanted() -> Dictionary:
 
 ## Whether a player's game has built a world, so that the player can be put there.
 func has_built(peer: int, site: String) -> bool:
-	return not Galaxy.is_wild(site) or (is_ready(site) if peer <= 1 else _has.get(peer, {}).has(site))
+	return not Galaxy.is_wild(site) or (is_ready(site) if peer <= 1 or not multiplayer.get_peers().has(peer) else _has.get(peer, {}).has(site))
 
 
 ## Everybody who needs to hear about something that stands at a point.
@@ -320,7 +323,7 @@ func step(delta: float) -> void:
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		if player.is_queued_for_deletion():
 			continue
-		var site := Galaxy.site_at(player.global_position)
+		var site := _where(player)
 		if not site.is_empty():
 			busy[site] = true
 			if Galaxy.is_wild(site) and not found.has(site):

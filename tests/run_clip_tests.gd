@@ -7,7 +7,7 @@ extends SceneTree
 const Galaxy = preload("res://game/galaxy.gd")
 var Place: GDScript
 const FURNITURE := ["Prop_Shelves", "Prop_Desk", "Prop_Chair", "Prop_Computer", "Prop_Locker", "Prop_GunRack", "Prop_Crate", "Prop_Barrel", "Prop_Chest"]
-const SOFT := ["puff", "Prop_Hologram", "Grass", "Bush", "Plant_", "Platform", "Prop_Light"] ## Steam, light, and floors that everything stands on.
+const SOFT := ["puff", "Prop_Hologram", "Grass", "Bush", "Plant_", "Platform", "Prop_Light", "tube1.00_40"] ## Steam, light, floors that everything stands on, and water().
 
 var failed := 0
 var checks := 0

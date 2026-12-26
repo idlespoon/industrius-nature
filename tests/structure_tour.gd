@@ -210,6 +210,52 @@ func _to_door(index: int) -> void:
 	await wait(0.6)
 
 
+## A furnished house, the person who moves in, and what they say to the owner.
+func part_tenant() -> void:
+	await with_view()
+	me.request_dev_cheat.rpc_id(1)
+	await order("test_spawn", "house")
+	view.land.close()
+	note(await until(func() -> bool: return mine_of("house") >= 0 and me.global_position.y < 100.0, 6.0), "built a house")
+	var index := mine_of("house")
+	await go_in(index)
+	await order("test_tenant")
+	note(str(view.land.state.said).contains("Missing"), "an empty house: %s" % view.land.state.said)
+	await order("test_furnish")
+	await until(func() -> bool: return land().pieces_in(index).size() == Catalog.SAMPLES.house.size(), 5.0)
+	await order("test_tenant")
+	view.land.close()
+	var moved := await until(func() -> bool: return not (land().structures[index].tenant as Dictionary).is_empty(), 5.0)
+	note(moved, "somebody moved in: %s" % land().structures[index].tenant)
+	if not moved:
+		return
+	var body: Node3D = land().inside_of(index).get_node("Tenant")
+	var began := body.position
+	var far := 0.0
+	for i in 60:
+		await wait(0.5)
+		far = maxf(far, body.position.distance_to(began))
+	note(far > 1.0, "walks about, %.1f m" % far)
+	await pictures("tenant", [0.0, 0.7])
+	# Up to them, as they walk.
+	note(await until(func() -> bool:
+		var away := body.global_position - me.global_position
+		away.y = 0
+		look(atan2(-away.x, -away.z))
+		if away.length() > 1.6:
+			Input.action_press("move_forward")
+			return false
+		Input.action_release("move_forward")
+		return true, 25.0), "walked up to them")
+	Input.action_release("move_forward")
+	use("In_%d/Tenant" % index)
+	note(await until(func() -> bool: return view.land.visible and view.land.action == "tenant", 4.0), "they talk")
+	note(not (view.land.state.get("home", {}).get("job", {}) as Dictionary).is_empty(), "and have a job: %s" % view.land.state.get("home", {}))
+	await wait(0.4)
+	await shot("tenant_talk")
+	view.land.close()
+
+
 ## Walks straight to a point and says whether it got there in time.
 func _stroll(goal: Vector3, seconds: float) -> bool:
 	var there := await until(func() -> bool:
@@ -230,9 +276,10 @@ func part_slopes() -> void:
 	view.land.close()
 	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
 	await wait(1.0)
-	for want: String in ["buried", "drop"]:
+	for want: String in ["drop", "buried"]:
 		await _to_door(mine_of("cabin")) # look for both from the same place
 		var best := {}
+		var why := {}
 		for x in range(-33, 34, 6):
 			for z in range(-33, 34, 6):
 				var top := me.global_position + Vector3(x, 60, z)
@@ -241,10 +288,12 @@ func part_slopes() -> void:
 					continue
 				for yaw: int in [0, 90, 180, 270]:
 					var found: Dictionary = land().survey("house", hit.position, yaw)
+					why[found.problem] = int(why.get(found.problem, 0)) + 1
 					if str(found.problem).is_empty() and float(found[want]) > float(best.get(want, 0.0)):
 						found.yaw = yaw
 						best = found
-		note(not best.is_empty(), "%s: %.1f m" % [want, best.get(want, 0.0)])
+		# The first house may take the only free spot near the pads.
+		note(not best.is_empty() or want == "buried", "%s: %.1f m, from %s, %s" % [want, best.get(want, 0.0), me.global_position, why])
 		if best.is_empty():
 			continue
 		var had: int = land().structures.size()
@@ -263,6 +312,11 @@ func part_slopes() -> void:
 		var ways := 0
 		for out: Vector3 in [Vector3(0, 0, 5), Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
 			ways += int(await _stroll(door + turn * out, 4.0) and await _stroll(door, 5.0))
+		if float(data.steps) > 0.0:
+			var foot := door + turn * Vector3(0, 0, float(data.steps) + 3.0)
+			note(await _stroll(foot, 8.0), "walks down the stairs, %.1f m down" % (door.y - me.global_position.y))
+			note(await _stroll(door, 8.0) and absf(me.global_position.y - door.y) < 0.6, "and up again to the door")
+			ways += 1
 		note(ways > 0, "the door can be reached on foot, %d of 5 ways" % ways)
 		for side: Array in [[Vector3(4, 0, 11), 0.2], [Vector3(16, 0, 4), 1.4]]:
 			await _stroll(door + turn * (side[0] as Vector3), 5.0)

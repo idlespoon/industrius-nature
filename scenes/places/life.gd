@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 
 
 func _live(delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	var here := camera != null and is_visible_in_tree()
 	_sound(here, delta)
 	if not here:
@@ -565,7 +565,7 @@ func _sound(here: bool, delta: float) -> void:
 			one.volume_db = -60.0
 			add_child(one)
 	var loud: float = AudioManager.ambience_volume_db + 6.0
-	var below: bool = here and to_local(get_viewport().get_camera_3d().global_position).y < -20.0
+	var below: bool = here and (get_viewport().get_camera_3d().global_position.y > 1500.0 or to_local(get_viewport().get_camera_3d().global_position).y < -20.0) # or behind the windows of a ship
 	for pair in [[_bed, str(place.sky.sound), 0.0 if not below else -9.0], [_gale, "gale", lerpf(-40.0, 3.0, sqrt(storm)) - 14.0 * _sheltered if storm > 0.01 and not below and (place.sky.wind as Vector3).length() > 5.0 else -60.0]]:
 		var player: AudioStreamPlayer = pair[0]
 		if player.stream == null:

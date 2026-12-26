@@ -47,6 +47,11 @@ const MOVE_CORRECT_M := 0.90
 const SNAP_CORRECT_M := 3.0
 ## Share of the remaining error removed by each late snapshot.
 const CORRECT_BLEND := 0.2
+## How far beside the way just travelled the server may place a moving player before anything is corrected.
+const TRAIL_AGREE_M := 0.35
+const MELT_BLEND := 0.1
+## Inputs the server keeps waiting at most, in steps.
+const INPUT_QUEUE := 12
 const REMOTE_INTERP := 16.0
 
 var owner_peer_id := 0
@@ -70,6 +75,8 @@ var _predicted_yaw := 0.0
 var _settle_until_msec := 0
 var _strikes_played := 0
 var _have_prediction := false
+var _trail := PackedVector3Array() # where this player was in the last moments, and when
+var _trail_msec := PackedInt64Array()
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
@@ -141,7 +148,9 @@ var _hint_layer: CanvasLayer
 var _net_label: Label
 var _net_accum := 0.0
 var _attack_cd := 0.0
-var _last_input_msec := 0
+var _inputs: Array[Array] = [] # server only: what the player pressed, one entry for each step
+var _inputs_owed := 0
+var _inputs_calm := 0
 var _respawn_at := Vector3.ZERO
 const INTERACT_RAY := 10.0
 const INTERACT_MASK := 5
@@ -259,6 +268,8 @@ func _physics_process(delta: float) -> void:
 	_action_left = maxf(0.0, _action_left - delta)
 	_stance_message_left = maxf(0.0, _stance_message_left - delta)
 	_play_tool_strikes()
+	if multiplayer.is_server():
+		_next_input()
 	if harvest_left > 0.0:
 		harvest_left = maxf(0.0, harvest_left - delta)
 		_wish = Vector2.ZERO
@@ -315,7 +326,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_local_owner() or Session.drive or Session.watch:
+	if not is_local_owner() or Session.drive or Session.watch or DevConsole.is_open():
 		return
 	if event.is_action_pressed("inventory") and not event.is_echo():
 		_toggle_inventory()
@@ -375,8 +386,6 @@ func _process(_delta: float) -> void:
 		if not ui_open and _chat != null and Input.is_action_just_pressed("chat"):
 			_chat.toggle()
 			ui_open = true
-		if Input.is_action_just_pressed("dev_cheat"):
-			request_dev_cheat.rpc_id(1)
 		if Input.is_action_just_pressed("debug_overlay"):
 			_debug_overlay = not _debug_overlay
 			_apply_debug_overlay()
@@ -469,20 +478,48 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 		return
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
-	var now := Time.get_ticks_msec()
-	if now - _last_input_msec < 8:
+	var input := [Movement.clamp_wish(wish_x, wish_y), jump, sprint, yaw, clampi(gait, Movement.GAIT_WALK, Movement.GAIT_SPRINT), clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE), jump_held]
+	if riding != null:
+		_inputs.clear()
+		_use_input(input)
 		return
-	_last_input_msec = now
-	_wish = Movement.clamp_wish(wish_x, wish_y)
-	if harvest_left > 0.0:
-		_wish = Vector2.ZERO
-		jump = false
-	_sprint = sprint
-	_gait = clampi(gait, Movement.GAIT_WALK, Movement.GAIT_SPRINT)
-	_stance = clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE)
-	_jump_held = jump_held
-	_yaw = yaw
-	if jump:
+	_inputs.append(input)
+	# Nobody gets more steps than the server takes, however fast the packets come.
+	if _inputs.size() > INPUT_QUEUE:
+		_use_input(_inputs.pop_front())
+
+
+## The server takes one input for each of its steps, as the player's own computer did, so that both walk the same way
+## even when the network delivers several at once or keeps some back.
+func _next_input() -> void:
+	if _inputs.is_empty():
+		# Late. Go on as before, and leave out as many of the late ones as were guessed.
+		_inputs_owed = mini(_inputs_owed + 1, INPUT_QUEUE)
+		return
+	while _inputs_owed > 0 and _inputs.size() > 1 and _same_keys(_inputs[0]):
+		_inputs.pop_front()
+		_inputs_owed -= 1
+	_use_input(_inputs.pop_front())
+	if _inputs.is_empty():
+		_inputs_calm += 1
+		if _inputs_calm > 30:
+			_inputs_calm = 0
+			_inputs_owed = maxi(_inputs_owed - 1, 0)
+
+
+func _same_keys(input: Array) -> bool:
+	return input[0].is_equal_approx(_wish) and not input[1] and input[2] == _sprint and input[4] == _gait and input[5] == _stance and input[6] == _jump_held
+
+
+func _use_input(input: Array) -> void:
+	var busy := harvest_left > 0.0
+	_wish = Vector2.ZERO if busy else input[0]
+	_sprint = input[2]
+	_yaw = input[3]
+	_gait = input[4]
+	_stance = input[5]
+	_jump_held = input[6]
+	if input[1] and not busy:
 		_jump = true
 
 
@@ -494,15 +531,27 @@ func _send_local_input(delta: float) -> void:
 		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
 		return
 	if _chat != null and bool(_chat.get("open")):
+		_let_go()
 		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
 		return
 	if _menu != null and bool(_menu.get("open")):
+		_let_go()
 		submit_input.rpc_id(1, 0.0, 0.0, false, false, _sample_yaw(), _gait, _stance, false)
 		return
 	var sample := _read_input(delta)
 	_wish = Movement.clamp_wish(sample.x, sample.y)
 	_jump = sample.z > 0.5
 	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait, _stance, _jump_held)
+
+
+## While typing or in the menu no key moves the player, neither here nor on the server.
+## Without this the own screen keeps walking on with the last keys while something is being typed.
+func _let_go() -> void:
+	_wish = Vector2.ZERO
+	_jump_latch = 0.0
+	_jump = false
+	_jump_held = false
+	_sprint = false
 
 
 func _sample_yaw() -> float:
@@ -1119,7 +1168,7 @@ func server_rest() -> String:
 
 
 func server_receive_damage(amount: float, source_id: int) -> void:
-	if not multiplayer.is_server() or not is_alive():
+	if not multiplayer.is_server() or not is_alive() or DevConsole.is_god(owner_peer_id):
 		return
 	if riding != null and riding.takes_hit(amount):
 		return
@@ -2780,16 +2829,38 @@ func _keep_local_pose() -> void:
 	if moving and rtt_s > 0.0:
 		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
 		limit = maxf(limit, speed * rtt_s + 0.12)
-	if err <= limit:
-		global_position = _predicted
-	else:
-		_diag_corr_count += 1
-		_diag_corr_dist = err
-		if err > SNAP_CORRECT_M:
+	# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
+	if err > IDLE_CORRECT_M:
+		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)
+		var off := gap.length()
+		if off > SNAP_CORRECT_M:
+			_diag_corr_count += 1
+			_diag_corr_dist = off
 			_predicted = incoming
-		else:
-			_predicted = _predicted.lerp(incoming, CORRECT_BLEND)
-		global_position = _predicted
+			_trail.clear()
+			_trail_msec.clear()
+		elif err > limit or _trail.size() > 1:
+			# Small differences melt away a little at a time, too little to see. Only the real difference is taken out,
+			# not the way travelled since.
+			var plain := err > limit and (not settling or off > TRAIL_AGREE_M)
+			if plain:
+				_diag_corr_count += 1
+				_diag_corr_dist = off
+			var shift := gap * (CORRECT_BLEND if plain else MELT_BLEND)
+			global_position = _predicted
+			var wall := move_and_collide(shift, true)
+			if wall != null and plain:
+				# Something solid is in between. The server's own spot is always a free one.
+				_predicted = incoming
+				_trail.clear()
+				_trail_msec.clear()
+			else:
+				if wall != null:
+					shift = shift.slide(wall.get_normal())
+				_predicted += shift
+				for i in _trail.size():
+					_trail[i] += shift
+	global_position = _predicted
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
@@ -2798,6 +2869,21 @@ func _keep_local_pose() -> void:
 		visual.rotation.y = _predicted_yaw
 	else:
 		_predicted_yaw = visual.rotation.y
+
+
+## The spot nearest to a place on the way this player has come since a moment ago. Forgets everything older.
+func _nearest_trail_point(place: Vector3, since_msec: int) -> Vector3:
+	while _trail_msec.size() > 1 and _trail_msec[0] < since_msec:
+		_trail.remove_at(0)
+		_trail_msec.remove_at(0)
+	var best := _predicted
+	var last := _predicted
+	for i in range(_trail.size() - 1, -1, -1):
+		var spot := Geometry3D.get_closest_point_to_segment(place, _trail[i], last) if _trail[i].distance_to(last) < SNAP_CORRECT_M else _trail[i]
+		if spot.distance_squared_to(place) < best.distance_squared_to(place):
+			best = spot
+		last = _trail[i]
+	return best
 
 
 func _smooth_remote(delta: float) -> void:
@@ -2847,7 +2933,7 @@ func _predict_local(delta: float) -> void:
 	_climb = _detect_climb()
 	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
-		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
+		velocity, _wish, _sample_yaw(), _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 	)
 	_swim(result)
 	velocity = _kit.steer(result.velocity, delta)
@@ -2861,6 +2947,11 @@ func _predict_local(delta: float) -> void:
 	_predicted = global_position
 	_predicted_yaw = _yaw
 	_have_prediction = true
+	_trail.append(_predicted)
+	_trail_msec.append(Time.get_ticks_msec())
+	if _trail.size() > 90:
+		_trail.remove_at(0)
+		_trail_msec.remove_at(0)
 
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
@@ -2894,7 +2985,12 @@ func request_dev_cheat() -> void:
 		print("Development cheat rejected for peer %d" % owner_peer_id)
 		client_harvest_message.rpc_id(owner_peer_id, "This server has free build and craft disabled.")
 		return
-	dev_cheat = not dev_cheat
+	set_free_build(not dev_cheat)
+
+
+## Server only. Building and making things without materials, which was the F9 key once.
+func set_free_build(on: bool) -> void:
+	dev_cheat = on
 	print("Development cheat %s for peer %d character %s" % ["enabled" if dev_cheat else "disabled", owner_peer_id, character_id])
 	client_sync_cheat.rpc_id(owner_peer_id, dev_cheat)
 	client_harvest_message.rpc_id(owner_peer_id, "Free build and craft %s" % ("on" if dev_cheat else "off"))
@@ -3046,7 +3142,8 @@ func _can_fit_stance(stance_id: int) -> bool:
 
 
 func _setup_social_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	# Tests that play without a window ask for the panels anyway.
+	if DisplayServer.get_name() == "headless" and not OS.has_environment("HEADLESS_PLAY"):
 		return
 	_chat = ChatOverlayScript.new()
 	_chat.name = "ChatOverlay"
