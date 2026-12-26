@@ -846,7 +846,8 @@ func _make(item: String, count: int, depth := 0) -> bool:
 
 # --- the places under the ground and the bell flowers, from a save made after red_ledger and ice_remembers ---
 
-const DOORS := {"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
+const DOORS := {"cin_room": ["StationThreeHatch", "StationThreeLadder"], "rus_room": ["OldWell", "WellRungs"], "fro_room": ["TheSplit", "SplitUp"], "glo_room": ["SleepersDoor", "WakeUp"], "mer_room": ["LooseVent", "VentOut"],
+	"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
 
 
 func _through(label: String) -> bool:
@@ -858,7 +859,7 @@ func _through(label: String) -> bool:
 		note(false, "there is no %s" % label)
 		return false
 	var under := me.global_position.y < -20.0
-	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 2.4)
+	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 3.2 if label == "OldWell" else 2.4)
 	var was := me.global_position
 	door.request_interact.rpc_id(1)
 	var through := await until(func() -> bool: return me.global_position.distance_to(was) > 15.0, 3.0)
@@ -983,3 +984,19 @@ func part_deep() -> void:
 	await _fight(site)
 	print("at depth ", journal.mine.get("depth"), " goals ", journal.mine.get("goals"), " ", _clock())
 	print("at bag ", me.inventory.items.values().map(func(p: Object) -> String: return "%s x%d q%d" % [p.item.def_id, p.item.quantity, int(p.item.traits.get("q", 0))]))
+
+
+## The five letters of The Next Shift, each behind a door on another world.
+func part_rooms() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	for id: String in ["cin_room", "rus_room", "fro_room", "glo_room", "mer_room"]:
+		if journal.mine.found.has(id):
+			continue
+		var ok := await _use_spot(id)
+		note(ok and journal.mine.found.has(id), "read %s: %s %s" % [id, journal.mine.active.get("rooms_below"), _clock()])
+		if not ok:
+			await shot("stopped_" + id)
+			return
+	note(journal.mine.done.has("rooms_below"), "The Next Shift is done %s" % _clock())

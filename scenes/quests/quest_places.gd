@@ -60,6 +60,9 @@ func _ready() -> void:
 		var hud := Hud.new()
 		hud.name = "JournalHud"
 		add_child(hud)
+		var people: CanvasLayer = load("res://scenes/quests/company_hud.gd").new()
+		people.name = "CompanyHud"
+		add_child(people)
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		_ask_for_state()
 
@@ -83,7 +86,8 @@ func _ask_for_state() -> void:
 	for _try in 12:
 		if not is_inside_tree():
 			return
-		if not Journal.mine.is_empty():
+		# The journal can come by itself. Anomalies only come to those who ask.
+		if not Journal.mine.is_empty() and not Journal.anomalies.here.is_empty():
 			return
 		var peer := multiplayer.multiplayer_peer
 		if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
