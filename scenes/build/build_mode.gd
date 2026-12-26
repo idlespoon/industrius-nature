@@ -147,6 +147,8 @@ func _update_preview() -> void:
 	last_position = plan.position
 	var yaw := float(plan.yaw)
 	var problem := str(plan.problem)
+	if problem.is_empty():
+		problem = Fleet.guest_problem(str(Session.character_id), plan.position)
 	if problem.is_empty() and str(def.get("role", "")) == "decor" and not Construction._is_supported(plan.position, def, float(plan.yaw)):
 		problem = Construction.support_text(def)
 	if problem.is_empty() and not _free_build() and not _has_materials(def):

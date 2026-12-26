@@ -720,6 +720,21 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 
 
 ## Keeps bays walkable and landing pads clear.
+## Character that owns the ship or home around this point, or nothing outside of them.
+func place_owner(at: Vector3) -> String:
+	if not active:
+		return ""
+	var home: int = homes.index_at(at)
+	return str(homes.homes[home].owner) if home >= 0 else str(ship_at(at).get("owner", ""))
+
+
+## A crew may furnish a ship together. Homes are open to strangers, so only their owner furnishes them.
+func guest_problem(character_id: String, at: Vector3) -> String:
+	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
+		return "Only the owner can furnish this home."
+	return ""
+
+
 func build_problem(def: Dictionary, at: Vector3) -> String:
 	var slot := Galaxy.ship_slot_at(at)
 	if slot >= 0:
