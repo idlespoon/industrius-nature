@@ -1694,6 +1694,20 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			else:
 				fleet.board_at_airlock(player, home)
 				return "moved"
+		"works":
+			var ran := 0
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					ran += 1
+					if str(structures[index].type) == "generator":
+						structures[index].work.fuel = works.Works.FUEL_ROOM
+			works.turn(Clock.now())
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					structures[index].work.at = float(structures[index].work.at) - 7200.0
+			works.turn(Clock.now())
+			_show_signs()
+			said = "%d machines ran for two hours." % ran if ran > 0 else "You have no machines yet."
 		"tenant":
 			var index := index_at(player.global_position)
 			if index < 0 or not _furniture().has(index):

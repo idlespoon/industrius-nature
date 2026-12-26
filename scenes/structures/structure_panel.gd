@@ -370,6 +370,7 @@ func _list_test(_data: Dictionary) -> void:
 		_button(row, "Give me the deed", ask.bind("test_deed", type))
 	_button(_row("Furnish the room I am in", "Puts a sample set of furniture into your own empty structure."), "Furnish", ask.bind("test_furnish"))
 	_button(_row("Find a tenant", "Somebody moves into the furnished house I am in right away."), "Move in", ask.bind("test_tenant"))
+	_button(_row("My machines", "Fills your generators and lets everything run for two hours at once."), "Two hours on", ask.bind("test_works"))
 	for index: int in Fleet.structures.structures:
 		var data: Dictionary = Fleet.structures.structures[index]
 		_button(_row(str(data.name), "%s on %s" % [Catalog.TYPES[data.type].name, Galaxy.SITES[data.site].name], SOFT), "Take me there", ask.bind("test_goto", str(index)))
