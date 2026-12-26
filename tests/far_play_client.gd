@@ -15,6 +15,7 @@ var _speeds: Array[float] = []
 var _then := 0
 var _keep := false
 var _next_shot := 0
+var _taped := 0
 
 
 func _initialize() -> void:
@@ -67,6 +68,7 @@ func _watch() -> void:
 
 func _begin(part: String, keep := true) -> void:
 	_part = part
+	print("FAR %s starts at %.1f s of the recording" % [part, (Time.get_ticks_msec() - _taped) / 1000.0])
 	_keep = keep
 	_count = 0
 	_frames.clear()
@@ -96,6 +98,14 @@ func _run() -> void:
 	_site = current_scene.sites.saffra
 	load("res://tests/far_play_server.gd").add_camp(_site)
 	process_frame.connect(_watch)
+	# Everything the player would hear goes to a file, and nothing to the loudspeakers.
+	var tape := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(0, tape)
+	var hush := AudioEffectAmplify.new()
+	hush.volume_db = -80.0
+	AudioServer.add_bus_effect(0, hush)
+	tape.set_recording_active(true)
+	_taped = Time.get_ticks_msec()
 	var far := await _until(func() -> bool: return me.global_position.distance_to(_site.position) > 1000.0 and me.global_position.distance_to(_site.position) < 1700.0, 60.0)
 	print("FAR carried out: ", far)
 	for node in me.find_children("*", "", true, false):
@@ -127,6 +137,9 @@ func _run() -> void:
 	await _house()
 	await _ride(vehicles)
 	await _wait(1.0)
+	var heard := tape.get_recording()
+	if heard != null:
+		heard.save_to_wav("%s/play.wav" % OS.get_environment("FAR_SHOTS"))
 	quit()
 
 
@@ -219,6 +232,12 @@ func _ride(vehicles: Node) -> void:
 		if i == 8:
 			Input.action_release("move_left")
 		await _wait(1.0)
+		if i % 4 == 1:
+			var on := []
+			for voice: Node in craft.find_children("*", "AudioStreamPlayer3D", true, false):
+				if voice.playing and voice.stream != null:
+					on.append("%s %.0f dB x%.2f" % [voice.stream.resource_path.get_file().get_basename(), voice.volume_db, voice.pitch_scale])
+			print("FAR sounds at %.0f m/s: %s" % [craft.velocity.length(), ", ".join(on)])
 	Input.action_release("move_forward")
 	print("FAR the rover went %.0f m" % from.distance_to(craft.global_position))
 	_end()
