@@ -192,12 +192,17 @@ func set_tireless(peer_id: int, on: bool) -> void:
 		_tireless.erase(peer_id)
 
 
-## Works with whatever keeps a player's stamina, as long as it is called stamina and max_stamina.
+## What keeps a player's stamina, or nothing where nobody gets tired.
+static func body_of(player: Node) -> Node:
+	var body: Node = player.get_node_or_null("Motion") if player != null else null
+	return body if body != null and body.get("stamina") != null and body.get("MAX_STAMINA") != null else null
+
+
 func _physics_process(_delta: float) -> void:
 	for peer_id: int in _tireless:
-		var player: Node = Fleet.player_of(peer_id)
-		if player != null and player.get("stamina") != null and player.get("max_stamina") != null:
-			player.stamina = player.max_stamina
+		var body := body_of(Fleet.player_of(peer_id))
+		if body != null:
+			body.stamina = body.get("MAX_STAMINA")
 
 
 ## Slow motion is for somebody alone in a game: it slows the whole world.

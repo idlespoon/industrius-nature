@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Type systems in the console for a list of all star systems, and jump with a name or number to go there with your ship.

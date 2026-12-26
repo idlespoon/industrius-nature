@@ -229,6 +229,13 @@ func part_first() -> void:
 	check(await until(func() -> bool: return str(fleet.ship_of(me.character_id).get("site", "")) == "cinder" or fleet.ships.values().any(func(one: Dictionary) -> bool: return str(one.site) == "cinder")), "the ship is on Cinder")
 	await line("ship industria")
 	await line("fuel")
+	check((await line("systems")).contains("2  Kestrel Reach"), "the star systems are listed")
+	check((await line("systems 1")).contains("tp cinder"), "and the worlds in one of them")
+	await line("jump 2")
+	check(await until(func() -> bool: return fleet.ships.values().any(func(one: Dictionary) -> bool: return str(one.system) == "kestrel" and str(one.mode) == "flying")) and me.global_position.y > 1900.0, "jump takes the ship there, with the player aboard")
+	await line("jump halcyon")
+	await line("ship industria")
+	await line("tp back")
 	var bad := []
 	for id: String in con.commands._names("place"):
 		if id in ["home", "quest", "back", "ship"]:

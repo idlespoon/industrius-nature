@@ -37,6 +37,8 @@ const LIST := {
 	"tp": ["place | person | quest | ship | home | back | x y z", "Takes you there. quest goes to the next step of the tracked quest.", ["place"], "tp oriel"],
 	"where": ["", "Where you are, with the numbers for tp.", [], "where"],
 	"ship": ["[site]", "Docks your ship at a site. Without a name, tells you about it.", ["site"], "ship cinder"],
+	"systems": ["[name | number]", "Lists every star system. With a name or number, the worlds in it.", ["system"], "systems 2"],
+	"jump": ["system", "Your ship appears in that star system, with you aboard. Name or number.", ["system"], "jump kestrel"],
 	"fuel": ["", "Fills up and repairs your ship.", [], "fuel"],
 	"quest": ["list | start | step | next | finish | reset | track", "quest list [text], quest start NAME, quest step NAME 2, quest next [NAME] completes the step it is at, quest finish [NAME] [choice], quest reset NAME, quest track NAME. Without a name it is the tracked one.", ["quest_word", "quest"], "quest next"],
 	"rep": ["faction amount", "Changes how much a faction trusts you.", ["faction"], "rep compact 100"],
@@ -137,6 +139,9 @@ func _names(kind: String) -> Dictionary:
 		"site":
 			for id: String in Galaxy.SITES:
 				out[id] = str(Galaxy.SITES[id].name)
+		"system":
+			for id: String in Galaxy.SYSTEMS:
+				out[id] = str(Galaxy.SYSTEMS[id].name)
 		"place":
 			for id: String in ["quest", "ship", "home", "back"]:
 				out[id] = id
@@ -420,11 +425,13 @@ func facts(player: Node3D) -> String:
 		"Speed %.1f, %s, stance %s, pace %s" % [player.velocity.length(), "on the ground" if player.is_on_floor() else "in the air", player._stance, player._gait],
 		"In hand: %s%s" % [held.display_name if held != null else "nothing", ", %d loaded" % player.magazine if held != null and held.magazine_size > 0 else ""],
 	])
-	if player.get("stamina") != null:
-		out.append("Stamina %.0f of %.0f" % [player.stamina, float(player.get("max_stamina")) if player.get("max_stamina") != null else 0.0])
-	for more: String in ["move_state", "combat_state"]:
-		if player.get(more) != null:
-			out.append("%s: %s" % [more.capitalize(), player.get(more)])
+	var body: Node = DevConsole.body_of(player)
+	if body != null:
+		var how := PackedStringArray()
+		for id: String in ["STEADY", "TIRED", "WOUNDED", "LOADED"]:
+			if body.get(id) != null and body.has(body.get(id)):
+				how.append({"STEADY": "ready to fight", "TIRED": "tired", "WOUNDED": "wounded", "LOADED": "heavy bag"}[id])
+		out.append("Stamina %.0f of %.0f%s, act %s" % [body.stamina, body.get("MAX_STAMINA"), ", " + ", ".join(how) if not how.is_empty() else "", body.get("act")])
 	if is_instance_valid(player.riding):
 		out.append("Riding: %s" % player.riding.kind)
 	if not str(player.held_by).is_empty():
@@ -447,7 +454,7 @@ func facts(player: Node3D) -> String:
 
 
 func _do_stamina(player: Node3D, words: Array) -> Dictionary:
-	if player.get("stamina") == null:
+	if DevConsole.body_of(player) == null:
 		return no("Nobody gets tired in this version of the game yet.")
 	var peer := int(player.owner_peer_id)
 	DevConsole.set_tireless(peer, _switch(words, DevConsole.is_tireless(peer)))
@@ -698,7 +705,7 @@ func _open(player: Node3D, site: String, next: Callable) -> Dictionary:
 	var cid := str(player.character_id)
 	if not wilds.open(site):
 		return no("Every place for a new world is in use by somebody else.")
-	if _is_ready(site):
+	if _is_ready(site, int(player.owner_peer_id)):
 		return {}
 	if _going.has(cid):
 		return no("%s is still opening for you." % Galaxy.SITES[_going[cid]].name)
@@ -707,21 +714,24 @@ func _open(player: Node3D, site: String, next: Callable) -> Dictionary:
 	return yes("%s is opening. You go on as soon as it is ready." % Galaxy.SITES[site].name)
 
 
-func _is_ready(site: String) -> bool:
+## Here, and on the player's own computer, which builds it too.
+func _is_ready(site: String, peer_id: int) -> bool:
+	var wilds: Node = Fleet.get("wilds")
+	if wilds != null and wilds.has_method("has_built"):
+		return wilds.is_ready(site) and wilds.has_built(peer_id, site)
 	var ground: Variant = Fleet.world.sites.get(site)
 	return ground == null or ground.get("built") != false
 
 
 func _wait_for(player: Node3D, cid: String, site: String, next: Callable) -> void:
 	var end := Time.get_ticks_msec() + 90000
-	while is_instance_valid(player) and is_instance_valid(Fleet.world) and not _is_ready(site) and Time.get_ticks_msec() < end:
+	var peer := int(player.owner_peer_id)
+	while is_instance_valid(player) and is_instance_valid(Fleet.world) and not _is_ready(site, peer) and Time.get_ticks_msec() < end:
 		await get_tree().create_timer(0.25, true, false, true).timeout
-	# The player's own computer builds it too.
-	await get_tree().create_timer(1.5, true, false, true).timeout
 	_going.erase(cid)
 	if not is_instance_valid(player) or not is_instance_valid(Fleet.world):
 		return
-	if not _is_ready(site):
+	if not _is_ready(site, peer):
 		DevConsole.tell(player, "%s did not open in time." % Galaxy.SITES[site].name, false)
 		return
 	var out: Dictionary = next.call(player)
@@ -782,6 +792,56 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	Persist.mark_world_dirty()
 	Fleet._broadcast()
 	return yes("%s is docked at %s." % [data.name, Galaxy.SITES[site].name])
+
+
+## A system by name, or by its number on the list.
+func _system(words: Array) -> Dictionary:
+	var order: Array = Galaxy.SYSTEM_ORDER
+	if words.size() == 1 and str(words[0]).is_valid_int():
+		var number := int(words[0])
+		if number < 1 or number > order.size():
+			return {"problem": "The systems go from 1 to %d." % order.size()}
+		return {"id": order[number - 1]}
+	return _pick(_names("system"), " ".join(words), "star system")
+
+
+func _do_systems(player: Node3D, words: Array) -> Dictionary:
+	var out := PackedStringArray()
+	if words.is_empty():
+		var data: Dictionary = Fleet.ship_of(str(player.character_id))
+		var here := str(data.system) if not data.is_empty() else Galaxy.HOME_SYSTEM
+		for i in Galaxy.SYSTEM_ORDER.size():
+			var id := str(Galaxy.SYSTEM_ORDER[i])
+			var worlds: int = Galaxy.SYSTEMS[id].bodies.values().filter(func(body: Dictionary) -> bool: return body.has("site")).size()
+			out.append("%d  %s, %s, %d to land on, %s" % [i + 1, Galaxy.SYSTEMS[id].name, str(Galaxy.SYSTEMS[id].danger).to_lower(), worlds, "your ship is here" if id == here else "%.1f light years" % Galaxy.distance_ly(here, id)])
+		out.append("jump 2 takes your ship there. systems 2 shows its worlds.")
+		return yes("\n".join(out))
+	var found := _system(words)
+	if found.has("problem"):
+		return no(found.problem)
+	for body: Dictionary in Galaxy.SYSTEMS[found.id].bodies.values():
+		out.append("%s, %s%s" % [body.name, body.kind, ": tp %s or ship %s" % [body.site, body.site] if body.has("site") else ""])
+	return yes("%s\n%s" % [Galaxy.SYSTEMS[found.id].name, "\n".join(out)])
+
+
+func _do_jump(player: Node3D, words: Array) -> Dictionary:
+	if words.is_empty():
+		return _do_systems(player, [])
+	var data := Fleet.ship_of(str(player.character_id))
+	if data.is_empty():
+		return no("You have no ship.")
+	var found := _system(words)
+	if found.has("problem"):
+		return no(found.problem)
+	if Galaxy.ship_slot_at(player.global_position) != int(data.slot):
+		_back[str(player.character_id)] = player.global_position
+		Vehicles.server_leave(int(player.owner_peer_id), true)
+		Fleet.board(player, data)
+	data.merge({"site": "", "system": str(found.id), "pos": Galaxy.arrival_point(str(found.id), int(data.slot)), "rot": Quaternion.IDENTITY,
+		"mode": Fleet.FLYING, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
+	Persist.mark_world_dirty()
+	Fleet._broadcast()
+	return yes("%s is in %s. Take the pilot's seat to fly on." % [data.name, Galaxy.SYSTEMS[found.id].name])
 
 
 func _do_fuel(player: Node3D, _words: Array) -> Dictionary:
