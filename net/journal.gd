@@ -133,7 +133,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}, "path": ""}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -232,6 +232,9 @@ func quest_def(state: Dictionary, qid: String) -> Dictionary:
 func offered(state: Dictionary, qid: String) -> bool:
 	if state.done.has(qid) or state.active.has(qid):
 		return false
+	# A class's own quests are only for whoever began on that class's world.
+	if Story.QUESTS[qid].has("class") and str(Story.QUESTS[qid].class) != str(state.path):
+		return false
 	# Hunting work needs the camps, and those need the enemies.
 	if Story.QUESTS[qid].has("camp") and not ResourceLoader.exists("res://scenes/enemies/encounter.gd"):
 		return false
@@ -242,6 +245,32 @@ func offered(state: Dictionary, qid: String) -> bool:
 	if not trust.is_empty() and rep_of(state, str(trust[0])) < int(trust[1]):
 		return false
 	return true
+
+
+## A new character who begins on a class's own world gets that class's quest marked "first" instead of A Cold Start.
+## Does nothing for anybody who has already finished something. True when a quest began.
+func start_path(cid: String, class_id: String) -> bool:
+	var state := state_of(cid)
+	if not state.done.is_empty() or not str(state.path).is_empty():
+		return false
+	for qid: String in Story.QUESTS:
+		var def: Dictionary = Story.QUESTS[qid]
+		if str(def.get("class", "")) == class_id and bool(def.get("first", false)):
+			state.path = class_id
+			for old: String in state.active.keys():
+				if bool(quest_def(state, old).get("auto", false)):
+					state.active.erase(old)
+			_start(cid, qid)
+			return true
+	return false
+
+
+## Quests that another one stands in for: they count as done and pay nothing.
+func skip(state: Dictionary, quests: Array) -> void:
+	for qid: String in quests:
+		state.active.erase(qid)
+		if not state.done.has(qid):
+			state.done[qid] = ""
 
 
 func ready_to_finish(state: Dictionary, qid: String) -> bool:
@@ -333,6 +362,7 @@ func _finish(cid: String, qid: String, option: String) -> void:
 		event(_player_of(cid), "contract", qid)
 	else:
 		state.done[qid] = option
+		skip(state, def.get("settles", []))
 	if qid == "the_answer":
 		state.ending = option
 	if str(state.tracked) == qid:

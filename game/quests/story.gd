@@ -5,6 +5,8 @@ extends RefCounted
 ## Objective types: harvest, craft, build, kill, talk, use (a spot), visit (get near a spot), land (at a site),
 ## warp (to a system), anomaly (calm one), salvage (a signal in space), logs (of the lost ships), ride (a vehicle), drive (a vehicle to one of the STOPS), raider, mine, scan, bring (items handed to the character named in "to").
 ## "target" may be empty for anything, and "site" limits where it counts.
+## A quest with "class" is only for a character who began on that class's world (journal.start_path), "first" marks the one it
+## starts with, and "settles" lists the quests that count as done with it, for example ["wake_up", "honest_work"].
 
 const FACTIONS := {
 	"compact": {"name": "Halcyon Compact", "color": Color(0.95, 0.68, 0.28), "note": "Settlers and builders. They want the old network running again, whatever ran on it."},

@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_contracts()
 	await _enter_world()
 	_test_places()
+	_test_paths()
 	_test_story()
 	_test_side_stories()
 	_test_secrets()
@@ -566,6 +567,17 @@ func _recipes_for(def_id: String) -> Array:
 				return [recipe]
 	_check(false, "something makes " + def_id)
 	return []
+
+
+func _test_paths() -> void:
+	var state: Dictionary = _journal.fresh_state()
+	_check(not _journal.offered(state, "dead_station"), "The Dead Station waits for A Cold Start")
+	state.active["wake_up"] = {"stage": 0, "have": [0]}
+	_journal.skip(state, ["wake_up", "honest_work"])
+	_check(state.active.is_empty() and _journal.offered(state, "dead_station") and _journal.offered(state, "first_kit"), "a class mission can stand in for the first two quests")
+	_check(not _journal.offered(state, "honest_work"), "and they are not offered again")
+	_check(not _journal.start_path("nobody_yet", "no_such_class") and _journal.states["nobody_yet"].active.has("wake_up"), "a class without its own world starts with A Cold Start")
+	_journal.states.erase("nobody_yet")
 
 
 func _test_story() -> void:

@@ -5,6 +5,7 @@ extends "res://tests/newcomer.gd"
 ## SCRIPT=first_hour tests/newcomer.sh <port> <name> work,forge,station,cinder    CLASS="Play as Vanguard" picks a class.
 
 var _lowest := 9999.0
+var _shots := 0
 
 
 func fend_off() -> void:
@@ -19,6 +20,7 @@ func fight(quiet: float) -> void:
 	var before: float = me._health.current
 	var kinds := {}
 	_lowest = before
+	_shots = 0
 	var side := "move_left"
 	var turn_at := 0
 	while me.is_alive() and Time.get_ticks_msec() - last_seen < quiet * 1000.0 and Time.get_ticks_msec() - began < 120000:
@@ -33,7 +35,7 @@ func fight(quiet: float) -> void:
 			await wait(0.1)
 			continue
 		last_seen = Time.get_ticks_msec()
-		kinds["%s %s" % [foe.rank_id, foe.kind_id]] = true
+		kinds["%s %s" % [foe.get("rank_id"), foe.get("kind_id")]] = true
 		if fought == 0:
 			await press("hotbar_1")
 			await wait(0.4)
@@ -59,11 +61,12 @@ func fight(quiet: float) -> void:
 			await press("reload")
 			await wait(0.8)
 		else:
+			_shots += 1
 			await press("attack", 0.2)
 	for action in ["move_left", "move_right", "move_back", "move_forward"]:
 		Input.action_release(action)
 	if fought > 0:
-		say("FIGHT %s: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d" % [kinds.keys(), (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel")])
+		say("FIGHT %s with %s, %d shots: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d" % [kinds.keys(), _in_hand(), _shots, (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel")])
 
 
 func _in_hand() -> String:
@@ -130,6 +133,7 @@ func part_work() -> void:
 	await gather("wood", "hotbar_3", 6)
 	await gather("stone", "hotbar_4", 4)
 	await gather("iron_ore", "hotbar_4", 2)
+	await until(func() -> bool: return stage_of("honest_work") >= 1, 5.0)
 	note(stage_of("honest_work") == 1, "gathered everything after %.0f s" % ((Time.get_ticks_msec() - began) / 1000.0))
 	note(await at_spot("ind_cart"), "searched Hob's cart, now %d ore" % me.inventory.count_def("iron_ore"))
 	await shot("cart")
@@ -210,11 +214,52 @@ func part_pylons() -> void:
 	await leave_talk()
 
 
-## Without a window the pointer is never caught. Weapons have a way round that for tests, and a tool also works
-## with the interact key.
+## Without a window the pointer is never caught. Weapons have a way round that for tests, a tool needs a push.
 func press(action: String, seconds := 0.08) -> void:
 	if DisplayServer.get_name() == "headless" and me != null:
 		me.set_meta("live_check", true)
 		if action == "attack" and not me._kit.handles(me._equipped_def()):
-			action = "interact"
+			me.request_attack.rpc_id(1, me._client_aim_point())
+			await wait(seconds)
+			return
 	await super(action, seconds)
+
+
+func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
+	if goal.distance_to(me.global_position) > 400.0:
+		return false
+	var there: bool = await super(goal, near, seconds)
+	if not there:
+		say("stopped at %s: held '%s', riding %s, menu %s, talking %s, alive %s, working %.1f" % [me.global_position, me.held_by, me.riding, me._menu.open, me._dialogue.visible, me.is_alive(), me.harvest_left])
+	return there
+
+
+func leave_talk() -> void:
+	if me._dialogue.visible or me._ui != null and me._ui.is_blocking():
+		await press("ui_cancel")
+		await wait(0.3)
+
+
+## Without a window there is no workshop panel, so the machine is asked directly.
+func craft(path: String, recipe: String, inputs: Dictionary, result: String, times := 1) -> bool:
+	if me._ui != null:
+		return await super(path, recipe, inputs, result, times)
+	var station := find_prop(path)
+	await go(station.global_position + station.global_basis.z.normalized() * 1.9, 0.7, 60.0)
+	var goal: int = me.inventory.count_def(result) + times
+	for i in times:
+		station.request_start.rpc_id(1, recipe, "hour_%d_%d" % [Time.get_ticks_msec(), i])
+	var stop := Time.get_ticks_msec() + 45000
+	while me.inventory.count_def(result) < goal and Time.get_ticks_msec() < stop:
+		for uid: String in station.output_inventory.items.keys():
+			station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "")
+		await wait(0.5)
+	return me.inventory.count_def(result) >= goal
+
+
+## Aims at the middle of the body. Skitters are only knee high.
+func _face(foe: Node3D) -> void:
+	var tall := float(load("res://game/combat/bestiary.gd").kind(str(foe.kind_id)).get("height", 1.8))
+	var eye: Vector3 = root.get_camera_3d().global_position
+	var way := foe.global_position + Vector3.UP * tall * 0.5 - eye
+	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
