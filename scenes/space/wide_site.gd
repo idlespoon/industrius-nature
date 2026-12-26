@@ -37,6 +37,7 @@ var _lock := Mutex.new()
 var _tasks: Array[int] = []
 var _tick := 0
 var _drawn := DisplayServer.get_name() != "headless"
+var _meadow: RefCounted
 var _undressed: Array = [] # rocks and plants whose models are still to be made
 ## How long a missing tile held up the game, in milliseconds. For tests.
 var waits: Array[float] = []
@@ -427,7 +428,9 @@ func _collect() -> void:
 	_done = _done.slice(1)
 	_lock.unlock()
 	for result: Array in results:
-		if result[0] is Vector2i:
+		if result[0] is String:
+			_meadow.take(result[1], result[2])
+		elif result[0] is Vector2i:
 			_wanted.erase(result[0])
 			if not _loose.has(result[0]):
 				_loose[result[0]] = result[2]
@@ -514,6 +517,8 @@ func _under_house(item: Dictionary) -> bool:
 
 
 func _make_way() -> void:
+	if _meadow != null:
+		_meadow.stale = true
 	for key: Vector2i in _tiles:
 		var standing: Dictionary = _tiles[key].loose
 		for item: Dictionary in _loose_of(key):
@@ -572,10 +577,7 @@ func _dress() -> void:
 func _eye() -> Vector3:
 	if look_from.is_finite():
 		return look_from
-	var art := load("res://game/art.gd")
-	if art.has_method("eye"):
-		return art.eye(self)
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = Art.eye(self)
 	return camera.global_position if camera else Vector3.INF
 
 
@@ -600,6 +602,8 @@ func _look_around() -> void:
 			_hand_in([key, _picture(corner, _grid(corner, apart), apart)]))
 	if not _need.is_empty():
 		_dress()
+		if _shown:
+			_grow(eye)
 	_settle()
 
 
@@ -616,6 +620,15 @@ static func _gap(key: Vector3i, eye: Vector3) -> float:
 	var wide := TILE * (1 << key.x)
 	var near := Vector2(clampf(eye.x, key.y * wide, (key.y + 1) * wide), clampf(eye.z, key.z * wide, (key.z + 1) * wide))
 	return Vector3(eye.x - near.x, maxf(0.0, eye.y - 40.0), eye.z - near.y).length()
+
+
+## Grass and pebbles close by come from the look every world shares, and move along with whoever looks.
+func _grow(eye: Vector3) -> void:
+	if _meadow == null and ResourceLoader.exists("res://scenes/look/ground.gd"):
+		_meadow = load("res://scenes/space/wide_meadow.gd").new()
+		_meadow.site = self
+	if _meadow != null:
+		_meadow.follow(eye)
 
 
 static func _overlap(a: Vector3i, b: Vector3i) -> bool:
