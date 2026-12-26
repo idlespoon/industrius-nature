@@ -30,6 +30,9 @@ const ROUTES := {
 		["into Noon Park", 0.0, Vector2(50, 0), [Vector2(56, 14), Vector2(63, 19), Vector2(76, 25), Vector2(80, 32)]],
 		["to the Drowned Blocks", 0.0, Vector2(-44, -39), [Vector2(-60, -39), Vector2(-74, -39)]],
 		["into the yard", 0.0, Vector2(52, 60), [Vector2(62, 78), Vector2(72, 80)], 1.5]],
+	"zephyr": [["through the village to the edge", 0.0, Vector2(-15, 12), [Vector2(0, 6), Vector2(0, -7), Vector2(-9, -20), Vector2(0, -36), Vector2(0, -54), Vector2(0, -76), Vector2(0, -82)]],
+		["to the gate in the Underland", 0.0, Vector2(44, 92), [Vector2(52, 98), Vector2(63.6, 100)], 1.2],
+		["into the liner", 0.0, Vector2(12, 116), [Vector2(4, 112)], 1.2]],
 	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
 	"glowmire": [["up into the trees and down the back", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18), Vector2(5.6, -26.8), Vector2(5.4, -37), Vector2(0, -41), Vector2(0, -58)], 1.0],
 		["up the root to the high stone", 0.0, Vector2(52, 12), [Vector2(63.7, 9.4), Vector2(65.7, 5.5), Vector2(69.0, 2.7), Vector2(73.2, 1.4), Vector2(77.5, 2.0), Vector2(81.2, 4.2), Vector2(83.7, 7.8), Vector2(84.6, 12.1), Vector2(83.7, 16.3), Vector2(81.1, 19.9), Vector2(77.4, 22.1), Vector2(73.0, 22.6), Vector2(68.9, 21.3), Vector2(65.6, 18.4), Vector2(63.7, 14.5), Vector2(63.9, 10.2), Vector2(68.1, 8.0), Vector2(71.3, 7.8), Vector2(73, 13)], 1.2],
@@ -128,6 +131,7 @@ func _spot(x: float, z: float) -> Vector3:
 func part_places() -> void:
 	site = OS.get_environment("WALK_SITE")
 	var part := OS.get_environment("WALK_PART")
+	note(site == "industria" or await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
 	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
 	if part == "solid":
 		await _stroll_to(_spot(0, 12))
@@ -139,6 +143,12 @@ func part_places() -> void:
 	var places: Node3D = current_scene.sites[site].get_node("Places")
 	await _stroll_to(_spot(0, 12))
 	await wait(2.0)
+	if part == "winds":
+		await _ride_winds(places)
+		return
+	if part == "air":
+		await _breathe_bad_air()
+		return
 	if part == "day":
 		await _watch_day(places)
 		return
@@ -276,3 +286,60 @@ func _watch_day(places: Node3D) -> void:
 		await process_frame
 	note(dim > 0.03, "the ground can always be seen (darkest %.3f)" % dim)
 	note(out.size() > 1, "some people went home and came back (%s at home at different hours)" % [out.keys()])
+
+
+## Zephyr: from the foot of a wind to an isle, as a player would: up, then arms open toward the middle of the isle.
+func _ride_winds(places: Node3D) -> void:
+	for ride: Array in [["Porch", places.HARP], ["Porch", places.ORCHARD], ["Mill", places.MILLS], ["East", places.REST], ["Rest", places.NEEDLE], ["Falls", places.FALLS], ["Harp", places.HOLD], ["Home", Vector3(20, 0, 50)], ["Return", Vector3(40, 0, 40)]]:
+		var wind: Node3D = places.get_node("Wind_" + ride[0])
+		var goal: Vector3 = base + ride[1]
+		await _go(wind.global_position + Vector3(0.5, 0.5, 0.5))
+		var began := Time.get_ticks_msec()
+		var top: float = wind.global_position.y + float(wind.get_meta("top"))
+		var up := await until(func() -> bool: return me.global_position.y > top - 4.5, 15.0)
+		note(up, "%s: carried up to %.1f in %.1f s" % [ride[0], me.global_position.y, (Time.get_ticks_msec() - began) / 1000.0])
+		Input.action_press("jump")
+		Input.action_press("sprint")
+		var there := await until(func() -> bool:
+			var away := goal - me.global_position
+			away.y = 0
+			look(atan2(-away.x, -away.z))
+			if away.length() > 5.0:
+				Input.action_press("move_forward")
+			else:
+				Input.action_release("move_forward")
+			return me.is_on_floor() and me.global_position.y > goal.y - 1.0 and away.length() < 24.0, 22.0)
+		for key in ["jump", "sprint", "move_forward"]:
+			Input.action_release(key)
+		note(there, "%s: glided to %s, came down at %s" % [ride[0], ride[1], (me.global_position - base).snapped(Vector3.ONE * 0.1)])
+		await wait(0.5)
+
+
+## A world with heat, cold or bad air: the suit takes strain in the open, then its wearer is hurt, and a shelter mends it.
+func _breathe_bad_air() -> void:
+	var hazards: GDScript = load("res://game/hazards.gd")
+	var mine := root.multiplayer.get_unique_id()
+	var strain := func() -> float: return float(fleet.wilds.strain.get(mine, 0.0))
+	await _go(_spot(0, 30))
+	var there: Dictionary = hazards.at(self, me.global_position)
+	note(not there.is_empty(), "the air is bad here: %s" % there)
+	await wait(4.0)
+	note(strain.call() > 0.01, "the suit takes strain first: %.3f" % strain.call())
+	var whole: float = me._health.current
+	var text := FileAccess.open(OS.get_environment("WALK_OUT") + "/strain.txt", FileAccess.WRITE)
+	text.store_string("0.97")
+	text.close()
+	note(await until(func() -> bool: return strain.call() >= 1.0, 15.0), "the suit gives out")
+	var began := Time.get_ticks_msec()
+	var before: float = me._health.current
+	note(before > whole - 8.0, "no harm before that: %.0f of %.0f" % [before, whole])
+	await wait(5.0)
+	var rate: float = (before - me._health.current) / ((Time.get_ticks_msec() - began) * 0.001)
+	note(rate > 1.0 and rate < 6.0, "then %.1f health a second is lost" % rate)
+	var shelters := get_nodes_in_group("shelter").filter(func(node: Node3D) -> bool: return fleet.Galaxy.site_at(node.global_position) == site)
+	note(shelters.size() >= 2, "%d shelters" % shelters.size())
+	if shelters.is_empty():
+		return
+	await _go(shelters[0].global_position + Vector3(0, 0.4, 0))
+	note(hazards.at(self, me.global_position).is_empty(), "the shelter keeps it out")
+	note(await until(func() -> bool: return strain.call() <= 0.01, 18.0), "the suit recovers there")
