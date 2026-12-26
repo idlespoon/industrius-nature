@@ -70,6 +70,7 @@ var _jump_held := false
 var _gait := Movement.GAIT_JOG
 ## How fast the walking key walks, set with the mouse wheel.
 var _walk_pace := Movement.WALK_SPEED if Movement.weighty else 3.2
+var _moves: Node
 var _stance := Movement.STANCE_STAND
 var _applied_stance := Movement.STANCE_STAND
 var _climb := false
@@ -228,6 +229,10 @@ func _ready() -> void:
 	_motion = Motion.new()
 	_motion.name = "Motion"
 	add_child(_motion)
+	if is_local_owner():
+		_moves = load("res://scenes/player/move_control.gd").new()
+		_moves.name = "MoveControl"
+		add_child(_moves)
 	_ensure_capsule()
 	_build_body()
 	_build_animations()
@@ -560,6 +565,8 @@ func _send_local_input(delta: float) -> void:
 	var sample := _read_input(delta)
 	_wish = Movement.clamp_wish(sample.x, sample.y)
 	_jump = sample.z > 0.5
+	if _moves != null:
+		_moves.step(delta)
 	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait | (_motion.wish_code() << 4), _stance, _jump_held)
 
 
@@ -577,6 +584,10 @@ func _sample_yaw() -> float:
 	if has_node("CameraRig"):
 		return $CameraRig.yaw()
 	return 0.0
+
+
+func _ui_blocks() -> bool:
+	return _ui != null and bool(_ui.is_blocking())
 
 
 func _read_input(delta: float) -> Vector4:
