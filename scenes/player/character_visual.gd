@@ -116,6 +116,25 @@ const CLIP_GRIP_TOOL := "GripTool"
 const CLIP_GRIP_GUN := "GripGun"
 
 
+## A server that nobody looks at. Bodies there have clips and bones but no hair, no skin color and nothing in the hand.
+static var unseen := false
+
+
+static var _ready_made := []
+
+
+## Reads every body and every clip, so that nobody has to wait for them later. For a server that is starting.
+static func prepare() -> void:
+	for id: String in CharacterCatalog.MODELS:
+		var packed := load(CharacterCatalog.model_path(id)) as PackedScene
+		if packed == null:
+			continue
+		_ready_made.append(packed)
+		var model := packed.instantiate()
+		_load_ual_library(model, null)
+		model.free()
+
+
 static func rebuild(host: Node3D, model_id: String, skin_id: String, hair_id: String = "none", role: String = "player") -> AnimationPlayer:
 	var visual := host.get_node_or_null("Visual") as Node3D
 	if visual == null:
@@ -137,8 +156,9 @@ static func rebuild(host: Node3D, model_id: String, skin_id: String, hair_id: St
 	var clean_hair := CharacterCatalog.sanitize_hair(clean_model, hair_id)
 	model.set_meta("model_id", clean_model)
 	model.set_meta("role", role)
-	_apply_tone(model, clean_model, clean_tone)
-	_attach_hair(model, clean_hair)
+	if not unseen:
+		_apply_tone(model, clean_model, clean_tone)
+		_attach_hair(model, clean_hair)
 	_ensure_attachments(model)
 	return _build_animations(model, role)
 
@@ -273,6 +293,8 @@ static func action_clip(action: String) -> String:
 
 
 static func attach_held(host: Node3D, def: ItemDef) -> void:
+	if unseen:
+		return
 	_clear_held(host)
 	var tree := host.find_child("LocomotionTree", true, false) as AnimationTree
 	if tree:
@@ -1154,6 +1176,8 @@ static func _end_thickness(points: PackedVector3Array, axis: int, edge: float, l
 ## Puts the posed soles on the host origin plane at once. After that, play_locomotion keeps them there.
 ## Does not change CharacterBody collision. Returns the applied local Visual.y.
 static func align_soles(host: Node3D) -> float:
+	if unseen:
+		return 0.0
 	var visual := host.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return 0.0
@@ -1171,7 +1195,7 @@ static func align_soles(host: Node3D) -> float:
 ## Clips and bodies hold the feet at different heights. The lowest point of the last step is the ground contact,
 ## so the airborne part of a stride does not pull the character down.
 static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: int, speed: float, delta: float) -> void:
-	if host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB, Movement.LOCO_SEAT, Movement.LOCO_SWIM]:
+	if unseen or host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB, Movement.LOCO_SEAT, Movement.LOCO_SWIM]:
 		return
 	if not tree.has_meta("lows"):
 		align_soles(host)

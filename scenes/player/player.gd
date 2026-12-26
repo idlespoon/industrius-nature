@@ -222,6 +222,10 @@ func _ready() -> void:
 	_kit.name = "Kit"
 	add_child(_kit)
 	_ensure_capsule()
+	var saved: Dictionary = Persist.load_character_blob(character_id) if multiplayer.is_server() and _persist_has_save else {}
+	if not saved.is_empty():
+		# The body is built once, with the look it was saved with.
+		_take_look(saved)
 	_build_body()
 	_build_animations()
 	$CameraRig.position.y = 1.2
@@ -229,8 +233,7 @@ func _ready() -> void:
 	_refresh_held_visual()
 	if multiplayer.is_server():
 		if _persist_has_save:
-			var blob: Dictionary = Persist.load_character_blob(character_id)
-			apply_persist_blob(blob)
+			apply_persist_blob(saved)
 		else:
 			_seed_starter_items()
 			Economy.ensure_wallet(owner_peer_id)
@@ -450,7 +453,7 @@ func _process(_delta: float) -> void:
 		elif _quest_tracker != null and _panel_open():
 			_quest_tracker.visible = false
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
-		_rebuild_visual()
+		_dress()
 	elif _shown_gear != gear_look:
 		_shown_gear = gear_look
 		GearVisual.apply(self, gear_look)
@@ -1717,10 +1720,8 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
 	Economy.set_credits(owner_peer_id, credits)
 	_yaw = float(blob.get("yaw", _yaw))
-	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
-	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
-	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
-	_rebuild_visual()
+	_take_look(blob)
+	_dress()
 	if $Visual:
 		$Visual.rotation.y = _yaw
 
@@ -2720,6 +2721,21 @@ func _build_body() -> void:
 	add_child(_nameplate)
 
 
+func _take_look(blob: Dictionary) -> void:
+	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
+	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
+	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
+
+
+## Builds the body only if it does not look like this already.
+func _dress() -> void:
+	if _anim != null and _shown_model == model_id and (CharacterVisual.unseen or (_shown_skin == skin_id and _shown_hair == hair_id)):
+		_shown_skin = skin_id
+		_shown_hair = hair_id
+		return
+	_rebuild_visual()
+
+
 func _rebuild_visual() -> void:
 	_shown_model = model_id
 	_shown_skin = skin_id
@@ -3251,7 +3267,7 @@ func request_appearance(next_model: String, next_skin: String, next_hair: String
 	model_id = CharacterCatalog.sanitize_model(next_model)
 	skin_id = CharacterCatalog.sanitize_skin(next_skin)
 	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
-	_rebuild_visual()
+	_dress()
 	_mark_persist_dirty()
 
 
