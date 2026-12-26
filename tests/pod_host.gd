@@ -24,6 +24,9 @@ func _initialize() -> void:
 			var spec: Dictionary = fleet.Galaxy.SITES[words[1]]
 			ship.merge({"mode": "flying", "site": "", "system": spec.system, "pos": fleet.Galaxy.orbit_point(str(spec.system), str(spec.body), 3), "speed": 0.0, "throttle": 0.0, "course": "", "pilot": int(get_nodes_in_group("player")[0].owner_peer_id)}, true)
 			fleet._broadcast()
+		elif words[0] == "fuel":
+			ship.fuel = 1000.0
+			fleet._broadcast()
 		elif words[0] == "town": # a settlement of alpha near where they stand
 			var land: Node = fleet.structures
 			var found: Dictionary = land.find_spot("settlement", get_nodes_in_group("player")[0].global_position)

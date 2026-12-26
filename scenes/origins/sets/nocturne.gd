@@ -9,7 +9,7 @@ const BOX := Vector2(-74, 66)
 
 
 static func deck(place: Node3D) -> Material:
-	return place.weathered(Color(0.06, 0.062, 0.08), Color(0.035, 0.035, 0.045), 0.1, 0.28, 0.3)
+	return place.weathered(Color(0.17, 0.17, 0.215), Color(0.1, 0.1, 0.13), 0.1, 0.62, 0.3)
 
 
 static func build(g: RefCounted) -> void:
@@ -21,7 +21,7 @@ static func build(g: RefCounted) -> void:
 ## Tall blind walls round the back, cut with slits. Rain runs down them and one pipe glows.
 static func _walls(g: RefCounted) -> void:
 	var place: Node3D = g.place
-	var wall: Material = place.weathered(Color(0.1, 0.1, 0.13), Color(0.055, 0.05, 0.065), 0.2, 0.42, 0.18)
+	var wall: Material = place.weathered(Color(0.22, 0.215, 0.27), Color(0.12, 0.11, 0.145), 0.2, 0.55, 0.18)
 	var steel: Material = place.paint(Color(0.1, 0.105, 0.13), 0.0, 0.6, 0.4)
 	var lit: Material = place.paint(VIOLET, 3.0)
 	for i in 7:
@@ -33,14 +33,14 @@ static func _walls(g: RefCounted) -> void:
 		g.box(out.x * 0.975, out.y * 0.975, tall - 0.55, Vector3(4.6, 0.12, 0.12), steel, turn, false)
 		for k in 3:
 			g.box(out.x * 0.97, out.y * 0.97, 1.0 + k * 1.1, Vector3(3.9, 0.05, 0.06), steel, turn, false)
-		if i % 2 == 1:
+		if i in [1, 5]: # not on the middle wall, which carries the sign
 			g.box(out.x * 0.965, out.y * 0.965, tall * 0.5, Vector3(0.09, tall * 0.8, 0.07), lit, turn, false)
 	# An eye painted on the middle wall, with a line through it.
-	var middle: Vector3 = g.spot(0, 10.2, 2.9)
+	var middle: Vector3 = g.spot(0, 10.2, 3.2)
 	place.ring(middle, 0.95, 0.07, lit, Vector3(90, 0, 0), g.facing())
 	place.ring(middle, 0.4, 0.07, lit, Vector3(90, 0, 0), g.facing())
-	place.bar(g.spot(-1.35, 10.16, 1.9), g.spot(1.35, 10.16, 3.9), 0.1, lit)
-	place.sign_text("THE BLIND SPOT", g.spot(0, 10.12, 1.35), g.facing(), 0.42, Color(0.8, 0.62, 1.0))
+	place.bar(g.spot(-1.3, 10.16, 2.2), g.spot(1.3, 10.16, 4.2), 0.1, lit)
+	place.sign_text("THE BLIND SPOT", g.spot(0, 10.12, 1.6), g.facing(), 0.42, Color(0.8, 0.62, 1.0))
 	place.light(g.spot(0, 7.6, 3.4), VIOLET, 2.4, 10.0)
 
 

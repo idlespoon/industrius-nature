@@ -57,7 +57,7 @@ func used(spot: String) -> void:
 func wake(id: String) -> void:
 	if fights.has(id) or not is_instance_valid(_camps.get(id)):
 		return
-	fights[id] = {"wait": float(Guards.GUARDS[id].delay), "sent": 0, "health": 0.0}
+	fights[id] = {"wait": float(Guards.GUARDS[id].delay), "sent": 0, "health": 0.0, "hushed": []}
 
 
 func _process(delta: float) -> void:
@@ -85,7 +85,7 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 	var close := _near(id, STAY_RANGE)
 	if close.is_empty():
 		_clear(camp)
-		fights.erase(id)
+		_over(id)
 		return
 	if float(fight.wait) > 0.0:
 		fight.wait = float(fight.wait) - delta
@@ -93,6 +93,7 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 			return
 		for player: Node in close:
 			Journal._tell(str(player.character_id), "danger", str(spec.title), str(spec.text))
+	_hush(id, fight)
 	var waves: Array = spec.waves
 	_bring_back(camp)
 	var left := living(id)
@@ -112,10 +113,26 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 			foe.set_meta("came_in", foe.global_position)
 		fight.health = living(id)
 	elif left <= 0.0:
-		fights.erase(id)
+		_over(id)
 		for player: Node in close:
 			if (player as Node3D).global_position.distance_to(camp.global_position) < SHARE_RANGE:
 				Journal.event(player, "guard", id)
+
+
+## Other camps nearby keep out of it, unless somebody shoots them. Two fights at once are more than a newcomer can win.
+func _hush(id: String, fight: Dictionary) -> void:
+	var camp: Node3D = _camps[id]
+	for foe: Node in get_tree().get_nodes_in_group("enemy"):
+		if "calm" in foe and not foe.calm and foe.get_parent() not in _camps.values() and (foe as Node3D).global_position.distance_to(camp.global_position) < STAY_RANGE:
+			foe.calm = true
+			fight.hushed.append(foe)
+
+
+func _over(id: String) -> void:
+	for foe: Variant in fights[id].hushed:
+		if is_instance_valid(foe):
+			foe.calm = false
+	fights.erase(id)
 
 
 ## Nobody may be left in a gorge where no player can finish the fight.

@@ -347,9 +347,12 @@ static func dress_station(station: Node3D) -> void:
 			box(station, Vector3(0.14, over + 0.5, 0.2), Vector3(side * 1.45, (over + 0.3) * 0.5, station.tube_z - 0.1), steel)
 		name_board.position = Vector3(0, over, station.tube_z + 0.09)
 	else:
-		box(station, Vector3(2.7, 0.6, 0.14), Vector3(0, over, station.tube_z), dark)
+		# On the front of the settlement's mast, below its banners. Behind the mast the pole would hide the words.
+		var mast := Vector3(0, 4.62, 3.12)
+		box(station, Vector3(2.7, 0.6, 0.12), mast, dark)
+		box(station, Vector3(0.36, 0.34, 0.14), mast - Vector3(0, 0, 0.12), steel)
 		name_board.pixel_size = 0.0034
-		name_board.position = Vector3(0, over, station.tube_z + 0.08)
+		name_board.position = mast + Vector3(0, 0, 0.07)
 	station.add_child(name_board)
 
 
@@ -437,7 +440,7 @@ static func step_station(station: Node3D, rides: Array, now: float, delta: float
 static func _pane() -> ShaderMaterial:
 	var made := ShaderMaterial.new()
 	made.shader = Shader.new()
-	made.shader.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);\n\tALBEDO = vec3(0.55, 0.8, 1.0);\n\tALPHA = edge * 0.22;\n}\n"
+	made.shader.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tfloat edge = pow(clamp(1.0 - abs(dot(NORMAL, VIEW)), 0.0001, 1.0), 3.0);\n\tALBEDO = vec3(0.55, 0.8, 1.0);\n\tALPHA = edge * 0.22;\n}\n"
 	return made
 
 

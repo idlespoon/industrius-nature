@@ -8,3 +8,4 @@ fixed: However many players arrive at the same place, everybody gets in. Nobody 
 added: Every settlement founded by players has a pod beacon behind its mast, so people can come and go without a ship on the ground.
 added: You feel the pod ride: a push at the start, cloud and a fiery glow through the air, and a lit hatch on your ship that the pod docks at.
 changed: The landing site you pick on an uncharted world is where your ship comes down. If there is no level ground for it, it waits in orbit and a pod takes you to that site.
+fixed: A ship that goes into orbit from the far side of a planet flies round it, not through it

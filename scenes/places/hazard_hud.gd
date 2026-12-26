@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 func _paint() -> void:
 	var color: Color = COLORS[_kind]
 	var wide := 260.0
-	var at := Vector2(_draw_on.size.x * 0.5 - wide * 0.5, 96)
+	var at := Vector2(_draw_on.size.x * 0.5 - wide * 0.5, _draw_on.size.y * 0.72) # messages, the next stop and names of places are at the top
 	var beat := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
 	var text: String = Hazards.WORDS[_kind]
 	if not _outside:

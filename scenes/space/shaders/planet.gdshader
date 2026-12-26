@@ -184,7 +184,7 @@ void fragment() {
 	vec3 col = ground * shine * lit * 1.5;
 	if (sea > 0.0) {
 		vec3 half_way = normalize(sun + seen);
-		col += shine * sea * (1.0 - white) * edge * (pow(max(dot(n, half_way), 0.0), 220.0) * 1.1 + pow(max(dot(n, half_way), 0.0), 26.0) * 0.10);
+		col += shine * sea * (1.0 - white) * edge * (pow(max(dot(n, half_way), 0.0), 520.0) * 0.7 + pow(max(dot(n, half_way), 0.0), 40.0) * 0.07);
 	}
 	col = mix(col, vec3(0.95, 0.96, 1.0) * shine * (cloud_lit * 1.45), white);
 	// The air: thin overhead, thick towards the edge, blue by day and red where the sun goes down.

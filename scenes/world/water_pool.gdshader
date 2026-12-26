@@ -21,7 +21,7 @@ void fragment() {
 	float rim = smoothstep(0.93, 1.0, length(UV * 2.0 - 1.0) + (b.r - 0.5) * 0.08);
 	NORMAL_MAP = mix(a, b, 0.5);
 	NORMAL_MAP_DEPTH = 0.5;
-	ALBEDO = color.rgb * (1.0 + beams * 0.6) + vec3(0.25) * rim;
+	ALBEDO = color.rgb * (1.0 + beams * 0.6) + min(vec3(0.25), color.rgb * 1.5 + 0.01) * rim;
 	ALPHA = clamp(color.a + beams * 0.08, 0.0, 1.0) * (1.0 - rim * 0.35);
 	EMISSION = color.rgb * glow * (1.0 + beams * 0.7);
 	ROUGHNESS = 0.05;

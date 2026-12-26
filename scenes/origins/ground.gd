@@ -48,7 +48,15 @@ func _build(on_place: Node3D, id: String) -> void:
 	_floor_marks(radius)
 	place.anchor("yard_" + id, Vector3(at.x, top, at.y))
 	place.anchor(str(yard.trainer), spot(yard.stand.x, yard.stand.y), yaw + 180.0 + float(yard.get("turn", 0.0)))
+	_teacher_light()
 	look.build(self)
+
+
+## Whoever comes in for the first time should see at once who is waiting: a lit ring to stand in, and a light from the front.
+func _teacher_light() -> void:
+	var at: Vector2 = yard.stand
+	place.ring(spot(at.x, at.y, 0.02), 0.85, 0.05, place.paint(color.lerp(Color.WHITE, 0.35), 2.4))
+	place.light(spot(at.x * 0.75, at.y - 2.0, 2.7), Color(1.0, 0.93, 0.82), 2.6, 5.5)
 
 
 ## From how the yard is seen from its entrance to the place's own metres: x right, ahead, and up from the deck.
@@ -110,6 +118,8 @@ func _floor_marks(radius: float) -> void:
 		var angle := TAU * (i + 0.5) / around
 		if absf(wrapf(angle - PI, -PI, PI)) < 0.3:
 			continue # the entrance
+		if bool(yard.get("stones", false)):
+			continue # stones stand on the rim, and the edging would stick out under them
 		var out := Vector2(sin(angle), cos(angle)) * (radius - 0.3)
 		place.block(spot(out.x, out.y, 0.07), Vector3(1.1, 0.16, 0.24), dark, yaw - rad_to_deg(angle), false)
 		if i % 2 == 0:
