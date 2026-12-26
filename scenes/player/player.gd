@@ -297,13 +297,15 @@ func _physics_process(delta: float) -> void:
 			var result: Dictionary = Movement.step(
 				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 			)
-			_swim(result)
+			_swim(result, _jump, delta)
 			velocity = _kit.steer(result.velocity, delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
-			_stance = stance
-			_applied_stance = stance
+			# Diving is asked for with crouch, which must last until the next input arrives.
+			if int(result.locomotion) != Movement.LOCO_SWIM:
+				_stance = stance
+			_applied_stance = _stance
 			_apply_stance_shape()
 			move_and_slide()
 			_try_step_up()
@@ -2936,7 +2938,7 @@ func _predict_local(delta: float) -> void:
 	var result: Dictionary = Movement.step(
 		velocity, _wish, _sample_yaw(), _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 	)
-	_swim(result)
+	_swim(result, _jump_latch > 0.0, delta)
 	velocity = _kit.steer(result.velocity, delta)
 	_yaw = float(result.yaw)
 	move_and_slide()
@@ -2956,11 +2958,16 @@ func _predict_local(delta: float) -> void:
 
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
-func _swim(result: Dictionary) -> void:
+func _swim(result: Dictionary, leap: bool, delta: float) -> void:
 	var depth := Water.depth(get_tree(), global_position)
-	if depth < Water.SWIM_DEPTH - 0.1:
+	if depth < Water.WADE_DEPTH:
 		return
-	result.velocity = Water.swim(result.velocity, depth, _jump_held)
+	if depth < (0.9 if locomotion == Movement.LOCO_SWIM else Water.SWIM_DEPTH - 0.1):
+		if is_on_floor():
+			result.velocity = Water.wade(result.velocity, depth)
+		return
+	var keys := {"up": _jump_held, "leap": leap, "dive": _stance != Movement.STANCE_STAND, "sprint": _sprint}
+	result.velocity = Water.swim(result.velocity, velocity, depth, keys, delta)
 	result.locomotion = Movement.LOCO_SWIM
 	result.stance = Movement.STANCE_STAND
 
@@ -2970,6 +2977,9 @@ func _refresh_held_visual() -> void:
 	if current.is_empty() and not equipped_uid.is_empty():
 		var equipped := _equipped_def()
 		current = equipped.id if equipped else ""
+	# Hands are needed for swimming. What is held comes back while it is used.
+	if locomotion == Movement.LOCO_SWIM and _action_clip.is_empty():
+		current = ""
 	if current == _shown_held:
 		return
 	_shown_held = current

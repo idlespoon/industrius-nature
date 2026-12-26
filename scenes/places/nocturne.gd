@@ -1101,7 +1101,7 @@ func _sky() -> void:
 		whale.extra_cull_margin = 10.0
 		round.add_child(whale)
 		# Everybody sees it in the same place.
-		var turn := fmod(Time.get_unix_time_from_system(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
+		var turn := fmod(preload("res://game/clock.gd").now(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
 		round.rotation.y = TAU * turn
 		sway(round, 150.0, 5.0, 24.0))
 
