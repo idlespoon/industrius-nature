@@ -9,3 +9,6 @@ added: machines that share power pass materials on by themselves. A refinery tak
 added: an order for a factory or refinery can go on until you stop it.
 changed: a mine digs the richest ore under it, so scan before you place one.
 changed: other things a scan finds, such as wild plants and buried items, show as small pale rings, apart from the deposit you are looking for.
+added: others see the scanner on your arm and the drill beside you while you work.
+added: a machine with an order shows how far the next piece is, how many it makes an hour and what holds it back.
+changed: a generator now gives power for a pump jack, a gas extractor, a well and a refinery together, and you may own four.

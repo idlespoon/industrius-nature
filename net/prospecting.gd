@@ -13,13 +13,16 @@ const SCAN_SEC := 3.0
 const SAMPLE_SEC := 6.0
 const SAMPLE_MOVE := 1.6 # metres a player may drift while the drill runs
 const SAMPLE_LEAST := 0.12 # poorer ground gives nothing by hand
-const NEW_GROUND := 25.0 # metres between two scans that both teach something
+const NEW_GROUND := 25.0 # metres between two scans, or two samples, that both teach something
+const LESSONS := 60 # remembered for each player
+const SEEN := 90.0 # metres from which others see somebody at work
 
 signal scanned(result: Dictionary)
 signal sampled(result: Dictionary)
+signal seen(who: Node3D, material: String, seconds: float) # somebody near scans (0), drills, or stops drilling (-1)
 
 var _next := {} # character id -> msec of the next scan
-var _taught := {} # character id -> [material, position] of the last scan that taught something
+var _taught := {} # character id -> [[what, position], ...] of the latest lessons, newest last
 var _drills := {} # character id -> {"until", "at", "site", "material"}
 
 
@@ -107,9 +110,9 @@ func scan(player: Node3D, material: String) -> Dictionary:
 		var next := Strata.nearest(site, material, middle)
 		if not next.is_empty():
 			out.hint = [Strata.direction(next.way), roundi((next.way as Vector2).length() / 20.0) * 20]
-	if not _taught.has(cid) or str(_taught[cid][0]) != material or (_taught[cid][1] as Vector3).distance_to(here) > NEW_GROUND:
-		_taught[cid] = [material, here]
+	if _teaches(cid, "scan " + material, here):
 		learn(player, 2)
+	_show(player, material, 0.0)
 	# The same press finds what else is hidden here, and counts as a survey reading.
 	Journal.scan(player, true)
 	var peer_id := int(player.owner_peer_id)
@@ -123,6 +126,32 @@ func scan(player: Node3D, material: String) -> Dictionary:
 @rpc("authority", "reliable", "call_remote")
 func _receive_scan(result: Dictionary) -> void:
 	scanned.emit(result)
+
+
+## The same thing teaches again only on other ground, so nobody learns by standing still.
+func _teaches(cid: String, what: String, here: Vector3) -> bool:
+	var lessons: Array = _taught.get_or_add(cid, [])
+	if lessons.any(func(one: Array) -> bool: return str(one[0]) == what and (one[1] as Vector3).distance_to(here) <= NEW_GROUND):
+		return false
+	lessons.append([what, here])
+	if lessons.size() > LESSONS:
+		lessons.pop_front()
+	return true
+
+
+## Lets everybody close by see the scanner and the drill.
+func _show(player: Node3D, material: String, seconds: float) -> void:
+	for other: Node3D in get_tree().get_nodes_in_group("player"):
+		if other.global_position.distance_to(player.global_position) < SEEN:
+			if Journal._remote(int(other.owner_peer_id)):
+				_receive_show.rpc_id(int(other.owner_peer_id), str(player.character_id), material, seconds)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_show(cid: String, material: String, seconds: float) -> void:
+	for player: Node3D in get_tree().get_nodes_in_group("player"):
+		if str(player.character_id) == cid:
+			seen.emit(player, material, seconds)
 
 
 ## Every point counts toward the next rank.
@@ -160,6 +189,7 @@ func start_sample(player: Node3D, material: String) -> bool:
 		return false
 	_drills[cid] = {"until": Time.get_ticks_msec() + int(SAMPLE_SEC * 1000.0), "at": player.global_position, "site": site, "material": material}
 	_answer(player, {"seconds": SAMPLE_SEC, "material": material})
+	_show(player, material, SAMPLE_SEC)
 	return true
 
 
@@ -174,6 +204,7 @@ func _physics_process(_delta: float) -> void:
 		elif player.global_position.distance_to(drill.at) > SAMPLE_MOVE:
 			_drills.erase(cid)
 			_answer(player, {"problem": "You moved, so the drill stopped."})
+			_show(player, str(drill.material), -1.0)
 		elif Time.get_ticks_msec() >= int(drill.until):
 			_drills.erase(cid)
 			_finish(player, drill)
@@ -191,7 +222,9 @@ func _finish(player: Node3D, drill: Dictionary) -> void:
 	if many > 0:
 		Journal.give(player, variety, many)
 		Journal.event(player, "harvest", str(drill.material), many)
-	learn(player, 10 if first else 2)
+	var fresh := _teaches(cid, "sample " + str(drill.material), drill.at)
+	if first or fresh:
+		learn(player, 10 if first else 2)
 	_answer(player, {"variety": variety, "got": many, "first": first, "rich": here.rich})
 
 

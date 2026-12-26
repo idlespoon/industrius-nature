@@ -12,8 +12,9 @@ const Catalog = preload("res://game/structure_catalog.gd")
 const Prospecting = preload("res://net/prospecting.gd")
 const Keys = preload("res://game/keys.gd")
 const Art = preload("res://game/art.gd")
+const Gear = preload("res://scenes/quests/scan_gear.gd")
 const HOLD := 0.35
-const SHOW_SEC := 60.0 # the lights on the ground
+const SHOW_SEC := 30.0 # the lights on the ground
 const RADAR := 150.0
 const WORTH := 0.3 # from here on a place is marked
 
@@ -49,7 +50,7 @@ void fragment() { COLOR = vec4(ramp(UV.x), 1.0); }
 """
 const DOT_CODE := "shader_type spatial; render_mode unshaded, blend_mix, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;" + RAMP + """
 uniform float age = 0.0;
-uniform float life = 60.0;
+uniform float life = 30.0;
 varying float rich;
 varying float when;
 void vertex() { rich = INSTANCE_CUSTOM.x; when = INSTANCE_CUSTOM.y; }
@@ -81,6 +82,8 @@ var _name: Label
 var _best: Label
 var _under: Label
 var _bar: ProgressBar
+var _wanted := false # a scan for something newly picked waits until the scanner is ready
+var _drills := {} # player -> the drill beside them
 var _legend: ColorRect
 var _tip: Label
 var _outside := 0.0 # seconds on open ground without ever having scanned
@@ -110,6 +113,7 @@ func _ready() -> void:
 	_make_list()
 	Journal.prospecting.scanned.connect(_on_scanned)
 	Journal.prospecting.sampled.connect(_on_sampled)
+	Journal.prospecting.seen.connect(_on_seen)
 
 
 func _label(parent: Node, size: int, color: Color = UiTheme.TEXT) -> Label:
@@ -271,8 +275,21 @@ func choose(id: String) -> void:
 	if id != material:
 		_clear()
 	material = id
-	_ready_at = 0
-	scan()
+	_wanted = true # the last scan may be only a moment ago
+	Journal.notice.emit("info", "Scanner", "Looking for %s." % _title(id).to_lower())
+
+
+## What others see of somebody at work, and what the player sees of themselves.
+func _on_seen(who: Node3D, id: String, seconds: float) -> void:
+	var color: Color = Strata.COLORS.get(id, UiTheme.CYAN)
+	if _drills.has(who):
+		if is_instance_valid(_drills[who]):
+			Gear.stop(_drills[who])
+		_drills.erase(who)
+	if seconds == 0.0:
+		Gear.scan(who, color)
+	elif seconds > 0.0:
+		_drills[who] = Gear.drill(who, color, seconds)
 
 
 ## False when it was not open.
@@ -374,7 +391,7 @@ func _light_ground() -> void:
 		for x in n:
 			var rich := float(result.cells[z * n + x]) / 240.0
 			var off := Vector2((x + 0.5) * step - reach, (z + 0.5) * step - reach)
-			if rich < 0.2 or off.length() > reach:
+			if rich < WORTH or off.length() > reach:
 				continue
 			var hit := _ground(space, at + Vector3(off.x, 0, off.y))
 			if not hit.is_empty():
@@ -389,7 +406,7 @@ func _light_ground() -> void:
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
 	mesh.use_custom_data = true
 	mesh.mesh = PlaneMesh.new()
-	(mesh.mesh as PlaneMesh).size = Vector2.ONE * step * 0.72
+	(mesh.mesh as PlaneMesh).size = Vector2.ONE * step * 0.5
 	mesh.instance_count = spots.size()
 	for i in spots.size():
 		var up: Vector3 = spots[i][1]
@@ -459,6 +476,9 @@ func _on_sampled(now: Dictionary) -> void:
 
 static func traits_text(id: String) -> String:
 	var all := Variety.traits(id)
+	if Variety.base(id) in Strata.REFINED_ONLY: # only purity counts in a refinery
+		var more := roundi(Works.MOST_EXTRA * 100.0 * Variety.help(id, "purity"))
+		return "Purity %d: %s" % [all.purity, "gives %d%% more when refined" % more if more > 0 else "gives the usual amount"]
 	return "Purity %d   Strength %d   Energy %d" % [all.purity, all.strength, all.energy]
 
 
@@ -488,6 +508,9 @@ func _process(delta: float) -> void:
 		_drill += delta
 		if _drill > _drill_sec + 3.0:
 			_drill = -1.0
+	if _wanted and Time.get_ticks_msec() >= _ready_at:
+		_wanted = false
+		scan()
 	_age += delta
 	if _dots != null:
 		_dot_look.set_shader_parameter("age", _age)
@@ -559,7 +582,7 @@ func _read(me: Node3D, site: String) -> void:
 	elif float(_here.rich) >= WORTH and not bool(result.known):
 		_tip.text = "Hold [{scan}] here to take a sample."
 	elif float(_here.rich) >= WORTH:
-		_tip.text = "Good ground for a %s." % str(Catalog.TYPES[machine].name).to_lower()
+		_tip.text = _next_step(me, site, machine)
 	elif _peak_at.is_finite():
 		_tip.text = "Walk to the mark."
 	else:
@@ -573,6 +596,22 @@ func _read(me: Node3D, site: String) -> void:
 	_traits.visible = variety.contains(Variety.MARK) and bool(result.known)
 	_traits.text = "%s. %s" % [Variety.word(variety), traits_text(variety)] if bool(result.known) else "Take a sample to learn its quality."
 	_said.visible = not _said.text.is_empty()
+
+
+## From a good place to a machine that works there.
+func _next_step(me: Node3D, site: String, machine: String) -> String:
+	var name := str(Catalog.TYPES[machine].name)
+	var land: Node = Fleet.structures
+	for index: int in land.structures:
+		var data: Dictionary = land.structures[index]
+		if str(data.type) == machine and str(data.site) == site and str(data.owner) == str(me.character_id) and Vector2(float(data.x) - me.global_position.x, float(data.z) - me.global_position.z).length() < 30.0:
+			var sign: Array = land.works.seen.get(index, ["", 0])
+			if str(sign[0]) == "No power":
+				return "Your %s needs a generator with fuel within %d m." % [name.to_lower(), int(Works.REACH)]
+			return "Your %s is at work here." % name.to_lower()
+	if me.inventory.count_def(Catalog.DEED + machine) > 0:
+		return "Press {build}, pick Structures and set up your %s here." % name.to_lower()
+	return "Next: buy a %s at the land office, %d credits." % [name, int(Catalog.TYPES[machine].price)]
 
 
 func _draw_radar() -> void:
@@ -607,6 +646,9 @@ func _draw_peak() -> void:
 	var top := _peak_at + Vector3.UP * 2.4
 	if camera.is_position_behind(top):
 		return
+	var me := _me()
+	if me == null:
+		return
 	var real := camera.unproject_position(top)
 	var at := real.clamp(Vector2(150, 160), _marks.size - Vector2(330, 190)) # high hills would put it off the screen
 	var foot := camera.unproject_position(_peak_at) if not camera.is_position_behind(_peak_at) and at.is_equal_approx(real) else at
@@ -615,7 +657,10 @@ func _draw_peak() -> void:
 	_marks.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -9), at + Vector2(7, 0), at + Vector2(0, 9), at + Vector2(-7, 0)]), Color(0, 0, 0, 0.6))
 	_marks.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 0), at + Vector2(0, 6), at + Vector2(-5, 0)]), color)
 	var font := _marks.get_theme_default_font()
-	var text := "%s %d%%, %d m" % [_title(str(result.variety)), roundi(float(result.best) * 100.0), roundi(camera.global_position.distance_to(_peak_at))]
+	var text := "%s %d%%, %d m" % [_title(str(result.variety)), roundi(float(result.best) * 100.0), roundi(Vector2(_peak_at.x - me.global_position.x, _peak_at.z - me.global_position.z).length())]
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var card := _card.position.x - 12.0 # the words stay clear of the card
+	var shift := minf(0.0, card - (at.x + wide * 0.5))
+	at.x += shift
 	_marks.draw_string_outline(font, at + Vector2(-wide * 0.5, -16), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 5, Color(0, 0, 0, 0.75))
 	_marks.draw_string(font, at + Vector2(-wide * 0.5, -16), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)

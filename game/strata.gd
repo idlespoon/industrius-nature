@@ -29,6 +29,8 @@ const PLACES := {
 	},
 }
 const TRACES := 0.1 # away from the deposits of the materials above
+## These go only into a refinery, and what comes out has no variety of its own.
+const REFINED_ONLY := ["crude_oil", "raw_gas", "silica"]
 const COLORS := {
 	"iron_ore": Color(0.86, 0.55, 0.42), "copper_ore": Color(1.0, 0.6, 0.28), "cobalt_ore": Color(0.38, 0.55, 1.0), "lunite_ore": Color(0.82, 0.86, 1.0),
 	"titanium_ore": Color(0.72, 0.8, 0.78), "cryo_crystal": Color(0.45, 0.95, 1.0), "silica": Color(1.0, 0.9, 0.62), "crude_oil": Color(0.78, 0.5, 0.95),

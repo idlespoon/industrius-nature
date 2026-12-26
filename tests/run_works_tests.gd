@@ -52,7 +52,7 @@ func _rules() -> void:
 	mine = _unit("mine", Vector3.ZERO)
 	Works.advance([mine, generator], HOUR, none)
 	ok(absi(int(mine.work.store.get("iron_ore", 0)) - 40) <= 1, "an hour on the best ground: %s" % mine.work.store)
-	ok(absf(float(generator.work.fuel) - 576.0) < 0.5, "a small load burns less fuel, %.1f left" % generator.work.fuel)
+	ok(absf(float(generator.work.fuel) - (600.0 - 60.0 * Works.NEEDS.mine / Works.POWER)) < 0.5, "a small load burns less fuel, %.1f left" % generator.work.fuel)
 	# The same in one go and in many small steps.
 	var slow := _unit("mine", Vector3.ZERO, 0.6)
 	var small := _unit("mine", Vector3.ZERO, 0.6)
@@ -65,7 +65,7 @@ func _rules() -> void:
 		Works.advance([small, two], (i + 1) * 15.0, none)
 	ok(absi(Works.amount(slow.work.store) - Works.amount(small.work.store)) <= 1, "away or beside it, it makes the same: %d and %d" % [Works.amount(slow.work.store), Works.amount(small.work.store)])
 	# It stops when the fuel is gone and when the store is full.
-	ok(float(one.work.fuel) < 0.001 and slow.work.state == "No power" and absi(Works.amount(slow.work.store) - 100) <= 2, "100 minutes of fuel at 40%% load last 250 minutes: %s, %s" % [slow.work.store, slow.work.state])
+	ok(float(one.work.fuel) < 0.001 and slow.work.state == "No power" and absi(Works.amount(slow.work.store) - 120) <= 2, "100 minutes of fuel at a third of the load last 300 minutes: %s, %s" % [slow.work.store, slow.work.state])
 	mine = _unit("mine", Vector3.ZERO)
 	generator = _unit("generator", Vector3.ZERO)
 	generator.work.fuel = Works.FUEL_ROOM
@@ -75,10 +75,24 @@ func _rules() -> void:
 	Works.advance([mine, generator], 60.0 * HOUR, none)
 	ok(is_equal_approx(left, float(generator.work.fuel)), "and nothing burns for it any more")
 	# Too many machines for one generator.
-	var crowd := [_unit("mine", Vector3.ZERO), _unit("mine", Vector3.ZERO), _unit("mine", Vector3.ZERO), _unit("factory", Vector3.ZERO), _unit("generator", Vector3.ZERO)]
+	var crowd := [_unit("mine", Vector3.ZERO), _unit("mine", Vector3.ZERO), _unit("mine", Vector3.ZERO), _unit("mine", Vector3.ZERO), _unit("generator", Vector3.ZERO)]
 	crowd[4].work.fuel = 2000.0
 	Works.advance(crowd, HOUR, none)
-	ok(crowd[0].work.state == "Low power" and absi(Works.amount(crowd[0].work.store) - 33) <= 1, "three mines share one generator: %d each, %s" % [Works.amount(crowd[0].work.store), crowd[0].work.state])
+	ok(crowd[0].work.state == "Low power" and absi(Works.amount(crowd[0].work.store) - 30) <= 1, "four mines share one generator: %d each, %s" % [Works.amount(crowd[0].work.store), crowd[0].work.state])
+	# One generator carries the first set around an oil field.
+	var need := 0.0
+	for type: String in ["pumpjack", "gas_tap", "well", "refinery"]:
+		need += float(Works.NEEDS[type])
+	ok(need <= Works.POWER, "one generator carries a pump jack, a gas extractor, a well and a refinery")
+	# Materials of a stopped order lie on top of the goods and are still there after a restart.
+	var full: Dictionary = Works.clean({"at": 0.0, "store": {"iron_ore": 800.0}}, 1.0, func(_id: String) -> bool: return true)
+	ok(int(full.store.iron_ore) == 800, "a store of 800 survives a restart, %s" % full.store)
+	# A skill grows on new ground only.
+	var teacher: Node = load("res://net/prospecting.gd").new()
+	ok(teacher._teaches("ann", "scan iron_ore", Vector3.ZERO) and teacher._teaches("ann", "scan crude_oil", Vector3.ZERO), "two materials teach something each")
+	ok(not teacher._teaches("ann", "scan iron_ore", Vector3(5, 0, 5)) and not teacher._teaches("ann", "scan crude_oil", Vector3.ZERO), "but not twice on the same ground")
+	ok(teacher._teaches("ann", "scan iron_ore", Vector3(30, 0, 0)) and teacher._teaches("bob", "scan iron_ore", Vector3.ZERO), "new ground and other people do")
+	teacher.free()
 	# A factory works through its order and no further.
 	var plant := _unit("factory", Vector3.ZERO)
 	generator = _unit("generator", Vector3.ZERO)
@@ -97,7 +111,7 @@ func _rules() -> void:
 	# Damaged saves.
 	var known := func(id: String) -> bool: return id == "iron_ore"
 	var back := Works.clean({"at": 9e12, "fuel": 1e9, "store": {"iron_ore": 1e6, "junk": 4}, "inputs": "x", "left": -4}, 1000.0, known)
-	ok(back.at == 1000.0 and back.fuel == Works.FUEL_ROOM and back.store == {"iron_ore": Works.STOCK_ROOM} and back.left == 0, "a damaged record is put right: %s" % back)
+	ok(back.at == 1000.0 and back.fuel == Works.FUEL_ROOM and back.store == {"iron_ore": Works.SAVED_MOST} and back.left == 0, "a damaged record is put right: %s" % back)
 
 
 ## Machines pass things on by themselves, and pure materials give more.

@@ -6,9 +6,9 @@ extends RefCounted
 
 const Variety = preload("res://items/variety.gd")
 const REACH := 60.0 # metres a generator carries power, and machines pass things on
-const POWER := 10.0 # what one generator gives
+const POWER := 12.0 # what one generator gives: enough for a pump jack, a gas extractor, a well and a refinery
 const NEEDS := {"well": 2.0, "mine": 4.0, "factory": 4.0, "pumpjack": 3.0, "gas_tap": 2.0, "refinery": 4.0}
-const MOST := {"generator": 2, "well": 3, "mine": 3, "factory": 2, "pumpjack": 3, "gas_tap": 2, "refinery": 2} # per owner
+const MOST := {"generator": 4, "well": 3, "mine": 3, "factory": 2, "pumpjack": 3, "gas_tap": 2, "refinery": 2} # per owner
 const FUEL := {"wood": 6.0, "charcoal": 15.0, "refined_fuel": 30.0} # minutes a generator runs on one piece at full load
 const KEEP_FUEL := 240.0 # minutes a generator keeps in its tank when another machine makes fuel for it
 const MAKERS := ["factory", "refinery"] # these take orders and need materials
@@ -18,6 +18,7 @@ const RARE := {"titanium_ore": 0.5, "cobalt_ore": 0.28, "lunite_ore": 0.3, "cryo
 const LEAST := {"well": 0.25, "mine": 0.15} # what the poorest ground gives
 const ROOM := {"well": 200, "mine": 240, "pumpjack": 240, "gas_tap": 240}
 const STOCK_ROOM := 400 # pieces of material a factory holds, and as many finished ones
+const SAVED_MOST := 4000 # of one thing in a save: materials of a stopped order come on top of the finished goods
 const SLOWER := 4.0 # a factory takes this much longer for a piece than somebody at a workbench, but never rests
 const COOLANT := 1 # water a factory uses for every piece
 const BATCH_LIMIT := 200
@@ -213,7 +214,7 @@ static func clean(saved: Variant, now: float, known: Callable) -> Dictionary:
 		for saved_id: Variant in stock if stock is Dictionary else {}:
 			var id := Variety.safe(str(saved_id))
 			if known.call(id) and int(stock[saved_id]) > 0:
-				out[key][id] = mini(int(out[key].get(id, 0)) + int(stock[saved_id]), STOCK_ROOM)
+				out[key][id] = mini(int(out[key].get(id, 0)) + int(stock[saved_id]), SAVED_MOST)
 	out.feed = bool(saved.get("feed", true))
 	out.endless = bool(saved.get("endless", false))
 	out.recipe = str(saved.get("recipe", ""))

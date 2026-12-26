@@ -199,12 +199,29 @@ func show(player: Node3D, data: Dictionary) -> Dictionary:
 				else:
 					wanted += float(Works.NEEDS[str(unit.type)])
 	out.power = [given, wanted]
+	out.made = work.made
+	out.bring = _brought(data) if bool(work.feed) else {}
 	if str(data.type) in Works.MAKERS:
 		out.locked = {}
 		for one: Dictionary in all_recipes(str(data.type)):
 			var why := _locked(player, one)
 			if not why.is_empty():
 				out.locked[str(one.id)] = why
+	return out
+
+
+## What the machines around one bring up in an hour at full power: plain id -> pieces.
+func _brought(data: Dictionary) -> Dictionary:
+	var out := {}
+	for group: Array in Works.groups(_near(data)):
+		if not group.any(func(unit: Dictionary) -> bool: return int(unit.index) == int(data.index)):
+			continue
+		for unit: Dictionary in group:
+			if Works.PER_HOUR.has(str(unit.type)):
+				var other: Dictionary = land.structures[int(unit.index)]
+				var item := Strata.WATER if str(unit.type) == "well" else Variety.base(str(other.ore))
+				if not item.is_empty():
+					out[item] = float(out.get(item, 0.0)) + Works.per_hour(str(unit.type), float(other.rich), str(other.ore))
 	return out
 
 
@@ -280,6 +297,8 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 					work.inputs.erase(item)
 			return "Order taken: %s, %s." % [_title(str(wanted.outputs[0].def_id)).to_lower(), "until you stop it" if value == 0 else "%d times" % value]
 		"supply":
+			if Works.amount(work.store) > Works.STOCK_ROOM:
+				return "Take out what lies ready first."
 			var put := 0
 			for need: Dictionary in _needs(work):
 				var item := str(need.def_id)
