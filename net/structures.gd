@@ -461,6 +461,9 @@ func office_point(world: Node3D, site: String) -> Vector3:
 # --- where a structure may stand ---------------------------------------------------------------
 
 ## Where a structure would stand and what stops it. The preview and the server work it out the same way.
+var _seen := {} # what the preview was told last
+
+
 func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dictionary:
 	var type := str(def.get("structure", ""))
 	var yaw := posmod(roundi(yaw_deg / 15.0) * 15, 360)
@@ -472,11 +475,19 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 	if Vector2(spot.x - from.x, spot.z - from.z).length() > float(def.get("range", 34.0)):
 		out.problem = "That spot is out of range."
 		return out
-	var found := survey(type, spot, yaw)
-	out.merge(found, true)
-	if str(out.problem).is_empty() and not multiplayer.is_server():
-		out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
-	return out
+	if multiplayer.is_server():
+		out.merge(survey(type, spot, yaw), true)
+		return out
+	# The preview asks in every frame: roughly while it moves, exactly once it is held still, then four times a second.
+	var key := [type, spot.x, snappedf(spot.y, 0.5), spot.z, yaw]
+	var now := Time.get_ticks_msec()
+	var still: bool = _seen.get("key", []) == key
+	if not still or not _seen.fine or now - int(_seen.at) > 250:
+		out.merge(survey(type, spot, yaw, still), true)
+		if str(out.problem).is_empty():
+			out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
+		_seen = {"key": key, "at": now, "fine": still, "out": out}
+	return (_seen.out as Dictionary).duplicate()
 
 
 ## Why a rectangle on the ground would spoil something for others, or "". Used for a building and for its stairs.
@@ -566,7 +577,7 @@ func _find_stairs(space: PhysicsDirectSpaceState3D, skip: Array[RID], site: Stri
 
 ## Everything but the distance. Open ground is free by default. What is refused: settlements, landing pads,
 ## water, cliffs, and small spots that would spoil the game for others, such as doors and quest objects.
-func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
+func survey(type: String, spot: Vector3, yaw: int, fine := true) -> Dictionary:
 	var out := {"position": spot, "ground": 0.0, "steps": 0.0, "problem": ""}
 	var site := Galaxy.site_at(spot)
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
@@ -602,8 +613,8 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var high := -INF
 	var front := 0.0
 	var ahead := -INF
-	# A square or a machine has an open floor, so no hump may be missed.
-	var last := 8 if bare(type) else 4
+	# A square or a machine has an open floor, so no hump may be missed. The ground has a point every metre.
+	var last := ceili(maxf(half.x, half.y)) * 2 if bare(type) and fine else 4
 	for ix in last + 1:
 		for iz in last + 2:
 			# The last row is the ground in front of the door.
@@ -631,7 +642,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 			high = maxf(high, height)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
-	var buried := -0.08 if bare(type) else BURIED
+	var buried := -0.1 if bare(type) else BURIED
 	var deck := clampf(high - buried, front, front + STAIRS_UP) + 0.05
 	if high - deck > buried or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
