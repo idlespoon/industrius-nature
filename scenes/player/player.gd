@@ -880,7 +880,7 @@ func _apply_debug_overlay() -> void:
 
 ## Servers and most tests have no panels. A test that plays like a person without a window sets PLAY_WITHOUT_WINDOW.
 func _no_screen() -> bool:
-	return DisplayServer.get_name() == "headless" and (Session.mode == "server" or not OS.has_environment("PLAY_WITHOUT_WINDOW"))
+	return DisplayServer.get_name() == "headless" and (Session.mode == "server" or not (OS.has_environment("PLAY_WITHOUT_WINDOW") or OS.has_environment("HEADLESS_PLAY")))
 
 
 func _add_hint() -> void:
