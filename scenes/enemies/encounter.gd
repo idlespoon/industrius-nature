@@ -16,7 +16,9 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 ## Enemies are only kept alive while a player is within this distance.
 @export var wake_range := 90.0
 
-var _spawner: MultiplayerSpawner
+## Players whose game has built this camp. The built-in spawner cannot be used here: it lists what exists once,
+## when a player connects, and the planets' places are only built some time after that.
+var _watchers := {}
 var _alive := {}
 var _next := 0
 var _wait := 0.0
@@ -24,12 +26,62 @@ var _check := 0.0
 
 
 func _ready() -> void:
-	_spawner = MultiplayerSpawner.new()
-	_spawner.name = "Spawner"
-	_spawner.spawn_function = _make
-	add_child(_spawner)
-	_spawner.spawn_path = NodePath("..")
 	add_to_group("encounter")
+	var peer := multiplayer.multiplayer_peer
+	if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not multiplayer.is_server():
+		ask_for_enemies.rpc_id.call_deferred(1)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func ask_for_enemies() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	_watchers[peer] = true
+	for id: int in _alive:
+		var enemy: Node3D = _alive[id]
+		if is_instance_valid(enemy) and enemy.health.alive:
+			appear.rpc_id(peer, id, enemy.kind_id, enemy.rank_id, enemy.level, enemy.global_position)
+
+
+@rpc("authority", "reliable", "call_remote")
+func appear(id: int, kind: String, rank: String, enemy_level: int, at: Vector3) -> void:
+	if has_node("Foe%d" % id):
+		return
+	add_child(_make(id, kind, rank, enemy_level, at))
+	i_have.rpc_id(1, id)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func i_have(id: int) -> void:
+	if multiplayer.is_server() and is_instance_valid(_alive.get(id)):
+		_alive[id].known_by[multiplayer.get_remote_sender_id()] = true
+
+
+@rpc("authority", "reliable", "call_remote")
+func vanish(id: int) -> void:
+	var enemy := get_node_or_null("Foe%d" % id)
+	if enemy != null:
+		enemy.queue_free()
+
+
+## Runs on the server when an enemy is gone for good.
+func _gone(id: int) -> void:
+	if not is_inside_tree() or multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	for peer in _present():
+		vanish.rpc_id(peer, id)
+
+
+func _present() -> Array[int]:
+	var here := multiplayer.get_peers()
+	var out: Array[int] = []
+	for peer: int in _watchers.keys():
+		if here.has(peer):
+			out.append(peer)
+		else:
+			_watchers.erase(peer)
+	return out
 
 
 func _physics_process(delta: float) -> void:
@@ -82,17 +134,23 @@ func _add(entry: String, spot: Vector3) -> void:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * high, at + Vector3.DOWN * 30.0, 1))
 	if not hit.is_empty():
 		at = hit.position + Vector3.UP * 0.1
-	var enemy := _spawner.spawn({"id": _next, "kind": entry.get_slice(":", 0), "rank": entry.get_slice(":", 1) if entry.contains(":") else "normal", "level": level, "at": at})
+	var kind := entry.get_slice(":", 0)
+	var rank := entry.get_slice(":", 1) if entry.contains(":") else "normal"
+	var enemy := _make(_next, kind, rank, level, at)
+	add_child(enemy)
+	enemy.tree_exited.connect(_gone.bind(_next))
 	_alive[_next] = enemy
+	for peer in _present():
+		appear.rpc_id(peer, _next, kind, rank, level, at)
 
 
-func _make(data: Dictionary) -> Node:
+func _make(id: int, kind: String, rank: String, enemy_level: int, at: Vector3) -> Node3D:
 	var enemy := Robot.new()
-	enemy.name = "Foe%d" % int(data.id)
-	enemy.kind_id = str(data.kind)
-	enemy.rank_id = str(data.rank)
-	enemy.level = int(data.level)
-	enemy.position = global_transform.affine_inverse() * (data.at as Vector3)
+	enemy.name = "Foe%d" % id
+	enemy.kind_id = kind
+	enemy.rank_id = rank
+	enemy.level = enemy_level
+	enemy.position = global_transform.affine_inverse() * at
 	return enemy
 
 

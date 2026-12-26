@@ -28,7 +28,7 @@ var _patrol_t := 0.0
 var _patrol_dir := Vector3.FORWARD
 var _anim: AnimationPlayer
 var _visual: Node3D
-var _known_by := {} # peer ids whose game has this enemy
+var known_by := {} # peer ids whose game has this enemy
 var _sync_left := 0.0
 var _net_ready := false
 var _net_from := Vector3.ZERO
@@ -117,15 +117,9 @@ func _tell(message: Callable) -> void:
 		message.rpc()
 		return
 	var here := multiplayer.get_peers()
-	for peer: int in _known_by:
+	for peer: int in known_by:
 		if here.has(peer):
 			message.rpc_id(peer)
-
-
-@rpc("any_peer", "reliable", "call_remote")
-func i_have_this_enemy() -> void:
-	if multiplayer.is_server():
-		_known_by[multiplayer.get_remote_sender_id()] = true
 
 
 func _process(delta: float) -> void:

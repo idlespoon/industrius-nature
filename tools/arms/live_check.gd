@@ -239,7 +239,7 @@ func _do_guns() -> void:
 ## The older tools and weapons with their new looks, idle and in use.
 func _do_old() -> void:
 	await pick("trooper")
-	for id: String in ["hunting_bow", "pulse_pistol", "ranger_carbine", "rail_lance", "siphon_pistol", "bulwark_repeater"]:
+	for id: String in ["basic_melee", "iron_blade", "nail_bat"]:
 		p._kit.request_dev_weapon.rpc_id(1, id)
 		await wait(0.5)
 		look_at_point(p.global_position + Vector3(4, 1.4, 20))

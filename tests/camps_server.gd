@@ -61,14 +61,14 @@ func _late(player: Node3D, camp: Node3D) -> void:
 		clock += 0.2
 	# The world takes a while to load for someone who has just joined.
 	var loading := 0.0
-	while loading < 25.0 and not camp._alive.values().all(func(foe: Node) -> bool: return foe._known_by.size() == 2):
+	while loading < 25.0 and not camp._alive.values().all(func(foe: Node) -> bool: return foe.known_by.size() == 2):
 		player._health.current = player._health.max_health
 		await create_timer(0.2).timeout
 		loading += 0.2
 	print("NOTE the second player had the camp after %.1f s" % loading)
 	_check(get_nodes_in_group("player").size() == 2, "a second player joined during the fight")
 	foes = camp._alive.values()
-	_check(not foes.is_empty() and foes.all(func(foe: Node) -> bool: return foe._known_by.size() == 2), "both players have every enemy")
+	_check(not foes.is_empty() and foes.all(func(foe: Node) -> bool: return foe.known_by.size() == 2), "both players have every enemy")
 	for foe: Node in foes:
 		foe.server_receive_damage(99999.0, int(player.owner_peer_id))
 	await create_timer(3.0).timeout
@@ -77,7 +77,7 @@ func _late(player: Node3D, camp: Node3D) -> void:
 		player._health.current = player._health.max_health
 		await create_timer(0.2).timeout
 	foes = camp._alive.values()
-	_check(foes.size() == camp.members.size() and foes.all(func(foe: Node) -> bool: return foe._known_by.size() == 2), "the camp comes back for both players")
+	_check(foes.size() == camp.members.size() and foes.all(func(foe: Node) -> bool: return foe.known_by.size() == 2), "the camp comes back for both players")
 
 
 func _visit(player: Node3D, camp: Node3D) -> void:
