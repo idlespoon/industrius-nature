@@ -51,7 +51,7 @@ func ids_in_category(category: String) -> PackedStringArray:
 		return PackedStringArray(Structures.ORDER.map(func(type: String) -> String: return Structures.PREFIX + type))
 	if category in Furnishings.CATEGORIES:
 		var listed := PackedStringArray()
-		for row in Furnishings.PIECES:
+		for row: Array in Furnishings.pieces():
 			if row[2] == category:
 				listed.append(row[0])
 		return listed

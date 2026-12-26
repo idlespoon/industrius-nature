@@ -1,11 +1,11 @@
 extends CanvasLayer
 
-## Quest markers, discovery banners and the survey scanner (U) on the player's screen.
+## Quest markers, discovery banners and the answers of the survey pulse on the player's screen.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Art = preload("res://game/art.gd")
-const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9)}
+const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9), "danger": Color(1.0, 0.42, 0.32)}
 
 var _marks: Control
 var _banner: PanelContainer
@@ -18,7 +18,6 @@ var _points: Array = []
 var _refresh := 0.0
 var _echoes: Array = []
 var _echo_for := 0.0
-var _ready_at := 0
 
 
 func _ready() -> void:
@@ -78,9 +77,7 @@ func _on_scanned(from: Vector3, reach: float, echoes: Array) -> void:
 	_beep("computerNoise_001" if echoes.is_empty() else "forceField_002")
 	if echoes.is_empty():
 		_on_notice("info", "Survey pulse", "Nothing unusual within %d metres." % int(reach))
-	else:
-		var near := echoes.filter(func(e: Dictionary) -> bool: return bool(e.near)).size()
-		_on_notice("info", "Survey pulse", "%d signal%s, %d of them close." % [echoes.size(), "" if echoes.size() == 1 else "s", near])
+
 
 
 func _pulse(from: Vector3, reach: float) -> void:
@@ -109,16 +106,6 @@ func _beep(name: String) -> void:
 	sound.finished.connect(sound.queue_free)
 	add_child(sound)
 	sound.play()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("scan"):
-		return
-	var player := _player()
-	if player == null or not Session.steering() or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
-		return
-	_ready_at = Time.get_ticks_msec() + int(Journal.SCAN_SEC * 1000.0)
-	Journal.request_scan.rpc_id(1)
 
 
 func _process(delta: float) -> void:
@@ -160,9 +147,12 @@ func _follow_roads(player: Node3D) -> void:
 	for point: Dictionary in _points:
 		if str(point.site) != site or not point.has("at"):
 			continue
-		if point.has("door") and player.global_position.y > float(point.at.y) + 12.0:
+		if point.has("door") and absf(player.global_position.y - float(point.at.y)) > 12.0:
 			var middle: Vector3 = Galaxy.SITES[site].at
 			var door := Vector3(middle.x + point.door.x, player.global_position.y + 1.6, middle.z + point.door.y)
+			if str(Galaxy.SITES[site].get("biome", "")) == "city":
+				point.at = Vector3(door.x, middle.y + 1.8, door.z) # below the roofs, streets are flat
+				continue
 			var ray := PhysicsRayQueryParameters3D.create(door + Vector3.UP * 40.0, door + Vector3.DOWN * 60.0, 1)
 			var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
 			point.at = hit.position + Vector3(0, 1.8, 0) if not hit.is_empty() else door
@@ -207,7 +197,23 @@ func _draw_marks() -> void:
 	_draw_anomaly(camera, font, site)
 	if _echo_for > 0.0:
 		for echo: Dictionary in _echoes:
-			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+			_faint(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), minf(1.0, _echo_for / 2.0), str(echo.label))
+
+
+## Whatever else the scanner picked up: a small pale ring, so that it is not taken for the deposit.
+func _faint(camera: Camera3D, font: Font, at: Vector3, seen: float, label: String) -> void:
+	if camera.is_position_behind(at):
+		return
+	var spot := camera.unproject_position(at)
+	if not Rect2(Vector2(40, 70), _marks.size - Vector2(80, 170)).has_point(spot):
+		return
+	var color := Color(0.86, 0.9, 0.94, 0.75 * seen)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, Color(0, 0, 0, 0.6 * seen), 4.0, true)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, color, 1.6, true)
+	var text := "%s  %d m" % [label, int(camera.global_position.distance_to(at))]
+	var under := spot + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x * 0.5, 18.0)
+	_marks.draw_string_outline(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7 * seen))
+	_marks.draw_string(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 
 
 ## How far along the nearby anomaly is, and what to do about it.

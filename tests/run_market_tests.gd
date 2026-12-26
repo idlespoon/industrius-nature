@@ -38,6 +38,7 @@ func _run() -> void:
 		_check(not sale.has(id), "nobody buys %s back" % id)
 	for id: String in cost:
 		_check(float(sale.get(id, 0.0)) <= float(cost[id]), "%s: bought for %d, sold for %d" % [id, cost[id], sale.get(id, 0)])
+	_test_plain(cost.duplicate(), sale, recipes)
 	var time := {}
 	for _round in 12:
 		for recipe_id: String in recipes.all_ids():
@@ -73,6 +74,20 @@ func _run() -> void:
 			_check(after >= before * 0.75 or out.def_id == "fastener", "%s: working the materials must not make them cheaper (%d to %d)" % [recipe_id, before, after])
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(1 if _failures > 0 else 0)
+
+
+## Without a crafter's bonuses, buying the parts, making the thing and selling it must never leave more than it cost.
+func _test_plain(cost: Dictionary, sale: Dictionary, recipes: Node) -> void:
+	for _round in 12:
+		for recipe_id: String in recipes.all_ids():
+			var recipe: Dictionary = recipes.get_recipe(recipe_id)
+			var spent := 0.0
+			for need: Dictionary in recipe.inputs:
+				spent += float(cost.get(need.def_id, INF)) * int(need.qty)
+			for made: Dictionary in recipe.outputs:
+				cost[made.def_id] = minf(float(cost.get(made.def_id, INF)), spent / int(made.qty))
+	for id: String in cost:
+		_check(float(sale.get(id, 0.0)) <= float(cost[id]), "%s: made for %.1f, sold for %.1f" % [id, cost[id], sale.get(id, 0.0)])
 
 
 func _check(ok: bool, what: String) -> void:

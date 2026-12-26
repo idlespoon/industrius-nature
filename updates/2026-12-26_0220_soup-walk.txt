@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The Soup Is On now really sends you down Line Zero with the soup, even if you have already been to the end of it, and he has an answer for her.
