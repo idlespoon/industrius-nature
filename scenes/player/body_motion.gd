@@ -76,6 +76,7 @@ var _last_y := NAN
 var _last_yaw := 0.0
 var _last_velocity := Vector3.ZERO
 var _fell := -1.0 # how fast it fell, or -1 on the ground
+var _sinking := 0.0 # metres per second, measured, because the speed of other players is not known here
 var _lean := Vector2.ZERO # forward and to the right
 var _stand := 0.0 # how much of the guarded posture
 var _tired := 0.0
@@ -147,7 +148,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		_on = 0.0
 		_last_y = NAN
 		return
-	_on = move_toward(_on, 1.0 if grounded else 0.0, delta * (7.0 if grounded else 9.0))
+	_on = move_toward(_on, 1.0 if grounded else 0.0, delta * ((25.0 if _on < 1.0 and _knees > 0.0 or _fell > 2.0 else 7.0) if grounded else 9.0))
 	_feel(delta)
 	var world := skeleton.global_transform
 	var body := visual.global_basis.orthonormalized()
@@ -220,6 +221,8 @@ func _feel(delta: float) -> void:
 		_last_y = y
 		_last_velocity = velocity
 	# The capsule climbs a step in one go. The body takes a moment longer.
+	var down := (_last_y - y) / delta
+	_sinking = lerpf(_sinking, down if absf(down) < 60.0 else 0.0, 1.0 - exp(-30.0 * delta))
 	var jump := y - _last_y - velocity.y * delta
 	_last_y = y
 	if grounded and absf(jump) > 0.07 and absf(jump) < 0.8 and absf(jump) > speed * delta * 1.3:
@@ -296,7 +299,7 @@ func speak(kind: String, quieter: float = 0.0) -> void:
 ## Both feet come down after a fall or a jump.
 func _land() -> void:
 	if not grounded:
-		_fell = maxf(_fell, maxf(0.0, -velocity.y))
+		_fell = maxf(_fell, maxf(0.0, maxf(_sinking, -(host as CharacterBody3D).velocity.y if host is CharacterBody3D else 0.0)))
 		return
 	if _fell > 2.0:
 		for side in 2:
@@ -443,7 +446,8 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 		foot.sound = false
 		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0) * (0.35 if crouched else 1.0), false)
 	var out := ankle
-	out.origin += shift + Vector3.UP * (float(foot.rise) + arc)
+	# Where a movement pushes a boot into the ground, the knee bends instead.
+	out.origin += shift + Vector3.UP * (float(foot.rise) + arc + clampf(-lift - 0.012, 0.0, 0.2))
 	# The sole lies on the ground as far as the foot carries weight.
 	var flat := 1.0 - clampf((lift + arc) / 0.16, 0.0, 1.0)
 	var axis := Vector3.UP.cross(normal)

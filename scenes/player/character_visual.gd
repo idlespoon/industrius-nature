@@ -1661,6 +1661,7 @@ static func align_soles(host: Node3D) -> float:
 ## so the airborne part of a stride does not pull the character down.
 static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: int, speed: float, delta: float) -> void:
 	if unseen or host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB, Movement.LOCO_SEAT, Movement.LOCO_SWIM]:
+		tree.set_meta("settling", FADE + 0.1)
 		return
 	if not tree.has_meta("lows"):
 		align_soles(host)
@@ -1687,6 +1688,11 @@ static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: 
 		lows.clear()
 		low = clampf(low, -0.35, LEAP_DROP)
 		rate = 30.0 if low < SOLE_CLEARANCE - visual.position.y else 18.0
+	elif float(tree.get_meta("settling", 0.0)) > 0.0 and moves != null and moves.rolled() < 0.0:
+		# Feet that still hang from the jump point downwards. The knees take that up, not the whole body.
+		tree.set_meta("settling", float(tree.get_meta("settling")) - delta)
+		lows.clear()
+		low = clampf(low, -0.04, LEAP_DROP)
 	lows.push_front(low)
 	lows.resize(mini(lows.size(), maxi(1, ceili(step / delta))))
 	visual.position.y = lerpf(visual.position.y, SOLE_CLEARANCE - float(lows.min()), 1.0 - exp(-rate * delta))

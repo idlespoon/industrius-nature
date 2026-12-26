@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: After a jump the knees give way and take the landing, and the character no longer runs above the ground for half a second.
