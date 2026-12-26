@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: A ladder on the tallest tank of Cinder's refinery. Climb it for a view over the whole camp.
