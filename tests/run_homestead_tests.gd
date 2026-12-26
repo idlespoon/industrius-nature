@@ -61,6 +61,8 @@ func _run() -> void:
 	_test_cooking()
 	_test_digging()
 	_test_catalog()
+	_test_full_bag()
+	_test_taken_down()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -220,7 +222,11 @@ func _test_saving() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(_home.snapshot()))
 	var crops: Dictionary = _home.crops.duplicate(true)
 	_home.restore(saved)
-	_check(crops.size() == 1 and _home.crops == crops, "crops survive a restart: %s %s" % [crops, _home.crops])
+	var grows: String = crops.keys()[0]
+	_check(crops.size() == 1 and str(crops.values()[0].crop) == "sunroot" and _home.crops == crops, "crops survive a restart: %s %s" % [crops, _home.crops])
+	_check(_home.ripeness(grows) >= 1.0, "and grew on while the server was off")
+	_home.restore({"bldg_999": {"crop": "sunroot", "at": 1}})
+	_check(_home.crops.is_empty(), "a crop without its planter is gone, because the number is used again")
 	_home.restore({"x": 4, "y": {"crop": "gone"}, "z": []})
 	_check(_home.crops.is_empty(), "a damaged save does no harm")
 	var blob: Dictionary = JSON.parse_string(JSON.stringify(_player.to_persist_blob()))
@@ -229,4 +235,70 @@ func _test_saving() -> void:
 	_player.apply_persist_blob(blob)
 	for key in ["catalog", "sets"]:
 		_check(_state()[key].size() == before[key].size() and not before[key].is_empty(), key + " survives saving")
-	_check(_home.rests(_state(), "dig_industria_0") > 0, "and so does what was dug up")
+	_check(_home.rests(_state(), "dig_cinder_1") > 0, "and so does what was dug up")
+
+
+func _fill_bag() -> void:
+	for i in 200:
+		if _player.inventory.add_or_stack(Items.catalog().make_instance("ration_pack", Items.catalog().get_def("ration_pack").max_stack)) != null:
+			return
+
+
+func _planter(def_id := "planter") -> Node3D:
+	var fleet := root.get_node("Fleet")
+	return root.get_node("Construction").furnish(_cid, def_id, fleet.origin(fleet.ship_of(_cid)) + Vector3(5.25, 0, 5.5), 270)
+
+
+## Nothing is lost when the bag is full, and nothing lands on the floor while the case has room.
+func _test_full_bag() -> void:
+	var planter := _planter()
+	var id := str(planter.entity_id)
+	_player.global_position = planter.global_position + Vector3(0, 0, 1)
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_state()["case"] = {}
+	_journal.give(_player, "seed_rimeberry", 1)
+	_home.pick(_player, "hs:" + id, "plant", "rimeberry")
+	_check(_home.crops.has(id), "planted for the full bag")
+	_fill_bag()
+	_home.now_override += 14 * 60
+	_home.pick(_player, "hs:" + id, "harvest", "")
+	_check(int(_state().case.get("rimeberry", 0)) >= 3 and int(_state().case.get("seed_rimeberry", 0)) >= 1, "a harvest with a full bag goes into the case: %s" % [_state().case])
+	# A relic needs room, and can be found again when it was lost.
+	var hole: Node3D = _home.things["dig_cinder_1"]
+	_player.global_position = hole.global_position
+	hole.apply_interact_for_test(4, hole.global_position)
+	_check(_home.rests(_state(), "dig_cinder_1") == 0 and not _state().catalog.has("relics:relic_mine"), "a relic waits until there is room for it")
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	hole.apply_interact_for_test(4, hole.global_position)
+	_check(_player.inventory.count_def("relic_mine") == 1, "then it can be dug up")
+	_home.now_override += Data.SETTLE + 1
+	hole.apply_interact_for_test(4, hole.global_position)
+	_check(_player.inventory.count_def("relic_mine") == 1 and _journal.held(_player, "fossil_shard") > 0, "who has it finds shards")
+	_player.inventory.consume_def("relic_mine", 1)
+	_home.now_override += Data.SETTLE + 1
+	hole.apply_interact_for_test(4, hole.global_position)
+	_check(_player.inventory.count_def("relic_mine") == 1, "who lost it finds it again")
+
+
+func _test_taken_down() -> void:
+	var build: Node = root.get_node("Construction")
+	var planter := _planter()
+	var id := str(planter.entity_id)
+	_player.global_position = planter.global_position + Vector3(0, 0, 1)
+	_state()["case"] = {}
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_journal.give(_player, "seed_nightcap", 1)
+	_home.pick(_player, "hs:" + id, "plant", "nightcap")
+	_check(_home.crops.has(id) and _journal.held(_player, "seed_nightcap") == 0, "planted")
+	var done: Dictionary = build.pickup_local(4, id, "down-1")
+	_check(bool(done.ok) and not _home.crops.has(id) and _journal.held(_player, "seed_nightcap") == 1 and _journal.held(_player, "nightcap") == 0, "taking a planter down gives the seed back: %s" % done)
+	planter = _planter()
+	id = str(planter.entity_id)
+	_home.pick(_player, "hs:" + id, "plant", "nightcap")
+	_home.now_override += 9000
+	done = build.dismantle_local(4, id, "down-2")
+	_check(bool(done.ok) and _journal.held(_player, "nightcap") >= 3 and _journal.held(_player, "seed_nightcap") == 1, "and a ripe crop comes with it")
+	# A relic on show comes back whole.
+	var shown := _planter("relic_mine_shown")
+	build.pickup_local(4, str(shown.entity_id), "down-3")
+	_check(_player.inventory.count_def("relic_mine") == 1, "a trophy gives its relic back")

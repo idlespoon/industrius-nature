@@ -10,7 +10,6 @@ const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Art = preload("res://game/art.gd")
 const DIGS := 3
-const LOST_AFTER := 7 * 86400
 
 signal grown_changed
 
@@ -193,6 +192,21 @@ func _tell_crop(entity_id: String) -> void:
 		Persist.mark_world_dirty()
 
 
+## Into the bag, then into the materials case. Only what fits in neither lands on the floor.
+func _hand(player: Node, def_id: String, qty: int) -> void:
+	var left: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(def_id, qty))
+	if left == null:
+		player._push_inventory()
+		player._mark_persist_dirty()
+		return
+	var over: int = left.quantity - Journal.stow_item(player, left)
+	player._push_inventory()
+	if over > 0:
+		Journal.give(player, def_id, over)
+	else:
+		Journal._tell(str(player.character_id), "info", "Your bag is full", "%s went into your materials case." % Story.item_name(def_id))
+
+
 # --- in the wild ---------------------------------------------------------------------------------
 
 ## Seconds until this player finds something here again, 0 when it is ready.
@@ -224,8 +238,8 @@ func _pick(player: Node, cid: String, state: Dictionary, thing: Node) -> void:
 	state.garden[thing.thing_id] = now() + Data.REGROW
 	var got := randi_range(1, 2)
 	var seeds := 1 + int(randf() < 0.4)
-	Journal.give(player, crop, got)
-	Journal.give(player, Data.seed_of(crop), seeds)
+	_hand(player, crop, got)
+	_hand(player, Data.seed_of(crop), seeds)
 	player.server_add_xp(12)
 	record(player, [["greens", crop]])
 	Journal.note_harvest(player, crop, got)
@@ -236,19 +250,33 @@ func _dig(player: Node, cid: String, state: Dictionary, thing: Node) -> void:
 	var id := str(thing.thing_id)
 	var parts := id.split("_")
 	var relic: String = Data.relics_of(parts[1])[int(parts[2])]
+	var known: bool = state.catalog.has("relics:" + relic)
+	# A relic that was lost can be found again. It has no price, so nobody gains by having two.
+	var fresh := not known or not _owns(player, relic)
+	if fresh and player.inventory.find_fit(Items.catalog().make_instance(relic, 1)).x < 0:
+		Journal._tell(cid, "info", "Your bag is full", "Something big is down there. Make room for it (2 by 2) and dig again.")
+		return
 	state.garden[id] = now() + Data.SETTLE
-	var fresh: bool = not state.catalog.has("relics:" + relic)
 	if fresh:
 		Journal.give(player, relic, 1)
-		player.server_add_xp(150)
+		player.server_add_xp(40 if known else 150)
 		Journal._tell(cid, "found", str(Data.RELICS[relic][0]), "Put it on show at home: build menu (B), Trophies.")
 		record(player, [["relics", relic]])
 	else:
 		var shards := randi_range(2, 4)
-		Journal.give(player, Data.SHARD, shards)
+		_hand(player, Data.SHARD, shards)
 		player.server_add_xp(40)
 		Journal._tell(cid, "info", "Fossil shards", "+%d. Collectors pay for them." % shards)
 	Journal.event(player, "dig", relic if fresh else Data.SHARD)
+
+
+func _owns(player: Node, relic: String) -> bool:
+	if player.inventory.count_def(relic) > 0:
+		return true
+	for piece: Node in get_tree().get_nodes_in_group("building"):
+		if str(piece.def_id) == relic + "_shown" and str(piece.owner_character_id) == str(player.character_id):
+			return true
+	return false
 
 
 # --- planters ------------------------------------------------------------------------------------
@@ -323,9 +351,10 @@ func _planter_choice(player: Node, piece: Node, verb: String, arg: String) -> vo
 				return
 			if int(Construction.Furnishings.ready(BuildingRegistry.get_def(str(piece.def_id)).makes, maxi(int(piece.worked_unix), int(piece.built_unix)), now()).qty) > 0:
 				Construction.collect(player, piece) # the rations that were ready are not thrown away
-			crops[id] = {"crop": arg, "at": now(), "wet": false}
+			crops[id] = {"crop": arg, "at": now(), "wet": false, "by": cid}
 			_tell_crop(id)
 			Journal.event(player, "plant", arg)
+			Construction._commit(player) # seed and crop are saved together
 			line = "Planted. "
 		"water":
 			if not crops.has(id) or bool(crops[id].get("wet", false)) or ripeness(id) >= 1.0:
@@ -339,10 +368,11 @@ func _planter_choice(player: Node, piece: Node, verb: String, arg: String) -> vo
 		"clear":
 			if not crops.has(id) or not mine:
 				return
-			Journal.give(player, Data.seed_of(str(crops[id].crop)), 1)
+			_hand(player, Data.seed_of(str(crops[id].crop)), 1)
 			crops.erase(id)
 			piece.worked_unix = now()
 			_tell_crop(id)
+			Construction._commit(player)
 		"harvest":
 			if not crops.has(id) or not mine or ripeness(id) < 1.0:
 				return
@@ -353,12 +383,27 @@ func _planter_choice(player: Node, piece: Node, verb: String, arg: String) -> vo
 			crops.erase(id)
 			piece.worked_unix = now()
 			_tell_crop(id)
-			Journal.give(player, crop, got)
-			Journal.give(player, Data.seed_of(crop), seeds)
+			_hand(player, crop, got)
+			_hand(player, Data.seed_of(crop), seeds)
 			player.server_add_xp(20 + 2 * int(Data.CROPS[crop].minutes))
 			Journal.note_harvest(player, crop, got)
+			Construction._commit(player)
 			line = "%d %s and %d seed%s. " % [got, Data.CROPS[crop].name, seeds, "" if seeds == 1 else "s"]
 	open_planter(player, piece, line)
+
+
+## Called when a planter is taken down. What grew in it goes to whoever takes it down.
+func cleared(player: Node, piece: Node) -> void:
+	var id := str(piece.entity_id)
+	if not crops.has(id):
+		return
+	var crop := str(crops[id].crop)
+	var ripe := ripeness(id) >= 1.0
+	crops.erase(id)
+	_tell_crop(id)
+	_hand(player, Data.seed_of(crop), 1)
+	if ripe:
+		_hand(player, crop, int(Data.CROPS[crop]["yield"][0]))
 
 
 # --- cooking -------------------------------------------------------------------------------------
@@ -403,7 +448,7 @@ func pick(player: Node, who: String, verb: String, arg: String) -> void:
 				return
 			for id: String in Data.MEALS[arg]["in"]:
 				Journal.spend(player, id, int(Data.MEALS[arg]["in"][id]))
-			Journal.give(player, "meal_" + arg, 1)
+			_hand(player, "meal_" + arg, 1)
 			player.server_add_xp(60 if bool(Data.MEALS[arg].get("table", false)) else 25)
 			Journal.event(player, "cook", arg)
 			open_stove(player, who, "One %s. Take it with you, or eat it while it is hot." % Data.MEALS[arg].name)
@@ -446,6 +491,12 @@ func bonus_for(player: Node) -> Dictionary:
 ## Counts bonuses again when a meal begins or ends, also after a player comes back.
 func step() -> void:
 	var server: bool = Journal._is_server()
+	if server:
+		for id: String in crops:
+			var grower := str(crops[id].get("by", ""))
+			if not grower.is_empty() and ripeness(id) >= 1.0 and Journal._player_of(grower) != null:
+				crops[id].by = "" # told once
+				Journal._tell(grower, "info", "Ready to harvest", "The %s in your planter is ripe." % str(Data.CROPS[crops[id].crop].name).to_lower())
 	for player: Node in Journal.company._players():
 		var cid := str(player.character_id)
 		if server and not Journal.states.has(cid) or not server and not player.is_local_owner():
@@ -549,20 +600,23 @@ func marks(what: String, crop: String, label: String) -> Array:
 # --- saving --------------------------------------------------------------------------------------
 
 func snapshot() -> Dictionary:
-	for id: String in crops.keys():
-		if now() - int(crops[id].at) > LOST_AFTER and Construction.find_piece(id) == null:
-			crops.erase(id)
 	return crops.duplicate(true)
 
 
+## After the buildings. The numbers of pieces that are gone are used again, so a crop without its planter must go.
 func restore(saved: Variant) -> void:
 	crops.clear()
 	if not saved is Dictionary:
 		return
 	for id: String in saved:
 		var row: Variant = saved[id]
-		if row is Dictionary and Data.CROPS.has(row.get("crop", "")):
-			crops[id] = {"crop": str(row.crop), "at": int(row.get("at", 0)), "wet": bool(row.get("wet", false))}
+		if row is Dictionary and Data.CROPS.has(row.get("crop", "")) and _is_planter(id):
+			crops[id] = {"crop": str(row.crop), "at": int(row.get("at", 0)), "wet": bool(row.get("wet", false)), "by": str(row.get("by", ""))}
+
+
+func _is_planter(id: String) -> bool:
+	var piece: Node = Construction.find_piece(id)
+	return piece != null and str(piece.def_id) == "planter"
 
 
 # --- what it looks like ---------------------------------------------------------------------------

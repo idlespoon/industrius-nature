@@ -125,7 +125,7 @@ static func definitions() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Array in pieces():
 		var options: Dictionary = row[7]
-		var costs := [{"def_id": "scrap_metal", "qty": int(row[5])}]
+		var costs := [{"def_id": "scrap_metal", "qty": int(row[5])}] if int(row[5]) > 0 else []
 		for id: String in row[6]:
 			costs.append({"def_id": id, "qty": int(row[6][id])})
 		var size: Vector3 = row[4]
