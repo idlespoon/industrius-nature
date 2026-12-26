@@ -50,8 +50,11 @@ var aim_hips := Quaternion.IDENTITY
 var host: Node3D
 var visual: Node3D
 ## Emitted when a foot comes down: 0 left, 1 right, where, on what, and how hard from 0 to 1.
-signal stepped(side: int, at: Vector3, ground: Object, force_share: float)
+signal stepped(side: int, at: Vector3, ground: Object, force_share: float, lands: bool)
 
+var hooks: Node
+var _quiet := 0.0
+var _wind := 0.0
 var _bones := [] # [thigh, calf, foot, ball] for each leg
 var _spine: Array[int] = []
 var _pelvis := -1
@@ -87,6 +90,7 @@ static func ensure(skeleton: Skeleton3D, character: Node3D, body: Node3D) -> Ske
 		var hooks := character.get_node_or_null("/root/AudioHooks") if character.is_inside_tree() else null
 		if hooks != null:
 			made.stepped.connect(hooks.play_step)
+			made.hooks = hooks
 	return made
 
 
@@ -209,6 +213,21 @@ func _feel(delta: float) -> void:
 	_loaded = move_toward(_loaded, 1.0 if (flags & Motion.LOADED) != 0 else 0.0, delta * 1.5)
 	_hurt = move_toward(_hurt, 1.0 if (flags & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
 	_breath = fmod(_breath + delta * lerpf(1.6, 5.5, _tired), TAU)
+	_quiet = maxf(0.0, _quiet - delta)
+	_wind -= delta * _tired
+	if _wind <= 0.0 and _tired > 0.5:
+		_wind = 2.6
+		speak("gasp", 5.0)
+
+
+## The voice that belongs to this character, not too often.
+func speak(kind: String, quieter: float = 0.0) -> void:
+	if hooks == null or _quiet > 0.0:
+		return
+	_quiet = 0.7
+	var id := str(host.get("character_id")) if host.get("character_id") != null else str(host.name)
+	var who := ("f" if "female" in str(host.get("model_id")) or "feminine" in str(host.get("model_id")) else "m") + str(1 + absi(id.hash()) % 2)
+	hooks.play_voice(who, kind, host.global_position + Vector3.UP * 1.5, quieter)
 
 
 ## Both feet come down after a fall or a jump.
@@ -221,7 +240,9 @@ func _land() -> void:
 			var foot: Dictionary = _feet[side]
 			var at := host.global_position + visual.global_basis.orthonormalized().x * (side * 0.24 - 0.12)
 			foot.ground = _ground(at, at.y).get("collider")
-			stepped.emit(side, at, foot.ground, clampf(_fell / 12.0, 0.3, 1.0))
+			stepped.emit(side, at, foot.ground, clampf(_fell / 12.0, 0.3, 1.0), true)
+		if _fell > 9.0:
+			speak("land")
 	_fell = -1.0
 
 
@@ -347,7 +368,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	foot.normal = normal
 	if foot.get("sound", false):
 		foot.sound = false
-		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0) * (0.35 if crouched else 1.0))
+		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0) * (0.35 if crouched else 1.0), false)
 	var out := ankle
 	out.origin += shift + Vector3.UP * (float(foot.rise) + arc)
 	# The sole lies on the ground as far as the foot carries weight.

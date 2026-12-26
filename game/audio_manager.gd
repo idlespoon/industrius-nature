@@ -176,14 +176,25 @@ func play_ui(event_id: String) -> void:
 
 
 ## One foot comes down. Force goes from 0 for a careful step to 1 for a sprint or a landing.
-func play_step(ground: Object, side: int, at: Vector3, force: float, wet: bool = false) -> void:
+func play_step(ground: Object, side: int, at: Vector3, force: float, wet: bool = false, lands: bool = false) -> void:
 	if not _can_audibly_play():
 		return
 	var surface := "water" if wet else Footsteps.surface_of(ground, at)
-	for one: Array in Footsteps.sounds(surface, side):
+	for one: Array in Footsteps.sounds(surface, side, "land" if lands else ("run" if force > 0.42 else "walk")):
 		var player := _play_spatial_id(str(one[0]), at, sfx_volume_db + float(one[2]) + lerpf(-13.0, 0.0, sqrt(clampf(force, 0.0, 1.0))), 22.0)
 		if player != null:
-			player.pitch_scale = float(one[1]) * randf_range(0.93, 1.07) * lerpf(1.06, 0.96, force)
+			player.pitch_scale = float(one[1]) * randf_range(0.95, 1.05)
+
+
+## Breath, effort, a jump or a landing, from one of four people. Which one stays the same for each character.
+func play_voice(who: String, kind: String, at: Vector3, quieter: float = 0.0) -> void:
+	if not _can_audibly_play():
+		return
+	var file := Footsteps.pick("res://assets/scifi_runtime/voices/" + who, kind)
+	if not file.is_empty():
+		var player := _play_spatial_id(file, at, sfx_volume_db - 7.0 - quieter, 18.0)
+		if player != null:
+			player.pitch_scale = randf_range(0.97, 1.03)
 
 
 ## Plays one of the sci-fi tracks in place of the valley music, such as "Title" or "Pulse". An empty name

@@ -45,6 +45,11 @@ func play_ui(event_id: String) -> void:
 
 
 ## A foot comes down on this ground. Force goes from 0 to 1. See game/footsteps.gd.
-func play_step(side: int, at: Vector3, ground: Object, force: float) -> void:
+func play_step(side: int, at: Vector3, ground: Object, force: float, lands: bool = false) -> void:
 	if enabled and has_node("/root/AudioManager"):
-		AudioManager.play_step(ground, side, at, force, Water.depth(get_tree(), at) > 0.04)
+		AudioManager.play_step(ground, side, at, force, Water.depth(get_tree(), at) > 0.04, lands)
+
+
+func play_voice(who: String, kind: String, at: Vector3, quieter: float = 0.0) -> void:
+	if enabled and has_node("/root/AudioManager"):
+		AudioManager.play_voice(who, kind, at, quieter)

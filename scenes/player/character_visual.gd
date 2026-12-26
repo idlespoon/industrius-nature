@@ -268,6 +268,9 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 	var act: Array = body_motion.shown()
 	if int(act[1]) != int(tree.get_meta("act_seen", 0)):
 		tree.set_meta("act_seen", int(act[1]))
+		var layer := anim.get_parent().find_child("BodyMotion", true, false)
+		if layer != null and int(act[0]) != Motion.NONE:
+			layer.speak("land" if int(act[0]) == Motion.HARD_LAND else "effort", 2.0)
 		var clip := ""
 		match int(act[0]):
 			Motion.ROLL:
@@ -282,7 +285,7 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 				if absf(side) > 0.75:
 					clip = "Dodge_Right@2.4" if side > 0.0 else "Dodge_Left@2.4"
 				elif (act[2] as Vector3).dot(visual.global_basis.z) > 0.6 and anim.has_animation("Dodge01"):
-					clip = "Dodge01.8"
+					clip = "Dodge01@1.8"
 		if not clip.is_empty() and clip_length(anim, clip) > 0.0:
 			tree.set_meta("act_clip", clip)
 			_fire_action(tree, clip, false, false)
