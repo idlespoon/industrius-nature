@@ -19,6 +19,7 @@ var _solid: StaticBody3D
 var _art: Node3D
 var _make: KitRoom
 var finish := 0
+var decks := 0
 
 
 func setup(ship_slot: int, hull: String, hull_spec: Dictionary) -> void:
@@ -83,12 +84,87 @@ func set_art_visible(shown: bool) -> void:
 	if _art != null:
 		if shown and _art.get_child_count() == 0:
 			_build_art()
+			if decks > 0:
+				_build_deck_art()
 			set_finish(finish)
 			var half := Layout.half_width(spec) * 2.0
 			_add_probe(Layout.COCKPIT_FRONT, Layout.BAY_FRONT, 12.0)
 			_add_probe(Layout.BAY_FRONT, Layout.bay_back(spec), half)
 			_add_probe(Layout.bay_back(spec), Layout.rear_back(spec), half)
 		_art.visible = shown
+
+
+## The decks bought for this ship. The rest of the ship, and what lies in its hold, stays as it is.
+func set_decks(level: int) -> void:
+	if level == decks:
+		return
+	decks = level
+	spec = spec.merged({"decks": level}, true)
+	for old in ["Decks", "Art/Decks"]:
+		var node := get_node_or_null(old)
+		if node != null:
+			node.get_parent().remove_child(node)
+			node.queue_free()
+	var holder := Node3D.new()
+	holder.name = "Decks"
+	add_child(holder)
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	holder.add_child(body)
+	var main := _solid
+	_solid = body
+	var stops := Layout.decks(spec)
+	for deck in stops:
+		var y := float(deck.y)
+		var at := (Layout.lift_point(spec) if y == 0.0 else Layout.DECK_LIFT) + Vector3(0, y + 1.0, 0)
+		holder.add_child(Console.make("Lift_%d" % stops.find(deck), slot, "lift", "Take the lift to the %s" % Layout.lift_stop(spec, y).name, Vector3(1.5, 2.2, 1.5), at))
+		if y == 0.0:
+			continue
+		var half := float(deck.half)
+		var long := float(deck.back) - float(deck.front)
+		var middle := (float(deck.back) + float(deck.front)) * 0.5
+		_box(Vector3(0, y - 0.5, middle), Vector3(half * 2 + 4, 1, long + 4))
+		_box(Vector3(0, y + Layout.HEIGHT + 0.5, middle), Vector3(half * 2 + 4, 1, long + 4))
+		for side in [-1.0, 1.0]:
+			_box(Vector3(side * (half + 0.45), y + Layout.HEIGHT * 0.5, middle), Vector3(1.0, Layout.HEIGHT, long))
+			_box(Vector3(0, y + Layout.HEIGHT * 0.5, middle + side * (long * 0.5 + 0.45)), Vector3(half * 2 + 2, Layout.HEIGHT, 1.0))
+	_solid = main
+	if _art != null and _art.get_child_count() > 0:
+		_build_deck_art()
+		set_finish(finish)
+
+
+func _build_deck_art() -> void:
+	var holder := Node3D.new()
+	holder.name = "Decks"
+	_art.add_child(holder)
+	for deck in Layout.decks(spec):
+		if float(deck.y) == 0.0:
+			continue
+		var level := Node3D.new()
+		level.position.y = float(deck.y)
+		holder.add_child(level)
+		var make := KitRoom.new(level)
+		var rows := int((float(deck.back) - float(deck.front)) / CELL)
+		var glass := float(deck.y) > 0.0
+		var window := ["WallAstra_Straight_Flat_Window", "TopAstra_Straight"]
+		var plain := ["WallAstra_Straight_Flat", "TopPlates_Straight"]
+		var dark := ["WallPipe_Straight", "TopCables_Straight"]
+		var sides := []
+		for i in rows:
+			sides.append(window if glass or i % 3 == 1 else (dark if i % 3 == 0 else plain))
+		var end := [window, window, window] if glass else [plain, dark, plain]
+		make.room(Vector2(-float(deck.half), float(deck.front)), Vector2i(3, rows), ["Platform_Metal2", "Platform_Squares"] if glass else ["Platform_DarkPlates", "Platform_3Plates"], "Platform_DarkPlates",
+			{"N": end, "S": end, "W": sides, "E": sides})
+		make.kit("Prop_Teleporter", Layout.DECK_LIFT).scale = Vector3.ONE * 0.62
+		make.light(Layout.DECK_LIFT + Vector3(0, 1.0, 0), Color(0.3, 0.8, 1.0), 1.4, 4.5)
+		for i in rows:
+			if i % 2 == 0:
+				var z := float(deck.front) + (i + 0.5) * CELL
+				make.kit("Prop_Light_Wide", Vector3(0, 4.95, z), 0)
+				make.light(Vector3(0, 4.2, z), Color(0.78, 0.9, 1.0) if glass else Color(1.0, 0.88, 0.72), 2.0, 10.0)
 
 
 func _box(center: Vector3, size: Vector3) -> void:
