@@ -200,6 +200,10 @@ func _row(id: String, body: Dictionary) -> void:
 		return
 	if Fleet.structures.has_method("owns_on") and Fleet.structures.owns_on(site):
 		_sign(row, "YOURS", Color(0.4, 1.0, 0.7))
+	if Fleet.structures.has_method("settlements"):
+		var towns: Array = Fleet.structures.settlements(site)
+		if not towns.is_empty():
+			_sign(row, str(towns[0].name).to_upper() if towns.size() == 1 else "%d SETTLEMENTS" % towns.size(), Color(0.4, 1.0, 0.85))
 	if not Galaxy.is_wild(site):
 		_sign(row, "PEOPLE", Color(1.0, 0.82, 0.45))
 	elif bool(spec.trader):

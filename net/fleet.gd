@@ -780,7 +780,7 @@ func guest_problem(character_id: String, at: Vector3) -> String:
 		return "" if structures.level(structures.index_at(at), character_id) >= Structures.HELPER else "Only the owner and trusted helpers can furnish this place."
 	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
 		return "Only the owner can furnish this home."
-	return ""
+	return structures.towns.problem(character_id, "", at) if active else "" # a settlement decides who builds on its ground
 
 
 func build_problem(def: Dictionary, at: Vector3) -> String:
