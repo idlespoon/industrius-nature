@@ -1542,6 +1542,10 @@ func request_equip(uid: String) -> void:
 @rpc("authority", "reliable", "call_local")
 func sync_equipment(uid: String) -> void:
 	equipped_uid = uid
+	if not multiplayer.is_server() and not is_local_owner():
+		# What somebody else carries is not known here. What they hold comes with held_def, and an empty hand between two
+		# messages would make it blink.
+		return
 	var item := inventory.get_item(uid)
 	held_def = item.def_id if item else ""
 	_sync_inv_icon_state()
