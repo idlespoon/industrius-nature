@@ -78,7 +78,9 @@ func _ready() -> void:
 		if Session.mode != "server":
 			_read_launch(parsed)
 	if Session.mode == "server":
-		preload("res://scenes/player/character_visual.gd").unseen = true
+		const Look = preload("res://scenes/player/character_visual.gd")
+		Look.unseen = true
+		Look.prepare()
 		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
 	UiTheme.install()

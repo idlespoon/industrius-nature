@@ -120,6 +120,21 @@ const CLIP_GRIP_GUN := "GripGun"
 static var unseen := false
 
 
+static var _ready_made := []
+
+
+## Reads every body and every clip, so that nobody has to wait for them later. For a server that is starting.
+static func prepare() -> void:
+	for id: String in CharacterCatalog.MODELS:
+		var packed := load(CharacterCatalog.model_path(id)) as PackedScene
+		if packed == null:
+			continue
+		_ready_made.append(packed)
+		var model := packed.instantiate()
+		_load_ual_library(model, null)
+		model.free()
+
+
 static func rebuild(host: Node3D, model_id: String, skin_id: String, hair_id: String = "none", role: String = "player") -> AnimationPlayer:
 	var visual := host.get_node_or_null("Visual") as Node3D
 	if visual == null:
