@@ -377,7 +377,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	var under := 0.0
 	if not hit.is_empty():
 		under = clampf((hit.position as Vector3).y - floor_y, -REACH_DOWN, REACH_UP)
-		normal = normal.slerp(hit.normal, 1.0 - exp(-16.0 * delta)) if normal.dot(hit.normal) > -0.9 else hit.normal
+		normal = normal.slerp(hit.normal, 1.0 - exp(-16.0 * delta)).normalized() if normal.dot(hit.normal) > -0.9 else hit.normal
 		foot.ground = hit.collider
 	# A foot in the air already looks for where it will land. It rises quickly and sinks slowly.
 	var was := float(foot.get("rise", under))

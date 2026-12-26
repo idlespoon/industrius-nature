@@ -730,6 +730,10 @@ func _finish_probe(line: String) -> void:
 
 ## Stands in for walking while a vehicle or another system moves the player.
 func _held_step(delta: float) -> void:
+	if _motion.act != Motion.NONE:
+		# A seat ends every dodge and climb, so that nothing goes on from there after getting out.
+		_motion._end()
+	_motion._owed_climb = []
 	_elapsed += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = 0.0

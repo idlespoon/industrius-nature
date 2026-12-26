@@ -12,8 +12,8 @@ const HIGHEST_IN_AIR := 1.3
 ## A wall up to here is vaulted in a run, if there is room behind it.
 const VAULT_HIGH := 1.25
 const VAULT_PACE := 2.5
-## Nobody climbs over something with a longer drop behind it.
-const DEEPEST := 3.5
+## Nobody climbs over something with a longer drop behind it than this, counted from the feet. Railings stay railings.
+const DEEPEST := 1.2
 const BODY := 0.35
 ## Between the rungs and the middle of the body.
 const LADDER_GAP := 0.4
@@ -75,12 +75,12 @@ static func find(player: CharacterBody3D, way: Vector3, further: float = 0.0, fr
 	var across := near + BODY + 0.1
 	if player.test_move(raised, inward * across):
 		return {}
-	var below := _down(space, query, feet + inward * across, top.position.y + 0.3, top.position.y - DEEPEST)
+	var below := _down(space, query, feet + inward * across, top.position.y + 0.3, feet.y - DEEPEST)
 	if below.is_empty():
 		return {}
 	var kind := "mantle"
 	if high <= VAULT_HIGH and (running or pace > VAULT_PACE):
-		var behind := _down(space, query, feet + inward * (near + 1.35), top.position.y + 0.3, top.position.y - DEEPEST)
+		var behind := _down(space, query, feet + inward * (near + 1.35), top.position.y + 0.3, feet.y - DEEPEST)
 		if not behind.is_empty() and behind.position.y < top.position.y - 0.35 and not player.test_move(raised, inward * (near + 1.5)):
 			kind = "vault"
 			across = near + 1.3
