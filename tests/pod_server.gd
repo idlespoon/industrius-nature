@@ -63,6 +63,32 @@ func _town(mine: Dictionary, again: bool) -> void:
 	await create_timer(1.0).timeout
 
 
+## The game is left in the middle of a ride, and somebody comes back to it. Needs COMES_BACK=2 for tests/headless.sh.
+func _leave(mine: Dictionary) -> void:
+	for up: bool in [true, false]:
+		var way := "up" if up else "down"
+		if up:
+			var station: Node3D = fleet.pods.station(str(mine.site))
+			fleet.move_player(me(), station.global_transform * Vector3(-2.6, 0.2, 2.6), 0.0)
+			await create_timer(1.5).timeout
+			fleet.use_console(-1, "pod", me().owner_peer_id)
+		else:
+			fleet.use_console(int(mine.slot), "airlock", me().owner_peer_id)
+		await create_timer(5.0).timeout
+		note(fleet.pods.in_cabin(me().global_position) and fleet.pods.rides.size() == 1, "%s: on the way" % way)
+		var peer: int = me().owner_peer_id
+		root.multiplayer.multiplayer_peer.disconnect_peer(peer)
+		note(await until(func() -> bool: return me() == null, 20.0), "%s: gone from the game" % way)
+		await create_timer(16.0).timeout
+		note(fleet.pods.rides.is_empty(), "%s: the empty pod is gone too" % way)
+		print("CLIENT AGAIN")
+		note(await until(func() -> bool: return me() != null and me().owner_peer_id != peer, 120.0), "%s: back in the game" % way)
+		if me() == null:
+			return
+		await create_timer(5.0).timeout
+		note(aboard(mine) and str(me().held_by).is_empty() and me().is_on_floor(), "%s: awake aboard the ship, free to move: %s" % [way, me().global_position - fleet.origin(mine)])
+
+
 func _initialize() -> void:
 	change_scene_to_file("res://scenes/boot/boot.tscn")
 	await create_timer(1.0).timeout
@@ -100,6 +126,8 @@ func _initialize() -> void:
 		await create_timer(2.0).timeout
 		note(me().is_on_floor() and me().global_position.distance_to(station.global_position) < 10.0, "standing on the deck")
 	await _town(mine, again)
+	if OS.has_environment("COMES_BACK"):
+		await _leave(mine)
 	note(root.get_node("Persist").save_all(true) == OK, "saved")
 	await create_timer(3.0).timeout
 	print("TEST DONE, %d failed" % failed)
