@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Seven Flowers, a listening puzzle on Glowmire, and quests under the ground.
+added: Markets sell ammunition.
+fixed: Everybody in a game sees the enemies in the camps.

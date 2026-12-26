@@ -4,9 +4,10 @@ extends Control
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
+const Keys = preload("res://game/keys.gd")
 const SIZE := 58.0
 
-var key := "Q"
+var action := "power_1"
 var _power := {}
 var _left := 0.0
 var _ready_now := true
@@ -31,6 +32,11 @@ func show_power(power: Dictionary, left: float, affordable: bool, color: Color) 
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw()
+
+
 func _draw() -> void:
 	if _power.is_empty():
 		return
@@ -50,5 +56,12 @@ func _draw() -> void:
 		var font := get_theme_default_font()
 		draw_string(font, center + Vector2(-20, 7), str(ceili(_left)), HORIZONTAL_ALIGNMENT_CENTER, 40, 20, UiTheme.TEXT)
 	var small := get_theme_default_font()
-	draw_circle(Vector2(SIZE - 8, SIZE - 8), 9.5, Color(0.05, 0.07, 0.09, 0.95))
-	draw_string(small, Vector2(SIZE - 17, SIZE - 3), key, HORIZONTAL_ALIGNMENT_CENTER, 18, 13, UiTheme.TEXT)
+	var key := Keys.name_of(action)
+	var wide := maxf(19.0, small.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0)
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.05, 0.07, 0.09, 0.95)
+	plate.set_corner_radius_all(9)
+	# A long name such as Right mouse stays in the middle under its power.
+	var left := SIZE + 1.5 - wide if wide < SIZE else (SIZE - wide) * 0.5
+	draw_style_box(plate, Rect2(left, SIZE - 17.5, wide, 19))
+	draw_string(small, Vector2(left, SIZE - 3), key, HORIZONTAL_ALIGNMENT_CENTER, wide, 12, UiTheme.TEXT)

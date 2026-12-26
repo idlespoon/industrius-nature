@@ -1,0 +1,2 @@
+build: 0.0.4
+added: Gathering wood and ore, fighting creatures, loot, and levels to gain.

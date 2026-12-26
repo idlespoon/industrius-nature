@@ -734,7 +734,7 @@ func _build() -> void:
 	header.add_child(_title)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "Click an item, then a destination cell.\nShift+Click transfers the whole stack.\nCtrl+Click transfers one item.\nTab or Esc closes."
+	_help.tooltip_text = "Click an item, then a destination cell.\nShift+Click transfers the whole stack.\nCtrl+Click transfers one item.\n{inventory} or Esc closes."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -751,7 +751,7 @@ func _build() -> void:
 	outer.add_child(_capacity_label)
 	_controls_label = Label.new()
 	_controls_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_controls_label.text = "Shift+Click stack   Ctrl+Click one   Z sort"
+	_controls_label.text = "Shift+Click stack   Ctrl+Click one   {inventory_sort} sort"
 	UiTheme.apply_label(_controls_label, 12, UiTheme.TEXT)
 	outer.add_child(_controls_label)
 	_feedback = Label.new()

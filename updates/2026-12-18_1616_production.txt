@@ -1,0 +1,2 @@
+build: 0.0.6
+added: Workshops you run together: furnace, workbench and fabricator turn raw materials into parts, and a generator to build as a group.

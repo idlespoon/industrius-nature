@@ -14,6 +14,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_ensure_record_bus()
+	Session.left_game.connect(_on_left_game)
 
 
 func _process(_delta: float) -> void:
@@ -124,6 +125,11 @@ func _start_mic() -> void:
 		_mic.play()
 	if _capture:
 		_capture.clear_buffer()
+
+
+func _on_left_game() -> void:
+	_stop_mic()
+	_voices.clear()
 
 
 func _stop_mic() -> void:

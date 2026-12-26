@@ -1,0 +1,3 @@
+build: 0.1.0c
+added: Quests with a list on screen, a skill tree, classes, a personal bank and people to talk to.
+added: Storage and workstations can be made as kits, placed, and picked up again.
