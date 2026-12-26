@@ -77,7 +77,9 @@ static func _build(data: Dictionary) -> ArrayMesh:
 		var inner := maxf(0.0, (share - 0.8) / 0.2)
 		for a in AROUND:
 			var slope := (reach[(a + 1) % AROUND] - reach[(a + AROUND - 1) % AROUND]) / (2.0 * TAU / AROUND)
-			var out := reach[a] + lerpf(0.03, 0.009, smoothstep(0.0, 0.7, up)) + 0.003 * sin(up * PI) - 0.012 * inner
+			# At the throat the lower edge goes into the hollow over the breastbone, or it would hang in the air.
+			var foot := lerpf(0.03, -0.012, smoothstep(0.1, 0.75, ways[a].y))
+			var out := reach[a] + lerpf(foot, 0.009, smoothstep(0.0, 0.7, up)) + 0.003 * sin(up * PI) - 0.012 * inner
 			var flat := ways[a] * out + ways[a].orthogonal() * -slope
 			var y := lerpf(LOW, HIGH, up) - 0.016 * inner - flat.y * SLOPE
 			places.append(Vector3(neck.x + flat.x, neck.y + y, neck.z + flat.y))
