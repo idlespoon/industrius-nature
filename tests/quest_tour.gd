@@ -396,6 +396,9 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 		Input.action_press("move_forward")
 		await wait(0.2)
 		stuck = stuck + 1 if me.global_position.distance_to(last) < 0.25 else 0
+		if not quiet or patience != 5.0:
+			if _crumbs.is_empty() or (_crumbs[-1] as Vector3).distance_to(me.global_position) > 1.6:
+				_crumbs.append(me.global_position)
 		last = me.global_position
 		if stuck > 2:
 			look(atan2(-away.x, -away.z) + side * 1.7)
@@ -462,6 +465,13 @@ func _dress() -> void:
 
 func _do_quest(qid: String) -> bool:
 	await _dress()
+	if me.inventory.count_def("energy_cell") < 240 and me.credits >= 60:
+		fleet.request_trade.rpc_id(1, "buy_ammo", "energy_cell", 5)
+		await wait(0.8)
+		for panel in root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.get_script() != null and n.get_script().resource_path.ends_with("service_panel.gd")):
+			panel.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		print("at ammo ", me.inventory.count_def("energy_cell"), " credits ", me.credits)
 	var def: Dictionary = journal.quest_def(journal.mine, qid)
 	if not journal.mine.active.has(qid):
 		if not await _speak_to(str(def.giver)):
@@ -727,7 +737,16 @@ func _plan(goal: Vector3) -> Array:
 	return out
 
 
+var _crumbs: Array = [] # where we walked
+
+
 func _find_way(goal: Vector3, near: float) -> bool:
+	# Down from a deck by the way we came up.
+	var floor_at := func(at: Vector3) -> float:
+		var land := current_scene.get_node_or_null("Terrain3D")
+		return land.data.get_height(at) if land != null else 0.0
+	while me.global_position.y < 1000.0 and me.global_position.y - floor_at.call(me.global_position) > 2.0 and goal.y < me.global_position.y - 2.0 and not _crumbs.is_empty():
+		await _road(_crumbs.pop_back(), 0.9, true, 5.0)
 	for tries in 3:
 		if not me.is_alive():
 			return false
