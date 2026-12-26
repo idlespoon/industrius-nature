@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 	if not _class.is_empty():
 		if _card < 0.0:
 			var player: Node3D = Fleet.player_of(multiplayer.get_unique_id())
-			if player != null and str(player.get("held_by")) in ["", "<null>"] and Galaxy.site_at(player.global_position) == str(ClassHomes.home(_class).site) and not Fleet.ship_at(player.global_position).has("slot"):
+			if player != null and str(player.get("held_by")) in ["", "<null>"] and Galaxy.site_at(player.global_position) == str((ClassHomes.HOMES[_class] as Dictionary).site) and not Fleet.ship_at(player.global_position).has("slot"):
 				_card = 0.0
 		else:
 			_card += delta
@@ -117,7 +117,7 @@ func _middle(font: Font, text: String, y: float, tall: int, color: Color) -> flo
 func _draw_card() -> void:
 	var seen := smoothstep(0.3, 1.2, _card) * (1.0 - smoothstep(CARD_SEC - 1.2, CARD_SEC, _card))
 	var color: Color = Abilities.class_def(_class).color
-	var home := ClassHomes.home(_class)
+	var home := (ClassHomes.HOMES[_class] as Dictionary)
 	var y := _sheet.size.y * 0.3
 	var white := Color(1, 1, 1, seen)
 	_middle(UiTheme.font(), "%s  ·  WHERE THE %s BEGINS" % [str(Galaxy.SYSTEMS[Galaxy.SITES[home.site].system].name).to_upper(), str(Abilities.class_def(_class).title).to_upper()], y - 62.0, 14, Color(color, seen))

@@ -50,8 +50,17 @@ const TYPES := {
 		"name": "Factory", "kind": "work", "outer": Vector2i(3, 2), "inner": Vector2i.ZERO, "storeys": 1, "price": 1500, "limit": 0,
 		"vault": Vector2i.ZERO, "core": Vector3(11.8, 4.0, 6.8), "note": "Makes up to 200 pieces of one thing from the materials you bring. Needs power and water.",
 	},
+	"settlement": {
+		"name": "Settlement Marker", "kind": "town", "outer": Vector2i(2, 3), "inner": Vector2i.ZERO, "storeys": 1, "price": 800, "limit": 0,
+		"vault": Vector2i.ZERO, "note": "Founds a settlement 60 metres around it. You decide who builds there and hire a shopkeeper, a banker and guards.",
+	},
 }
 ## Machines without rooms. core is what a player bumps into, in metres; the rules are in game/works.gd.
+const OTHERS := ["settlement"]
+## Where the people who work in a settlement stand on its square, and their yaw.
+const POSTS := {"keeper": [Vector3(-3.7, 0.05, -0.6), -90.0], "banker": [Vector3(3.7, 0.05, -0.6), 90.0], "guard_1": [Vector3(-4.1, 0.05, 6.0), 180.0], "guard_2": [Vector3(4.1, 0.05, 6.0), 180.0]}
+## Kept free behind the mast of a settlement, for a pod beacon: 3 m deep and as wide as the square.
+const BEACON := Vector3(0, 0.05, -5.5)
 const WORKS := ["generator", "well", "mine", "factory"]
 const ORDER := ["cabin", "house", "manor", "shop", "workshop", "hall"]
 const PREFIX := "structure_"
@@ -120,7 +129,7 @@ static func definitions() -> Array[Dictionary]:
 	for step in 24:
 		angles.append(step * 15)
 	var out: Array[Dictionary] = []
-	for type: String in ORDER + WORKS:
+	for type: String in ORDER + WORKS + OTHERS:
 		var kind: Dictionary = TYPES[type]
 		var room := half(type) * 2.0
 		out.append({
@@ -134,7 +143,7 @@ static func definitions() -> Array[Dictionary]:
 
 static func deed_items() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for type: String in ORDER + WORKS:
+	for type: String in ORDER + WORKS + OTHERS:
 		out.append({
 			"id": DEED + type, "display_name": "%s Deed" % TYPES[type].name, "category": "placeable", "width": 2, "height": 2, "weight": 1.0,
 			"max_stack": 1, "color": [0.35, 0.6, 0.75, 1.0], "icon_id": "item.concrete",

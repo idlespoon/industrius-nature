@@ -6,6 +6,8 @@ extends RefCounted
 ## net/wilds.gd decides when.
 
 const SYSTEMS := 48
+const PLOTS := 7 ## Level pieces of ground on every world, each with a place to land beside it.
+const YARD := 29.0 ## How wide the level landing ground beside a plot is, from its middle.
 const VERSION := 1 ## How worlds are made. Buildings are saved on them, so version 1 must never change again: see VERSIONS below.
 const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000)] ## Where a world lies while somebody is on it.
 const NOWHERE := Vector3(-9000000, 0, 0)
@@ -180,9 +182,33 @@ static func plots(site_id: String) -> Array[Vector3]:
 	var rng := _rng(number_of(site_id + ":plots"))
 	var out: Array[Vector3] = []
 	var turn := rng.randf() * TAU
-	for i in 7:
+	for i in PLOTS:
 		var way: Vector2 = Vector2.from_angle(turn + i * 2.4 + rng.randf_range(-0.3, 0.3)) * ([165.0, 215.0, 270.0, 325.0, 380.0, 430.0, 478.0][i] + rng.randf_range(-12.0, 12.0))
 		out.append(Vector3(way.x, way.y, rng.randf_range(24.0, 40.0)).snapped(Vector3.ONE * 0.1))
+	return out
+
+
+## Level ground for two ships beside every plot, on the side where it is clear of the other plots and of the rim:
+## Vector3(x, z, radius), in the order of plots().
+static func yards(site_id: String) -> Array[Vector3]:
+	var level := plots(site_id)
+	var out: Array[Vector3] = []
+	for i in level.size():
+		var plot := Vector2(level[i].x, level[i].y)
+		var best := Vector2.ZERO
+		var most := -INF
+		for k in 24:
+			var at := plot + Vector2.from_angle(TAU * k / 24.0) * (level[i].z + YARD - 6.0)
+			var room := minf(500.0 - at.length(), at.length() - 122.0) * 2.0 # the rim outside, the beacon inside
+			for j in level.size():
+				if j != i:
+					room = minf(room, at.distance_to(Vector2(level[j].x, level[j].y)) - (level[j].z + YARD) * 1.9)
+			for other in out:
+				room = minf(room, at.distance_to(Vector2(other.x, other.y)) - YARD * 3.8)
+			if minf(room, 20.0) > most:
+				most = minf(room, 20.0)
+				best = at
+		out.append(Vector3(best.x, best.y, YARD).snapped(Vector3.ONE * 0.1))
 	return out
 
 

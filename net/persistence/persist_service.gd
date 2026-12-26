@@ -46,6 +46,7 @@ func boot_server() -> Error:
 		else:
 			persist_dir = OS.get_user_data_dir().path_join("industrius_nature/persist")
 	_store = JsonPersistStoreScript.new()
+	_store.in_background = true
 	var err: Error = _store.open(persist_dir)
 	if err != OK:
 		push_error("Persist: failed to open store at %s (%s)" % [persist_dir, error_string(err)])

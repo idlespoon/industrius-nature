@@ -80,7 +80,7 @@ const DEFS := {
 		"sound": "spaceEngineLarge_001.ogg", "about": "Carries four people anywhere.",
 	},
 	"wave_runner": {
-		"label": "Wave Runner", "price": 0, "domain": WATER, "drive": "boat",
+		"label": "Tide Skimmer", "price": 0, "domain": WATER, "drive": "boat",
 		"model": OPEN + "boat-speed-j.glb", "fallback": OPEN + "boat-speed-j.glb", "turn_model": 0.0, "length": 7.0,
 		"body": Vector3(2.7, 1.3, 6.4), "clear": 0.1, "ride": 0.1, "draft": 0.4,
 		"top": 27.0, "reverse": 6.0, "accel": 11.0, "brake": 9.0, "turn": 1.35, "grip": 1.5, "hull": 170.0,
@@ -105,7 +105,7 @@ const DEFS := {
 		"sound": "spaceEngineLow_003.ogg", "about": "Submarine. Dives to the sea floor.",
 	},
 	"sedan": {
-		"label": "Meridian Sedan", "price": 150, "domain": GROUND, "drive": "hover",
+		"label": "City Sedan", "price": 150, "domain": GROUND, "drive": "hover",
 		"model": CARS + "sedan.glb", "fallback": OPEN + "craft_speederA.glb", "turn_model": 90.0, "length": 4.8,
 		"body": Vector3(2.2, 1.0, 4.6), "clear": 0.1, "ride": 0.55,
 		"top": 27.0, "reverse": 8.0, "accel": 13.0, "brake": 18.0, "turn": 1.9, "grip": 3.2, "hull": 180.0,

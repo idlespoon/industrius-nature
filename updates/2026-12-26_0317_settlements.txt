@@ -1,0 +1,7 @@
+build: 0.2.0a
+added: Found your own settlement: buy a Settlement Marker at the land office, place it and give it a name. It reaches 60 metres around the marker.
+added: Others can join your settlement. You decide whether everybody, members or only you may build there.
+added: Hire a shopkeeper, a banker and up to two guards. They are paid by the day out of the settlement's chest and leave when it is empty.
+added: The shopkeeper sells what members put on the stall, also to travellers while everybody is away. The banker opens your own bank storage.
+added: Guards shoot at creatures and raiders near the marker. They can lose, so a settlement is safer but never quite safe.
+added: The star map shows worlds with settlements, and the land office lists all of them.

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: tests/homes.sh <first port> <class>... Plays the opening missions of several classes side by side, without a window.
 # Files of the runs are in tests/results/new_<class>. PARTS=home leaves out the flight to Mara.
+export CLASS_HOMES="${CLASS_HOMES-all}"
 cd "$(dirname "$0")/.."; port=$1; shift
 for class in "$@"; do
   name=$(echo "$class" | tr 'A-Z' 'a-z')

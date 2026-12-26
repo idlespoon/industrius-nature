@@ -7,6 +7,7 @@ extends RefCounted
 const Galaxy = preload("res://game/galaxy.gd")
 const Frontier = preload("res://game/frontier.gd")
 const KINDS := ["ore", "water", "gas"]
+const MAP_SHOWS_SPOTS := true ## The landing map marks every deposit. False once finding them is the work of the scanner.
 ## How much of each a kind of world has, from 0 to 1.
 const WEALTH := {
 	"verdant": [0.7, 1.0, 0.4], "scorched": [1.0, 0.0, 0.8], "glacial": [0.7, 1.0, 0.4], "toxic": [0.5, 0.5, 1.0], "dunes": [0.9, 0.2, 0.6],
