@@ -3,6 +3,7 @@ extends RefCounted
 ## Short-lived combat visuals and sounds. Clients only; every node here frees itself.
 
 const SOUNDS := "res://assets/scifi_runtime/sounds/"
+const WaterFx = preload("res://scenes/world/water_fx.gd")
 
 static var _box: BoxMesh
 static var _ball: SphereMesh
@@ -17,6 +18,40 @@ static func sound(file: String, at: Vector3, loud: float = 0.0, reach: float = 9
 	if audio == null or not shown() or file.is_empty():
 		return
 	audio._play_spatial_id(SOUNDS + file + ".ogg", at, audio.spatial_volume_db + loud, reach)
+
+
+## What to play where tools/arms/make_sounds.pl has not been run, by the first word of the name.
+const OLDER := {
+	"shot": "laserSmall_000", "reload": "impactMetal_001", "empty": "impactMetal_004", "hit": "impactMetal_002", "blade": "forceField_001", "swing": "laserRetro_001",
+	"power": "forceField_000", "throw": "laserRetro_001", "blast": "explosionCrunch_000", "mine": "computerNoise_000", "shield": "forceField_002", "dome": "forceField_001",
+	"sentry": "laserSmall_002", "rig": "thrusterFire_000",
+}
+static var _takes := {} # how many takes each sound has
+static var _last_take := {}
+
+
+## Plays one of the takes of a combat sound, never the same one twice in a row.
+static func cue(name: String, at: Vector3, loud: float = 0.0, reach: float = 60.0) -> void:
+	if not shown():
+		return
+	var count := takes(name)
+	if count == 0:
+		sound(str(OLDER.get(name.get_slice("_", 0), "")), at, loud, reach)
+		return
+	var pick := randi_range(1, count)
+	if count > 1 and pick == int(_last_take.get(name, 0)):
+		pick = pick % count + 1
+	_last_take[name] = pick
+	sound("arms/%s_%d" % [name, pick], at, loud, reach)
+
+
+static func takes(name: String) -> int:
+	if not _takes.has(name):
+		var count := 0
+		while ResourceLoader.exists(SOUNDS + "arms/%s_%d.ogg" % [name, count + 1]):
+			count += 1
+		_takes[name] = count
+	return _takes[name]
 
 
 static func glow(color: Color, energy: float = 3.0, alpha: float = 1.0) -> StandardMaterial3D:
@@ -131,6 +166,7 @@ static func line(world: Node, from: Vector3, to: Vector3, color: Color, width: f
 
 ## A bolt that visibly crosses the distance instead of appearing all at once.
 static func bolt(world: Node, from: Vector3, to: Vector3, color: Color, width: float = 0.035) -> void:
+	WaterFx.shot(from, to)
 	var length := from.distance_to(to)
 	if length < 0.3:
 		return
@@ -186,6 +222,7 @@ static func impact(world: Node, at: Vector3, color: Color) -> void:
 
 
 static func burst(world: Node, at: Vector3, color: Color, radius: float) -> void:
+	WaterFx.blast(at, radius)
 	var hot := color.lerp(Color(1.0, 0.95, 0.85), 0.45)
 	sprite(world, "flare_01", at, hot, radius * 2.6, 0.16, 1.3)
 	sprite(world, "light_01", at, hot, radius * 1.1, 0.12, 1.5)
@@ -272,6 +309,28 @@ static func number(world: Node, at: Vector3, amount: float, crit: bool, color: C
 	tween.tween_property(label, "global_position:y", label.global_position.y + 0.8, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.35)
 	tween.parallel().tween_property(label, "outline_modulate:a", 0.0, 0.35).set_delay(0.35)
+	tween.tween_callback(label.queue_free)
+
+
+## A word that rises from a hit and fades.
+static func word(world: Node, at: Vector3, text: String, color: Color) -> void:
+	if not shown():
+		return
+	var label := Label3D.new()
+	label.text = text
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 34
+	label.outline_size = 10
+	label.modulate = color
+	label.position = at
+	world.get_tree().current_scene.add_child(label)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", at.y + 1.1, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.6)
+	tween.parallel().tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.6)
 	tween.tween_callback(label.queue_free)
 
 

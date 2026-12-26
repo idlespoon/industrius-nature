@@ -74,6 +74,7 @@ static var _templates := {}
 static var _paints := {}
 
 
+const WaterPool = preload("res://scenes/world/water_pool.gd")
 ## How far outside a zone its models start loading.
 const AHEAD := 80.0
 static var _kept := {} # path -> model that has been loaded
@@ -1012,8 +1013,10 @@ static func rock(looks: Dictionary) -> ShaderMaterial:
 
 ## Still water. y is the height of its surface.
 func water(middle: Vector3, radius: float, color: Color, glow := 0.0) -> void:
-	var made := paint(color, glow, 0.0, 0.03)
-	tube(middle - Vector3(0, 0.02, 0), radius, 0.02, made, 1.0, false, 40)
+	job(func(data: Dictionary) -> void:
+		var pool := WaterPool.make(radius, color, glow)
+		pool.position = middle
+		data.node.add_child(pool))
 
 
 ## A cluster of upright crystals. It blocks the way at its foot.

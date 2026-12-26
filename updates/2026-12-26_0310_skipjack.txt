@@ -1,2 +1,0 @@
-build: 0.2.0a
-changed: The Wave Runner boat is now called the Skipjack. Yours is still yours.

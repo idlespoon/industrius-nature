@@ -4,6 +4,8 @@ extends RefCounted
 
 const Arsenal = preload("res://game/combat/arsenal.gd")
 
+const Relics = preload("res://game/combat/relics.gd")
+
 const NAMES := ["Standard", "Tuned", "Refined", "Prototype", "Relic"]
 const COLORS := [Color(0.75, 0.78, 0.8), Color(0.4, 0.95, 0.5), Color(0.35, 0.65, 1.0), Color(0.75, 0.42, 1.0), Color(1.0, 0.72, 0.2)]
 const MAX_UPGRADE := 10
@@ -54,6 +56,8 @@ static func make(def_id: String, quality: int, item_level: int = 1) -> ItemInsta
 		var value := lerpf(low, high, randf()) * (1.0 + 0.04 * clampi(item_level - 1, 0, 20))
 		bonus[key] = snappedf(value, 0.01) if high < 1.0 else roundf(value)
 	item.traits = {"q": quality, "bonus": bonus}
+	if quality >= NAMES.size() - 1 and Arsenal.WEAPONS.has(def_id):
+		item.traits["relic"] = Relics.RELICS.keys().pick_random()
 	return item
 
 
@@ -75,6 +79,8 @@ static func title(item: ItemInstance) -> String:
 	var text := def.display_name if def else item.def_id
 	if of(item.traits) > 0:
 		text = "%s %s" % [NAMES[of(item.traits)], text]
+	if not Relics.relic(item.traits).is_empty():
+		text += " " + str(Relics.relic(item.traits).name)
 	if int(item.traits.get("up", 0)) > 0:
 		text += " +%d" % int(item.traits.up)
 	return text
@@ -82,6 +88,8 @@ static func title(item: ItemInstance) -> String:
 
 static func lines(item: ItemInstance) -> PackedStringArray:
 	var out := PackedStringArray()
+	if not Relics.relic(item.traits).is_empty():
+		out.append(str(Relics.relic(item.traits).text))
 	if strength(item.traits) > 1.0:
 		out.append("+%d%% base strength" % roundi((strength(item.traits) - 1.0) * 100.0))
 	var bonus: Dictionary = item.traits.get("bonus", {})

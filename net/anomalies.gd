@@ -228,6 +228,8 @@ func _twisted(spot: Dictionary, id: String) -> bool:
 func _calm(site: String, spot: Dictionary, close: Array) -> void:
 	spot.done = true
 	spot.charge = 1.0
+	# Where it was, a door to a rift stays open until the next one begins.
+	spot["calmed"] = true
 	_share(site)
 	var depth := int(spot.get("depth", 0))
 	var danger := float(SITES[site].danger) * Pursuits.pay(depth)

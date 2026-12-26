@@ -62,6 +62,14 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 	return out
 
 
+static func _residents(site: String) -> int:
+	var out := 0
+	for camp: Dictionary in Story.CAMPS.values():
+		if str(camp.site) == site:
+			out += (camp.members as Array).filter(func(m: String) -> bool: return not m.ends_with(":boss")).size()
+	return maxi(out, 3)
+
+
 static func _make(board: String, site: String, here: Dictionary, kind: String, index: int, level: int, rng: RandomNumberGenerator) -> Dictionary:
 	var grow := 1.0 + clampi(level, 1, 20) * 0.06
 	var danger := float(here.danger)
@@ -92,7 +100,8 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			do = {"type": "harvest", "target": ore, "need": need, "title": "Harvest %s" % Story.item_name(ore)}
 			pay = 40.0 + need * float(Crafting.VALUES.get(ore, 2)) * 0.8
 		"bounty":
-			var need := rng.randi_range(4, 8)
+			# Never more than live there, or the rest of the job would be waiting for them to come back.
+			var need := mini(rng.randi_range(4, 8), _residents(site))
 			title = "Bounty: %d hostiles" % need
 			summary = "Hostiles are pressing in around %s. Put down %d of them, any kind." % [place, need]
 			do = {"type": "kill", "target": "", "site": site, "need": need, "title": "Defeat hostiles at %s" % place}

@@ -540,3 +540,43 @@ func _do_show() -> void:
 		p.get_node("LoadoutPanel").open(page)
 		await wait(0.5)
 		await shot("page_" + page)
+
+
+## Pictures of the elite traits and the creatures by day and night, and of the two forms on the class page.
+func _do_elites() -> void:
+	const Robot = preload("res://scenes/enemies/robot.gd")
+	await pick("umbral")
+	var face: Vector3 = p._aim_forward()
+	face = Vector3(face.x, 0, face.z).normalized()
+	var across := face.cross(Vector3.UP)
+	var row := [["strider", "swift"], ["raptor", "armored"], ["shellback", "volatile"], ["gnasher", "leeching"], ["raider", "warding"], ["drifter_moth", ""], ["gnasher", ""], ["skitter", ""], ["brood_giant", ""]]
+	for i in row.size():
+		var foe := Robot.new()
+		foe.name = "Model%d" % i
+		foe.kind_id = row[i][0]
+		foe.trait_id = row[i][1]
+		foe.rank_id = "elite" if not str(row[i][1]).is_empty() else "normal"
+		foe.position = p.global_position + face * (9.0 if i < 5 else 14.0) + across * ((i - 2) * 3.4 if i < 5 else (i - 6.5) * 4.0)
+		foe.rotation.y = p._yaw + PI
+		get_tree().current_scene.add_child(foe)
+		foe.set_physics_process(false)
+	look_at_point(p.global_position + face * 11.0 + Vector3.UP * 1.0)
+	await wait(1.5)
+	await shot("day")
+	for light in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+		light.light_energy *= 0.04
+	for sky in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		sky.environment.background_energy_multiplier = 0.03
+		sky.environment.ambient_light_energy *= 0.08
+	await wait(0.6)
+	await shot("night")
+	for i in 2:
+		p._kit.request_train_power.rpc_id(1, 0)
+		await wait(0.3)
+	p.get_node("LoadoutPanel").open("class")
+	await wait(0.5)
+	await shot("forms")
+	p._kit.request_power_form.rpc_id(1, 0, 2)
+	await wait(0.8)
+	await shot("forms_chosen")
+	print("LIVE form ", p._kit.power_forms, " ranks ", p._kit.power_ranks)

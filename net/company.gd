@@ -13,6 +13,7 @@ signal crew_ended(crew_id: String)
 const Crafting = preload("res://game/quests/crafting.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Ventures = preload("res://game/quests/ventures.gd")
 
 const GROUP_LIMIT := 5
 ## How close group members have to be to share progress, places and experience.
@@ -20,10 +21,7 @@ const REACH := 100.0
 const INVITE_SEC := 60.0
 ## Someone who drops out keeps their place this long.
 const AWAY_SEC := 600.0
-const CREW_LIMIT := 30
 const CREW_PRICE := 250
-const STORE_ROOM := 2000
-const STORE_GEAR := 40
 const STORE_CREDITS := 1000000
 const LOG_LINES := 20
 const CAPTAIN := 0
@@ -93,6 +91,11 @@ func is_in_crew(cid: String, crew_id: String) -> bool:
 ## CAPTAIN 0, OFFICER 1, MEMBER 2, RECRUIT 3, or 99 for somebody who is not in that company. Lower may do more.
 func rank_in(cid: String, crew_id: String) -> int:
 	return int(crews[crew_id].members[cid].rank) if is_in_crew(cid, crew_id) else 99
+
+
+## 1 to 10, from the renown of everything its members did. 0 when there is no such company.
+func crew_level(crew_id: String) -> int:
+	return Ventures.level(int(crews[crew_id].renown)) if crews.has(crew_id) else 0
 
 
 func crew_name(crew_id: String) -> String:
@@ -207,8 +210,8 @@ func _invite(cid: String, kind: String, whom: String) -> bool:
 		if not crew_of(whom).is_empty():
 			_tell(cid, "Already in a company", "%s flies for somebody else." % _name_of(whom))
 			return false
-		if (crews[id].members as Dictionary).size() >= CREW_LIMIT:
-			_tell(cid, "The company is full", "%d people are the most." % CREW_LIMIT)
+		if (crews[id].members as Dictionary).size() >= Ventures.member_room(crew_level(str(id))):
+			_tell(cid, "The company is full", "%d people are the most at its level. Renown makes room for more." % Ventures.member_room(crew_level(str(id))))
 			return false
 	_invites[whom] = {"kind": kind, "id": id, "from": cid, "by": _name_of(cid), "left": INVITE_SEC}
 	_tell(whom, "%s invites you" % _name_of(cid), "Join their %s with {accept_invite}, or answer in the journal ({quests}) under People." % ("group" if kind == "group" else "company, " + str(crews[id].name)))
@@ -224,7 +227,7 @@ func _accept(cid: String) -> bool:
 	var from := str(ask.from)
 	if str(ask.kind) == "crew":
 		var crew := str(ask.id)
-		if not crews.has(crew) or not crew_of(cid).is_empty() or (crews[crew].members as Dictionary).size() >= CREW_LIMIT:
+		if not crews.has(crew) or not crew_of(cid).is_empty() or (crews[crew].members as Dictionary).size() >= Ventures.member_room(crew_level(crew)):
 			_tell(cid, "Too late", "That company cannot take you any more.")
 			return false
 		crews[crew].members[cid] = {"name": _name_of(cid), "rank": RECRUIT}
@@ -325,7 +328,7 @@ func _found_crew(player: Node, wanted: String) -> bool:
 	Economy.add_credits(peer, -CREW_PRICE)
 	player._push_credits()
 	var id := "crew_%d_%d" % [int(Time.get_unix_time_from_system()), crews.size()]
-	crews[id] = {"name": name, "members": {cid: {"name": _name_of(cid), "rank": CAPTAIN}}, "goods": {}, "gear": [], "credits": 0, "log": []}
+	crews[id] = {"name": name, "members": {cid: {"name": _name_of(cid), "rank": CAPTAIN}}, "goods": {}, "gear": [], "credits": 0, "log": [], "renown": 0, "week": -1, "ventures": {}}
 	_note(id, "%s founded the company" % _name_of(cid))
 	_tell(cid, name, "Your company is registered. Invite people in the journal under People.")
 	_save([cid])
@@ -409,6 +412,63 @@ func _save(cids: Array) -> void:
 		Persist.commit_related(cids, true)
 
 
+## Sets the three ventures of this week. Their size depends on how many people the company has when it begins.
+func _new_week(id: String) -> void:
+	var crew: Dictionary = crews[id]
+	var week: int = Ventures.Pursuits.week()
+	if int(crew.week) == week:
+		return
+	crew.week = week
+	crew.ventures = {}
+	for goal in Ventures.pick(week):
+		crew.ventures[goal] = [0, Ventures.need(goal, (crew.members as Dictionary).size())]
+	_save([])
+
+
+## Called with everything a member does. What a group shares was already counted for whoever did it.
+func note_work(player: Node, kind: String, qty: int, more: Dictionary) -> void:
+	var id := crew_of(str(player.character_id))
+	if id.is_empty() or bool(more.get("shared", false)):
+		return
+	_new_week(id)
+	var crew: Dictionary = crews[id]
+	_add_renown(id, int(Ventures.PER_DEED.get(kind, 0)))
+	for goal: String in crew.ventures:
+		var row: Array = crew.ventures[goal]
+		if int(row[0]) >= int(row[1]) or not Ventures.counts(goal, kind, more):
+			continue
+		row[0] = mini(int(row[1]), int(row[0]) + qty)
+		Persist.mark_world_dirty()
+		if int(row[0]) < int(row[1]):
+			continue
+		crew.credits = mini(STORE_CREDITS, int(crew.credits) + Ventures.CREDITS * (crew.members as Dictionary).size())
+		_note(id, "Finished %s" % str(Ventures.WEEKLY[goal].title))
+		_tell_crew(id, str(Ventures.WEEKLY[goal].title), "%s did it. +%d renown, and %d credits for the store." % [str(crew.name), Ventures.RENOWN, Ventures.CREDITS * (crew.members as Dictionary).size()])
+		_add_renown(id, Ventures.RENOWN)
+
+
+## One enemy counts once for every company that had somebody there.
+func note_kill(there: Array, rank: String) -> void:
+	var told := {}
+	for player: Node in there:
+		var id := crew_of(str(player.character_id))
+		if not id.is_empty() and not told.has(id):
+			told[id] = true
+			note_work(player, "kill", 1, {"rank": rank})
+
+
+func _add_renown(id: String, points: int) -> void:
+	if points <= 0:
+		return
+	var before := crew_level(id)
+	crews[id].renown = int(crews[id].renown) + points
+	Persist.mark_world_dirty()
+	if crew_level(id) > before:
+		_note(id, "Reached level %d" % crew_level(id))
+		_tell_crew(id, "%s is level %d" % [str(crews[id].name), crew_level(id)], "More room in the store, and for more people.")
+		crew_changed.emit(id)
+
+
 func _use_store(player: Node, what: String, arg: String, qty: int) -> bool:
 	var cid := str(player.character_id)
 	var id := crew_of(cid)
@@ -427,7 +487,7 @@ func _use_store(player: Node, what: String, arg: String, qty: int) -> bool:
 			for def_id: String in (Crafting.VALUES.keys() if what == "put_all" else [arg]):
 				if not Crafting.VALUES.has(def_id):
 					continue
-				var part := mini(Journal.held(player, def_id), STORE_ROOM - int(goods.get(def_id, 0)))
+				var part := mini(Journal.held(player, def_id), Ventures.store_room(crew_level(id)) - int(goods.get(def_id, 0)))
 				if what == "put":
 					part = mini(part, qty)
 				if part > 0 and Journal.spend(player, def_id, part):
@@ -455,8 +515,8 @@ func _use_store(player: Node, what: String, arg: String, qty: int) -> bool:
 			var item: ItemInstance = player.inventory.get_item(arg)
 			if item == null or arg == str(player.equipped_uid) or not Quality.applies(item.def_id) or not Journal._spare_gear(player).has(item):
 				return false
-			if (crew.gear as Array).size() >= STORE_GEAR:
-				_tell(cid, "The gear rack is full", "It holds %d pieces." % STORE_GEAR)
+			if (crew.gear as Array).size() >= Ventures.gear_room(crew_level(id)):
+				_tell(cid, "The gear rack is full", "It holds %d pieces at this level." % Ventures.gear_room(crew_level(id)))
 				return false
 			player.inventory.remove(arg)
 			crew.gear.append(item.to_dict())
@@ -507,7 +567,7 @@ func restore(saved: Variant) -> void:
 		var from: Variant = saved[id]
 		if not from is Dictionary or not from.get("members") is Dictionary or (from.members as Dictionary).is_empty():
 			continue
-		var crew := {"name": str(from.get("name", "Company")), "members": {}, "goods": {}, "gear": [], "credits": maxi(0, int(from.get("credits", 0))), "log": []}
+		var crew := {"name": str(from.get("name", "Company")), "members": {}, "goods": {}, "gear": [], "credits": maxi(0, int(from.get("credits", 0))), "log": [], "renown": maxi(0, int(from.get("renown", 0))), "week": int(from.get("week", -1)), "ventures": {}}
 		for cid: String in from.members:
 			crew.members[cid] = {"name": str(from.members[cid].get("name", cid)), "rank": clampi(int(from.members[cid].get("rank", RECRUIT)), CAPTAIN, RECRUIT)}
 			_names[cid] = str(crew.members[cid].name)
@@ -519,6 +579,10 @@ func restore(saved: Variant) -> void:
 				crew.gear.append(entry)
 		for line: Variant in from.get("log", []):
 			crew.log.append(str(line))
+		for goal: Variant in (from.get("ventures", {}) if from.get("ventures") is Dictionary else {}):
+			var row: Variant = from.ventures[goal]
+			if Ventures.WEEKLY.has(goal) and row is Array and row.size() == 2:
+				crew.ventures[goal] = [int(row[0]), maxi(1, int(row[1]))]
 		crews[id] = crew
 
 
@@ -585,11 +649,12 @@ func sight(player: Node) -> Dictionary:
 		out.invite = {"kind": _invites[cid].kind, "by": _invites[cid].by, "crew": str(crews[_invites[cid].id].name) if str(_invites[cid].kind) == "crew" and crews.has(_invites[cid].id) else ""}
 	var crew := crew_of(cid)
 	if not crew.is_empty():
+		_new_week(crew)
 		var rows := []
 		for other: String in crews[crew].members:
 			rows.append({"id": other, "name": _name_of(other) if Journal._player_of(other) != null else str(crews[crew].members[other].name), "rank": int(crews[crew].members[other].rank), "here": Journal._player_of(other) != null})
 		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.rank) < int(b.rank))
-		out.crew = {"id": crew, "name": crews[crew].name, "rank": _rank(cid), "members": rows, "goods": crews[crew].goods.duplicate(), "gear": crews[crew].gear.duplicate(true), "credits": crews[crew].credits, "log": crews[crew].log.duplicate()}
+		out.crew = {"id": crew, "name": crews[crew].name, "rank": _rank(cid), "members": rows, "goods": crews[crew].goods.duplicate(), "gear": crews[crew].gear.duplicate(true), "credits": crews[crew].credits, "log": crews[crew].log.duplicate(), "renown": crews[crew].renown, "ventures": crews[crew].ventures.duplicate(true)}
 	for other: Node in _players():
 		if other != player:
 			out.people.append({"id": str(other.character_id), "name": _name_of(str(other.character_id)), "level": int(other.level), "grouped": group_of(str(other.character_id)) != 0, "crewed": not crew_of(str(other.character_id)).is_empty()})
