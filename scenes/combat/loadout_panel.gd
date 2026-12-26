@@ -10,8 +10,9 @@ const Quality = preload("res://game/combat/quality.gd")
 const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
+const Rigs = preload("res://game/combat/rigs.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
-const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear"}
+const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear", "suit": "Suit"}
 
 var player: CharacterBody3D
 var _page := "class"
@@ -117,7 +118,7 @@ func _process(_delta: float) -> void:
 
 func _signature() -> Array:
 	var kit: Node = player._kit
-	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.mastery.hash(), kit.free_talent_points()]
+	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.mastery.hash(), kit.free_talent_points()]
 
 
 func _build() -> void:
@@ -133,6 +134,9 @@ func _build() -> void:
 		"talents":
 			_title.text = "Talents   %d points to spend" % player._kit.free_talent_points()
 			_build_talents()
+		"suit":
+			_title.text = "Suit"
+			_build_suit()
 		_:
 			_title.text = "Gear"
 			_build_gear()
@@ -364,6 +368,38 @@ func _build_talents() -> void:
 
 
 # --- Gear ----------------------------------------------------------------------------------------
+
+## Movement gear: what is worn, what can be worn and how to earn the rest.
+func _build_suit() -> void:
+	var kit: Node = player._kit
+	var page := _column("suit")
+	_text(page, "Movement gear works for every class. Wear one piece on your legs and one in your thrusters.", 12, UiTheme.MUTED)
+	for slot: String in Rigs.SLOTS:
+		_text(page, Rigs.SLOTS[slot], 15, UiTheme.CYAN)
+		for id: String in Rigs.RIGS:
+			var rig: Dictionary = Rigs.RIGS[id]
+			if rig.slot != slot:
+				continue
+			var have: bool = id in kit.rigs
+			var on: bool = str(kit.rig_on.get(slot, "")) == id
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			page.add_child(row)
+			var words := VBoxContainer.new()
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			words.add_theme_constant_override("separation", 1)
+			row.add_child(words)
+			_text(words, rig.name, 14, UiTheme.ACCENT if on else (UiTheme.TEXT if have else UiTheme.MUTED))
+			_text(words, rig.text, 12, UiTheme.MUTED)
+			if not have:
+				_text(words, "%s   %d / %d" % [rig.how, mini(Rigs.done(kit.deeds, id), int(rig.need)), rig.need], 12, UiTheme.CYAN)
+				continue
+			var wear := _button("Take off" if on else "Wear")
+			wear.name = "Rig_" + id
+			wear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			wear.pressed.connect(func() -> void: kit.request_rig.rpc_id(1, slot, "" if on else id))
+			row.add_child(wear)
+
 
 func _build_gear() -> void:
 	var kit: Node = player._kit

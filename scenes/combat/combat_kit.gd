@@ -12,6 +12,8 @@ const Quality = preload("res://game/combat/quality.gd")
 const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
+const Rigs = preload("res://game/combat/rigs.gd")
+const RigMotion = preload("res://scenes/combat/rig_motion.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
 const Deployable = preload("res://scenes/combat/deployable.gd")
@@ -51,6 +53,11 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
 var mastery := {}
 var power_ranks := {}
+## What this player has done, which movement gear that earned, and what is worn: {"legs": id, "thrust": id}.
+var deeds := {}
+var rigs: Array = []
+var rig_on := {}
+var motion := RigMotion.new()
 var _relic := {} # the special effect of the weapon in hand
 var _relic_hits := 0
 var _traits_met: Array[String] = []
@@ -204,7 +211,7 @@ func _refresh_speed() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -217,6 +224,13 @@ func from_dict(data: Dictionary) -> void:
 	mastery = (data.get("mastery", {}) as Dictionary).duplicate()
 	power_ranks = (data.get("power_ranks", {}) as Dictionary).duplicate()
 	power_forms = (data.get("power_forms", {}) as Dictionary).duplicate()
+	deeds = (data.get("deeds", {}) as Dictionary).duplicate(true)
+	rigs = (data.get("rigs", []) as Array).filter(func(id: Variant) -> bool: return Rigs.RIGS.has(str(id)))
+	rig_on = {}
+	var wore: Dictionary = data.get("rig_on", {})
+	for slot: String in wore:
+		if Rigs.SLOTS.has(slot) and wore[slot] in rigs and str(Rigs.rig(wore[slot]).slot) == slot:
+			rig_on[slot] = wore[slot]
 	bonus_points = int(data.get("bonus_points", 0))
 	granted = (data.get("granted", []) as Array).duplicate()
 	hp_bonus = float(data.get("hp_bonus", 0.0))
@@ -300,6 +314,7 @@ func _push_state(force: bool = false) -> void:
 		cooldowns.map(func(left: float) -> float: return snappedf(left, 0.1)),
 		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
 		mastery.duplicate(), power_ranks.duplicate(), bonus_points, power_forms.duplicate(),
+		deeds.duplicate(true), rigs.duplicate(), rig_on.duplicate(),
 	]
 	if state == _last_state and not force:
 		return
@@ -322,6 +337,9 @@ func receive_state(state: Array) -> void:
 	power_ranks = state[10]
 	bonus_points = state[11]
 	power_forms = state[12]
+	deeds = state[13]
+	rigs = state[14]
+	rig_on = state[15]
 	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
 		player._health.current = state[8]
 		player._refresh_hud()
@@ -330,7 +348,10 @@ func receive_state(state: Array) -> void:
 ## A dash or leap replaces normal movement until it runs out. Server and owner both run this.
 func steer(velocity: Vector3, delta: float) -> Vector3:
 	if _boost_left <= 0.0:
-		return velocity
+		var moved := motion.step(player, velocity, delta, rig_on)
+		if not motion.event.is_empty() or motion.gliding:
+			_show_rig(motion.event)
+		return moved
 	_boost_left -= delta
 	if player.is_on_floor() and _boost.y <= 0.0 and _boost_left < 0.1:
 		_boost_left = 0.0
@@ -339,6 +360,89 @@ func steer(velocity: Vector3, delta: float) -> Vector3:
 		_boost.x *= 0.5
 		_boost.z *= 0.5
 	return _boost
+
+
+## The wearer sees it at once. Everybody else hears of it from the server.
+func _show_rig(what: String) -> void:
+	if multiplayer.is_server():
+		if not what.is_empty():
+			for peer in multiplayer.get_peers():
+				if peer != int(player.owner_peer_id):
+					fx_rig.rpc_id(peer, what)
+		return
+	fx_rig(what)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_rig(what: String) -> void:
+	var feet: Vector3 = player.global_position + Vector3.UP * 0.15
+	var tint: Color = Abilities.class_def(str(player.class_id)).color
+	match what:
+		"":
+			# Gliding: a thin trail, a few times a second.
+			if Time.get_ticks_msec() > _trail_at:
+				_trail_at = Time.get_ticks_msec() + 90
+				Fx.sparks(self, feet, tint, 2, 0.35)
+		"burst":
+			Fx.flash(self, feet + Vector3.UP * 0.8, tint, 0.3)
+			Fx.sparks(self, feet + Vector3.UP * 0.6, tint, 9, 0.9)
+			Fx.sound("thrusterFire_002", feet, -4.0, 40.0)
+		_:
+			Fx.ring(self, feet, tint, 0.9, 0.25)
+			Fx.sparks(self, feet, tint, 6, 0.6)
+			Fx.sound("thrusterFire_000", feet, -8.0, 30.0)
+
+
+var _trail_at := 0
+
+
+## Counts something this player did. Movement gear comes from it. camp is only given for a cleared camp.
+func note_deed(what: String, camp: String = "") -> void:
+	if not multiplayer.is_server():
+		return
+	if camp.is_empty():
+		deeds[what] = int(deeds.get(what, 0)) + 1
+	else:
+		var seen: Array = deeds.get(what, [])
+		if camp in seen:
+			return
+		seen.append(camp)
+		deeds[what] = seen
+	for id: String in Rigs.RIGS:
+		if not id in rigs and Rigs.earned(deeds, id):
+			unlock_rig(id)
+	player._mark_persist_dirty()
+
+
+## Also used by quests, through grant({"rigs": [id]}).
+func unlock_rig(id: String) -> void:
+	if id in rigs or Rigs.rig(id).is_empty():
+		return
+	rigs.append(id)
+	var slot := str(Rigs.rig(id).slot)
+	if not rig_on.has(slot):
+		rig_on[slot] = id
+	_tell("New movement gear: %s. %s (N, Suit)" % [Rigs.rig(id).name, Rigs.rig(id).text])
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_rig(slot: String, id: String) -> void:
+	if _from_owner():
+		wear_rig(slot, id)
+
+
+func wear_rig(slot: String, id: String) -> bool:
+	if not Rigs.SLOTS.has(slot) or (not id.is_empty() and (not id in rigs or str(Rigs.rig(id).slot) != slot)):
+		return false
+	if id.is_empty():
+		rig_on.erase(slot)
+	else:
+		rig_on[slot] = id
+	player._mark_persist_dirty()
+	_push_state(true)
+	return true
 
 
 func launch(push: Vector3) -> void:
@@ -1638,6 +1742,8 @@ func grant(reward: Dictionary) -> void:
 		Economy.set_credits(player.owner_peer_id, Economy.credits_of(player.owner_peer_id) + int(reward.credits))
 		player._push_credits()
 	bonus_points += maxi(0, int(reward.get("talent_points", 0)))
+	for id: String in reward.get("rigs", []):
+		unlock_rig(id)
 	if int(reward.get("mastery", 0)) > 0:
 		gain_xp(int(reward.mastery))
 	if int(reward.get("xp", 0)) > 0:

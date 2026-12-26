@@ -188,4 +188,7 @@ func member_died(enemy: Node) -> void:
 			break
 	if _alive.is_empty():
 		_wait = respawn_sec
+		for node in get_tree().get_nodes_in_group("player"):
+			if node.has_node("Kit") and node.is_alive() and (node as Node3D).global_position.distance_to(global_position) < 45.0:
+				node.get_node("Kit").note_deed("camps", str(name))
 		cleared.emit(self)

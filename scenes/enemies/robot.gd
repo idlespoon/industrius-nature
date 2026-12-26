@@ -417,7 +417,7 @@ func show_broken() -> void:
 
 ## Vanishes and comes out behind its target, or farther away if it likes to shoot. Players see where in time.
 func _blink(close: bool) -> void:
-	_blink_rest = BLINK_REST * randf_range(0.8, 1.3)
+	_blink_rest = BLINK_REST * randf_range(0.8, 1.3) * (1.0 if close else 1.7)
 	var chest := Vector3.UP * 1.0
 	var middle := _target.global_position
 	var space := get_world_3d().direct_space_state
@@ -616,6 +616,12 @@ func _on_died() -> void:
 		if node == killer or (node as Node3D).global_position.distance_to(global_position) < 30.0 or Journal.company.together(node, killer):
 			if node.has_method("server_add_xp"):
 				node.server_add_xp(xp)
+			if node.has_node("Kit"):
+				node.get_node("Kit").note_deed("defeats")
+				if rank_id == "elite":
+					node.get_node("Kit").note_deed("elites")
+				elif rank_id in ["chief", "boss"]:
+					node.get_node("Kit").note_deed("bosses")
 	if killer and has_node("/root/Journal"):
 		get_node("/root/Journal").note_kill(self, killer)
 	if trait_id == "volatile":
