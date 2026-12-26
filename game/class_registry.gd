@@ -14,14 +14,3 @@ func class_def(class_id: String) -> Dictionary:
 	var out: Dictionary = (Abilities.CLASSES[id] as Dictionary).duplicate(true)
 	out.id = id
 	return out
-
-
-func skill_nodes() -> Array[Dictionary]:
-	return [
-		{"id": "haul", "title": "Haul", "branch": "Field", "icon_id": "item.wood", "cost": 1, "requires": ""},
-		{"id": "harvest", "title": "Harvest", "branch": "Field", "icon_id": "tool.primitive_axe", "cost": 1, "requires": "haul"},
-		{"id": "craft", "title": "Craft", "branch": "Workshop", "icon_id": "item.fastener", "cost": 1, "requires": ""},
-		{"id": "smelt", "title": "Smelt", "branch": "Workshop", "icon_id": "item.iron_ingot", "cost": 1, "requires": "craft"},
-		{"id": "frame", "title": "Frame", "branch": "Build", "icon_id": "item.wood_plank", "cost": 1, "requires": ""},
-		{"id": "outfit", "title": "Outfit", "branch": "Build", "icon_id": "item.machine_frame", "cost": 2, "requires": "frame"},
-	]

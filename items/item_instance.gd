@@ -1,6 +1,8 @@
 extends RefCounted
 class_name ItemInstance
 
+const Variety = preload("res://items/variety.gd")
+
 var uid := ""
 var def_id := ""
 var quantity := 1
@@ -49,7 +51,7 @@ func to_dict() -> Dictionary:
 static func from_dict(data: Dictionary) -> ItemInstance:
 	var item := ItemInstance.new()
 	item.uid = str(data.get("uid", ""))
-	item.def_id = str(data.get("def_id", ""))
+	item.def_id = Variety.safe(str(data.get("def_id", "")))
 	item.quantity = maxi(1, int(data.get("quantity", 1)))
 	item.rotated = bool(data.get("rotated", false))
 	if data.get("traits") is Dictionary:

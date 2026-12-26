@@ -436,11 +436,15 @@ func _prompt() -> String:
 	if role == "storage" or role == "station":
 		return "Use %s" % title
 	if role == "decor":
+		if def_id == "planter":
+			return "Tend %s" % title
 		if not (def.get("makes", []) as Array).is_empty():
 			return "Collect from %s" % title
 		match str(def.get("does", "")):
 			"rest":
 				return "Rest in %s" % title
+			"cook":
+				return "Cook on %s" % title
 			"heal", "teleport":
 				return "Use %s" % title
 		return "Use %s" % title if BuildingRegistry.is_equipment(def_id) else title

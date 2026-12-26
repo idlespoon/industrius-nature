@@ -79,6 +79,37 @@ func _rules() -> void:
 	ok(Towns.clean(null, 0.0, known) == Towns.blank(), "and an empty one too")
 
 
+## Around a place: no ground comes through an open floor, and it is never higher in front than the ledge allowed.
+func _open_floor(site: String, type: String, middle: Vector3, ledge: float) -> void:
+	var space := world.get_world_3d().direct_space_state
+	var half: Vector2 = land.Catalog.half(type)
+	var free := 0
+	var worst := -INF
+	var step := 0.0
+	var stairs := 0
+	for x in range(-60, 61, 12):
+		for z in range(-60, 61, 12):
+			var from := middle + Vector3(x, 30, z)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 60, 0), 1))
+			if hit.is_empty():
+				continue
+			var yaw: int = [0, 90, 180, 270][posmod(x + z, 4)] if (x + z) % 24 == 0 else 45
+			var found: Dictionary = land.survey(type, hit.position, yaw)
+			if not str(found.problem).is_empty():
+				continue
+			free += 1
+			stairs += int(float(found.steps) > 0.0)
+			if float(found.steps) <= 0.0:
+				step = maxf(step, -float(found.ground))
+			for i in 60:
+				var on := Vector3(randf_range(-half.x, half.x), 20, randf_range(-half.y, half.y)).rotated(Vector3.UP, deg_to_rad(yaw)) + found.position as Vector3
+				var soil := space.intersect_ray(PhysicsRayQueryParameters3D.create(on, on - Vector3(0, 40, 0), 1))
+				if not soil.is_empty() and land._is_ground(soil.collider):
+					worst = maxf(worst, soil.position.y - found.position.y)
+	print("FLOOR %s %s: %d places, %d with stairs, ground at most %.2f m above the floor, step at most %.2f m" % [site, type, free, stairs, worst, step])
+	ok(free > 0 and worst < 0.02 and step <= ledge, "%s: the floor of a %s is clear and can be reached" % [site, type])
+
+
 func _play(site: String) -> void:
 	land.structures.clear()
 	land.refresh()
@@ -99,6 +130,9 @@ func _play(site: String) -> void:
 	ok(not found.is_empty(), "%s has room for a settlement" % site)
 	if found.is_empty():
 		return
+	_open_floor(site, "settlement", hut.position, 0.6)
+	for type: String in ["well", "mine", "generator", "factory"]:
+		_open_floor(site, type, hut.position, 1.6)
 	ok(land.owner_problem("ann", "settlement", found.position).is_empty(), "anybody may found one")
 	var index: int = land.raise("ann", "Ann", "settlement", found, 0)
 	await physics_frame
@@ -238,6 +272,13 @@ func _guards(index: int, ann: Actor, bob: Actor, cat: Actor) -> void:
 	var post: Vector3 = land.towns.stand(data, "guard_1")
 	var out: Vector3 = (post - land.at(data)).normalized()
 	out.y = 0.0
+	# Wild worlds have boulders, so the enemy stands where the guard can see it.
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for i in 7:
+		var way := out.rotated(Vector3.UP, (ceili(i / 2.0) * (1 if i % 2 == 0 else -1)) * 0.3)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(post + Vector3.UP * 1.4, post + way * 12.0 + Vector3.UP * 1.5, 1)).is_empty():
+			out = way
+			break
 	var foe := _foe(post + out * 12.0 + Vector3.UP * 0.5)
 	await physics_frame
 	var full: float = foe.health.current

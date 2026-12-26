@@ -446,6 +446,7 @@ static func _apply_tone(model: Node, model_id: String, tone_id: String) -> void:
 		else:
 			toned = StandardMaterial3D.new()
 		toned.albedo_texture = texture
+		toned.albedo_color = CharacterCatalog.tone_tint(tone_id)
 		mesh.set_surface_override_material(0, toned)
 
 

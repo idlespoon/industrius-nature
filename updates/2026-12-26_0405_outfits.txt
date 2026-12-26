@@ -1,2 +1,2 @@
 build: 0.2.0a
-added: Farmers on Zephyr Isles and Glowmire and evening dresses in Nocturne and on Meridian Station: two new outfits for the people there.
+added: Farmers on Zephyr Isles and Glowmire and green dresses in Nocturne and on Meridian Station: two new outfits for the people there.

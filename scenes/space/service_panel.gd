@@ -7,9 +7,19 @@ const Market = preload("res://game/market.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 const Homes = preload("res://net/homes.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
 const GOLD := Color(1.0, 0.8, 0.4)
 const GREEN := Color(0.4, 1.0, 0.7)
+const PRICE_WIDE := 50.0
+const ORDER_WIDE := 46.0
+## Freight is no item of the bag, so it borrows pictures.
+const FREIGHT_ICONS := {
+	"water_ice": "resources.epoxy_resin", "rations": "items.box_cans", "refined_metal": "materials.superalloy",
+	"coolant": "industrial.barrel_blue_closed", "biogel": "industrial.barrel_green_closed", "medicine": "items.medkit",
+	"machine_parts": "general.gear_wheels_group", "relics": "materials.statue_head_marble", "ghost_cores": "general.gem_purple",
+}
 
 var view: Node3D
 var action := ""
@@ -35,12 +45,9 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(800, 480)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.015, 0.045, 0.07, 0.96)
-	style.border_color = Color(CYAN, 0.6)
-	style.set_border_width_all(1)
-	style.border_width_top = 3
+	panel.custom_minimum_size = Vector2(860, 480)
+	var style := UiTheme.panel_style()
+	style.bg_color.a = 0.98
 	style.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
@@ -49,7 +56,8 @@ func _ready() -> void:
 	panel.add_child(column)
 	var head := HBoxContainer.new()
 	column.add_child(head)
-	_title = _text(head, "", 22, CYAN)
+	_title = _text(head, "", 20, UiTheme.TEXT)
+	_title.add_theme_font_override("font", UiTheme.title_font())
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_money = _text(head, "", 18, GOLD)
 	_tabs = HBoxContainer.new()
@@ -66,7 +74,7 @@ func _ready() -> void:
 	column.add_child(foot)
 	_said = _text(foot, "", 14, GREEN)
 	_said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(foot, "Close  [Esc]", close)
+	_button(foot, "Close", close)
 
 
 func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
@@ -79,7 +87,10 @@ func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
 
 
 func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
-	var button: Button = view.map._button(parent, text)
+	var button := Button.new()
+	button.text = text
+	UiTheme.apply_button(button)
+	parent.add_child(button)
 	button.disabled = not enabled
 	# After the click is dealt with, because most buttons rebuild the list they are in.
 	button.pressed.connect(what, CONNECT_DEFERRED)
@@ -120,7 +131,7 @@ func _refresh() -> void:
 		close()
 		return
 	var place := str(Galaxy.SITES[str(state.site)].name) if action != "teleport" else ""
-	_title.text = "TELEPORTER PAD" if action == "teleport" else str({"market": "%s  TRADE TERMINAL", "home": "%s  RESIDENCES"}.get(action, "%s  SHIPYARD")) % place.to_upper()
+	_title.text = "Teleporter pad" if action == "teleport" else str({"market": "%s trade terminal", "home": "%s residences"}.get(action, "%s shipyard")) % place
 	_money.text = "%d credits" % int(state.credits)
 	_said.text = str(state.said)
 	for child in _tabs.get_children() + _list.get_children():
@@ -134,31 +145,78 @@ func _refresh() -> void:
 		var button := _button(_tabs, tabs[id], func() -> void:
 			tab = id
 			_refresh())
-		button.custom_minimum_size = Vector2(150, 34)
+		button.custom_minimum_size = Vector2(120, 26)
 		if id == tab:
-			button.add_theme_color_override("font_color", GREEN)
+			button.add_theme_stylebox_override("normal", UiTheme.primary_style())
 	call("_show_" + tab, data)
 
 
-func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxContainer:
+func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0), picture: Texture2D = null) -> HBoxContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.09, 0.13, 0.9)
-	style.border_color = Color(CYAN, 0.25)
-	style.border_width_left = 3
+	var style := UiTheme.panel_style()
+	style.bg_color = UiTheme.WELL
+	style.border_color.a = 0.4
 	style.set_content_margin_all(7)
 	panel.add_theme_stylebox_override("panel", style)
 	_list.add_child(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	panel.add_child(row)
+	if picture != null:
+		var icon := TextureRect.new()
+		icon.texture = ItemIconRenderer.display_texture(picture)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(32, 32)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.add_theme_constant_override("separation", 0)
 	row.add_child(words)
 	_text(words, title, 15, color)
-	_text(words, note, 12, Color(0.6, 0.74, 0.82))
+	_text(words, note, 12, Color(0.6, 0.74, 0.82)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return row
+
+
+## Prices and buttons stand in columns, so that the eye can run down them.
+func _price_cell(row: Node, word: String, amount: int, color := GOLD) -> void:
+	var cell := VBoxContainer.new()
+	cell.custom_minimum_size.x = PRICE_WIDE
+	cell.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.add_theme_constant_override("separation", -2)
+	row.add_child(cell)
+	for part: Array in [[word, 10, UiTheme.MUTED], [str(amount), 15, color]]:
+		_text(cell, part[0], part[1], part[2]).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _order_cell(row: Node, text: String, what: Callable, enabled: bool) -> void:
+	var button := _button(row, text, what, enabled)
+	button.custom_minimum_size = Vector2(ORDER_WIDE, 28)
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+## What can not be sold still takes the room of a price and two buttons, so that the columns stay straight.
+func _empty_cells(row: Node) -> void:
+	for wide: float in [PRICE_WIDE, ORDER_WIDE, ORDER_WIDE]:
+		var cell := Control.new()
+		cell.custom_minimum_size.x = wide
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(cell)
+
+
+func _price_color(price: int) -> Color:
+	return GOLD if int(state.credits) >= price else UiTheme.DANGER
+
+
+## A button that costs credits. The price stands on it, in red when it is too high.
+func _pay_button(row: Node, text: String, what: Callable, price: int) -> void:
+	var button := _button(row, text, what, int(state.credits) >= price)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.add_theme_color_override("font_disabled_color", Color(UiTheme.DANGER, 0.85))
 
 
 func _show_goods(data: Dictionary) -> void:
@@ -173,13 +231,13 @@ func _show_goods(data: Dictionary) -> void:
 		var note := "Made here. " if str(state.site) in good.home else ("In demand here. " if str(state.site) in good.wants else "")
 		if bool(good.get("illegal", false)):
 			note = "Illegal. Patrols may seize it when you jump into patrolled space. " + note
-		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)))
-		_text(row, "Buy %d" % buy, 14, GOLD)
-		_button(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
-		_button(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
-		_text(row, "Sell %d" % Market.sell_price(buy, Fleet.Crew.adds(data, "sell")), 14, GOLD)
-		_button(row, "-1", order.bind("sell_good", id, 1), have > 0)
-		_button(row, "All", order.bind("sell_good", id, have), have > 0)
+		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)), IconRegistry.get_texture(FREIGHT_ICONS[id]) if FREIGHT_ICONS.has(id) else null)
+		_price_cell(row, "Buy", buy, _price_color(buy))
+		_order_cell(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
+		_order_cell(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
+		_price_cell(row, "Sell", Market.sell_price(buy, Fleet.Crew.adds(data, "sell")))
+		_order_cell(row, "-1", order.bind("sell_good", id, 1), have > 0)
+		_order_cell(row, "All", order.bind("sell_good", id, have), have > 0)
 
 
 func _show_crew(data: Dictionary) -> void:
@@ -193,7 +251,7 @@ func _show_crew(data: Dictionary) -> void:
 			continue
 		var row := _row("%s   %s" % [who.name, Crew.ROLES[who.role].name], str(who.note), GREEN if id in aboard else Color(0.88, 0.96, 1.0))
 		if not crew.has(id):
-			_button(row, "Hire for %d" % who.price, order.bind("crew_hire", id), int(state.credits) >= int(who.price))
+			_pay_button(row, "Hire for %d" % who.price, order.bind("crew_hire", id), int(who.price))
 		else:
 			_button(row, "Send ashore" if id in aboard else "Call aboard", order.bind("crew_move", id))
 
@@ -202,20 +260,23 @@ func _show_supplies(_data: Dictionary) -> void:
 	_text(_list, "Building and crafting materials, straight to and from your bag.", 13, Color(0.75, 0.86, 0.92))
 	for id: String in Market.AMMO:
 		var box: Array = Market.AMMO[id]
-		var line := _row("%s   box of %d" % [Items.catalog().get_def(id).display_name, box[0]], "You carry %d" % int(state.bag.get(id, 0)))
-		_text(line, "Buy %d" % box[1], 14, GOLD)
-		_button(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
-		_button(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
+		var def: ItemDef = Items.catalog().get_def(id)
+		var line := _row("%s   box of %d" % [def.display_name, box[0]], "You carry %d" % int(state.bag.get(id, 0)), Color(0.88, 0.96, 1.0), IconRegistry.texture_for_item(def))
+		_price_cell(line, "Buy", box[1], _price_color(int(box[1])))
+		_order_cell(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
+		_order_cell(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
+		_empty_cells(line)
 	for id: String in Market.SUPPLIES:
 		var price := int(Market.SUPPLIES[id])
 		var have := int(state.bag.get(id, 0))
-		var row := _row(Items.catalog().get_def(id).display_name, "You carry %d" % have)
-		_text(row, "Buy %d" % price, 14, GOLD)
-		_button(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
-		_button(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
-		_text(row, "Sell %d" % Market.supply_sell_price(id), 14, GOLD)
-		_button(row, "-1", order.bind("sell_item", id, 1), have > 0)
-		_button(row, "All", order.bind("sell_item", id, have), have > 0)
+		var def: ItemDef = Items.catalog().get_def(id)
+		var row := _row(def.display_name, "You carry %d" % have, Color(0.88, 0.96, 1.0), IconRegistry.texture_for_item(def))
+		_price_cell(row, "Buy", price, _price_color(price))
+		_order_cell(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
+		_order_cell(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
+		_price_cell(row, "Sell", Market.supply_sell_price(id))
+		_order_cell(row, "-1", order.bind("sell_item", id, 1), have > 0)
+		_order_cell(row, "All", order.bind("sell_item", id, have), have > 0)
 
 
 func _show_upgrades(data: Dictionary) -> void:
@@ -227,7 +288,7 @@ func _show_upgrades(data: Dictionary) -> void:
 			_text(row, "Fully upgraded", 14, GREEN)
 			continue
 		var price := Market.upgrade_price(id, level + 1)
-		_button(row, "Level %d for %d" % [level + 1, price], order.bind("upgrade", id), int(state.credits) >= price)
+		_pay_button(row, "Level %d for %d" % [level + 1, price], order.bind("upgrade", id), price)
 
 
 func _show_hulls(data: Dictionary) -> void:
@@ -240,7 +301,7 @@ func _show_hulls(data: Dictionary) -> void:
 		elif id in data.get("hulls", []):
 			_button(row, "Switch to it", order.bind("hull", id))
 		else:
-			_button(row, "Buy for %d" % int(spec.price), order.bind("hull", id), int(state.credits) >= int(spec.price))
+			_pay_button(row, "Buy for %d" % int(spec.price), order.bind("hull", id), int(spec.price))
 
 
 func _show_rooms(home: Dictionary) -> void:
@@ -254,7 +315,7 @@ func _show_rooms(home: Dictionary) -> void:
 		if i <= now:
 			_text(row, "You live here" if i == now else "", 14, GREEN)
 		elif i == now + 1:
-			_button(row, "%s for %d" % ["Buy" if now < 0 else "Enlarge", spec.price], order_home.bind("buy" if now < 0 else "size", i), int(state.credits) >= int(spec.price))
+			_pay_button(row, "%s for %d" % ["Buy" if now < 0 else "Enlarge", spec.price], order_home.bind("buy" if now < 0 else "size", i), int(spec.price))
 		else:
 			_text(row, "After the %s" % str(Homes.SIZES[i - 1].name).to_lower(), 14, Color(0.6, 0.74, 0.82))
 	if not home.is_empty():
@@ -310,4 +371,4 @@ func _show_finishes(data: Dictionary, kind: String) -> void:
 		if int(data.get(kind, 0)) == i:
 			_text(row, "Fitted", 14, GREEN)
 		else:
-			_button(row, "Apply for %d" % price if price > 0 else "Apply", order_home.bind(kind, i) if action == "home" else order.bind(kind, str(i)), int(state.credits) >= price)
+			_pay_button(row, "Apply for %d" % price if price > 0 else "Apply", order_home.bind(kind, i) if action == "home" else order.bind(kind, str(i)), price)

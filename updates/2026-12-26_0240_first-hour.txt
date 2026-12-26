@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: Honest Work has less gathering, and a lost ore cart to find beside the north road. Mind your hands.
+changed: Mara no longer gives everybody the same pistol. You choose one of three weapons that suit your class.
+added: The Dead Station has a night watch, and it wakes up when you take something.
+added: The pylon song on Cinder can be heard from far away, and not only by you.
+fixed: Copper ingots and fasteners cost a little more, because repair kits and circuit boards could be made and sold for more than their parts cost.

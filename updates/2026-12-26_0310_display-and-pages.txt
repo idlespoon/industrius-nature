@@ -1,0 +1,10 @@
+build: 0.2.0a
+changed: health and shield stand right over the hotbar, ammunition is a large number beside it, and flux is named and sits with your powers
+changed: build mode has a strip along the bottom with kinds, a turning picture of the piece, what it costs and why it does not fit
+changed: goals, standing and fabrication are laid out as cards. Fabrication has pages for rank, gathering, materials and blueprints
+added: settings for 3D resolution, field of view, frame limit and overall volume, and every slider shows its value
+changed: your own name no longer floats over your head, and the display makes way while a window is open
+changed: talents are icon trees with their tiers visible at a glance, and the class and gear pages show your figure in armor
+changed: the view moves in front of the person you talk to
+changed: the bag shows what is in your hands until you point at something else
+changed: recipes show missing materials in red, and a locked armor set takes one card instead of four

@@ -44,6 +44,7 @@ func _build() -> void:
 	clear(0, 78, 32.0)
 	_skyline()
 	_streets()
+	_back_walls()
 	_halflight()
 	_cable_row()
 	_lift()
@@ -293,6 +294,10 @@ func _skyline() -> void:
 		tube(Vector3(one[0] + 3.0, one[2], one[1] + 3.0), 0.12, 11.0, steel, 0.4, false, 6)
 		ball(Vector3(one[0] + 3.0, one[2] + 11.0, one[1] + 3.0), 0.3, paint(Color(1.0, 0.1, 0.1), 6.0))
 	# Cars over the streets and between the towers.
+	if ResourceLoader.exists(path_of("city/AC_Stacked")): # and what stands on the lower ones that can be seen from the street
+		for one: Array in [[18, -26, 22], [22, -16, 22], [-19, -16, 17], [-15, -26, 17], [-14, -70, 24], [70, -16, 28], [88, -55, 24]]:
+			art("city/" + ["AC_Stacked", "AC"][int(one[2]) % 2], pose(Vector3(one[0], one[2] + 1.0, one[1]), one[1] * 45.0, 2.4), Color(0.3, 0.31, 0.37))
+			art("city/Antenna_1", pose(Vector3(one[0] + 3.0, one[2], one[1] + 1.0), one[0] * 20.0, 3.0))
 	lane(Vector3(2.4, 15, 210), Vector3(2.4, 15, -190), 17, 24.0, "car", 1)
 	lane(Vector3(-2.4, 18.5, -190), Vector3(-2.4, 18.5, 210), 15, 21.0, "car", 2)
 	lane(Vector3(-230, 24, -37), Vector3(230, 24, -37), 19, 26.0, "car", 3)
@@ -360,6 +365,51 @@ func _streets() -> void:
 		motes(spot + Vector3(0, 0.6, 0), Vector3(0.7, 0.8, 0.7), 14, Color(0.6, 0.55, 0.7, 0.13), 2.2, 0.8, 0.3, 0.0, 4.0)
 
 
+## An air conditioner on a wall. at is on the wall, yaw is the way it looks.
+func cooler(at: Vector3, yaw: float, size := 1.25) -> void:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	if ResourceLoader.exists(path_of("city/AC_Stacked")):
+		art("city/AC_Stacked", pose(at + turn * Vector3(0, 0, 0.24 * size), yaw, size), Color(0.3, 0.31, 0.37))
+	else:
+		block(at + turn * Vector3(0, 0, 0.35), Vector3(1.1, 0.8, 0.7), shell, yaw, false)
+		block(at + turn * Vector3(0, 0, 0.71), Vector3(0.9, 0.6, 0.05), dark, yaw, false)
+
+
+## What gathers on the walls of the side streets and the back street: pipes, air conditioners, a dim window or two.
+func _back_walls() -> void:
+	zone("BackWalls", Vector3(0, 4, -50), 190.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1207
+	# one end of the wall at the ground, its length, and the way it looks
+	for wall: Array in [[Vector3(46.15, 0, -12.5), 18.0, 90.0], [Vector3(58.85, 0, -30.5), 18.0, -90.0], [Vector3(46.15, 0, -47.0), 14.0, 90.0], [Vector3(58.85, 0, -77.0), 25.0, -90.0],
+			[Vector3(-46.15, 0, -30.5), 18.0, -90.0], [Vector3(-46.15, 0, -78.0), 31.0, -90.0],
+			[Vector3(24.0, 0, -79.15), 14.0, 180.0], [Vector3(-10.0, 0, -79.15), 14.0, 180.0], [Vector3(-30.0, 0, -79.15), 15.0, 180.0]]:
+		var turn := Basis(Vector3.UP, deg_to_rad(wall[2]))
+		var along := turn * Vector3(1, 0, 0)
+		var out := turn * Vector3(0, 0, 1)
+		var from: Vector3 = wall[0]
+		var long: float = wall[1]
+		var high := rng.randf_range(2.9, 3.4)
+		bar(from + Vector3(0, high, 0) + out * 0.16, from + along * long + Vector3(0, high, 0) + out * 0.16, 0.2, steel)
+		bar(from + Vector3(0, high - 0.34, 0) + out * 0.1, from + along * long + Vector3(0, high - 0.34, 0) + out * 0.1, 0.1, dark)
+		var at := rng.randf_range(1.5, 3.0)
+		while at < long - 1.2:
+			var foot := from + along * at
+			match rng.randi() % 4:
+				0:
+					bar(foot + out * 0.16, foot + out * 0.16 + Vector3(0, high, 0), 0.16, steel)
+					bar(foot + along * 0.35 + out * 0.12, foot + along * 0.35 + out * 0.12 + Vector3(0, high, 0), 0.1, dark)
+				1, 2:
+					cooler(foot + Vector3(0, rng.randf_range(1.9, 2.1), 0), wall[2], 1.1)
+				3: # a window low down, with somebody still up behind it
+					var tint: Color = [AMBER, CYAN, PINK][rng.randi() % 3]
+					block(foot + Vector3(0, 1.7, 0) + out * 0.04, Vector3(1.7, 1.1, 0.12), steel, wall[2], false)
+					block(foot + Vector3(0, 1.7, 0) + out * 0.11, Vector3(1.5, 0.9, 0.03), paint(tint.lerp(Color(1.0, 0.85, 0.7), 0.5) * 0.6, 0.9), wall[2], false)
+					for bar_at in [-0.5, 0.0, 0.5]:
+						bar(foot + along * bar_at + Vector3(0, 1.25, 0) + out * 0.16, foot + along * bar_at + Vector3(0, 2.15, 0) + out * 0.16, 0.04, dark)
+			at += rng.randf_range(2.6, 4.2)
+
+
 func _halflight() -> void:
 	zone("Halflight", Vector3(0, 5, -40), 190.0)
 	# The way in from the pads.
@@ -409,8 +459,7 @@ func _halflight() -> void:
 		if z < -31.0 and z > -47.0:
 			continue
 		var at := Vector3(side * 8.7, rng.randf_range(5.6, 17), z)
-		block(at, Vector3(0.7, 0.8, 1.1), shell, 0, false)
-		block(at - Vector3(side * 0.36, 0, 0), Vector3(0.05, 0.6, 0.9), dark, 0, false)
+		cooler(Vector3(side * 9.0, at.y, at.z), -90.0 * side)
 	for z in [-31.4, -46.4, -61.4]:
 		for side in [-1.0, 1.0]:
 			bar(Vector3(side * 8.8, 0, z), Vector3(side * 8.8, 22 if z < -40.0 else 16, z), 0.24, steel)
@@ -462,7 +511,7 @@ func _cable_row() -> void:
 	neon("SLEEP IS A SUBSCRIPTION", Vector3(-39, 16.0, -32.2), 180, 0.95, CYAN)
 	blade("NOODLES", Vector3(45.6, 11.0, -45.9), Vector3(0, 0, 1), 1.0, AMBER)
 	blade("BATHS", Vector3(29.6, 11.0, -32.1), Vector3(0, 0, -1), 1.2, CYAN)
-	person("Little Moth", "F_Punk", Vector3(20.9, 0, -33.0), 0, "Sells lamps", {"lines": [
+	person("Little Moth", "F_Punk", Vector3(20.9, 0, -33.0), 0, "Keeps other people's light", {"lines": [
 		"This one is a sunrise. This one is a kitchen, about four in the afternoon. This one is just Tuesday.",
 		"Up on the roofs there is an old man with a radio. He listens to the day side. He says somebody over there is humming."]}, "Idle")
 	# A court behind the market that is only on the way to somewhere if you live here.
@@ -807,7 +856,7 @@ func _stacks() -> void:
 	person("Dov", "M_Punk", Vector3(1.9, 0, 80.6), 80, "Lives on the third floor", {"lines": [
 		"Boxes come down the lift full and go up empty. Except for these. These got off.",
 		"My kid has a nest on the top. Go up by the boards. If the flag is out, knock."]}, "Idle")
-	person("Sunniva", "F_Adventurer", Vector3(-4.6, 0, 77.6), 200, "Seamstress", {"lines": [
+	person("Sunniva", "F_Adventurer", Vector3(-4.6, 0, 77.6), 200, "Mends coats", {"lines": [
 		"Everybody wants pockets. Nobody says what for.",
 		"I had a coat that remembered the rain on Pelagos. I sold it by mistake. If you see somebody who smells of salt, stop them."]}, "Idle_Neutral")
 	anchor("noc_stacks", Vector3(4.6, 0, 78.2), 90)
@@ -1163,6 +1212,7 @@ func _life() -> void:
 	critters("bot", 0, -4, 3, 14.0, Color(0.2, 0.22, 0.28), PINK, 0.9, 0.9, 0.0, 3.0, 2.0)
 	critters("bot", 25, -39, 2, 12.0, Color(0.2, 0.22, 0.28), CYAN, 0.9, 0.9, 0.0, 3.0, 2.0)
 	critters("puff", 86, 26, 6, 13.0, Color(0.95, 0.9, 0.8), Color(0.9, 0.6, 0.4), 0.7, 0.8, 4.0)
+	animals("ShibaInu", 86, 26, 1, 10.0, 0.18, 0.9)
 	flight("Dispatcher", Vector3(-420, 120, 170), Vector3(420, 105, -90), 95.0, 34.0, 10.0, 3.0)
 	sky = {"sound": "rain", "every": 480.0, "lasts": 150.0, "offset": 40.0, "wind": Vector3(1.2, -15.0, 0.8), "color": Color(0.7, 0.75, 1.0, 0.32), "grains": 2600, "grain": Vector2(0.016, 0.62), "thick": 1.6, "always": 0.45,
 		"haze": Color(0.2, 0.12, 0.28),

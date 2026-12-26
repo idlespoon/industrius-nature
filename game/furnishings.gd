@@ -7,11 +7,12 @@ const ESS := "res://assets/scifi_runtime/essentials/"
 const KIT := "res://assets/scifi_runtime/kit/"
 const ENV := "res://assets/scifi_runtime/spacekit/env/"
 
-const CATEGORIES := ["living", "stores", "lighting", "displays", "tech", "outpost"]
+const Homestead = preload("res://game/quests/homestead.gd")
+const CATEGORIES := ["living", "stores", "lighting", "displays", "trophies", "tech", "outpost"]
 const LABELS := {
 	"foundation": "Foundations", "wall": "Walls", "floor": "Floors and roofs", "access": "Doors and stairs",
 	"utility": "Crates", "industrial": "Machines", "living": "Furniture", "stores": "Storage",
-	"lighting": "Lighting", "displays": "Displays", "tech": "Technology", "outpost": "Prefabs", "structures": "Structures",
+	"lighting": "Lighting", "displays": "Displays", "trophies": "Trophies", "tech": "Technology", "outpost": "Prefabs", "structures": "Structures",
 }
 
 ## Preset finishes. Tier 1 is free, tier 2 and 3 add a material to the price of the piece.
@@ -115,14 +116,18 @@ static func ready(makes: Array, since: int, now: int) -> Dictionary:
 	return {"qty": rounds * int(makes[1]), "since": since + rounds * every, "wait": every - maxi(0, now - since) % every}
 
 
+static func pieces() -> Array:
+	return PIECES + Homestead.furniture()
+
+
 static func definitions() -> Array[Dictionary]:
 	var angles := []
 	for step in 24:
 		angles.append(step * 15)
 	var out: Array[Dictionary] = []
-	for row in PIECES:
+	for row: Array in pieces():
 		var options: Dictionary = row[7]
-		var costs := [{"def_id": "scrap_metal", "qty": int(row[5])}]
+		var costs := [{"def_id": "scrap_metal", "qty": int(row[5])}] if int(row[5]) > 0 else []
 		for id: String in row[6]:
 			costs.append({"def_id": id, "qty": int(row[6][id])})
 		var size: Vector3 = row[4]

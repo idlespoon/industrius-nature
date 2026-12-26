@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Leaving a rift while its enemies are still alive no longer freezes the game or cuts the connection on a busy computer.

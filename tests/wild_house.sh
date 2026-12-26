@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/wild_house"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64.exe}"
 export TOUR=idle
-P="$R/$O/save_$(date +%s)"
+P="${SAVES:-$R/$O}/save_$(date +%s)"
 "$G" --headless --path . -s tests/wild_house_server.gd -- --server --port "$1" --world galaxy --allow-dev-auth --persist-dir "$P" --result "$R/$O/server.txt" > "$O/server.log" 2>&1 &
 S=$!; C=""; seen=0; end=$((SECONDS + ${LIMIT:-420}))
 while kill -0 $S 2>/dev/null && [ $SECONDS -lt $end ]; do
