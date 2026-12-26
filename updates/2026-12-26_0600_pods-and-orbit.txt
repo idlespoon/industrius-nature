@@ -6,3 +6,4 @@ changed: On uncharted worlds there are no pads either. A ship picks level ground
 added: From a ship above an uncharted world, a pod brings you down in open country and waits there for you until you go back up.
 fixed: However many players arrive at the same place, everybody gets in. Nobody has to wait for a free pad any more.
 added: Every settlement founded by players has a pod beacon behind its mast, so people can come and go without a ship on the ground.
+added: You feel the pod ride: a push at the start, cloud and a fiery glow through the air, and a lit hatch on your ship that the pod docks at.

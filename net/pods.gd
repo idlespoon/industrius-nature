@@ -254,6 +254,8 @@ func ride_down(player: Node3D, data: Dictionary) -> bool:
 	var ride := {"up": false, "site": site, "start": start, "station": "", "tube": 0, "at": Transform3D.IDENTITY, "exit": Vector3.INF, "yaw": 0.0, "open": false}
 	if fleet.wilds.has_built(int(player.owner_peer_id), site):
 		_aim(ride, data, start)
+	else:
+		ride.waiting = true
 	_begin(player, data, ride)
 	return true
 
@@ -349,10 +351,12 @@ func step(delta: float) -> void:
 		var over: bool = now >= float(ride.start) + Path.seconds(bool(ride.up))
 		if int(ride.peer) > 0 and not bool(ride.up) and not _can_end(ride):
 			# The world below is still being built. The pod waits beside the ship and then takes a new place in the row.
-			if now > float(ride.start) - 0.5:
-				ride.start = now + 1.0
+			if now > float(ride.start) - 0.5 or bool(ride.get("waiting", false)) and not ride.has("tried") and fleet.wilds.has_built(int(ride.peer), str(ride.site)):
+				ride.start = now + 3.0
 				if fleet.wilds.has_built(int(ride.peer), str(ride.site)):
-					_aim(ride, fleet.ship(int(ride.slot)), now + 0.5)
+					ride.tried = true
+					_aim(ride, fleet.ship(int(ride.slot)), now + 1.5)
+					ride.waiting = not (ride.exit as Vector3).is_finite()
 				news = true
 			continue
 		if not over:
