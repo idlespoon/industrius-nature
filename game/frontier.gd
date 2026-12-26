@@ -139,8 +139,8 @@ static func biome(site: Dictionary) -> Dictionary:
 	var out := {
 		"flat": ground, "steep": ground.darkened(0.42).lerp(Color(0.3, 0.27, 0.27), 0.3), "patch": Color.from_hsv(fposmod(ground.h + rng.randf_range(-0.07, 0.07), 1.0), ground.s, minf(1.0, ground.v * 1.3)),
 		"vein": glow, "vein_power": float(spec.get("vein", 0.0)), "glow": glow, "plant": _tone(spec.plant, rng), "plant_two": _tone(spec.plant, rng, 0.12),
-		"top": sky.darkened(0.45), "horizon": horizon, "air": spec.air, "stars": spec.get("stars", 0.0), "fog": spec.fog, "fog_color": horizon.darkened(0.12),
-		"level": 68.0, "sun": spec.sun, "ambient": spec.ambient, "form": spec.form, "relief": float(spec.relief) * rng.randf_range(0.8, 1.25), "wave": rng.randf_range(0.009, 0.015),
+		"top": sky.darkened(0.45), "horizon": horizon, "air": spec.air, "stars": spec.get("stars", 0.0), "fog": float(spec.fog) * 0.55, "fog_color": horizon.darkened(0.12),
+		"level": 68.0, "size": 1240.0, "step": 5.0, "sun": spec.sun, "ambient": spec.ambient, "form": spec.form, "relief": float(spec.relief) * rng.randf_range(0.8, 1.25), "wave": rng.randf_range(0.009, 0.015),
 		"rock_tint": ground.lerp(Color(0.5, 0.48, 0.46), 0.45), "craters": 10 if str(spec.form) == "craters" else rng.randi() % 3,
 		"rocks": ["Rock_1", "Rock_2", "Rock_4", "Rock_Large_%d" % (1 + rng.randi() % 3)], "plants": spec.props, "resources": spec.ore, "rough": 0.4 if str(site.wild) == "glacial" else 0.92,
 	}

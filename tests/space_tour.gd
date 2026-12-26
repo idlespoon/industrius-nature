@@ -821,6 +821,8 @@ func _set_foot(site: String) -> void:
 		fleet.request_leave_seat.rpc_id(1)
 		await wait(1.0)
 	await _walk_out()
+	var rides: Array = root.get_node("Vehicles").all().filter(func(one: Node3D) -> bool: return fleet.Galaxy.site_at(one.global_position) == site)
+	note(rides.size() == 3, "vehicles beside the pads: %s" % [rides.map(func(one: Node3D) -> String: return "%s %s" % [one.kind, (one.global_position - fleet.Galaxy.SITES[site].at).snapped(Vector3.ONE)])])
 	note(fleet.wilds.found.has(site), "first landing: %s" % fleet.wilds.found.get(site, {}))
 	print("at strain %.3f, hazard %s" % [fleet.wilds.strain.get(root.multiplayer.get_unique_id(), 0.0), load("res://game/hazards.gd").at(self, me.global_position)])
 	left_world = site

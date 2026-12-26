@@ -66,6 +66,8 @@ func _close(place: int) -> void:
 	var site := str(open_worlds[place])
 	if multiplayer.is_server():
 		_keep(site)
+		if fleet.world != null and fleet.world.sites.has(site):
+			Vehicles.clear_site(fleet.world.sites[site], Galaxy.SITES[site].at, 700.0)
 	open_worlds.erase(place)
 	_empty.erase(place)
 	if fleet.world != null and fleet.world.has_method("remove_site"):
@@ -201,7 +203,7 @@ func _expose(player: Node3D, seconds: float) -> void:
 		var power := float(there.power) * (1.0 - Hazards.guard(player, kind))
 		now = minf(1.0, before + seconds * power / Hazards.SECONDS) if power > 0.02 else maxf(0.0, before - seconds / 30.0)
 		if now >= 1.0:
-			player.server_receive_damage(Hazards.HURT * seconds + float(player.get("endurance")) * 0.5, 0)
+			player.server_suffer(Hazards.HURT * seconds)
 	strain[peer] = now
 	if (now > 0.0 or before > 0.0) and fleet._online() and multiplayer.get_peers().has(peer):
 		_feel.rpc_id(peer, now, kind)

@@ -8,9 +8,8 @@ const Art = preload("res://game/art.gd")
 const RESOURCE := preload("res://scenes/world/resource_node.tscn")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 
-const SIZE := 320.0
+const SIZE := 320.0 ## A world without a "size" in its BIOMES entry is a square this wide.
 const STEP := 4.0
-const CELLS := 80
 const PAD_Z := 26.0
 const PAD_GAP := 30.0
 const PAD_HEIGHT := 0.5
@@ -75,6 +74,9 @@ const BUDGET_MS := 5
 var site_id := ""
 var spec := {}
 var biome := {}
+var size := SIZE ## Width in metres. Worlds wider than SIZE are round: hills close them in at 0.48 of it from the middle.
+var step := STEP ## Between two points of the ground mesh.
+var cells := 80
 var _heights := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
@@ -91,6 +93,9 @@ func setup(id: String) -> void:
 	site_id = id
 	spec = Galaxy.SITES[id]
 	biome = BIOMES[str(spec.biome)]
+	size = float(biome.get("size", SIZE))
+	step = float(biome.get("step", STEP))
+	cells = roundi(size / step)
 	name = "Site_" + id
 	position = spec.at
 	_noise.seed = int(spec.seed)
@@ -102,33 +107,45 @@ func setup(id: String) -> void:
 	_ridge.fractal_octaves = 3
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.seed) * 7
-	for _i in int(biome.craters):
-		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(85.0 if not biome.has("form") else 106.0, 135.0)
-		_craters.append(Vector3(way.x, way.y, rng.randf_range(10.0, 26.0)))
+	var wide := size > SIZE
+	for _i in int(biome.craters) * (5 if wide else 1):
+		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(85.0 if not biome.has("form") else 106.0, rim() - 60.0 if wide else 135.0)
+		_craters.append(Vector3(way.x, way.y, rng.randf_range(10.0, 48.0 if wide else 26.0)))
 	if not Galaxy.is_wild(id):
 		_measure()
 
 
 func _measure() -> void:
-	var count := CELLS + 1
+	var count := cells + 1
 	_heights.resize(count * count)
 	for z in count:
 		for x in count:
-			_heights[z * count + x] = _shape(x * STEP - SIZE * 0.5, z * STEP - SIZE * 0.5)
+			_heights[z * count + x] = ground_at(x * step - size * 0.5, z * step - size * 0.5)
 
 
+## How far from the middle a wide, round world ends.
+func rim() -> float:
+	return size * 0.48
+
+
+## The height of the ground at any point, from the seed alone. It needs no mesh and no neighbours, so any piece of a
+## world can be made on its own, in any order and on any thread. height() below is what the mesh made of it.
 ## Rolling ground that is level around the landing pads and climbs to a rim that closes the area.
-func _shape(x: float, z: float) -> float:
+func ground_at(x: float, z: float) -> float:
 	if biome.has("mesa"):
 		return _mesa(x, z)
 	var out := Vector2(x, z).length()
 	var level := float(biome.get("level", FLAT_RADIUS))
 	var wild := smoothstep(level, level + 38.0, out)
 	var h := _form(x, z) * float(biome.relief) * wild
+	if size > SIZE: # broad hills and basins, for the long way
+		h += (_noise.get_noise_2d(x * 0.22 + 900.0, z * 0.22) + 0.12) * float(biome.relief) * 2.4 * smoothstep(120.0, 270.0, out)
 	for crater in _craters:
 		var d := Vector2(x - crater.x, z - crater.y).length() / crater.z
 		if d < 1.5:
 			h += (-(1.0 - d * d) * crater.z * 0.28 if d < 1.0 else 0.0) + exp(-pow((d - 1.05) * 5.0, 2.0)) * crater.z * 0.12
+	if size > SIZE:
+		return h + smoothstep(rim() - 62.0, rim() + 6.0, out) * (46.0 + _ridge.get_noise_2d(x, z) * 20.0)
 	var edge := maxf(absf(x), absf(z))
 	h += smoothstep(122.0, 158.0, edge) * (30.0 + _ridge.get_noise_2d(x, z) * 16.0)
 	return h
@@ -162,13 +179,13 @@ func _mesa(x: float, z: float) -> float:
 
 ## Height of the ground at a point relative to the site, exactly as the ground mesh has it.
 func height(x: float, z: float) -> float:
-	var gx := clampf((x + SIZE * 0.5) / STEP, 0.0, CELLS - 0.001)
-	var gz := clampf((z + SIZE * 0.5) / STEP, 0.0, CELLS - 0.001)
+	var gx := clampf((x + size * 0.5) / step, 0.0, cells - 0.001)
+	var gz := clampf((z + size * 0.5) / step, 0.0, cells - 0.001)
 	var ix := int(gx)
 	var iz := int(gz)
 	var fx := gx - ix
 	var fz := gz - iz
-	var row := CELLS + 1
+	var row := cells + 1
 	var a := _heights[iz * row + ix]
 	var b := _heights[iz * row + ix + 1]
 	var c := _heights[(iz + 1) * row + ix]
@@ -238,15 +255,15 @@ var _mesh_shape: ConcavePolygonShape3D
 
 
 func _ground_mesh() -> void:
-	var count := CELLS + 1
+	var count := cells + 1
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for z in count:
 		for x in count:
 			tool.set_uv(Vector2(x, z) / 8.0)
-			tool.add_vertex(Vector3(x * STEP - SIZE * 0.5, _heights[z * count + x], z * STEP - SIZE * 0.5))
-	for z in CELLS:
-		for x in CELLS:
+			tool.add_vertex(Vector3(x * step - size * 0.5, _heights[z * count + x], z * step - size * 0.5))
+	for z in cells:
+		for x in cells:
 			var a := z * count + x
 			for i in [a, a + 1, a + count, a + 1, a + count + 1, a + count]:
 				tool.add_index(i)
@@ -266,11 +283,13 @@ func _build_ground() -> void:
 	body.add_child(shape)
 	add_child(body)
 	# Nobody walks off the edge.
-	for side in 4:
+	var circle := size > SIZE
+	var sides := 24 if circle else 4
+	for side in sides:
 		var wall := CollisionShape3D.new()
 		wall.shape = BoxShape3D.new()
-		wall.shape.size = Vector3(SIZE, 500, 2)
-		wall.transform = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 200, SIZE * 0.5 - 4.0))
+		wall.shape.size = Vector3(rim() * 0.28 if circle else size, 500, 2)
+		wall.transform = Transform3D(Basis(Vector3.UP, TAU * side / sides), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 200, rim() if circle else size * 0.5 - 4.0))
 		body.add_child(wall)
 	if DisplayServer.get_name() == "headless":
 		return
@@ -318,7 +337,7 @@ static func _grain(bumps: bool) -> NoiseTexture2D:
 func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope := 0.7) -> Vector3:
 	for _try in 30:
 		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(from, to)
-		if maxf(absf(way.x), absf(way.y)) > 138.0:
+		if maxf(absf(way.x), absf(way.y)) > 138.0 if size <= SIZE else way.length() > rim() - 40.0:
 			continue
 		if way.distance_to(Vector2(0, PAD_Z)) < 62.0 and absf(way.y - PAD_Z) < 20.0:
 			continue
@@ -336,11 +355,12 @@ func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope :=
 func _place_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.seed) * 13
+	var wide := size > SIZE
 	# Things to gather. They exist on both sides, with matching names.
 	var index := 0
 	for id: String in biome.resources:
-		for _i in int(biome.resources[id]):
-			var spot := _free_spot(rng, 34.0, 132.0)
+		for i in int(biome.resources[id]) * (3 if wide else 1):
+			var spot := _free_spot(rng, 34.0, 132.0) if i % 3 == 0 or not wide else _free_spot(rng, 130.0, rim() - 50.0)
 			var turn := rng.randf_range(0, 360)
 			if spot == Vector3.INF:
 				continue
@@ -353,8 +373,8 @@ func _place_props() -> void:
 			add_child(node)
 			index += 1
 			await breathe()
-	for i in 3:
-		var spot := _free_spot(rng, 70.0, 130.0)
+	for i in 7 if wide else 3:
+		var spot := _free_spot(rng, 70.0, 130.0 if not wide else rim() - 50.0)
 		if spot == Vector3.INF:
 			continue
 		var cache := STORAGE.instantiate()
@@ -370,6 +390,8 @@ func _place_props() -> void:
 			for slot in 3:
 				var pick: Array = goods[rng.randi() % goods.size()]
 				cache.seed_item(str(pick[0]), int(pick[1]), slot * 3, 0)
+	if Galaxy.is_wild(site_id):
+		return # scenes/places/wild.gd strews the rocks and plants, tile by tile
 	var shown := DisplayServer.get_name() != "headless"
 	_art = Node3D.new()
 	_art.name = "Art"

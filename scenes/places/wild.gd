@@ -10,6 +10,8 @@ const Day = preload("res://scenes/places/day.gd")
 
 const LEFT := ["WE DUG WHERE IT HUMMED", "DO NOT COUNT THEM", "IT ONLY MOVES WHEN YOU BLINK", "SURVEY TEAM NINE WAS HERE", "THE WELL ANSWERED", "LEAVE THE LIGHT ON", "THIRTEEN WENT DOWN", "TELL THEM WE TRIED", "THE SKY IS A LID", "ASK THE STONES IN THE MORNING", "3:12, AGAIN", "NOBODY BUILT THIS"]
 const LOOT := [["steel_component", 4], ["circuit_board", 3], ["copper_coil", 3], ["repair_kit", 1], ["ammo_rifle", 40], ["lunite_ore", 5], ["cobalt_ore", 6], ["cryo_crystal", 3], ["lumen_resin", 4], ["machine_frame", 1], ["ration_pack", 3], ["flux_syringe", 2]]
+const NAMES := {"_stones": "STANDING STONES", "_wreck": "WRECK", "_camp_site": "SURVEY CAMP", "_bones": "BONES", "_mast": "RELAY MAST", "_hollow": "CRYSTAL HOLLOW", "_arches": "ARCHES"}
+const TILE := 100.0 ## Plants and rocks are drawn in squares this wide.
 
 var spec := {} ## The entry in Galaxy.SITES.
 var kind := {} ## The entry in Frontier.KINDS.
@@ -19,6 +21,7 @@ var stone: Material
 var metal: Material
 var glow: Material
 var _spots: Array[Vector3] = []
+var _log := [] ## What the signpost points to: [name, where].
 
 signal finished
 
@@ -32,7 +35,7 @@ func _ready() -> void:
 	_solids.collision_layer = 1
 	_solids.collision_mask = 0
 	add_child(_solids)
-	zone("Ground", Vector3.ZERO, 420.0)
+	zone("Ground", Vector3.ZERO, 1500.0)
 	set_process(not headless)
 	await _build()
 	if not headless:
@@ -57,21 +60,34 @@ func _build() -> void:
 	_beacon()
 	await site.breathe()
 	var finds: Array[Callable] = [_stones, _wreck, _camp_site, _bones, _mast, _hollow, _arches]
-	_vault(_spot(12.0), true)
-	await site.breathe()
-	for i in 3: # what else there is to find
-		var pick := rng.randi() % finds.size()
-		var find: Callable = finds[pick]
-		finds.remove_at(pick)
-		find.call(_spot(13.0), i == 0)
+	var hard := not str(spec.hazard).is_empty()
+	for i in 6: # what there is to find: one within a walk, the rest further out than anyone wants to walk
+		var from: float = [85.0, 190.0, 210.0, 330.0, 360.0, 400.0][i]
+		var at := _spot(13.0, from, [130.0, 290.0, 330.0, 450.0, 500.0, 530.0][i])
+		if i == 2:
+			_vault(at, true)
+			_found("SOMETHING BELOW", at)
+		else:
+			var pick := rng.randi() % finds.size()
+			var find: Callable = finds[pick]
+			finds.remove_at(pick)
+			find.call(at, i % 2 == 0 or i == 5)
+			_found(NAMES[find.get_method()], at)
 		await site.breathe()
+		if hard and i > 0 and find_needs_shelter(at):
+			var way := Vector2(-at.x, -at.z).normalized() * 21.0
+			shelter(on(at.x + way.x, at.z + way.y))
+			clear(at.x + way.x, at.z + way.y, 6.0)
+			await site.breathe()
+	_signpost()
 	_nests()
 	await site.breathe()
-	if not str(spec.hazard).is_empty():
-		for i in 3:
-			shelter(_spot(6.0, 60.0, 122.0))
+	if hard:
+		for i in 5:
+			shelter(_spot(6.0, 70.0 + i * 70.0, 150.0 + i * 95.0))
 			await site.breathe()
 	await _flora()
+	await _strew()
 	_fauna()
 	_sky()
 
@@ -82,7 +98,7 @@ func _spot(radius: float, from := 78.0, to := 120.0) -> Vector3:
 	var best_score := INF
 	for _try in 46:
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(from, to)
-		if maxf(absf(way.x), absf(way.y)) > 118.0:
+		if way.length() > site.rim() - 65.0:
 			continue
 		var low := INF
 		var high := -INF
@@ -95,13 +111,85 @@ func _spot(radius: float, from := 78.0, to := 120.0) -> Vector3:
 		if look.has("sea") and low < float(look.sea) + 0.5:
 			score += 30.0
 		for other in _spots:
-			score += maxf(0.0, 40.0 - Vector2(other.x, other.z).distance_to(way)) * 1.5
+			score += maxf(0.0, (40.0 if from < 80.0 or to < 135.0 else 120.0) - Vector2(other.x, other.z).distance_to(way)) * 0.6
 		if score < best_score:
 			best_score = score
 			best = Vector3(way.x, site.height(way.x, way.y), way.y)
 	_spots.append(best)
 	clear(best.x, best.z, radius + 1.0)
 	return best
+
+
+## A point of the open land, no nearer to the middle than from, and as likely in one place as in another.
+func _anywhere(from: float) -> Vector2:
+	var far: float = site.rim() - 50.0
+	return Vector2.from_angle(rng.randf() * TAU) * sqrt(lerpf(from * from, far * far, rng.randf()))
+
+
+func _tile(way: Vector2, reach := 260.0) -> void:
+	var at := (way / TILE).round() * TILE
+	zone("%s %d %d" % ["Flora" if reach < 300.0 else "Rocks", int(at.x), int(at.y)], Vector3(at.x, site.height(at.x, at.y), at.y), reach)
+
+
+func _found(label: String, at: Vector3) -> void:
+	_log.append([label, at])
+
+
+func find_needs_shelter(at: Vector3) -> bool:
+	return not get_tree().get_nodes_in_group("shelter").any(func(node: Node3D) -> bool: return is_ancestor_of(node) and node.position.distance_to(at) < 40.0)
+
+
+## Boards on a post beside the pads, each turned towards what it names, with the distance.
+func _signpost() -> void:
+	zone("Signpost", on(13.5, 3.0), 160.0)
+	var foot := on(13.5, 3.0)
+	tube(foot - Vector3(0, 0.4, 0), 0.12, 1.5 + _log.size() * 0.44, metal, 1.0, true, 8)
+	clear(13.5, 3.0, 3.0)
+	for i in _log.size():
+		var to: Vector3 = _log[i][1] - foot
+		var yaw := rad_to_deg(atan2(-to.z, to.x))
+		var at := foot + Vector3(0, 1.3 + i * 0.44, 0)
+		var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+		var text := "%s  %d m" % [_log[i][0], roundi(Vector2(to.x, to.z).length() / 10.0) * 10]
+		block(at + turn * Vector3(1.55, 0, 0), Vector3(3.1, 0.36, 0.07), metal, yaw, false)
+		block(at + turn * Vector3(3.14, 0, 0), Vector3(0.25, 0.25, 0.06), glow, yaw, false, Vector3(0, 0, 45))
+		sign_text(text, at + turn * Vector3(1.55, 0, 0.05), yaw, 0.2, Color(1.0, 0.9, 0.7))
+		sign_text(text, at + turn * Vector3(1.55, 0, -0.05), yaw + 180.0, 0.2, Color(1.0, 0.9, 0.7))
+
+
+## Rocks everywhere, and the smaller plants, drawn in batches square by square.
+func _strew() -> void:
+	var tone: Color = look.rock_tint
+	for i in 330:
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(42.0, 150.0) if i % 5 == 0 else _anywhere(120.0)
+		var piece: String = look.rocks[rng.randi() % (look.rocks as Array).size()]
+		var big := piece.contains("Large")
+		var size := rng.randf_range(0.6, 2.2) if big else rng.randf_range(0.3, 1.4)
+		var turn := rng.randf() * 360.0
+		if not _free(way) or (big and way.length() < 90.0):
+			continue
+		_tile(way, 420.0)
+		var foot := on(way.x, way.y, -0.3)
+		art(Art.NATURE + piece + ".gltf", pose(foot, turn, size), tone)
+		if size > 0.55:
+			solid_round(foot, (3.2 if big else 1.2) * size, (6.0 if big else 3.0) * size)
+		await site.breathe()
+	if (look.plants as Array).is_empty():
+		return
+	for i in 420:
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(38.0, 150.0) if i % 3 == 0 else _anywhere(120.0)
+		var piece: String = look.plants[rng.randi() % (look.plants as Array).size()]
+		var tree := piece.begins_with("Tree")
+		var size := rng.randf_range(0.8, 2.2) if tree else rng.randf_range(0.4, 1.1)
+		var turn := rng.randf() * 360.0
+		if not _free(way):
+			continue
+		_tile(way)
+		var foot := on(way.x, way.y, -0.05)
+		art(Art.NATURE + piece + ".gltf", pose(foot, turn, size))
+		if tree:
+			solid_round(foot, 0.35 * size, 3.0)
+		await site.breathe()
 
 
 func _yaw_to_pads(at: Vector3) -> float:
@@ -132,11 +220,11 @@ func _foes(count: int, boss := false) -> Array[String]:
 func _sea() -> void:
 	if not look.has("sea"):
 		return
-	zone("Sea", Vector3.ZERO, 420.0)
+	zone("Sea", Vector3.ZERO, 1500.0)
 	job(func(data: Dictionary) -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = PlaneMesh.new()
-		node.mesh.size = Vector2(300, 300)
+		node.mesh.size = Vector2(1230, 1230)
 		node.position = Vector3(0, float(look.sea), 0)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var made := ShaderMaterial.new()
@@ -184,7 +272,7 @@ func _beacon() -> void:
 
 ## A dome where a suit recovers.
 func shelter(at: Vector3) -> void:
-	zone("Shelter%d" % int(at.x), at, 190.0)
+	zone("Shelter%d %d" % [int(at.x), int(at.z)], at, 330.0)
 	var warm := Color(1.0, 0.72, 0.4)
 	var cloth := paint(Color(0.86, 0.45, 0.16), 0.0, 0.0, 0.7)
 	var yaw := _yaw_to_pads(at)
@@ -212,7 +300,7 @@ func shelter(at: Vector3) -> void:
 
 ## A ring of stones round something that is not a stone.
 func _stones(at: Vector3, guarded: bool) -> void:
-	zone("Stones", at, 230.0)
+	zone("Stones", at, 420.0)
 	var count := 13 if rng.randf() < 0.4 else rng.randi_range(6, 11)
 	var tall := rng.randf_range(4.0, 8.5)
 	var lean := rng.randf_range(0.0, 14.0)
@@ -239,7 +327,7 @@ func _stones(at: Vector3, guarded: bool) -> void:
 
 
 func _wreck(at: Vector3, guarded: bool) -> void:
-	zone("Wreck", at, 260.0)
+	zone("Wreck", at, 460.0)
 	var yaw := rng.randf() * TAU
 	var long := rng.randf_range(13.0, 21.0)
 	var fat := rng.randf_range(2.6, 4.4)
@@ -262,7 +350,7 @@ func _wreck(at: Vector3, guarded: bool) -> void:
 
 ## Where a survey team lived until they did not.
 func _camp_site(at: Vector3, guarded: bool) -> void:
-	zone("Outpost", at, 230.0)
+	zone("Outpost", at, 330.0)
 	var yaw := _yaw_to_pads(at)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var left := on(at.x - 6.0, at.z - 3.0)
@@ -272,7 +360,7 @@ func _camp_site(at: Vector3, guarded: bool) -> void:
 	prop("House_Cylinder", right, yaw)
 	solid(right + Vector3(0, 1.8, 0), Vector3(4.2, 3.6, 4.2), yaw)
 	shelter(on(at.x, at.z + 5.0))
-	zone("Outpost", at, 230.0)
+	zone("Outpost", at, 330.0)
 	prop("SolarPanel_Ground", on(at.x, at.z - 8.0), yaw)
 	prop("Prop_Crate", on(at.x + 2.6, at.z - 1.0), 15)
 	prop("Prop_Barrel1", on(at.x - 2.4, at.z - 1.6), 0)
@@ -288,7 +376,7 @@ func _camp_site(at: Vector3, guarded: bool) -> void:
 
 ## Something died here that was longer than a street.
 func _bones(at: Vector3, guarded: bool) -> void:
-	zone("Bones", at, 280.0)
+	zone("Bones", at, 480.0)
 	var bone := weathered(Color(0.82, 0.78, 0.68), Color(0.56, 0.5, 0.42), 0.0, 0.85, 0.2)
 	var yaw := rng.randf() * TAU
 	var turn := Basis(Vector3.UP, yaw)
@@ -330,7 +418,7 @@ func _bones(at: Vector3, guarded: bool) -> void:
 
 ## A mast that still sends, to nobody.
 func _mast(at: Vector3, guarded: bool) -> void:
-	zone("Mast", at, 380.0)
+	zone("Mast", at, 1000.0)
 	var tall := rng.randf_range(22.0, 34.0)
 	for i in 3:
 		var way := TAU * i / 3.0
@@ -368,7 +456,7 @@ func _mast(at: Vector3, guarded: bool) -> void:
 
 ## Crystals, and the best ore of the world between them.
 func _hollow(at: Vector3, guarded: bool) -> void:
-	zone("Hollow", at, 220.0)
+	zone("Hollow", at, 360.0)
 	for i in 9:
 		var way := TAU * i / 9.0 + rng.randf_range(-0.15, 0.15)
 		var foot := on(at.x + cos(way) * rng.randf_range(8.5, 11.5), at.z + sin(way) * rng.randf_range(8.5, 11.5))
@@ -387,7 +475,7 @@ func _hollow(at: Vector3, guarded: bool) -> void:
 
 ## Arches of rock that the wind has cut, high enough to fly through.
 func _arches(at: Vector3, guarded: bool) -> void:
-	zone("Arches", at, 330.0)
+	zone("Arches", at, 700.0)
 	var yaw := rng.randf() * TAU
 	for i in 3:
 		var foot := at + Basis(Vector3.UP, yaw) * Vector3((i - 1) * 9.0, 0, (i - 1) * 3.0)
@@ -406,7 +494,7 @@ func _arches(at: Vector3, guarded: bool) -> void:
 
 ## A door in the ground, and a room below it that is older than the plants.
 func _vault(at: Vector3, guarded: bool) -> void:
-	zone("Vault", at, 230.0)
+	zone("Vault", at, 360.0)
 	var yaw := _yaw_to_pads(at)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var dark := paint(Color(0.02, 0.022, 0.03))
@@ -467,10 +555,10 @@ func _vault(at: Vector3, guarded: bool) -> void:
 		camp("Vault", middle + Vector3(0, 0.3, -4.0), _foes(3, true), int(spec.level) + 2, 4.0)
 
 
-## Two groups that belong to nothing but the land.
+## Groups that belong to nothing but the land.
 func _nests() -> void:
-	for i in 2:
-		camp("Wild%d" % i, _spot(5.0, 70.0, 116.0) + Vector3(0, 0.4, 0), _foes(3 + i), int(spec.level), 7.0)
+	for i in 6:
+		camp("Wild%d" % i, _spot(5.0, 80.0 + i * 55.0, 150.0 + i * 75.0) + Vector3(0, 0.4, 0), _foes(3 + i % 3), int(spec.level), 7.0)
 
 
 # --- plants --------------------------------------------------------------------------------------------
@@ -485,26 +573,38 @@ func _flora() -> void:
 			"lit": paint((look.glow as Color).lerp(tone, rng.randf_range(0.0, 0.5)), rng.randf_range(0.6, 2.2)), "lean": rng.randf_range(0.0, 0.35), "count": rng.randi_range(4, 8),
 		})
 	if not species.is_empty():
-		for i in int(kind.plants):
-			var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(38.0, 142.0)
+		var near := int(kind.plants) * 2 / 3
+		var each := 5 + int(kind.plants) / 11
+		var grove := Vector2.ZERO
+		var main: Dictionary = species[0]
+		for i in near + each * 28: # some round the pads, the rest in groves with open land between them to drive through
+			var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(38.0, 150.0)
 			var one: Dictionary = species[rng.randi() % species.size()]
+			if i >= near:
+				if (i - near) % each == 0:
+					grove = _anywhere(150.0)
+					main = one
+				way = grove + way.normalized() * sqrt(rng.randf()) * (9.0 + each * 1.1)
+				one = main if rng.randf() < 0.65 else one
 			var size := rng.randf_range(0.6, 1.25)
 			var turn := rng.randf() * TAU
-			if maxf(absf(way.x), absf(way.y)) > 136.0 or not _free(way):
+			if way.length() > site.rim() - 45.0 or not _free(way):
 				continue
-			zone("Flora %d %d" % [roundi(way.x / 70.0), roundi(way.y / 70.0)], Vector3(roundf(way.x / 70.0) * 70.0, 0, roundf(way.y / 70.0) * 70.0), 165.0)
+			_tile(way)
 			_grow(one, on(way.x, way.y, -0.1), size, turn)
 			await site.breathe()
-	for i in int(kind.get("crystals", 5)):
-		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(48.0, 135.0)
+	for i in int(kind.get("crystals", 5)) * 4:
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(48.0, 135.0) if i % 4 == 0 else _anywhere(130.0)
 		var tall := rng.randf_range(1.6, 8.0 if kind.has("crystals") else 3.0)
 		var seed_value := rng.randi() % 9999
-		if maxf(absf(way.x), absf(way.y)) < 136.0 and _free(way):
-			zone("Flora %d %d" % [roundi(way.x / 70.0), roundi(way.y / 70.0)], Vector3(roundf(way.x / 70.0) * 70.0, 0, roundf(way.y / 70.0) * 70.0), 165.0)
+		if way.length() < site.rim() - 45.0 and _free(way):
+			_tile(way)
 			crystals(on(way.x, way.y), 5, tall, look.glow, 0.55, seed_value, i % 4 == 0)
 
 
 func _free(way: Vector2) -> bool:
+	if absf(way.x + 63.0) < 16.0 and absf(way.y - 25.0) < 24.0 or way.distance_to(Vector2(13.5, 3.0)) < 5.0:
+		return false
 	if absf(way.x) < 66.0 and absf(way.y - 26.0) < 22.0:
 		return false
 	if look.has("sea") and site.height(way.x, way.y) < float(look.sea) + 0.2:
@@ -551,15 +651,16 @@ func _grow(one: Dictionary, foot: Vector3, size: float, turn: float) -> void:
 # --- animals and air ---------------------------------------------------------------------------------
 
 func _fauna() -> void:
-	for i in int(kind.beasts):
+	for i in int(kind.beasts) * 4:
 		var shape: String = ["puff", "snail", "shell"][rng.randi() % 3]
 		var tone := Color.from_hsv(rng.randf(), rng.randf_range(0.25, 0.7), rng.randf_range(0.5, 0.95))
-		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(24.0, 105.0)
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(24.0, 105.0) if i % 4 == 0 else _anywhere(110.0)
 		if _free(way):
 			critters(shape, way.x, way.y, rng.randi_range(2, 6), rng.randf_range(9.0, 18.0), tone, Color.from_hsv(fposmod(tone.h + 0.45, 1.0), 0.6, 0.9), rng.randf_range(0.6, 2.4), rng.randf_range(0.5, 1.4), rng.randf_range(3.0, 7.0), 0.5 if rng.randf() < 0.3 else 0.0)
 	if int(kind.beasts) > 1:
-		for i in rng.randi_range(1, 2):
-			flock(Vector3(rng.randf_range(-60, 60), rng.randf_range(16, 34), rng.randf_range(-90, 20)), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(14.0, 28.0), Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
+		for i in rng.randi_range(3, 5):
+			var over := _anywhere(20.0)
+			flock(Vector3(over.x, site.height(over.x, over.y) + rng.randf_range(18, 40), over.y), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(14.0, 28.0), Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
 	if str(spec.wild) == "dunes":
 		var from := Vector2.from_angle(rng.randf() * TAU) * 100.0
 		var to := from.rotated(rng.randf_range(0.4, 0.6))
@@ -567,11 +668,11 @@ func _fauna() -> void:
 
 
 func _sky() -> void:
-	zone("Sky", Vector3.ZERO, 900.0)
+	zone("Sky", Vector3.ZERO, 1500.0)
 	if rng.randf() < 0.55: # a neighbour that fills part of the sky
 		var way := rng.randf_range(-2.4, -0.7)
 		var tone := Color.from_hsv(rng.randf(), rng.randf_range(0.3, 0.7), rng.randf_range(0.4, 0.8))
-		sky_globe(Vector3(cos(way) * 640.0, rng.randf_range(170.0, 380.0), sin(way) * 640.0), rng.randf_range(40.0, 150.0), [tone.darkened(0.4), tone, tone.lightened(0.4), tone.lightened(0.2), Color(1.0, 0.95, 0.9)], Vector3(0.5, 0.5, 0.6).normalized(), 0.2, 1.0 if rng.randf() < 0.5 else 0.0, Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-30, 30)))
+		sky_globe(Vector3(cos(way) * 1900.0, rng.randf_range(480.0, 1100.0), sin(way) * 1900.0), rng.randf_range(120.0, 440.0), [tone.darkened(0.4), tone, tone.lightened(0.4), tone.lightened(0.2), Color(1.0, 0.95, 0.9)], Vector3(0.5, 0.5, 0.6).normalized(), 0.2, 1.0 if rng.randf() < 0.5 else 0.0, Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-30, 30)))
 	var dust := (look.horizon as Color).lightened(0.3).lerp(look.glow, 0.25)
 	if str(spec.hazard) == "cold" and str(spec.wild) != "husk":
 		dust = Color(1, 1, 1)

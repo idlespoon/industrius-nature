@@ -77,6 +77,8 @@ func add_site(id: String) -> void:
 		site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
 	if kind == "planet":
 		_add_vehicles(site)
+	elif kind == "wild":
+		site.finished.connect(_add_vehicles.bind(site))
 
 
 func remove_site(id: String) -> void:
@@ -89,7 +91,7 @@ func remove_site(id: String) -> void:
 
 ## Something to ride at every planet, next to the landing pads.
 func _add_vehicles(site: Node3D) -> void:
-	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire", "nocturne", "zephyr"] else "hauler"]
+	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire", "nocturne", "zephyr"] or Galaxy.is_wild(site.site_id) else "hauler"]
 	for i in kinds.size():
 		var pad := Node3D.new()
 		pad.set_script(VehiclePad)

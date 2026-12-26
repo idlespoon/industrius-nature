@@ -1129,6 +1129,15 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 	_push_stats()
 
 
+## Harm from within, such as heat or bad air: neither armour nor a shield keeps it out.
+func server_suffer(amount: float) -> void:
+	if not multiplayer.is_server() or not is_alive() or amount <= 0.0:
+		return
+	_hurt_at = Time.get_ticks_msec()
+	_health.apply_damage(amount, 0)
+	_push_stats()
+
+
 func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return

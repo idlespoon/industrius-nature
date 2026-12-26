@@ -516,7 +516,7 @@ func _lift() -> void:
 		"There was a city on the day side as well. Same plan, same streets. We were meant to be the spare."]}, "Idle")
 	anchor("noc_lift", LIFT + Vector3(-5.0, 0, 15.0), 180)
 	# Halfway: a ring of floor round the cable, with the whole city under it.
-	zone("Halfway", STOP, 60.0)
+	zone("Halfway", STOP, 125.0)
 	for i in 12:
 		var way := TAU * (i + 0.5) / 12.0
 		var out := Vector3(cos(way), 0, sin(way))
@@ -548,7 +548,7 @@ func _lift() -> void:
 # --- over the roofs ------------------------------------------------------------------------------
 
 func _roofs() -> void:
-	zone("Roofs", Vector3(10, 31, -54), 110.0)
+	zone("Roofs", Vector3(10, 31, -54), 150.0)
 	var a := Vector3(-17, 34, -54)
 	var b := Vector3(17, 30, -54)
 	var c := Vector3(37.5, 29, -54)
