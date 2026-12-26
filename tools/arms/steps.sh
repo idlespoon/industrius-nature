@@ -1,6 +1,6 @@
 #!/bin/bash
 # How smoothly a player moves on a slow connection, without a window. DELAY is one way, in ms. About 40 seconds.
-cd "$(dirname "$0")/../.."; R="$(cygpath -m "$PWD")"; O=tests/results/steps; mkdir -p "$O"
+cd "$(dirname "$0")/../.."; R="$(cygpath -m "$PWD")"; O=tests/results/steps$TAG; mkdir -p "$O"
 G="$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe"; export STEPS_PORT=${PORT:-28698} DELAY=${DELAY:-60}
 timeout 80 "$G" --headless --path . -s tests/steps_server.gd -- --server --port $STEPS_PORT --world proving --allow-dev-auth --persist-dir "$R/$O/save_$(date +%s)" --exit-when-empty > "$O/server.log" 2>&1 &
 S=$!; for i in $(seq 40); do grep -qi "listening\|server started\|hosting" "$O/server.log" && break; sleep 0.25; done

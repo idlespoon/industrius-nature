@@ -59,6 +59,7 @@ var _ride := 0.0
 var _last_y := NAN
 var _last_yaw := 0.0
 var _last_velocity := Vector3.ZERO
+var _fell := -1.0 # how fast it fell, or -1 on the ground
 var _lean := Vector2.ZERO # forward and to the right
 var _stand := 0.0 # how much of the guarded posture
 var _tired := 0.0
@@ -78,6 +79,9 @@ static func ensure(skeleton: Skeleton3D, character: Node3D, body: Node3D) -> Ske
 		made.visual = body
 		skeleton.add_child(made)
 		skeleton.move_child(made, 0)
+		var hooks := character.get_node_or_null("/root/AudioHooks") if character.is_inside_tree() else null
+		if hooks != null:
+			made.stepped.connect(hooks.play_step)
 	return made
 
 
@@ -170,6 +174,7 @@ func _feel(delta: float) -> void:
 		_ride -= jump
 		for foot: Dictionary in _feet:
 			foot.rise = float(foot.get("rise", 0.0)) - jump
+	_land()
 	_ride = clampf(_ride * exp(-11.0 * delta), -0.45, 0.45)
 	var yaw := visual.global_rotation.y
 	var turning := clampf(wrapf(yaw - _last_yaw, -PI, PI) / delta, -8.0, 8.0)
@@ -199,6 +204,20 @@ func _feel(delta: float) -> void:
 	_loaded = move_toward(_loaded, 1.0 if (flags & Motion.LOADED) != 0 else 0.0, delta * 1.5)
 	_hurt = move_toward(_hurt, 1.0 if (flags & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
 	_breath = fmod(_breath + delta * lerpf(1.6, 5.5, _tired), TAU)
+
+
+## Both feet come down after a fall or a jump.
+func _land() -> void:
+	if not grounded:
+		_fell = maxf(_fell, maxf(0.0, -velocity.y))
+		return
+	if _fell > 2.0:
+		for side in 2:
+			var foot: Dictionary = _feet[side]
+			var at := host.global_position + visual.global_basis.orthonormalized().x * (side * 0.24 - 0.12)
+			foot.ground = _ground(at, at.y).get("collider")
+			stepped.emit(side, at, foot.ground, clampf(_fell / 12.0, 0.3, 1.0))
+	_fell = -1.0
 
 
 ## Leans and bends the back and the hips.
@@ -317,7 +336,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	foot.normal = normal
 	if foot.get("sound", false):
 		foot.sound = false
-		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0))
+		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0) * (0.35 if crouched else 1.0))
 	var out := ankle
 	out.origin += shift + Vector3.UP * (float(foot.rise) + arc)
 	# The sole lies on the ground as far as the foot carries weight.

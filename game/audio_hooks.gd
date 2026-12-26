@@ -2,6 +2,8 @@ extends Node
 
 ## Thin facade used by gameplay code. Routes to AudioManager for real playback.
 
+const Water = preload("res://game/water.gd")
+
 signal played(event_id: String, at: Vector3)
 
 var enabled := true
@@ -42,8 +44,7 @@ func play_ui(event_id: String) -> void:
 	play(event_id, Vector3.ZERO)
 
 
-func play_footstep(running: bool = false, at: Vector3 = Vector3.ZERO) -> void:
-	if not enabled:
-		return
-	if has_node("/root/AudioManager"):
-		AudioManager.play_footstep(running, at)
+## A foot comes down on this ground. Force goes from 0 to 1. See game/footsteps.gd.
+func play_step(side: int, at: Vector3, ground: Object, force: float) -> void:
+	if enabled and has_node("/root/AudioManager"):
+		AudioManager.play_step(ground, side, at, force, Water.depth(get_tree(), at) > 0.04)
