@@ -150,6 +150,7 @@ void fragment() {
 		ground = mix(ground, mix(high, vec3(0.9), 0.6), ice * 0.85);
 		slope *= 1.0 - sea;
 		ground *= 0.66 + 0.68 * dry;
+		ground = mix(vec3(dot(ground, vec3(0.3, 0.59, 0.11))), ground, 0.8); // the air between takes some of the colour
 	}
 	vec3 tilt = slope - p * dot(slope, p);
 	vec3 nn = normalize(n - turned * tilt * 0.24 * (1.0 - bands));
@@ -164,14 +165,17 @@ void fragment() {
 		mat3 roll = mat3(vec3(cos(turn), 0.0, sin(turn)), vec3(0.0, 1.0, 0.0), vec3(-sin(turn), 0.0, cos(turn)));
 		vec3 c = roll * p * vec3(1.0, 1.55, 1.0) * 1.9 + seed * 1.7;
 		vec3 curl = fbm(c * 1.4 + 3.0, px * 3.0, 3, 0.36).yzw;
-		vec4 mass = fbm(c + curl.yzx * 0.20, px * 2.9, 11, 0.56);
-		float line = mix(0.66, 0.44, clouds);
-		white = smoothstep(line, line + 0.15, mass.x);
+		vec4 mass = fbm(c + curl.yzx * 0.13, px * 2.9, 11, 0.56);
+		// Broken fields: small cells eat into the big banks, and thin veils reach out between them.
+		float cells = fbm(c * 4.3 + curl.zxy * 0.35 + 11.0, px * 12.5, 8, 0.62).x;
+		float line = mix(0.70, 0.485, clouds);
+		float bank = mass.x + (cells - 0.6) * 0.34;
+		white = max(smoothstep(line, line + 0.17, bank), smoothstep(line - 0.10, line + 0.14, bank) * 0.34);
 		vec3 g = transpose(roll) * (mass.yzw * vec3(1.0, 1.55, 1.0));
 		vec3 way = turned * (g - p * dot(g, p));
-		cloud_lit = clamp(dot(normalize(n - way * 0.10), sun), 0.0, 1.0) * edge;
+		cloud_lit = clamp(dot(normalize(n - way * 0.10), sun), 0.0, 1.0) * edge * mix(0.74, 1.06, smoothstep(line, line + 0.3, bank));
 		vec3 toward = roll * normalize(p + (transpose(turned) * sun - p * day) * 0.012) * vec3(1.0, 1.55, 1.0) * 1.9 + seed * 1.7;
-		float over = smoothstep(line, line + 0.15, fbm(toward + curl.yzx * 0.20, px * 2.9 + 0.03, 7, 0.56).x);
+		float over = smoothstep(line, line + 0.15, fbm(toward + curl.yzx * 0.13, px * 2.9 + 0.03, 7, 0.56).x);
 		lit *= 1.0 - over * 0.5;
 		white *= mix(0.92, 0.75, bands);
 	}

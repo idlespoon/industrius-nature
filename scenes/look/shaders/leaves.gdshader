@@ -20,6 +20,7 @@ uniform float gone_from = 0.0; // metres from the eye where it starts to shrink 
 uniform float gone_at = 0.0;
 varying vec3 tone;
 varying float inside;
+varying float near;
 varying flat float seed;
 
 void vertex() {
@@ -41,6 +42,7 @@ void vertex() {
 	vec3 push = gust(at, max(VERTEX.y, 0.0) * scale, give);
 	push += vec3(sin(TIME * 3.1 + dot(world, vec3(1.7, 2.3, 1.1))), sin(TIME * 2.6 + dot(world, vec3(2.1, 1.3, 1.9))) * 0.7, cos(TIME * 2.9 + dot(world, vec3(1.2, 1.9, 2.4)))) * flutter * wind * inside;
 	VERTEX += (push * mat3(MODEL_MATRIX)) / (scale * scale);
+	near = distance(world, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 }
 
 void fragment() {
@@ -50,6 +52,7 @@ void fragment() {
 	vec2 dy = dFdy(UV * size);
 	float level = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = clamp(leaf.a * (1.0 + level * 0.28), 0.0, 1.0);
+	ALPHA *= smoothstep(1.2, 3.6, near + leaf.g * 0.6); // a branch between the eye and the player thins out
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * size;
