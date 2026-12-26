@@ -5,7 +5,7 @@ on the server and on every client, with the same node names. Positions are metre
 
 | Site | Town | Landmark | Hidden interior |
 |---|---|---|---|
-| Cinder | Anvil Camp | The Ring | Deep Nine, by lift |
+| Cinder | Anvil Camp | The Ring | Deep Nine, by lift; Station Three, by a hatch under the fallen dish |
 | Rustfall | Sandgate | The Meridian Dawn and its lower hold | The Cistern, down the Old Well |
 | Frosthollow | Hearthline | The Singing Field | The Glass Caverns, through the Split |
 | Glowmire | Lanternroot | The Last Relay | The Sleeper's dream, by a door in its side; the Rootcellar |

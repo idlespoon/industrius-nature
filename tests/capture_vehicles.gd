@@ -20,6 +20,21 @@ func _run() -> void:
 	camera.make_current()
 	for _i in 120:
 		await process_frame
+	# With "new" after the folder: a row of the vehicles that only the terminals provide.
+	if OS.get_cmdline_user_args().size() > 1:
+		var row := 0
+		for kind: String in ["sedan", "taxi", "coupe", "van", "box_truck", "rescue_van", "patrol_cruiser", "sky_skiff", "interceptor"]:
+			root.get_node("Vehicles").spawn_vehicle(kind, Vector3(-18 + (row % 5) * 7 + (row / 5) * 3, 4.3, -2 - (row / 5) * 14), PI + 0.5)
+			row += 1
+		for _i in 90:
+			await process_frame
+		camera.look_at_from_position(Vector3(-3, 12, 18), Vector3(-3, 4, -8))
+		for _i in 6:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(out.path_join("new_vehicles.png"))
+		quit()
+		return
 	var shots := {"overview": [Vector3(-10, 70, 200), Vector3(0, 0, 0)], "harbor": [Vector3(26, 9, 128), Vector3(0, 1, 92)], "plateau": [Vector3(0, 12, 44), Vector3(0, 4, 0)]}
 	for vehicle: Node3D in root.get_node("Vehicles").all():
 		var reach := float(vehicle.def.length) * 1.25 + 1.5
