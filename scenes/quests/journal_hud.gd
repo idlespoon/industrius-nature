@@ -77,9 +77,7 @@ func _on_scanned(from: Vector3, reach: float, echoes: Array) -> void:
 	_beep("computerNoise_001" if echoes.is_empty() else "forceField_002")
 	if echoes.is_empty():
 		_on_notice("info", "Survey pulse", "Nothing unusual within %d metres." % int(reach))
-	else:
-		var near := echoes.filter(func(e: Dictionary) -> bool: return bool(e.near)).size()
-		_on_notice("info", "Survey pulse", "%d signal%s, %d of them close." % [echoes.size(), "" if echoes.size() == 1 else "s", near])
+
 
 
 func _pulse(from: Vector3, reach: float) -> void:
@@ -199,7 +197,23 @@ func _draw_marks() -> void:
 	_draw_anomaly(camera, font, site)
 	if _echo_for > 0.0:
 		for echo: Dictionary in _echoes:
-			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+			_faint(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), minf(1.0, _echo_for / 2.0), str(echo.label))
+
+
+## Whatever else the scanner picked up: a small pale ring, so that it is not taken for the deposit.
+func _faint(camera: Camera3D, font: Font, at: Vector3, seen: float, label: String) -> void:
+	if camera.is_position_behind(at):
+		return
+	var spot := camera.unproject_position(at)
+	if not Rect2(Vector2(40, 70), _marks.size - Vector2(80, 170)).has_point(spot):
+		return
+	var color := Color(0.86, 0.9, 0.94, 0.75 * seen)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, Color(0, 0, 0, 0.6 * seen), 4.0, true)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, color, 1.6, true)
+	var text := "%s  %d m" % [label, int(camera.global_position.distance_to(at))]
+	var under := spot + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x * 0.5, 18.0)
+	_marks.draw_string_outline(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7 * seen))
+	_marks.draw_string(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 
 
 ## How far along the nearby anomaly is, and what to do about it.

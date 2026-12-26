@@ -14,7 +14,7 @@ const Keys = preload("res://game/keys.gd")
 const Art = preload("res://game/art.gd")
 const HOLD := 0.35
 const SHOW_SEC := 60.0 # the lights on the ground
-const RADAR := 188.0
+const RADAR := 150.0
 const WORTH := 0.3 # from here on a place is marked
 
 const RAMP := """
@@ -22,7 +22,7 @@ vec3 ramp(float v) {
 	vec3 c = mix(vec3(0.02, 0.10, 0.20), vec3(0.03, 0.42, 0.58), smoothstep(0.03, 0.25, v));
 	c = mix(c, vec3(0.20, 0.85, 0.55), smoothstep(0.25, 0.5, v));
 	c = mix(c, vec3(1.0, 0.78, 0.25), smoothstep(0.5, 0.75, v));
-	return mix(c, vec3(1.0, 0.97, 0.88), smoothstep(0.75, 1.0, v));
+	return mix(c, vec3(1.0, 0.42, 0.12), smoothstep(0.75, 1.0, v));
 }
 """
 const MAP_CODE := "shader_type canvas_item;" + RAMP + """
@@ -44,7 +44,10 @@ void fragment() {
 	COLOR = vec4(c, 0.94 * (1.0 - smoothstep(0.985, 1.0, r)));
 }
 """
-const DOT_CODE := "shader_type spatial; render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;" + RAMP + """
+const LEGEND_CODE := "shader_type canvas_item;" + RAMP + """
+void fragment() { COLOR = vec4(ramp(UV.x), 1.0); }
+"""
+const DOT_CODE := "shader_type spatial; render_mode unshaded, blend_mix, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;" + RAMP + """
 uniform float age = 0.0;
 uniform float life = 60.0;
 varying float rich;
@@ -52,11 +55,11 @@ varying float when;
 void vertex() { rich = INSTANCE_CUSTOM.x; when = INSTANCE_CUSTOM.y; }
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
-	float shape = (1.0 - smoothstep(0.55, 1.0, r)) * 0.35 + (1.0 - smoothstep(0.03, 0.10, abs(r - 0.82))) * 0.5;
+	float shape = (1.0 - smoothstep(0.15, 0.75, r)) * 0.4 + (1.0 - smoothstep(0.03, 0.09, abs(r - 0.85))) * 0.8;
 	float seen = smoothstep(when, when + 0.25, age) * (1.0 - smoothstep(life - 6.0, life, age));
-	float flash = 1.0 + 2.0 * exp(-6.0 * max(age - when, 0.0));
+	float flash = 1.0 + 1.5 * exp(-6.0 * max(age - when, 0.0));
 	ALBEDO = ramp(rich) * flash;
-	ALPHA = shape * seen * mix(0.25, 0.9, rich);
+	ALPHA = min(shape, 1.0) * seen * mix(0.45, 0.95, rich);
 }
 """
 
@@ -78,6 +81,9 @@ var _name: Label
 var _best: Label
 var _under: Label
 var _bar: ProgressBar
+var _legend: ColorRect
+var _tip: Label
+var _outside := 0.0 # seconds on open ground without ever having scanned
 var _traits: Label
 var _said: Label
 var _list: PanelContainer
@@ -120,9 +126,9 @@ func _make_card() -> void:
 	_card.anchor_right = 1.0
 	_card.anchor_top = 1.0
 	_card.anchor_bottom = 1.0
-	_card.offset_left = -RADAR - 44.0
+	_card.offset_left = -300.0
 	_card.offset_right = -16.0
-	_card.offset_bottom = -92.0
+	_card.offset_bottom = -168.0 # above the bars and powers
 	_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.72))
@@ -148,6 +154,27 @@ func _make_card() -> void:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_draw_radar)
 	_map.add_child(_over)
+	var scale_row := HBoxContainer.new()
+	scale_row.add_theme_constant_override("separation", 6)
+	box.add_child(scale_row)
+	_plain(scale_row, "Poor")
+	_legend = ColorRect.new()
+	_legend.custom_minimum_size.y = 9
+	_legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ramp := ShaderMaterial.new()
+	ramp.shader = Shader.new()
+	ramp.shader.code = LEGEND_CODE
+	_legend.material = ramp
+	scale_row.add_child(_legend)
+	var needle := Control.new() # a child, so that the colours do not paint over it
+	needle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	needle.draw.connect(func() -> void:
+		var x := clampf(float(_here.get("rich", 0.0)), 0.0, 1.0) * needle.size.x
+		needle.draw_colored_polygon(PackedVector2Array([Vector2(x - 6, -6), Vector2(x + 6, -6), Vector2(x, 3)]), Color.WHITE)
+		needle.draw_line(Vector2(x, 0), Vector2(x, needle.size.y), Color.WHITE, 2.0))
+	_legend.add_child(needle)
+	_plain(scale_row, "Rich")
 	_under = _label(box, 12, UiTheme.ACCENT)
 	_bar = ProgressBar.new()
 	_bar.custom_minimum_size.y = 8
@@ -156,7 +183,15 @@ func _make_card() -> void:
 	box.add_child(_bar)
 	_traits = _label(box, 11, UiTheme.MUTED)
 	_said = _label(box, 12, UiTheme.OK)
-	_label(box, 11, UiTheme.MUTED).text = "[{scan}] Scan   Hold: sample   [{scan_choose}] List"
+	_tip = _label(box, 12)
+	_label(box, 11, UiTheme.MUTED).text = "[{scan}] Scan again   [{scan_choose}] Look for something else"
+
+
+func _plain(parent: Node, text: String) -> void:
+	var out := Label.new()
+	UiTheme.apply_label(out, 11, UiTheme.MUTED)
+	out.text = text
+	parent.add_child(out)
 
 
 func _make_list() -> void:
@@ -223,8 +258,8 @@ func _row(site: String, id: String) -> Control:
 	out.text = "      %s%s\n      %s. For: %s" % [_title(id), "" if names.is_empty() else "  (%s)" % ", ".join(names), much, str(Catalog.TYPES[Strata.machine_for(id)].name)]
 	var swatch := ColorRect.new()
 	swatch.color = Strata.COLORS.get(id, UiTheme.CYAN)
-	swatch.position = Vector2(8, 9)
-	swatch.size = Vector2(12, 26)
+	swatch.position = Vector2(10, 5)
+	swatch.size = Vector2(12, 30)
 	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	out.add_child(swatch)
 	out.pressed.connect(choose.bind(id))
@@ -383,7 +418,7 @@ func _on_sampled(now: Dictionary) -> void:
 	if now.has("seconds"):
 		_drill = 0.0
 		_drill_sec = float(now.seconds)
-		_said.text = "Drilling a sample. Stand still."
+		_said.text = ""
 		_sound("computerNoise_003")
 		return
 	_drill = -1.0
@@ -442,10 +477,12 @@ func _process(delta: float) -> void:
 	# A scan of another world, or one left far behind, is of no use any more.
 	if not result.is_empty() and (site != str(result.site) or me.global_position.distance_to(result.at) > float(result.reach) * 2.0):
 		_clear()
+	_teach(delta, site)
 	_card.visible = not result.is_empty() and str(me.held_by).is_empty()
 	_marks.queue_redraw()
 	if not _card.visible:
 		return
+	_fit(me)
 	var camera := get_viewport().get_camera_3d()
 	var look := _map.material as ShaderMaterial
 	var off: Vector3 = me.global_position - (result.at as Vector3)
@@ -459,24 +496,60 @@ func _process(delta: float) -> void:
 		_read(me, site)
 
 
+## Somebody who has never scanned is told once how, after a while outdoors.
+func _teach(delta: float, site: String) -> void:
+	if site.is_empty() or _outside < 0.0 or not Journal.mine.has("mastery"):
+		return
+	if int((Journal.mine.mastery as Dictionary).get("prospecting", 0)) > 0:
+		_outside = -1.0
+		return
+	_outside += delta
+	if _outside > 90.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_outside = -1.0
+		Journal.notice.emit("info", "Your scanner", "Press {scan} to see where ore, oil, gas and water lie under this world.")
+
+
+## The map gives way to a long quest above it.
+func _fit(me: Node) -> void:
+	var top := 16.0
+	var tracker: CanvasLayer = me.get("_quest_tracker")
+	if tracker != null and tracker.visible and tracker._panel.visible:
+		top = tracker._panel.get_global_rect().end.y + 8.0
+	var rest := _card.get_combined_minimum_size().y - _map.custom_minimum_size.y
+	var side := clampf(_root.size.y + _card.offset_bottom - top - rest, 90.0, RADAR)
+	if absf(side - _map.custom_minimum_size.y) > 1.0:
+		_map.custom_minimum_size = Vector2.ONE * side
+		_card.offset_top = _card.offset_bottom # shrinks with it
+
+
 ## The numbers for the spot the player stands on.
 func _read(me: Node3D, site: String) -> void:
 	var id := str(result.material)
 	_here = Strata.look(site, id, Prospecting.away(site, me.global_position))
 	var machine := Strata.machine_for(id)
 	var hour := roundi(Works.per_hour(machine, maxf(float(_here.rich), float(Works.LEAST.get(machine, 0.0))), str(_here.variety)))
-	_under.text = "Under you %d%%. %s: %d an hour" % [roundi(float(_here.rich) * 100.0), Catalog.TYPES[machine].name, hour]
+	_under.text = "Under you: %d%%. %s: %d an hour" % [roundi(float(_here.rich) * 100.0), Catalog.TYPES[machine].name, hour]
+	_legend.get_child(0).queue_redraw()
+	_bar.visible = _drill >= 0.0
+	_bar.value = clampf(_drill / _drill_sec, 0.0, 1.0) * 100.0
+	# What to do next, in the order somebody would do it.
 	if _drill >= 0.0:
-		_bar.value = clampf(_drill / _drill_sec, 0.0, 1.0) * 100.0
+		_tip.text = "Drilling a sample. Stand still."
+	elif float(_here.rich) >= WORTH and not bool(result.known):
+		_tip.text = "Hold [{scan}] here to take a sample."
+	elif float(_here.rich) >= WORTH:
+		_tip.text = "Good ground for a %s." % str(Catalog.TYPES[machine].name).to_lower()
+	elif _peak_at.is_finite():
+		_tip.text = "Walk to the mark."
 	else:
-		_bar.value = float(_here.rich) * 100.0
+		_tip.text = "Go on and scan again."
 	if _peak_at.is_finite():
 		var way := _peak_at - me.global_position
 		_best.text = "Best %d%%, %d m away" % [roundi(float(result.best) * 100.0), roundi(Vector2(way.x, way.z).length())]
 	else:
 		_best.text = "Traces, up to %d%%" % roundi(float(result.best) * 100.0)
 	var variety := str(result.variety)
-	_traits.visible = variety.contains(Variety.MARK)
+	_traits.visible = variety.contains(Variety.MARK) and bool(result.known)
 	_traits.text = "%s. %s" % [Variety.word(variety), traits_text(variety)] if bool(result.known) else "Take a sample to learn its quality."
 	_said.visible = not _said.text.is_empty()
 
@@ -485,7 +558,7 @@ func _draw_radar() -> void:
 	if result.is_empty():
 		return
 	var middle := _over.size * 0.5
-	var radius := RADAR * 0.5
+	var radius := _over.size.x * 0.5
 	var camera := get_viewport().get_camera_3d()
 	var me := _me()
 	if camera == null or me == null:
@@ -513,8 +586,9 @@ func _draw_peak() -> void:
 	var top := _peak_at + Vector3.UP * 2.4
 	if camera.is_position_behind(top):
 		return
-	var at := camera.unproject_position(top)
-	var foot := camera.unproject_position(_peak_at) if not camera.is_position_behind(_peak_at) else at
+	var real := camera.unproject_position(top)
+	var at := real.clamp(Vector2(150, 160), _marks.size - Vector2(330, 190)) # high hills would put it off the screen
+	var foot := camera.unproject_position(_peak_at) if not camera.is_position_behind(_peak_at) and at.is_equal_approx(real) else at
 	var color: Color = Strata.COLORS.get(str(result.material), UiTheme.CYAN)
 	_marks.draw_line(at, foot, Color(color, 0.7), 2.0, true)
 	_marks.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -9), at + Vector2(7, 0), at + Vector2(0, 9), at + Vector2(-7, 0)]), Color(0, 0, 0, 0.6))

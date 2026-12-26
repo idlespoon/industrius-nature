@@ -237,9 +237,9 @@ func part_show() -> void:
 	await wait(2.0)
 	await shot("2_first_scan")
 	var spots := Strata.deposits(site(), Strata.OIL).duplicate()
-	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.power > b.power)
+	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.length() < b.at.length())
 	var spot: Vector2 = spots[0].at
-	await go(spot + Vector2(0, 30))
+	await go(spot + Vector2(0, 26))
 	await wait(2.0)
 	hud.scan()
 	await wait(2.2)
@@ -267,7 +267,7 @@ func part_show() -> void:
 	for type: String in ["pumpjack", "gas_tap", "refinery"]:
 		await _to_door(mine_of(type))
 		var data: Dictionary = land().structures[mine_of(type)]
-		await _stroll(land().door_point(data) + Vector3(4.0, 0, 6.0 if type != "refinery" else 11.0).rotated(Vector3.UP, deg_to_rad(data.yaw)), 5.0)
+		await _stroll(land().door_point(data) + Vector3(3.5, 0, 2.5 if type != "refinery" else 5.0).rotated(Vector3.UP, deg_to_rad(data.yaw)), 5.0)
 		look(deg_to_rad(data.yaw) + 0.45, -0.02 if type != "refinery" else 0.06)
 		await wait(2.5)
 		await shot("7_" + type)
