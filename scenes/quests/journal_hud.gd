@@ -193,7 +193,8 @@ func _draw_marks() -> void:
 			_mark(camera, font, point.at, Color(0.95, 0.75, 0.3), str(point.label), float(point.get("left", 0.0)))
 		elif str(point.site) != site and elsewhere.is_empty():
 			elsewhere = str(point.site)
-	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere):
+	# Inside a rift the orders of the room stand in that place.
+	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere) and (Journal.rifts == null or Journal.rifts.mine.is_empty()):
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
 		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
