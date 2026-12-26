@@ -119,7 +119,7 @@ func _try_harvest(peer_id: int) -> bool:
 	durability = maxf(0.0, durability - def.hit_damage)
 	AudioHooks.play("item_pickup", global_position)
 	_sync_state()
-	var qty := randi_range(def.yield_min, def.yield_max) + Journal.harvest_bonus(player)
+	var qty := randi_range(def.yield_min, def.yield_max) + Journal.harvest_bonus(player, str(def.yield_def_id))
 	var granted := false
 	if player.has_method("server_grant_item"):
 		granted = player.server_grant_item(def.yield_def_id, qty)

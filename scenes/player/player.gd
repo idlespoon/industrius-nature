@@ -1094,6 +1094,13 @@ func _apply_level_ups(announce: bool) -> bool:
 	return raised
 
 
+## The ship's medic.
+func server_treat() -> void:
+	if is_alive() and _health.current < _health.max_health:
+		_health.current = _health.max_health
+		_push_stats()
+
+
 ## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.
 func server_rest() -> String:
 	if Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS:
@@ -1107,6 +1114,8 @@ func server_rest() -> String:
 
 func server_receive_damage(amount: float, source_id: int) -> void:
 	if not multiplayer.is_server() or not is_alive():
+		return
+	if riding != null and riding.takes_hit(amount):
 		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_hurt_at = Time.get_ticks_msec()

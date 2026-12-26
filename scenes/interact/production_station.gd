@@ -145,7 +145,10 @@ func request_start(recipe_id: String, request_id: String) -> void:
 	if not multiplayer.is_server():
 		return
 	# Clients may name a recipe and a request id. They cannot supply quantities or times.
-	Production.submit_job(self, multiplayer.get_remote_sender_id(), recipe_id, request_id)
+	var peer_id := multiplayer.get_remote_sender_id()
+	var result: Dictionary = Production.submit_job(self, peer_id, recipe_id, request_id)
+	if not bool(result.get("ok", false)):
+		Journal.explain_refusal(_player_for(peer_id), str(result.get("reason", "")), recipe_id)
 
 
 @rpc("authority", "reliable", "call_local")

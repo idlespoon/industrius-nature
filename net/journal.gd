@@ -7,6 +7,8 @@ extends Node
 const Story = preload("res://game/quests/story.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
 const Contracts = preload("res://game/quests/contracts.gd")
+const Professions = preload("res://game/quests/professions.gd")
+const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
 const Quality = preload("res://game/combat/quality.gd")
@@ -37,6 +39,8 @@ var states := {} # server: character id -> state
 var _built_for: Node
 var _poll := 0.0
 const SONG_STEP := 0.8 # seconds between two notes of the bell flowers
+## Long enough that nobody takes the bell they just rang for the first note.
+const SONG_PAUSE := 1.8
 var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
 var _scan_at := {} # character id -> msec
 var _dirty := {}
@@ -97,7 +101,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "honors": {}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -177,6 +181,7 @@ func request_state() -> void:
 	var player := _sender()
 	if player != null:
 		_dirty[str(player.character_id)] = true
+		renew_goals(player)
 		anomalies.send_all(int(player.owner_peer_id))
 
 
@@ -245,7 +250,7 @@ func _enter_stage(cid: String, qid: String, at: int) -> void:
 				"craft":
 					var player := _player_of(cid)
 					if player != null and str(do.target) == "resonance_core":
-						count = player.inventory.count_def(target)
+						count = held(player, target)
 			have.append(mini(count, int(do.need)))
 	state.active[qid] = {"stage": at, "have": have}
 
@@ -285,6 +290,7 @@ func _finish(cid: String, qid: String, option: String) -> void:
 		state.contract_done[qid] = 1
 		state.contract_count = int(state.contract_count) + 1
 		Contracts.prune(state.contract_done)
+		event(_player_of(cid), "contract", qid)
 	else:
 		state.done[qid] = option
 	if qid == "the_answer":
@@ -384,6 +390,7 @@ func add_rep(cid: String, faction: String, amount: int) -> void:
 	var now := Story.rep_rank(int(state.rep[faction]))
 	if now > before:
 		_tell(cid, "rep", str(Story.FACTIONS[faction].name), "You are now %s. Their traders offer more." % Story.REP_NAMES[now])
+	_honor(cid, state, faction)
 	_touch(cid)
 
 
@@ -408,6 +415,7 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 	var cid := str(player.character_id)
 	var state := state_of(cid)
 	var site := str(more.get("site", Galaxy.site_at((player as Node3D).global_position) if player is Node3D and player.is_inside_tree() else ""))
+	_pursue(player, cid, state, kind, target, qty, site, more)
 	for qid: String in state.active.keys():
 		var stage := current_stage(state, qid)
 		if stage.is_empty():
@@ -440,6 +448,78 @@ func _wants(do: Dictionary, target: String, site: String, more: Dictionary) -> b
 	return false
 
 
+# --- goals of the day and the week, and depth ----------------------------------------------------
+
+func _pursue(player: Node, cid: String, state: Dictionary, kind: String, target: String, qty: int, site: String, more: Dictionary) -> void:
+	renew_goals(player)
+	for part: String in ["daily", "weekly"]:
+		var goals: Dictionary = state.goals.get(part, {})
+		for id: String in goals.keys():
+			var goal := Pursuits.goal(id)
+			if goal.is_empty() or str(goal.type) != kind or int(goals[id]) >= int(goal.need) or not _wants({"target": str(goal.get("target", ""))}, target, site, more):
+				continue
+			goals[id] = mini(int(goal.need), int(goals[id]) + qty)
+			_touch(cid)
+			if int(goals[id]) < int(goal.need):
+				continue
+			var won := _reward(cid, Pursuits.reward(id, int(player.level)), false)
+			if Pursuits.all_done(goals):
+				won.append_array(_reward(cid, {"items": [[Professions.PRISM, 1 if part == "daily" else 3]]}, false))
+			_tell(cid, "done", str(goal.title), "  ".join(won))
+
+
+func renew_goals(player: Node) -> void:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if not state.has("goals"):
+		state["goals"] = {}
+	if Pursuits.renew(state.goals, int(player.level)):
+		_touch(cid)
+
+
+## Past the last rank, standing still counts: every 500 points bring a crate.
+const HONOR_STEP := 500
+
+
+func _honor(cid: String, state: Dictionary, faction: String) -> void:
+	if not state.has("honors"):
+		state["honors"] = {}
+	var earned := int(maxi(0, int(state.rep[faction]) - int(Story.REP_STEPS[-1])) / float(HONOR_STEP))
+	var player := _player_of(cid)
+	if player == null or not player.has_node("Kit"):
+		return
+	while int(state.honors.get(faction, 0)) < earned:
+		state.honors[faction] = int(state.honors.get(faction, 0)) + 1
+		var piece := Pursuits.gear(9, int(player.level))
+		if not piece.is_empty():
+			player.get_node("Kit").grant({"gear": [piece]})
+		var won := _reward(cid, {"credits": 250, "items": [[Professions.PRISM, 1]]}, false)
+		if not piece.is_empty():
+			won.append("%s %s" % [Quality.NAMES[int(piece.quality)], Story.item_name(str(piece.id))])
+		_tell(cid, "rep", "A crate from the %s" % Story.FACTIONS[faction].name, "  ".join(won))
+
+
+## Deeper anomalies open one by one, for people who have finished the story or reached level 10.
+func can_tune(state: Dictionary, level: int) -> bool:
+	return level >= 10 or not str(state.get("ending", "")).is_empty()
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_tune(depth: int) -> void:
+	var player := _sender()
+	if player != null:
+		tune(player, depth)
+
+
+func tune(player: Node, depth: int) -> bool:
+	var state := state_of(str(player.character_id))
+	if not can_tune(state, int(player.level)) or depth < 0 or depth > mini(Pursuits.MAX_DEPTH, int(state.get("depth", 0)) + 1):
+		return false
+	state["tune"] = depth
+	_touch(str(player.character_id))
+	return true
+
+
 # --- what the rest of the game reports -----------------------------------------------------------
 
 func note_kill(enemy: Node, killer: Node) -> void:
@@ -455,15 +535,39 @@ func note_kill(enemy: Node, killer: Node) -> void:
 
 
 ## Called with what one swing yields. Returns the extra pieces a better tool brings.
-func harvest_bonus(player: Node) -> int:
+func harvest_bonus(player: Node, def_id := "") -> int:
 	if not active or not player.has_method("_equipped_def"):
 		return 0
 	var def: ItemDef = player._equipped_def()
-	return Crafting.tool_bonus(def.id) if def else 0
+	var more := Crafting.tool_bonus(def.id) if def else 0
+	var skill := Professions.mastery_of(def_id)
+	if not skill.is_empty() and randf() < Professions.extra(mastery_rank(state_of(str(player.character_id)), skill)):
+		more += 1
+	return more
+
+
+func mastery_rank(state: Dictionary, skill: String) -> int:
+	return Professions.rank(int((state.get("mastery", {}) as Dictionary).get(skill, 0)))
 
 
 func note_harvest(player: Node, def_id: String, qty: int) -> void:
 	event(player, "harvest", def_id, qty)
+	var skill := Professions.mastery_of(def_id)
+	if not active or skill.is_empty() or not _is_server():
+		return
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if not state.has("mastery"):
+		state["mastery"] = {}
+	var before := mastery_rank(state, skill)
+	state.mastery[skill] = int(state.mastery.get(skill, 0)) + qty
+	var now := mastery_rank(state, skill)
+	if now > before:
+		_tell(cid, "rank", "%s rank %d" % [Professions.MASTERIES[skill].title, now], "%d%% chance of one more each time." % roundi(Professions.extra(now) * 100.0))
+	if randf() < Professions.prism_chance(now):
+		give(player, Professions.PRISM, 1)
+		_tell(cid, "found", "Echo Prism", "It hums in your hand. Weapons and armor made with it come out Refined or better.")
+	_touch(cid)
 
 
 ## A job finished at a station, or a kit was made by hand. station is null for the latter.
@@ -473,8 +577,13 @@ func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
 	var state := state_of(cid)
 	var before := Crafting.rank(int(state.craft_xp))
 	var out: Dictionary = recipe.outputs[0]
-	if station != null and randf() < Crafting.extra_chance(before) and str(out.def_id) != "resonance_core":
-		station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), 1))
+	var sort := Professions.kind(str(out.def_id))
+	var calling := str(state.get("calling", ""))
+	if station != null and str(out.def_id) != "resonance_core" and sort in ["material", "supply"]:
+		if sort == "supply" and calling == "provisioner":
+			station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), int(out.qty)))
+		if randf() < Crafting.extra_chance(before) + (0.15 if calling == "metallurgist" and str(station.get("station_type")) == "furnace" else 0.0):
+			station.output_inventory.add_or_stack(Items.catalog().make_instance(str(out.def_id), 1))
 	var learned := int(Crafting.TIER_XP[clampi(recipe_tier(recipe), 0, 4)])
 	var made: Array = state.made
 	if not made.has(str(recipe.id)):
@@ -491,8 +600,28 @@ func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
 		event(player, "craft", str(out.def_id), int(out.qty))
 
 
-func craft_speed(cid: String) -> float:
-	return Crafting.speed(Crafting.rank(int(state_of(cid).craft_xp))) if active and not cid.is_empty() else 1.0
+func craft_speed(cid: String, station_type := "") -> float:
+	var out: float = Crafting.speed(Crafting.rank(int(state_of(cid).craft_xp))) if active and not cid.is_empty() else 1.0
+	if active and not cid.is_empty() and str(state_of(cid).get("calling", "")) == "metallurgist" and station_type == "furnace":
+		out *= 0.75
+	return out
+
+
+## What comes out of a machine. Weapons and armor get a quality from the maker's skill, and a prism if they use one.
+func crafted(cid: String, def_id: String, qty: int) -> ItemInstance:
+	if not active or cid.is_empty() or not _is_gear(def_id):
+		return Items.catalog().make_instance(def_id, qty)
+	var state := state_of(cid)
+	var player := _player_of(cid)
+	var prism: bool = bool(state.get("prism", false)) and player != null and player.inventory.consume_def(Professions.PRISM, 1)
+	if prism:
+		player._push_inventory()
+		player._mark_persist_dirty()
+	var item: ItemInstance = Quality.make(def_id, Professions.quality(def_id, Crafting.rank(int(state.craft_xp)), str(state.get("calling", "")), prism), int(player.level) if player != null else 1)
+	item.traits["made"] = 1 # traders pay for the parts only
+	if Quality.of(item.traits) >= 2:
+		_tell(cid, "found", Quality.title(item), "The best thing on your bench in a long while." if Quality.of(item.traits) >= 3 else "A fine piece of work.")
+	return item
 
 
 func recipe_tier(recipe: Dictionary) -> int:
@@ -845,10 +974,10 @@ func _sing(player: Node, run: Dictionary) -> void:
 		while i > 0 and next == int(run.phrase[-1]):
 			next = randi_range(1, 7)
 		run.phrase.append(next)
-	run.until = Time.get_ticks_msec() + int((long * SONG_STEP + 0.8) * 1000.0)
+	run.until = Time.get_ticks_msec() + int((long * SONG_STEP + SONG_PAUSE) * 1000.0)
 	_tell(cid, "info", "The flowers sing", "Listen, and watch which ones light up. %d notes." % long)
 	for i in long:
-		get_tree().create_timer(0.8 + SONG_STEP * i).timeout.connect(_glow.bind("glo_bell_%d" % run.phrase[i], 0.55))
+		get_tree().create_timer(SONG_PAUSE + SONG_STEP * i).timeout.connect(_glow.bind("glo_bell_%d" % run.phrase[i], 0.55))
 
 
 func _ring_bell(player: Node, id: String) -> void:
@@ -940,8 +1069,8 @@ func _menu(player: Node, who: String) -> Array:
 			var do: Dictionary = stage.do[i]
 			if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[i]) >= int(do.need):
 				continue
-			var held: int = player.inventory.count_def(str(do.target))
-			if held >= int(do.need):
+			var carried := held(player, str(do.target))
+			if carried >= int(do.need):
 				out.append(_choice(who, "give", "%s:%d" % [qid, i], "Hand over %d %s" % [int(do.need), Story.item_name(str(do.target))]))
 	for qid: String in Story.QUESTS:
 		if str(Story.QUESTS[qid].get("giver", "")) == who and offered(state, qid):
@@ -1100,7 +1229,7 @@ func _hand_over(player: Node, who: String, qid: String, index: int) -> void:
 	var do: Dictionary = steps[index]
 	if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[index]) >= int(do.need):
 		return
-	if not player.inventory.consume_def(str(do.target), int(do.need)):
+	if not spend(player, str(do.target), int(do.need)):
 		return
 	state.active[qid].have[index] = int(do.need)
 	player._push_inventory()
@@ -1235,7 +1364,7 @@ func _is_gear(def_id: String) -> bool:
 
 ## Less than its materials cost, so making things to sell to a trader never pays.
 func gear_price(item: ItemInstance) -> int:
-	return 12 * Quality.tier(item.def_id) + [0, 5, 15, 40, 110][clampi(Quality.of(item.traits), 0, 4)]
+	return 12 * Quality.tier(item.def_id) + (0 if item.traits.has("made") else int([0, 5, 15, 40, 110][clampi(Quality.of(item.traits), 0, 4)]))
 
 
 func _show_gear(player: Node, who: String, back: Dictionary) -> void:
@@ -1445,6 +1574,165 @@ func _receive_scan(from: Vector3, reach: float, echoes: Array) -> void:
 	scanned.emit(from, reach, echoes)
 
 
+# --- the materials case --------------------------------------------------------------------------
+
+## Every maker carries a case for crafting materials, apart from the bag. Machines draw from both.
+func case_room(state: Dictionary) -> int:
+	return 100 + 50 * Crafting.rank(int(state.get("craft_xp", 0)))
+
+
+func _case_of(player: Node) -> Dictionary:
+	var state := state_of(str(player.character_id))
+	if not state.has("case"):
+		state["case"] = {}
+	return state["case"]
+
+
+## Bag and case together. On a client only the own case is known.
+func held(player: Node, def_id: String) -> int:
+	var inside: Dictionary = _case_of(player) if _is_server() else mine.get("case", {})
+	return int(player.inventory.count_def(def_id)) + int(inside.get(def_id, 0))
+
+
+## Takes from the bag first, then from the case. All or nothing.
+func spend(player: Node, def_id: String, qty: int) -> bool:
+	if qty <= 0 or held(player, def_id) < qty:
+		return false
+	var from_bag := mini(qty, int(player.inventory.count_def(def_id)))
+	if from_bag > 0 and not player.inventory.consume_def(def_id, from_bag):
+		return false
+	if qty > from_bag:
+		var inside := _case_of(player)
+		inside[def_id] = int(inside[def_id]) - (qty - from_bag)
+		if int(inside[def_id]) <= 0:
+			inside.erase(def_id)
+		_touch(str(player.character_id))
+	player._push_inventory()
+	player._mark_persist_dirty()
+	return true
+
+
+## Puts materials from the bag into the case and returns how many went in. The rest stays where it is.
+func stow(player: Node, def_id: String) -> int:
+	var moved := _case_takes(player, def_id, int(player.inventory.count_def(def_id)))
+	if moved <= 0 or not player.inventory.consume_def(def_id, moved):
+		return 0
+	var inside := _case_of(player)
+	inside[def_id] = int(inside.get(def_id, 0)) + moved
+	return moved
+
+
+func _case_takes(player: Node, def_id: String, qty: int) -> int:
+	if not Crafting.VALUES.has(def_id):
+		return 0
+	return clampi(case_room(state_of(str(player.character_id))) - int(_case_of(player).get(def_id, 0)), 0, qty)
+
+
+## A finished material goes straight from a machine into the case when the bag is full.
+func stow_item(player: Node, item: ItemInstance) -> int:
+	if item == null:
+		return 0
+	var moved := _case_takes(player, item.def_id, item.quantity)
+	if moved > 0:
+		var inside := _case_of(player)
+		inside[item.def_id] = int(inside.get(item.def_id, 0)) + moved
+		player._mark_persist_dirty()
+		_touch(str(player.character_id))
+	return moved
+
+
+## A machine takes what lies in it, then what its maker carries. All or nothing.
+func pay_inputs(player: Node, grid: InventoryGrid, inputs: Array) -> bool:
+	for entry: Dictionary in inputs:
+		if int(entry.qty) <= 0 or grid.count_def(str(entry.def_id)) + held(player, str(entry.def_id)) < int(entry.qty):
+			return false
+	for entry: Dictionary in inputs:
+		var ready := mini(int(entry.qty), grid.count_def(str(entry.def_id)))
+		if ready > 0:
+			grid.consume_def(str(entry.def_id), ready)
+		if int(entry.qty) > ready:
+			spend(player, str(entry.def_id), int(entry.qty) - ready)
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_calling(id: String) -> void:
+	var player := _sender()
+	if player != null:
+		choose_calling(player, id)
+
+
+## The first calling is free, a change costs money. "prism" switches the use of prisms on or off.
+func choose_calling(player: Node, id: String) -> bool:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if id == "prism":
+		state["prism"] = not bool(state.get("prism", false))
+		_touch(cid)
+		return true
+	if not Professions.CALLINGS.has(id) or str(state.get("calling", "")) == id or Crafting.rank(int(state.craft_xp)) < Professions.CALLING_RANK:
+		return false
+	if not str(state.get("calling", "")).is_empty():
+		var peer := int(player.owner_peer_id)
+		if Economy.credits_of(peer) < Professions.CHANGE_PRICE:
+			_tell(cid, "info", "Not enough credits", "Changing your calling costs %d." % Professions.CHANGE_PRICE)
+			return false
+		Economy.add_credits(peer, -Professions.CHANGE_PRICE)
+		player._push_credits()
+	state["calling"] = id
+	player._mark_persist_dirty()
+	_tell(cid, "rank", "Your calling: %s" % Professions.CALLINGS[id].title, str(Professions.CALLINGS[id].text))
+	_touch(cid)
+	return true
+
+
+const REFUSALS := {"ingredients": "Materials are missing.", "queue_full": "Eight jobs are waiting already.", "unauthorized": "Come closer to the machine."}
+
+
+func explain_refusal(player: Node, reason: String, recipe_id: String) -> void:
+	if player == null or not active:
+		return
+	var cid := str(player.character_id)
+	var why := recipe_block(state_of(cid), recipe_id)
+	_tell(cid, "info", "Cannot start that", why if reason == "skill" and not why.is_empty() else str(REFUSALS.get(reason, "The machine will not take that job.")))
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_case(what: String, def_id: String) -> void:
+	var player := _sender()
+	if player != null:
+		use_case(player, what, def_id)
+
+
+func use_case(player: Node, what: String, def_id := "") -> void:
+	var cid := str(player.character_id)
+	match what:
+		"stow":
+			var moved := 0
+			for id: String in (Crafting.VALUES.keys() if def_id.is_empty() else [def_id]):
+				moved += stow(player, id)
+			_tell(cid, "info", "Materials case", "%d materials put away." % moved if moved > 0 else "Nothing to put away, or no room left for it.")
+		"take":
+			var inside := _case_of(player)
+			var def: ItemDef = Items.catalog().get_def(def_id)
+			if int(inside.get(def_id, 0)) <= 0 or def == null:
+				return
+			var part := mini(int(inside[def_id]), def.max_stack)
+			var left: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(def_id, part))
+			var out := part - (left.quantity if left != null else 0)
+			if out <= 0:
+				_tell(cid, "info", "Materials case", "No room in your bag.")
+				return
+			inside[def_id] = int(inside[def_id]) - out
+			if int(inside[def_id]) <= 0:
+				inside.erase(def_id)
+		_:
+			return
+	player._push_inventory()
+	player._mark_persist_dirty()
+	_touch(cid)
+
+
 @rpc("any_peer", "reliable", "call_remote")
 func request_use(def_id: String) -> void:
 	var player := _sender()
@@ -1549,7 +1837,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			var have := int(mine.active[qid].have[i])
 			var complete := have >= int(do.need)
 			if str(do.type) == "bring" and not complete:
-				have = mini(int(do.need), inventory.count_def(str(do.target)))
+				have = mini(int(do.need), inventory.count_def(str(do.target)) + int((mine.get("case", {}) as Dictionary).get(str(do.target), 0)))
 			var icon := ""
 			var item: ItemDef = Items.catalog().get_def(str(do.target))
 			if item != null:
@@ -1582,7 +1870,7 @@ func waypoints(inventory: InventoryGrid) -> Array:
 			"solve":
 				_add_waypoint(out, str(do.get("spot", "")), str(do.title))
 			"bring":
-				if inventory.count_def(str(do.target)) >= int(do.need):
+				if inventory.count_def(str(do.target)) + int((mine.get("case", {}) as Dictionary).get(str(do.target), 0)) >= int(do.need):
 					_add_waypoint(out, str(do.to), str(do.title))
 			"race":
 				for course: Node3D in get_tree().get_nodes_in_group("race_course"):

@@ -12,6 +12,7 @@ var _speed := Label.new()
 var _detail := Label.new()
 var _hull := ProgressBar.new()
 var _keys := Label.new()
+var _told := false
 
 
 func _ready() -> void:
@@ -64,7 +65,12 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(_vehicle):
 		return
 	_speed.text = "%d km/h" % roundi(Vector2(_vehicle.velocity.x, _vehicle.velocity.z).length() * 3.6)
+	_hull.max_value = float(_vehicle.def.hull)
 	_hull.value = _vehicle.hull
+	if _vehicle.hull < float(_vehicle.def.hull) * 0.6 and not _told:
+		_told = true
+		_keys.text += "   R use a Repair Kit"
+		_keys.modulate.a = 1.0
 	var lines := "Hull %d%%" % roundi(100.0 * float(_vehicle.hull) / float(_vehicle.def.hull))
 	match str(_vehicle.def.drive):
 		"flyer":

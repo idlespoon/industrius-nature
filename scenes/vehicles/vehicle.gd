@@ -4,12 +4,16 @@ extends CharacterBody3D
 ## same steps ahead of the server and is nudged back when the two disagree. Everyone else sees it glide
 ## between server updates. net/vehicles.gd creates vehicles and carries their messages.
 
+const Tuning = preload("res://game/vehicle_tuning.gd")
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
 const Movement = preload("res://net/movement.gd")
 const GRAVITY := 18.0
 const BOOST := 1.45
+## What a hovering vehicle glides over, and what big wheels climb.
+const MAX_LEDGE := 0.9
+const MAX_STEP := 0.6
 const MAX_CLIMB := 0.72
 const REACH := 3.2
 const INPUT_TIMEOUT_MSEC := 500
@@ -25,6 +29,8 @@ var prompt_text := "Vehicle"
 var kind := "scout_rover"
 var vehicle_id := 0
 var def := {}
+## Improvements and finish, see game/vehicle_tuning.gd.
+var tune := {}
 var seats: Array[int] = []
 var pad_key := ""
 var hull := 100.0
@@ -59,14 +65,25 @@ var _over_ground := false
 var _rammed := {}
 
 
-func setup(new_kind: String, id: int) -> void:
+func setup(new_kind: String, id: int, new_tune: Dictionary = {}) -> void:
 	kind = new_kind
 	vehicle_id = id
-	def = Catalog.def(kind)
+	tune = new_tune.duplicate()
+	def = Tuning.apply(kind, tune)
 	name = "v%d" % id
 	hull = float(def.hull)
 	seats.resize((def.seats as Array).size())
 	seats.fill(0)
+
+
+## New improvements or a new finish while it stands in the world. The hull keeps its share.
+func set_tune(new_tune: Dictionary) -> void:
+	var share := hull / float(def.hull)
+	tune = new_tune.duplicate()
+	def = Tuning.apply(kind, tune)
+	hull = float(def.hull) * share
+	if look:
+		look.repaint(Tuning.PAINTS[Tuning.paint(tune)])
 
 
 func _ready() -> void:
@@ -85,6 +102,7 @@ func _ready() -> void:
 		look = Look.new()
 		add_child(look)
 		look.build(self)
+		look.repaint(Tuning.PAINTS[Tuning.paint(tune)])
 	_refresh_prompt()
 
 
@@ -327,7 +345,8 @@ func _roll(delta: float) -> void:
 			ground = {"height": skim, "normal": Vector3.UP, "slope": 0.0}
 			if not hover:
 				top = minf(top, 5.0)
-	var gap := global_position.y - (float(ground.height) + float(def.ride))
+	var ledge := _ledge(ground, MAX_LEDGE if hover else MAX_STEP)
+	var gap := global_position.y - (float(ground.height) + float(def.ride) + ledge)
 	grounded = gap < (1.0 if hover else 0.3)
 	if grounded:
 		var along := _throttle(delta, top)
@@ -338,7 +357,7 @@ func _roll(delta: float) -> void:
 			along = move_toward(along, -signf(along) * 3.0, 45.0 * delta)
 		_steer(delta, along, 0.55 if hover else 0.0)
 		_slide(along, float(def.grip), delta)
-		vertical = clampf(-gap * (6.0 if hover else 14.0), -9.0, 9.0) + planar.dot(Vector3(-ground.normal.x, 0.0, -ground.normal.z)) * 0.9
+		vertical = clampf(-gap * (6.0 if hover and ledge <= 0.0 else 14.0), -9.0, 9.0) + planar.dot(Vector3(-ground.normal.x, 0.0, -ground.normal.z)) * 0.9
 		_tilt = _tilt.lerp(ground.normal, 1.0 - exp(-9.0 * delta)).normalized()
 	else:
 		vertical = maxf(vertical - GRAVITY * delta, -45.0)
@@ -352,7 +371,9 @@ func _fly(delta: float) -> void:
 	if not is_nan(wet) and wet > float(ground.height):
 		ground = {"height": wet, "normal": Vector3.UP, "slope": 0.0}
 	var gap := global_position.y - (float(ground.height) + float(def.ride))
-	grounded = gap < 0.25
+	# On a slope a wide hull touches down beside the middle first. That is landed too.
+	var perched := gap >= 0.25 and gap < 2.0 and input.z <= 0.0 and planar.length() < 6.0 and _touches_floor()
+	grounded = gap < 0.25 or perched
 	var parked := grounded and input.z <= 0.0
 	var along := move_toward(speed(), 0.0, 30.0 * delta) if parked else _throttle(delta, float(def.top))
 	_steer(delta, along, 0.0 if parked else 0.85)
@@ -367,6 +388,9 @@ func _fly(delta: float) -> void:
 	var rise := _rise_ahead()
 	if rise > 0.0:
 		climb = maxf(climb, minf(rise * 2.0, 32.0))
+	if perched:
+		climb = -0.05
+		vertical = climb
 	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 or rise > 0.0 else 18.0) * delta)
 	_tilt = _tilt.lerp(ground.normal if parked else Vector3.UP, 1.0 - exp(-5.0 * delta)).normalized()
 	var fast := clampf(along / float(def.top), -1.0, 1.0)
@@ -434,9 +458,37 @@ func _advance(_delta: float) -> void:
 	move_and_slide()
 	if get_slide_collision_count() > 0:
 		var real := get_real_velocity()
-		planar = Vector3(real.x, 0.0, real.z)
+		# Being pushed out of a wall must not count as speed.
+		planar = Vector3(real.x, 0.0, real.z).limit_length(maxf(planar.length(), 3.0))
 		if vertical > 0.0 or not grounded:
-			vertical = real.y
+			vertical = minf(real.y, maxf(vertical, 4.0))
+
+
+## How much higher than the slope around it the ground is just ahead or below, such as the edge of a landing
+## pad. A vehicle rises over anything lower than the limit.
+func _ledge(ground: Dictionary, limit: float) -> float:
+	if planar.length() < 1.5 or float(ground.height) == -INF:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var way := planar.normalized()
+	var half: float = (def.body as Vector3).z * 0.5
+	var normal: Vector3 = ground.normal
+	var most := 0.0
+	for ahead: float in [-half, 0.0, half + 0.3, half + planar.length() * 0.15, half + planar.length() * 0.3]:
+		var off := way * ahead
+		var level := float(ground.height) - (normal.x * off.x + normal.z * off.z) / maxf(normal.y, 0.3)
+		var from := Vector3(global_position.x + off.x, level + limit, global_position.z + off.z)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * limit, 1, [get_rid()]))
+		if not hit.is_empty() and (hit.normal as Vector3).y > 0.8:
+			most = maxf(most, hit.position.y - level)
+	return most if most > 0.12 else 0.0
+
+
+func _touches_floor() -> bool:
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y > 0.6:
+			return true
+	return false
 
 
 ## How far a flyer must climb to clear the ground it is about to reach. Zero in open air.
@@ -512,6 +564,14 @@ func _ram() -> void:
 			_rammed[enemy.get_instance_id()] = now
 			if enemy.has_method("server_receive_damage"):
 				enemy.server_receive_damage(pace * 4.0, driver())
+
+
+## A closed vehicle takes the hits meant for the people in it.
+func takes_hit(amount: float) -> bool:
+	if not bool(def.get("closed", false)) or is_wrecked():
+		return false
+	server_receive_damage(amount, 0)
+	return true
 
 
 func server_receive_damage(amount: float, _source: int) -> void:

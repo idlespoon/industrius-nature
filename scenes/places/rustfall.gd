@@ -14,6 +14,7 @@ const WELL := Vector3(-20, -46, -20)
 const VAULT := Vector2(-92, -40)
 const BONES := Vector2(-112, 28)
 const FIN := Vector2(-22, 88)
+const LOOKOUT := Vector2(63, 88)
 const TWELFTH := Vector3(-40, -46, 74)
 
 var adobe: Material
@@ -48,6 +49,7 @@ func _build() -> void:
 	_ridge_and_beacon()
 	_cistern()
 	_twelfth()
+	_lookout()
 	_life()
 
 
@@ -777,4 +779,66 @@ func _life() -> void:
 	critters("shell", 60, 70, 6, 20.0, shell, Color(0.62, 0.5, 0.3), 1.0, 0.7, 5.0)
 	flock(Vector3(-40, 46, -70), 9, 42.0, 1.5, Color(0.16, 0.08, 0.06), "kite", 8.0, 4.0)
 	flock(Vector3(60, 38, 30), 6, 34.0, 1.3, Color(0.2, 0.1, 0.07), "kite", 7.0, 4.0)
+	flight("Dispatcher", Vector3(-420, 90, -160), Vector3(420, 105, 90), 230.0, 27.0, 60.0, 3.0)
+	flight("Spitfire", Vector3(330, 65, 260), Vector3(-330, 80, -240), 150.0, 11.0, 10.0, 2.0)
 	sky = {"sound": "wind", "every": 600.0, "lasts": 170.0, "wind": Vector3(17, 0.4, 6), "color": Color(0.9, 0.58, 0.34, 0.5), "grains": 1500, "grain": Vector2(0.03, 0.8), "thick": 11.0}
+
+
+# --- the south-east: the worm and the woman who counts it ------------------------------------------
+
+func _lookout() -> void:
+	zone("Lookout", Vector3(LOOKOUT.x, 8, LOOKOUT.y), 240.0)
+	clear(LOOKOUT.x, LOOKOUT.y, 12.0)
+	clear_way([Vector2(46, 16), Vector2(46, 62), Vector2(LOOKOUT.x - 4, LOOKOUT.y - 12)], 6.0)
+	track([Vector2(46, 14), Vector2(46, 44), Vector2(47, 62), Vector2(LOOKOUT.x - 4, LOOKOUT.y - 12)], 4.0, Color(0.5, 0.26, 0.15, 0.7))
+	var out := Vector2(98 - LOOKOUT.x, 105 - LOOKOUT.y).normalized()
+	var yaw := rad_to_deg(atan2(out.x, out.y))
+	var wood := weathered(Color(0.45, 0.3, 0.2), Color(0.3, 0.22, 0.17), 0.0, 0.9, 0.35)
+	var middle := on(LOOKOUT.x, LOOKOUT.y)
+	for i in 9:
+		middle.y = maxf(middle.y, on(LOOKOUT.x + cos(i) * 4.0, LOOKOUT.y + sin(i) * 4.0).y)
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	# A boarded floor on posts at the edge of the ridge, an awning, and a rail towards the dunes.
+	block(middle + Vector3(0, 0.1, 0), Vector3(7.6, 0.24, 6.4), wood, yaw)
+	for x in [-3.6, 3.6]:
+		for z in [-3.0, 3.0]:
+			var post := middle + turn * Vector3(x, 0, z)
+			tube(on(post.x, post.z, -0.8), 0.14, middle.y - on(post.x, post.z).y + 4.0, wood, 0.9, true, 8)
+	for i in 7:
+		var a := middle + turn * Vector3(-3.6, 3.15 - 0.35 * sin(i / 6.0 * PI), -3.0 + i)
+		var b := middle + turn * Vector3(3.6, 3.15 - 0.35 * sin(i / 6.0 * PI), -3.0 + i)
+		if i < 6:
+			block((a + b) * 0.5 + turn * Vector3(0, -0.02, 0.5), Vector3(7.4, 0.05, 1.04), paint(Color(0.7, 0.16, 0.12) if i % 2 else Color(0.86, 0.78, 0.62)), yaw, false)
+	for tall in [0.55, 1.05]:
+		bar(middle + turn * Vector3(-3.6, tall + 0.2, 3.0), middle + turn * Vector3(3.6, tall + 0.2, 3.0), 0.1, wood)
+	solid(middle + turn * Vector3(0, 0.8, 3.0), Vector3(7.2, 1.2, 0.14), yaw)
+	for i in 2: # steps up from the path
+		block(middle + turn * Vector3(0, -0.12 - i * 0.2, -3.5 - i * 0.55), Vector3(2.6, 0.24, 0.6), wood, yaw)
+	tube(middle + turn * Vector3(1.6, 0.2, 2.3), 0.07, 1.25, steel_of(), 0.8, true, 8)
+	bar(middle + turn * Vector3(1.6, 1.4, 1.9), middle + turn * Vector3(1.6, 1.75, 2.9), 0.2, paint(Color(0.8, 0.7, 0.4), 0.0, 0.8, 0.3))
+	prop("Prop_Crate", middle + turn * Vector3(-2.7, 0.22, -1.8), yaw + 12.0, 0.8)
+	art("Prop_Chair", pose(middle + turn * Vector3(-1.2, 0.22, 1.2), yaw + 180.0))
+	sign_text("TIMES SEEN  4,118", middle + turn * Vector3(0, 2.7, -3.12), yaw + 180.0, 0.36, Color(1.0, 0.75, 0.35))
+	board("WORM RIDGE  -  STAY OFF THE LOW SAND", 52.0, 60.0, 205, Color(1.0, 0.6, 0.25), 7.4)
+	light(middle + Vector3(0, 2.6, 0), Color(1.0, 0.7, 0.4), 2.0, 8.0)
+	# Old skins, and the two places where the sand never settles.
+	for spec in [[118.0, 86.0, 7.0], [78.0, 124.0, 7.0]]:
+		var hole := on(spec[0], spec[1])
+		for i in 13:
+			var way := TAU * i / 13.0
+			var edge := on(spec[0] + cos(way) * float(spec[2]), spec[1] + sin(way) * float(spec[2]), -0.5)
+			art("Rock_%d" % (i % 3 + 1), pose(edge, i * 70.0, 0.9 + (i % 4) * 0.35), Color(0.75, 0.45, 0.32))
+		tube(hole - Vector3(0, 0.6, 0), float(spec[2]), 0.75, weathered(Color(0.5, 0.24, 0.13), Color(0.36, 0.16, 0.1), 0.0, 1.0, 0.2), 0.72, false, 26)
+	for i in 5:
+		arc(Transform3D(Basis(Vector3.UP, 0.6), on(96.0 + i * 1.7, 118.0 + i * 1.1, -0.4)), 3.2 - i * 0.3, 3.4 - i * 0.3, 12.0, 168.0, 0.34, weathered(Color(0.8, 0.7, 0.55), Color(0.5, 0.36, 0.26), 0.0, 0.9, 0.3))
+	great_worm(on(118, 86, -5.0), on(78, 124, -5.0), 30.0, 3.7, 200.0, 15.0, 30.0)
+	anchor("rus_worm", middle + turn * Vector3(0, 0.25, 0.4), yaw)
+	cache("CountersBox", middle + turn * Vector3(2.8, 0.22, -1.6), yaw - 90.0, "Open the counter's box", [["ration_pack", 2], ["scrap_metal", 8], ["ammo_rifle", 30], ["repair_kit", 1]])
+	person("Hesper Vale", "F_Adventurer", middle + turn * Vector3(-0.4, 0.22, 2.0), yaw + 180.0, "Counts the worm", {"lines": [
+		"Every three minutes and a bit. In from the east hole, out by the west one. Forty years and never once late.",
+		"The raiders say it eats ships. It does not. It sleeps in them. Eleven of them, anyway.",
+		"It started the night of the Quiet. Before that it came up when it liked. Now it keeps time. I would very much like to know whose."]}, "Idle_Neutral")
+
+
+func steel_of() -> Material:
+	return paint(Color(0.2, 0.2, 0.22), 0.0, 0.6, 0.45)

@@ -8,6 +8,7 @@ const Layout = preload("res://game/ship_layout.gd")
 const SpaceCombat = preload("res://net/space_combat.gd")
 const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
+const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
@@ -121,7 +122,7 @@ func max_hp(data: Dictionary) -> float:
 
 
 func max_shield(data: Dictionary) -> float:
-	return float(hull_spec(data).shield) * (1.0 + 0.3 * upgrade(data, "shield"))
+	return float(hull_spec(data).shield) * (1.0 + 0.3 * upgrade(data, "shield") + Crew.adds(data, "shield"))
 
 
 func upgrade(data: Dictionary, id: String) -> int:
@@ -129,7 +130,11 @@ func upgrade(data: Dictionary, id: String) -> int:
 
 
 func top_speed(data: Dictionary) -> float:
-	return CRUISE * float(hull_spec(data).speed) * (1.0 + 0.15 * upgrade(data, "engine"))
+	return CRUISE * float(hull_spec(data).speed) * (1.0 + 0.15 * upgrade(data, "engine") + Crew.adds(data, "speed"))
+
+
+func jump_cost(data: Dictionary, target: String) -> float:
+	return ceilf(Galaxy.jump_cost(str(data.system), target) * (1.0 - Crew.adds(data, "fuel")))
 
 
 ## The nearest body with a landing site in reach, or "".
@@ -172,7 +177,7 @@ func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", sit
 		"pos": Vector3.ZERO, "rot": Quaternion.IDENTITY, "speed": 0.0, "throttle": 0.0,
 		"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
 		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "upgrades": {},
-		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0, "logs": [],
+		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0, "logs": [], "crew": {},
 	}
 	data["hp"] = max_hp(data)
 	data["shield"] = max_shield(data)
@@ -197,7 +202,7 @@ func snapshots() -> Array:
 			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
 			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked,
 			"upgrades": (data.upgrades as Dictionary).duplicate(),
-			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim, "logs": (data.get("logs", []) as Array).duplicate(),
+			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim, "crew": (data.get("crew", {}) as Dictionary).duplicate(), "logs": (data.get("logs", []) as Array).duplicate(),
 		})
 	return out
 
@@ -228,6 +233,7 @@ func restore(saved: Array) -> void:
 			"cargo": {}, "hulls": ["wayfarer"], "paint": clampi(int(entry.get("paint", 0)), 0, Furnishings.FINISHES.size() - 1),
 			"trim": clampi(int(entry.get("trim", 0)), 0, Furnishings.FINISHES.size() - 1),
 			"logs": (entry.get("logs", []) as Array).filter(func(id: Variant) -> bool: return Galaxy.SYSTEMS.has(str(id))) if entry.get("logs") is Array else [],
+			"crew": Crew.clean(entry.get("crew")),
 			"pos": _vector(entry.get("pos", [])), "rot": _quaternion(entry.get("rot", [])),
 		}
 		var goods: Dictionary = entry.get("cargo", {}) if entry.get("cargo") is Dictionary else {}
@@ -518,6 +524,25 @@ func _market_order(player: Node3D, data: Dictionary, site: String, kind: String,
 	var peer_id := int(player.owner_peer_id)
 	var cargo: Dictionary = data.cargo
 	match kind:
+		"crew_hire":
+			if not Crew.PEOPLE.has(id) or str(Crew.PEOPLE[id].site) != site:
+				return "They are not here."
+			if data.crew.has(id):
+				return "They already work for you."
+			if not _pay(peer_id, int(Crew.PEOPLE[id].price)):
+				return "Not enough credits."
+			data.crew[id] = false
+			# Straight aboard if there is a berth and nobody has the job yet.
+			var taken := Crew.aboard(data).any(func(other: String) -> bool: return Crew.PEOPLE[other].role == Crew.PEOPLE[id].role)
+			return "Hired. " + ("They wait ashore, because the job is taken." if taken else Crew.move(data, id))
+		"crew_move":
+			var was: Dictionary = data.crew.duplicate()
+			var said := Crew.move(data, id)
+			if Market.freight_used(cargo) > freight_room(data):
+				data.crew = was
+				return "Your freight would not fit without the quartermaster."
+			data.shield = minf(float(data.shield), max_shield(data))
+			return said
 		"buy_good":
 			if not Market.GOODS.has(id):
 				return "Unknown goods."
@@ -532,7 +557,7 @@ func _market_order(player: Node3D, data: Dictionary, site: String, kind: String,
 			qty = mini(qty, int(cargo.get(id, 0)))
 			if qty <= 0 or not Market.GOODS.has(id):
 				return "There is none aboard."
-			var worth := Market.sell_price(Market.price(site, id, Market.bucket_now())) * qty
+			var worth := Market.sell_price(Market.price(site, id, Market.bucket_now()), Crew.adds(data, "sell")) * qty
 			cargo[id] = int(cargo[id]) - qty
 			if int(cargo[id]) <= 0:
 				cargo.erase(id)
@@ -621,7 +646,7 @@ func _change_hull(peer_id: int, data: Dictionary, id: String) -> String:
 	for node in get_tree().get_nodes_in_group("building"):
 		if Galaxy.ship_slot_at(node.global_position) == int(data.slot) and not Layout.in_bay(spec, node.global_position - origin(data), 0.4):
 			return "Some of what you built would not fit in the %s. Pick it up first." % spec.name
-	if Market.freight_used(data.cargo) > Market.freight_room(id, upgrade(data, "cargo")):
+	if Market.freight_used(data.cargo) > freight_room(data.merged({"hull_id": id}, true)):
 		return "Your freight would not fit in the %s." % spec.name
 	if not data.hulls.has(id):
 		if not _pay(peer_id, int(spec.price)):
@@ -637,7 +662,7 @@ func _change_hull(peer_id: int, data: Dictionary, id: String) -> String:
 
 
 func freight_room(data: Dictionary) -> int:
-	return Market.freight_room(str(data.hull_id), upgrade(data, "cargo"))
+	return int(Market.freight_room(str(data.hull_id), upgrade(data, "cargo")) * (1.0 + Crew.adds(data, "freight")))
 
 
 # --- building ----------------------------------------------------------------------------------
@@ -862,7 +887,7 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 				return "The jump drive is busy."
 			if not Galaxy.SYSTEMS.has(target) or target == str(data.system):
 				return "Choose another star system."
-			var cost := Galaxy.jump_cost(str(data.system), target)
+			var cost := jump_cost(data, target)
 			if float(data.fuel) < cost:
 				return "That jump needs %d fuel. You have %d." % [int(cost), int(data.fuel)]
 			data.fuel = float(data.fuel) - cost
@@ -921,6 +946,9 @@ func _physics_process(delta: float) -> void:
 
 
 func step_ship(data: Dictionary, delta: float) -> void:
+	var mends := Crew.adds(data, "repair")
+	if mends > 0.0 and float(data.hp) < max_hp(data):
+		data.hp = minf(max_hp(data), float(data.hp) + max_hp(data) * mends * delta / 60.0)
 	match str(data.mode):
 		DOCKED:
 			data.speed = 0.0
@@ -958,11 +986,33 @@ func step_ship(data: Dictionary, delta: float) -> void:
 				data.throttle = 0.4
 				data.mode = FLYING
 				_event(data, "arrive", "Arrived in %s" % Galaxy.SYSTEMS[str(data.system)].name)
+				if str(Galaxy.SYSTEMS[str(data.system)].danger) == "Patrolled":
+					patrol_scan(data, randf())
 				Persist.mark_world_dirty()
 				_broadcast()
 			return
 	_fly(data, delta)
 	data.shield = minf(max_shield(data), float(data.shield) + delta * 2.5)
+
+
+## A patrol looks into the freight bay. luck is 0 to 1; a low one is bad.
+func patrol_scan(data: Dictionary, luck: float) -> void:
+	var found := Market.contraband(data.cargo)
+	if (found.goods as Dictionary).is_empty():
+		return
+	if luck >= Market.scan_chance(upgrade(data, "hidden")):
+		_event(data, "alert", "A patrol passes by and notices nothing.")
+		return
+	for id: String in found.goods:
+		data.cargo.erase(id)
+	var fine := 0
+	for player in get_tree().get_nodes_in_group("player"):
+		if str(player.character_id) == str(data.owner):
+			fine = mini(int(found.fine), Economy.credits_of(int(player.owner_peer_id)))
+			Economy.add_credits(int(player.owner_peer_id), -fine)
+			player._push_credits()
+			player._mark_persist_dirty()
+	_event(data, "alert", "Patrol scan. Illegal freight seized, fined %d credits." % fine)
 
 
 func _fly(data: Dictionary, delta: float) -> void:
