@@ -711,6 +711,9 @@ func part_crew() -> void:
 	await wait(0.4)
 	await shot("crew_panel")
 	view.services.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var side: float = current_scene._hatch_side(str(ship().site))
+	await _walk([current_scene.pad_position(str(ship().site), int(ship().pad)) + Vector3(0, 0, 5 * side)])
 	use("Hull_%d/Hatch" % int(ship().slot))
 	note(await until(func() -> bool: return me.global_position.y > 1000.0, 6.0), "back aboard")
 	await wait(1.5)
@@ -751,6 +754,7 @@ func part_trap() -> void:
 	note(await until(func() -> bool: return fleet.combat.raiders.size() >= before + 2, 4.0), "it was a trap, raiders %d then %d" % [before, fleet.combat.raiders.size()])
 	await shot("trap")
 	var most := [fleet.combat.raiders.size()]
+	var told := [0]
 	var over := await until(func() -> bool:
 		var best := {}
 		var near := 1e9
@@ -761,6 +765,9 @@ func part_trap() -> void:
 				near = d
 				best = raider
 		most[0] = maxi(most[0], fleet.combat.raiders.size())
+		if Time.get_ticks_msec() > told[0]:
+			told[0] = Time.get_ticks_msec() + 4000
+			print("at fight %d s: hull %.0f shield %.0f speed %.0f, %d raiders, nearest %.0f m with %.0f%%" % [Time.get_ticks_msec() / 1000, ship().hp, ship().shield, ship().speed, fleet.combat.raiders.size(), near, 100.0 * float(best.get("hp", 0.0))])
 		if best.is_empty():
 			return true
 		_aim_at(best.pos, near, 900.0)
