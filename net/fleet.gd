@@ -27,8 +27,9 @@ signal ship_event(slot: int, kind: String, text: String)
 const CRUISE := 170.0
 const BOOST := 3.4
 const TURN := Vector3(1.15, 0.95, 1.9)
-const LAUNCH_SEC := 3.5
-const LAND_SEC := 4.0
+const FlightPath = preload("res://game/flight_path.gd")
+const LAUNCH_SEC := FlightPath.LAUNCH_SEC
+const LAND_SEC := FlightPath.LAND_SEC
 const WARP_SEC := 6.0
 const LAND_RANGE := 750.0
 const SYNC_SEC := 0.05
@@ -198,7 +199,7 @@ func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", sit
 		"mode": DOCKED, "timer": 0.0, "target": "", "course": "",
 		"pos": Vector3.ZERO, "rot": Quaternion.IDENTITY, "speed": 0.0, "throttle": 0.0,
 		"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
-		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "upgrades": {},
+		"pilot": 0, "fuel": Galaxy.MAX_FUEL, "locked": false, "flown": false, "upgrades": {},
 		"cargo": {}, "hulls": ["wayfarer"], "paint": 0, "trim": 0, "logs": [], "crew": {},
 	}
 	data["hp"] = max_hp(data)
@@ -216,13 +217,14 @@ func snapshots() -> Array:
 	var out := []
 	for slot: int in ships:
 		var data: Dictionary = ships[slot]
-		var flying := str(data.mode) != DOCKED
+		# Whoever quits during a launch or a landing finds the ship on its pad.
+		var flying := str(data.mode) in [FLYING, WARPING]
 		var rot: Quaternion = data.rot
 		out.append({
 			"slot": slot, "owner": data.owner, "name": data.name, "hull_id": data.hull_id, "system": data.system,
 			"site": "" if flying else data.site, "pad": data.pad, "last_site": data.last_site,
 			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
-			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked,
+			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked, "flown": bool(data.get("flown", false)),
 			"upgrades": (data.upgrades as Dictionary).duplicate(),
 			"cargo": (data.cargo as Dictionary).duplicate(), "hulls": (data.hulls as Array).duplicate(), "paint": data.paint, "trim": data.trim, "crew": (data.get("crew", {}) as Dictionary).duplicate(), "logs": (data.get("logs", []) as Array).duplicate(),
 		})
@@ -250,7 +252,7 @@ func restore(saved: Array) -> void:
 			"last_site": last if Galaxy.SITES.has(last) else Galaxy.HOME_SITE,
 			"mode": DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0,
 			"stick": Vector3.ZERO, "spin": Vector3.ZERO, "boost": false, "firing": false, "input_msec": 0,
-			"pilot": 0, "fuel": clampf(float(entry.get("fuel", 100.0)), 0.0, 200.0), "locked": bool(entry.get("locked", false)),
+			"pilot": 0, "fuel": clampf(float(entry.get("fuel", 100.0)), 0.0, 200.0), "locked": bool(entry.get("locked", false)), "flown": bool(entry.get("flown", false)),
 			"upgrades": (entry.get("upgrades", {}) as Dictionary).duplicate(),
 			"cargo": {}, "hulls": ["wayfarer"], "paint": clampi(int(entry.get("paint", 0)), 0, Furnishings.FINISHES.size() - 1),
 			"trim": clampi(int(entry.get("trim", 0)), 0, Furnishings.FINISHES.size() - 1),
@@ -858,7 +860,7 @@ func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: boo
 	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
 		return
 	# Standing on a pad the controls are dead until the launch.
-	if str(data.mode) in [DOCKED, LANDING]:
+	if str(data.mode) in [DOCKED, LAUNCHING, LANDING]:
 		data.merge({"stick": Vector3.ZERO, "throttle": 0.0, "boost": false, "firing": false}, true)
 		return
 	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
@@ -936,7 +938,15 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 			if mode != FLYING:
 				return "Launch before you send the drone."
 			return signals.start(data)
+		"skip":
+			if not mode in [LAUNCHING, LANDING]:
+				return ""
+			if not bool(data.get("flown", false)):
+				return "Enjoy the view. You can skip this from the next launch on."
+			data.timer = minf(float(data.timer), FlightPath.SKIP_TO)
 		"stop":
+			if mode != FLYING:
+				return ""
 			data.course = ""
 			data.throttle = 0.0
 		"jump":
@@ -1062,6 +1072,7 @@ func step_ship(data: Dictionary, delta: float) -> void:
 			data.timer = float(data.timer) - delta
 			if float(data.timer) <= 0.0:
 				_put_in_orbit(data)
+				data.flown = true
 				_event(data, "arrive", "In orbit. Helm is yours.")
 				_broadcast()
 			return

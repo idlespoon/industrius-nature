@@ -10,6 +10,8 @@ var slot := 0
 var hull_id := ""
 var _label: Label3D
 var _model: Node3D
+var _gear: Array[Node3D] = []
+var _folded := false
 
 
 func setup(ship_slot: int, hull: String) -> void:
@@ -36,7 +38,7 @@ func _ready() -> void:
 	# Landing gear and boarding ramp.
 	for x in [-1.8, 1.8]:
 		for z in [-4.5, 0.6]:
-			Art.place(self, Art.KIT + "Column_SmallSupport.gltf", Art.at(Vector3(x, 0, z)))
+			_gear.append(Art.place(self, Art.KIT + "Column_SmallSupport.gltf", Art.at(Vector3(x, 0, z))))
 	var ramp := MeshInstance3D.new()
 	ramp.mesh = BoxMesh.new()
 	ramp.mesh.size = Vector3(2.2, 0.12, 2.9)
@@ -48,6 +50,7 @@ func _ready() -> void:
 	metal.roughness = 0.5
 	ramp.material_override = metal
 	add_child(ramp)
+	_gear.append(ramp)
 	for x in [-1.05, 1.05]:
 		var strip := MeshInstance3D.new()
 		strip.mesh = BoxMesh.new()
@@ -63,6 +66,7 @@ func _ready() -> void:
 	light.spot_range = 7.0
 	light.spot_angle = 50.0
 	add_child(light)
+	_gear.append(light)
 	_label = Label3D.new()
 	_label.position = Vector3(0, 3.6, 3.4)
 	_label.pixel_size = 0.006
@@ -70,6 +74,26 @@ func _ready() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_label.modulate = Color(0.65, 0.92, 1.0)
 	add_child(_label)
+
+
+## In the air the ramp and the landing gear are drawn in, and the name is gone.
+func fold(up: bool) -> void:
+	if up == _folded:
+		return
+	_folded = up
+	for part in _gear:
+		if part != null:
+			part.visible = not up
+	if _label != null:
+		_label.visible = not up
+
+
+## Only a ship that stands still can be walked into or boarded.
+func set_solid(on: bool) -> void:
+	for body: CollisionObject3D in find_children("*", "CollisionObject3D", true, false):
+		if not body.has_meta("layer"):
+			body.set_meta("layer", body.collision_layer)
+		body.collision_layer = int(body.get_meta("layer")) if on else 0
 
 
 func set_finish(index: int) -> void:
