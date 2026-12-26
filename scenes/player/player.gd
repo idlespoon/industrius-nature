@@ -58,7 +58,7 @@ const TRAIL_AGREE_M := 0.35
 const MELT_BLEND := 0.1
 ## Inputs the server keeps waiting at most, in steps.
 const INPUT_QUEUE := 12
-const REMOTE_INTERP := 16.0
+const Playback = preload("res://scenes/player/playback.gd")
 
 var owner_peer_id := 0
 var character_id := ""
@@ -97,12 +97,13 @@ var _diag_snap_jitter := 0.0
 var _diag_last_snap_msec := 0
 var _diag_last_server := Vector3.ZERO
 var _diag_visual_disp := 0.0
-var _remote_from := Vector3.ZERO
-var _remote_to := Vector3.ZERO
-var _remote_shown := Vector3.ZERO
-var _remote_t := 1.0
+## The physics step of the server in which the replicated place was true.
+@export var net_step := 0
+var _playback := Playback.new()
 var _remote_have := false
-var _last_replicated := Vector3.ZERO
+var _shown_step := -1
+var _shown_usec := 0
+var _playback_running := false
 var _soles_stance := -99
 var _shown_model := ""
 var _shown_skin := ""
@@ -282,6 +283,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		net_step = Engine.get_physics_frames()
 	if riding != null:
 		_held_step(delta)
 		return
@@ -1019,7 +1022,7 @@ func handle_cancel() -> bool:
 	if _ui != null and _ui.handle_cancel():
 		return true
 	if _menu != null:
-		_menu.show_menu(model_id, skin_id, hair_id)
+		_menu.show_menu(model_id, skin_id, hair_id, gear_look, character_id)
 		return true
 	return false
 
@@ -3000,28 +3003,31 @@ func _nearest_trail_point(place: Vector3, since_msec: int) -> Vector3:
 func _smooth_remote(delta: float) -> void:
 	if multiplayer.is_server() or is_local_owner():
 		return
-	var snap := global_position
 	if not _remote_have:
-		_remote_from = snap
-		_remote_to = snap
-		_remote_shown = snap
 		_remote_have = true
-		_last_replicated = snap
-		return
-	if snap.distance_to(_last_replicated) > 0.0004:
+		_shown_step = -1
+		_playback_running = false
+		_playback.clear()
+	# Between two messages the place is the one shown last, so only a new step says that there is news.
+	if net_step != _shown_step:
+		_shown_step = net_step
 		var now := Time.get_ticks_msec()
 		if _diag_last_snap_msec > 0:
 			var interval := float(now - _diag_last_snap_msec) / 1000.0
 			_diag_snap_jitter = absf(interval - _diag_snap_interval)
 			_diag_snap_interval = interval
 		_diag_last_snap_msec = now
-		_remote_from = _remote_shown
-		_remote_to = snap
-		_last_replicated = snap
-		_remote_t = 0.0
-	_remote_t = minf(1.0, _remote_t + maxf(delta, 0.0) * REMOTE_INTERP)
-	_remote_shown = _remote_from.lerp(_remote_to, _remote_t)
-	global_position = _remote_shown
+		_playback.push(float(net_step) / Engine.physics_ticks_per_second, global_position, $Visual.rotation.y)
+	# In a long frame the engine counts less time than really went by; the server's clock does not wait.
+	_shown_usec += int(delta * 1000000.0)
+	var here := Time.get_ticks_usec()
+	if here - _shown_usec > 100000 or here < _shown_usec - 100000:
+		delta += maxf(0.0, (here - _shown_usec) / 1000000.0) if _playback_running else 0.0
+		_shown_usec = here
+	_playback_running = true
+	_playback.advance(maxf(delta, 0.0))
+	global_position = _playback.place
+	$Visual.rotation.y = _playback.turn
 
 
 func _rtt_seconds() -> float:

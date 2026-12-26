@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: Ten hair colors to choose from, with eyebrows to match. Until now everybody had silver hair.
+added: Suits and armor have a stand-up collar.
+changed: The figure on the character page wears its clothes, and the view moves to the face when you change hair or skin.
+fixed: Bodies with wide hips no longer have a wrong pattern on their trousers.

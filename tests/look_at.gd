@@ -55,7 +55,7 @@ func _run() -> void:
 	var people := args.slice(2)
 	var sheet := Image.create(CELL * views.size(), CELL * people.size(), false, Image.FORMAT_RGB8)
 	for row in people.size():
-		var who := people[row].split(":")
+		var who := people[row].split(":", true, 3) # the hair may have a color: female_bob:auburn
 		var doll := Doll.new()
 		doll.character_id = "doll%d" % row
 		var visual := Node3D.new()

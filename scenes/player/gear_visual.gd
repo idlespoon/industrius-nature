@@ -8,6 +8,7 @@ const PLATE_SHADER := preload("res://scenes/player/armor_plate.gdshader")
 const HELMET_SHADER := preload("res://scenes/player/armor_helmet.gdshader")
 const Boots = preload("res://scenes/player/boots.gd")
 const Suit = preload("res://scenes/player/suit.gd")
+const Collar = preload("res://scenes/player/collar.gd")
 const CLOTH := 0.004
 
 static var _cache := {}
@@ -15,7 +16,7 @@ static var _bodies := {}
 
 
 ## look is the replicated text: one set id per slot, in Arsenal.SLOTS order, empty where nothing is worn.
-static func apply(host: Node3D, look: String) -> void:
+static func apply(host: Node3D, look: String, who := "") -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var model := host.get_node_or_null("Visual/Model") as Node3D
@@ -30,11 +31,13 @@ static func apply(host: Node3D, look: String) -> void:
 	var sets := look.split(",")
 	sets.resize(Arsenal.SLOTS.size())
 	var model_id := str(model.get_meta("model_id", ""))
-	var who := str(host.get("character_id") if host.get("character_id") != null else host.get("npc_id"))
+	if who.is_empty():
+		who = str(host.get("character_id") if host.get("character_id") != null else host.get("npc_id"))
 	for i in range(1, Arsenal.SLOTS.size()):
 		# A coverall covers whatever has no armor yet.
 		_add_shell(skeleton, body, str(model.get_meta("model_id", "")), Arsenal.SLOTS[i], sets[i], who)
 	Boots.add(skeleton, body, _body_data(skeleton, body, model_id), model_id, Arsenal.SETS.get(sets[3], {}), who)
+	Collar.add(skeleton, body, _body_data(skeleton, body, model_id), model_id, Arsenal.SETS[sets[1]].base if Arsenal.SETS.has(sets[1]) else (Suit.colors(who)[1] as Color).darkened(0.12))
 	_leave_head(body, _body_data(skeleton, body, model_id), model_id)
 	var hair := skeleton.get_node_or_null("Hair") as Node3D
 	var helmet := str(Arsenal.SETS[sets[0]].helmet) if Arsenal.SETS.has(sets[0]) else ""

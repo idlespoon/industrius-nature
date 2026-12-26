@@ -3,6 +3,7 @@ extends "res://scenes/ui/sharp_view.gd"
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const GearVisual = preload("res://scenes/player/gear_visual.gd")
 ## The tan skin of the body texture under the light of the preview. The tints of the tones are multiplied with it.
 const TAN := Color(0.75, 0.53, 0.37)
 const SWATCH := 24.0
@@ -10,6 +11,10 @@ const SWATCH := 24.0
 ## For a page of its own: a backdrop, light on the floor, and the mouse wheel brings the face closer.
 ## Set it before adding the preview to the tree.
 var stage := false
+## What the figure wears, as in player.gear_look, and whose coverall it is.
+var wears := ",,,"
+var who := ""
+var _shown := []
 var _host: Node3D
 var _camera: Camera3D
 ## Height of the face, and how close the camera is to it, from 0 for the whole figure to 1.
@@ -110,7 +115,13 @@ static func _glow(inside: Color, outside: Color, from: Vector2, to: Vector2) -> 
 func show_appearance(model_id: String, tone_id: String, hair_id: String) -> void:
 	if _host == null:
 		return
+	# A new body is shown from head to toe, new hair or skin from close by.
+	if stage and not _shown.is_empty() and _shown != [model_id, tone_id, hair_id]:
+		_near_wanted = 0.0 if _shown[0] != model_id else maxf(_near_wanted, 0.85)
+		set_process(true)
+	_shown = [model_id, tone_id, hair_id]
 	var anim := CharacterVisual.rebuild(_host, model_id, tone_id, hair_id)
+	GearVisual.apply(_host, wears, who)
 	if anim == null:
 		return
 	# The tree of the game would copy what the player in the world does, for example the arms of a held gun.
@@ -125,6 +136,13 @@ func show_appearance(model_id: String, tone_id: String, hair_id: String) -> void
 		_face = (skeleton.global_transform * skeleton.get_bone_global_rest(head).origin).y + 0.08
 	if stage:
 		_place_camera()
+
+
+## Starts over with the whole body.
+func whole() -> void:
+	_shown = []
+	_near_wanted = 0.0
+	set_process(true)
 
 
 ## Also stops the breathing of a figure nobody sees.
@@ -160,7 +178,7 @@ func _gui_input(event: InputEvent) -> void:
 
 ## The skin tones as a row of colors. The dropdown keeps the choice; it is hidden and the colors press it.
 ## Returns what shows a choice that was made in code.
-static func add_swatches(parent: Control, skin: OptionButton, caption: Label) -> Callable:
+static func add_swatches(parent: Control, skin: OptionButton, caption: Label, what := "Skin tone", color_of := Callable()) -> Callable:
 	skin.visible = false
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 1)
@@ -170,7 +188,7 @@ static func add_swatches(parent: Control, skin: OptionButton, caption: Label) ->
 	var show_choice := func() -> void:
 		for i in rings.size():
 			rings[i].border_color = UiTheme.CYAN if i == skin.selected else Color(UiTheme.CYAN, 0.0)
-		caption.text = "Skin tone: %s" % skin.get_item_text(skin.selected) if skin.selected >= 0 else "Skin tone"
+		caption.text = "%s: %s" % [what, skin.get_item_text(skin.selected)] if skin.selected >= 0 else what
 	for i in skin.item_count:
 		var swatch := Button.new()
 		swatch.custom_minimum_size = Vector2(SWATCH, SWATCH)
@@ -181,7 +199,8 @@ static func add_swatches(parent: Control, skin: OptionButton, caption: Label) ->
 		swatch.add_theme_stylebox_override("pressed", ring)
 		swatch.add_theme_stylebox_override("hover", _plate(Color(UiTheme.CYAN, 0.0), UiTheme.TEXT, 2))
 		swatch.add_theme_stylebox_override("focus", _plate(Color(UiTheme.CYAN, 0.0), Color(UiTheme.TEXT, 0.6), 1))
-		var tone := TAN * CharacterCatalog.tone_tint(str(skin.get_item_metadata(i)))
+		var id := str(skin.get_item_metadata(i))
+		var tone: Color = color_of.call(id) if color_of.is_valid() else TAN * CharacterCatalog.tone_tint(id)
 		var patch := Panel.new()
 		patch.add_theme_stylebox_override("panel", _plate(tone.clamp(), Color(1, 1, 1, 0.18), 1))
 		patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
