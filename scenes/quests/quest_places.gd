@@ -65,6 +65,9 @@ func _ready() -> void:
 		var hud := Hud.new()
 		hud.name = "JournalHud"
 		add_child(hud)
+		var scanner: CanvasLayer = load("res://scenes/quests/scanner_hud.gd").new()
+		scanner.name = "ScannerHud"
+		add_child(scanner)
 		var people: CanvasLayer = load("res://scenes/quests/company_hud.gd").new()
 		people.name = "CompanyHud"
 		add_child(people)

@@ -83,7 +83,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(1.0, 0.25, 0.1, _flash * 0.16))
 	# Left: engines. Right: ship condition.
 	var low := area.y - 34.0
-	for x in [10.0, area.x - 228.0]:
+	for x in ([10.0, area.x - 228.0] if view.chase else []):
 		draw_rect(Rect2(x, low - 96, 218, 118), Color(0.0, 0.03, 0.06, 0.72))
 		draw_line(Vector2(x, low - 96), Vector2(x + 218, low - 96), DIM, 1.5)
 	var throttle := float(data.throttle)
@@ -92,26 +92,23 @@ func _draw() -> void:
 		var since := (FlightPath.LAUNCH_SEC if mode == Fleet.LAUNCHING else FlightPath.LAND_SEC) - float(data.timer)
 		throttle = clampf(float(FlightPath.pose(mode, since).power) / 1.5, 0.0, 1.0)
 		speed = FlightPath.speed(mode, since)
-	_bar(Vector2(24, low - 34), 190, throttle, CYAN, "THROTTLE", "%d%%" % int(throttle * 100))
-	_bar(Vector2(24, low), 190, float(data.fuel) / Galaxy.MAX_FUEL, WARN if float(data.fuel) < 25.0 else CYAN, "JUMP FUEL", "%d" % int(data.fuel))
-	_text(Vector2(24, low - 62), "%d" % int(speed), CYAN, 30)
-	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if mode == Fleet.FLYING and speed > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
-	var hull: float = float(data.hp) / Fleet.max_hp(data)
-	var right := area.x - 214.0
-	_bar(Vector2(right, low - 34), 190, float(data.shield) / maxf(1.0, Fleet.max_shield(data)), Color(0.45, 0.7, 1.0), "SHIELD", "%d" % int(data.shield))
-	_bar(Vector2(right, low), 190, hull, BAD if hull < 0.35 else GOOD, "HULL", "%d%%" % int(hull * 100))
-	_text(Vector2(right, low - 62), "%s   %s" % [str(data.name), str(Galaxy.SYSTEMS[str(data.system)].name).to_upper()], CYAN, 12, HORIZONTAL_ALIGNMENT_RIGHT, 190)
+	if view.chase: # in the cockpit the dashboard shows all this
+		_numbers(data, mode, speed, throttle, area, low)
 	if _message_left > 0.0:
 		_center(Vector2(mid.x, 74), _message, Color(BAD if _message_bad else CYAN, minf(1.0, _message_left)), 18)
+	# Low over the hood of the dashboard, or at the bottom of the picture from outside.
+	var line := area.y - 92.0 if view.chase else area.y * 0.69
 	match mode:
 		Fleet.DOCKED:
-			_center(Vector2(mid.x, area.y - 92), "DOCKED AT %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
+			if view.chase:
+				_center(Vector2(mid.x, line), "DOCKED AT %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
 			_keys([["{jump}", "Launch"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 			return
 		Fleet.LAUNCHING, Fleet.LANDING, Fleet.WARPING:
-			_center(Vector2(mid.x, area.y - 92), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
+			if view.chase:
+				_center(Vector2(mid.x, line), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
 			if mode != Fleet.WARPING:
-				_keys([["Space", "Skip"], ["C", "Outside view"], ["E", "Leave seat"]] if bool(data.get("flown", false)) else [["C", "Outside view"], ["E", "Leave seat"]])
+				_keys(([["{jump}", "Skip"]] if bool(data.get("flown", false)) else []) + [["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 			return
 	_draw_targets(data, area)
 	# Steering: ring, and a line showing how hard the ship is turning.
@@ -126,14 +123,30 @@ func _draw() -> void:
 	if data.has("work"):
 		_draw_work(data, mid, area)
 	elif not target.is_empty() and str(Fleet.signals.found[target].kind) != "":
-		_center(Vector2(mid.x, area.y - 92), "[{pickup_object}]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
+		_center(Vector2(mid.x, line), "[{pickup_object}]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
 	elif not near.is_empty():
-		_center(Vector2(mid.x, area.y - 92), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
+		var there := str(Galaxy.body(str(data.system), near).site)
+		if Galaxy.is_wild(there):
+			_center(Vector2(mid.x, line), "[{build_lock}]  CHOOSE A LANDING SITE ON %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
+		else:
+			_center(Vector2(mid.x, line), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
-		_center(Vector2(mid.x, area.y - 92), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
+		_center(Vector2(mid.x, line), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
 	_keys([["Mouse", "Steer"], ["{move_forward} {move_back}", "Throttle"], ["{move_left} {move_right}", "Roll"], ["{sprint}", "Boost"], ["{attack}", "Fire"], ["{jump}", "Stop"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 	if _log_left > 0.0:
 		_draw_log(area)
+
+
+func _numbers(data: Dictionary, mode: String, speed: float, throttle: float, area: Vector2, low: float) -> void:
+	_bar(Vector2(24, low - 34), 190, throttle, CYAN, "THROTTLE", "%d%%" % int(throttle * 100))
+	_bar(Vector2(24, low), 190, float(data.fuel) / Galaxy.MAX_FUEL, WARN if float(data.fuel) < 25.0 else CYAN, "JUMP FUEL", "%d" % int(data.fuel))
+	_text(Vector2(24, low - 62), "%d" % int(speed), CYAN, 30)
+	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if mode == Fleet.FLYING and speed > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
+	var hull: float = float(data.hp) / Fleet.max_hp(data)
+	var right := area.x - 214.0
+	_bar(Vector2(right, low - 34), 190, float(data.shield) / maxf(1.0, Fleet.max_shield(data)), Color(0.45, 0.7, 1.0), "SHIELD", "%d" % int(data.shield))
+	_bar(Vector2(right, low), 190, hull, BAD if hull < 0.35 else GOOD, "HULL", "%d%%" % int(hull * 100))
+	_text(Vector2(right, low - 62), "%s   %s" % [str(data.name), str(Galaxy.SYSTEMS[str(data.system)].name).to_upper()], CYAN, 12, HORIZONTAL_ALIGNMENT_RIGHT, 190)
 
 
 func _draw_work(data: Dictionary, mid: Vector2, area: Vector2) -> void:
@@ -145,9 +158,9 @@ func _draw_work(data: Dictionary, mid: Vector2, area: Vector2) -> void:
 		return
 	var sec: float = Fleet.signals.KINDS[str(Fleet.signals.found[id].kind)].sec
 	var part := clampf((Time.get_ticks_msec() - _work_from) / 1000.0 / sec, 0.0, 1.0)
-	_center(Vector2(mid.x, area.y - 104), "DRONE AT WORK   HOLD POSITION", CYAN, 15)
-	draw_rect(Rect2(mid.x - 120, area.y - 94, 240, 6), Color(0, 0.05, 0.1, 0.7))
-	draw_rect(Rect2(mid.x - 120, area.y - 94, 240 * part, 6), CYAN)
+	_center(Vector2(mid.x, area.y * 0.66), "DRONE AT WORK   HOLD POSITION", CYAN, 15)
+	draw_rect(Rect2(mid.x - 120, area.y * 0.66 + 10, 240, 6), Color(0, 0.05, 0.1, 0.7))
+	draw_rect(Rect2(mid.x - 120, area.y * 0.66 + 10, 240 * part, 6), CYAN)
 
 
 func _draw_log(area: Vector2) -> void:
@@ -163,7 +176,8 @@ func _keys(list: Array) -> void:
 	var parts := PackedStringArray()
 	for pair: Array in list:
 		parts.append("[%s] %s" % pair)
-	_center(Vector2(size.x * 0.5, size.y - 14), "   ".join(parts), Color(CYAN, 0.6), 11)
+	draw_rect(Rect2(size.x * 0.5 - 330, size.y - 30, 660, 24), Color(0, 0.03, 0.06, 0.6))
+	_center(Vector2(size.x * 0.5, size.y - 14), "   ".join(parts), Color(CYAN, 0.85), 12)
 
 
 func _draw_targets(data: Dictionary, area: Vector2) -> void:

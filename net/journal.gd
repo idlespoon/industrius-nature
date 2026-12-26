@@ -15,6 +15,7 @@ const PLACES := "res://scenes/quests/quest_places.gd"
 const Quality = preload("res://game/combat/quality.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const Guards = preload("res://game/quests/guards.gd")
+const Variety = preload("res://items/variety.gd")
 ## A quest teaches the class you play about as much as it teaches you.
 const MASTERY_SHARE := 0.5
 const Anomalies = preload("res://net/anomalies.gd")
@@ -53,6 +54,8 @@ var homestead: Node
 var guardians: Node
 ## Food, drink and small trade over a counter.
 var counters: Node
+var prospecting: Node
+var last_paid := {} # server: what the latest job was made from, {item id: how many}
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -78,6 +81,9 @@ func _ready() -> void:
 	counters = load("res://net/counters.gd").new()
 	counters.name = "Counters"
 	add_child(counters)
+	prospecting = load("res://net/prospecting.gd").new()
+	prospecting.name = "Prospecting"
+	add_child(prospecting)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -133,7 +139,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}, "path": ""}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}, "path": "", "assays": []}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -156,6 +162,10 @@ func load_blob(character_id: String, blob: Dictionary) -> void:
 	for key: String in state:
 		if blob.has(key) and typeof(blob[key]) == typeof(state[key]) or (state[key] is int and blob.get(key) is float):
 			state[key] = blob[key].duplicate(true) if blob[key] is Dictionary or blob[key] is Array else blob[key]
+	var kept := {}
+	for id: String in state.case: # a variety this build does not know becomes the plain material
+		kept[Variety.safe(id)] = int(kept.get(Variety.safe(id), 0)) + int(state.case[id])
+	state.case = kept
 	state.craft_xp = int(state.craft_xp)
 	state.contract_count = int(state.contract_count)
 	for id: String in state.rep.keys():
@@ -702,7 +712,7 @@ func craft_speed(cid: String, station_type := "") -> float:
 
 
 ## What comes out of a machine. Weapons and armor get a quality from the maker's skill, and a prism if they use one.
-func crafted(cid: String, def_id: String, qty: int) -> ItemInstance:
+func crafted(cid: String, def_id: String, qty: int, strength := 0.0) -> ItemInstance:
 	if not active or cid.is_empty() or not _is_gear(def_id):
 		return Items.catalog().make_instance(def_id, qty)
 	var state := state_of(cid)
@@ -711,7 +721,7 @@ func crafted(cid: String, def_id: String, qty: int) -> ItemInstance:
 	if prism:
 		player._push_inventory()
 		player._mark_persist_dirty()
-	var item: ItemInstance = Quality.make(def_id, Professions.quality(def_id, Crafting.rank(int(state.craft_xp)), str(state.get("calling", "")), prism), int(player.level) if player != null else 1)
+	var item: ItemInstance = Quality.make(def_id, Professions.quality(def_id, Crafting.rank(int(state.craft_xp)), str(state.get("calling", "")), prism, strength), int(player.level) if player != null else 1)
 	item.traits["made"] = 1 # traders pay for the parts only
 	if Quality.of(item.traits) >= 2:
 		_tell(cid, "found", Quality.title(item), "The best thing on your bench in a long while." if Quality.of(item.traits) >= 3 else "A fine piece of work.")
@@ -1707,8 +1717,8 @@ func request_scan() -> void:
 		scan(player)
 
 
-## Answers with a direction from far away, and with the exact place from close by.
-func scan(player: Node3D) -> Array:
+## Answers with a direction from far away, and with the exact place from close by. quiet: only when there is something.
+func scan(player: Node3D, quiet := false) -> Array:
 	var cid := str(player.character_id)
 	var now := Time.get_ticks_msec()
 	if not active or now - int(_scan_at.get(cid, -100000)) < int(SCAN_SEC * 1000.0) - 200:
@@ -1747,6 +1757,8 @@ func scan(player: Node3D) -> Array:
 			for mate: Node in company.mates(player):
 				event(mate, "scan", site, 1, {"shared": true})
 			_touch(cid)
+	if quiet and echoes.is_empty():
+		return echoes
 	var peer_id := int(player.owner_peer_id)
 	if _remote(peer_id):
 		_receive_scan.rpc_id(peer_id, here, reach, echoes)
@@ -1777,39 +1789,48 @@ func _case_of(player: Node) -> Dictionary:
 ## Bag and case together. On a client only the own case is known.
 func held(player: Node, def_id: String) -> int:
 	var inside: Dictionary = _case_of(player) if _is_server() else mine.get("case", {})
-	return int(player.inventory.count_def(def_id)) + int(inside.get(def_id, 0))
+	return int(player.inventory.count_def(def_id)) + Variety.count(inside, def_id)
 
 
 ## Takes from the bag first, then from the case. All or nothing.
 func spend(player: Node, def_id: String, qty: int) -> bool:
+	return not spend_what(player, def_id, qty).is_empty()
+
+
+## The same, and says which varieties it took. {} when there is not enough.
+func spend_what(player: Node, def_id: String, qty: int, best := false) -> Dictionary:
 	if qty <= 0 or held(player, def_id) < qty:
-		return false
+		return {}
 	var from_bag := mini(qty, int(player.inventory.count_def(def_id)))
-	if from_bag > 0 and not player.inventory.consume_def(def_id, from_bag):
-		return false
+	var out: Dictionary = player.inventory.take_def(def_id, from_bag, best)
 	if qty > from_bag:
-		var inside := _case_of(player)
-		inside[def_id] = int(inside[def_id]) - (qty - from_bag)
-		if int(inside[def_id]) <= 0:
-			inside.erase(def_id)
+		Variety.add(out, Variety.take(_case_of(player), def_id, qty - from_bag, best))
 		_touch(str(player.character_id))
 	player._push_inventory()
 	player._mark_persist_dirty()
-	return true
+	return out
 
 
 ## Puts materials from the bag into the case and returns how many went in. The rest stays where it is.
 func stow(player: Node, def_id: String) -> int:
-	var moved := _case_takes(player, def_id, int(player.inventory.count_def(def_id)))
-	if moved <= 0 or not player.inventory.consume_def(def_id, moved):
-		return 0
-	var inside := _case_of(player)
-	inside[def_id] = int(inside.get(def_id, 0)) + moved
-	return moved
+	var have := {} # each variety on its own
+	for uid: String in player.inventory.items:
+		var item: ItemInstance = player.inventory.items[uid].item
+		if Variety.matches(item.def_id, def_id):
+			have[item.def_id] = int(have.get(item.def_id, 0)) + item.quantity
+	var out := 0
+	# Named ones first: the plain id would take any of them out of the bag.
+	for id: String in Variety.sorted_for(have.keys(), true):
+		var moved := _case_takes(player, id, int(have[id]))
+		if moved > 0 and player.inventory.consume_def(id, moved):
+			var inside := _case_of(player)
+			inside[id] = int(inside.get(id, 0)) + moved
+			out += moved
+	return out
 
 
 func _case_takes(player: Node, def_id: String, qty: int) -> int:
-	if not Crafting.VALUES.has(def_id):
+	if not Crafting.VALUES.has(Variety.base(def_id)):
 		return 0
 	return clampi(case_room(state_of(str(player.character_id))) - int(_case_of(player).get(def_id, 0)), 0, qty)
 
@@ -1828,16 +1849,17 @@ func stow_item(player: Node, item: ItemInstance) -> int:
 
 
 ## A machine takes what lies in it, then what its maker carries. All or nothing.
-func pay_inputs(player: Node, grid: InventoryGrid, inputs: Array) -> bool:
+func pay_inputs(player: Node, grid: InventoryGrid, inputs: Array, best := false) -> bool:
+	last_paid = {}
 	for entry: Dictionary in inputs:
 		if int(entry.qty) <= 0 or grid.count_def(str(entry.def_id)) + held(player, str(entry.def_id)) < int(entry.qty):
 			return false
 	for entry: Dictionary in inputs:
 		var ready := mini(int(entry.qty), grid.count_def(str(entry.def_id)))
 		if ready > 0:
-			grid.consume_def(str(entry.def_id), ready)
+			Variety.add(last_paid, grid.take_def(str(entry.def_id), ready, best))
 		if int(entry.qty) > ready:
-			spend(player, str(entry.def_id), int(entry.qty) - ready)
+			Variety.add(last_paid, spend_what(player, str(entry.def_id), int(entry.qty) - ready, best))
 	return true
 
 

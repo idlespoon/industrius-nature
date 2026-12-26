@@ -38,6 +38,14 @@ const ITEMS := [
 	{"id": "sealed_cargo", "display_name": "Sealed Cargo", "category": "contract", "width": 3, "height": 2, "weight": 6.0, "max_stack": 4, "color": [0.7, 0.55, 0.3, 1], "icon_id": "items.crate_supply"},
 	{"id": "scanner_mk2", "display_name": "Survey Scanner Mk II", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.4, 0.9, 0.8, 1], "icon_id": "industrial.matter_manipulator"},
 	{"id": "scanner_mk3", "display_name": "Choir Scanner", "category": "device", "width": 2, "height": 2, "weight": 0.8, "max_stack": 1, "color": [0.8, 0.6, 1.0, 1], "icon_id": "industrial.vr_headset"},
+	{"id": "titanium_ore", "display_name": "Titanium Ore", "category": "material", "width": 2, "height": 2, "weight": 0.9, "max_stack": 20, "color": [0.62, 0.7, 0.68, 1], "icon_id": "resources.resource_scandium"},
+	{"id": "silica", "display_name": "Silica Sand", "category": "material", "width": 1, "height": 1, "weight": 0.4, "max_stack": 50, "color": [0.95, 0.86, 0.62, 1], "icon_id": "materials.glass"},
+	{"id": "crude_oil", "display_name": "Crude Oil", "category": "material", "width": 1, "height": 1, "weight": 0.4, "max_stack": 50, "color": [0.3, 0.2, 0.34, 1], "icon_id": "resources.water_drop"},
+	{"id": "raw_gas", "display_name": "Raw Gas", "category": "material", "width": 1, "height": 1, "weight": 0.1, "max_stack": 50, "color": [0.6, 0.95, 0.62, 1], "icon_id": "industrial.scifi_resource_canister"},
+	{"id": "refined_fuel", "display_name": "Refined Fuel", "category": "material", "width": 1, "height": 1, "weight": 0.4, "max_stack": 50, "color": [1.0, 0.72, 0.3, 1], "icon_id": "navigation.canister_gas"},
+	{"id": "polymer", "display_name": "Polymer", "category": "component", "width": 1, "height": 1, "weight": 0.2, "max_stack": 30, "color": [0.9, 0.9, 0.86, 1], "icon_id": "resources.epoxy_resin"},
+	{"id": "silicon_wafer", "display_name": "Silicon Wafer", "category": "component", "width": 1, "height": 1, "weight": 0.1, "max_stack": 30, "color": [0.5, 0.6, 0.75, 1], "icon_id": "materials.glass"},
+	{"id": "titanium_ingot", "display_name": "Titanium Ingot", "category": "material", "width": 2, "height": 1, "weight": 0.8, "max_stack": 20, "color": [0.74, 0.82, 0.8, 1], "icon_id": "materials.bars_silver"},
 	{"id": "alloy_axe", "display_name": "Alloy Axe", "category": "tool", "width": 2, "height": 3, "weight": 1.6, "max_stack": 1, "color": [0.72, 0.8, 0.86, 1], "icon_id": "tool.steel_axe", "equip_slot": "tool", "tool_type": "axe", "damage": 24, "attack_cooldown": 0.4, "range_m": 2.1},
 	{"id": "alloy_pickaxe", "display_name": "Alloy Pickaxe", "category": "tool", "width": 2, "height": 4, "weight": 1.7, "max_stack": 1, "color": [0.72, 0.8, 0.86, 1], "icon_id": "tool.steel_pickaxe", "equip_slot": "tool", "tool_type": "pickaxe", "damage": 22, "attack_cooldown": 0.45, "range_m": 2.1},
 ]
@@ -67,6 +75,20 @@ const RECIPES := [
 	{"id": "fab_alloy_axe", "station_type": "fabricator", "tier": 3, "duration_sec": 14.0, "rank": 4, "blueprint": "alloy_tools", "in": [["alloy_plate", 2], ["tool_handle", 1], ["power_cell", 1]], "out": ["alloy_axe", 1]},
 	{"id": "fab_alloy_pickaxe", "station_type": "fabricator", "tier": 3, "duration_sec": 14.0, "rank": 4, "blueprint": "alloy_tools", "in": [["alloy_plate", 2], ["tool_handle", 1], ["power_cell", 1]], "out": ["alloy_pickaxe", 1]},
 	{"id": "fab_resonance_core", "station_type": "fabricator", "tier": 4, "duration_sec": 25.0, "rank": 5, "blueprint": "resonance", "in": [["alloy_plate", 2], ["power_cell", 2], ["cryo_lens", 1], ["lumen_gel", 1]], "out": ["resonance_core", 1]},
+	# Slow work for a refinery outdoors. These times are the real ones, so a batch takes hours.
+	{"id": "refine_fuel", "station_type": "refinery", "tier": 1, "duration_sec": 90.0, "rank": 1, "blueprint": "", "in": [["crude_oil", 2]], "out": ["refined_fuel", 1]},
+	{"id": "refine_gas", "station_type": "refinery", "tier": 1, "duration_sec": 90.0, "rank": 1, "blueprint": "", "in": [["raw_gas", 2]], "out": ["refined_fuel", 1]},
+	{"id": "refine_iron", "station_type": "refinery", "tier": 1, "duration_sec": 360.0, "rank": 1, "blueprint": "", "in": [["iron_ore", 4], ["refined_fuel", 1]], "out": ["iron_ingot", 2]},
+	{"id": "refine_copper", "station_type": "refinery", "tier": 1, "duration_sec": 360.0, "rank": 1, "blueprint": "", "in": [["copper_ore", 4], ["refined_fuel", 1]], "out": ["copper_ingot", 2]},
+	{"id": "refine_polymer", "station_type": "refinery", "tier": 2, "duration_sec": 180.0, "rank": 2, "blueprint": "", "in": [["crude_oil", 3], ["water", 1]], "out": ["polymer", 1]},
+	{"id": "refine_wafer", "station_type": "refinery", "tier": 2, "duration_sec": 240.0, "rank": 2, "blueprint": "", "in": [["silica", 4], ["raw_gas", 1]], "out": ["silicon_wafer", 1]},
+	{"id": "refine_titanium", "station_type": "refinery", "tier": 2, "duration_sec": 240.0, "rank": 2, "blueprint": "", "in": [["titanium_ore", 2], ["refined_fuel", 1]], "out": ["titanium_ingot", 1]},
+	{"id": "refine_fuel_cell", "station_type": "refinery", "tier": 2, "duration_sec": 600.0, "rank": 2, "blueprint": "", "in": [["refined_fuel", 4], ["polymer", 1], ["copper_wire", 1]], "out": ["fuel_cell", 1]},
+	{"id": "bench_titanium_alloy", "station_type": "workbench", "tier": 2, "duration_sec": 8.0, "rank": 3, "blueprint": "", "in": [["titanium_ingot", 3], ["polymer", 1]], "out": ["alloy_plate", 1]},
+	{"id": "fab_wafer_cell", "station_type": "fabricator", "tier": 3, "duration_sec": 9.0, "rank": 3, "blueprint": "", "in": [["silicon_wafer", 3], ["polymer", 2], ["copper_wire", 2]], "out": ["power_cell", 1]},
+	{"id": "fab_deed_pumpjack", "station_type": "fabricator", "tier": 2, "duration_sec": 20.0, "rank": 2, "blueprint": "", "in": [["machine_frame", 2], ["steel_component", 4], ["copper_coil", 2]], "out": ["deed_pumpjack", 1]},
+	{"id": "fab_deed_gas_tap", "station_type": "fabricator", "tier": 2, "duration_sec": 20.0, "rank": 2, "blueprint": "", "in": [["machine_frame", 1], ["steel_component", 4], ["copper_coil", 1]], "out": ["deed_gas_tap", 1]},
+	{"id": "fab_deed_refinery", "station_type": "fabricator", "tier": 2, "duration_sec": 30.0, "rank": 3, "blueprint": "", "in": [["machine_frame", 4], ["steel_component", 6], ["circuit_board", 4]], "out": ["deed_refinery", 1]},
 	{"id": "fab_scanner_mk3", "station_type": "fabricator", "tier": 4, "duration_sec": 25.0, "rank": 7, "blueprint": "masterwork", "in": [["scanner_mk2", 1], ["resonance_core", 1], ["lumen_gel", 2]], "out": ["scanner_mk3", 1]},
 ]
 
@@ -95,6 +117,7 @@ const VALUES := {
 	"wood_plank": 1, "stone_brick": 2, "iron_ingot": 6, "copper_ingot": 6, "iron_plate": 10, "copper_wire": 2, "iron_gear": 20, "circuit_board": 10,
 	"fastener": 2, "steel_component": 15, "machine_frame": 72, "copper_coil": 18, "steel_ingot": 15, "lunite_ore": 6, "lunite_ingot": 16,
 	"cobalt_ore": 7, "cobalt_ingot": 18, "cryo_crystal": 12, "lumen_resin": 10, "alloy_plate": 40, "power_cell": 48, "cryo_lens": 56, "lumen_gel": 55, "fuel_cell": 20,
+	"titanium_ore": 3, "silica": 1, "crude_oil": 1, "raw_gas": 1, "refined_fuel": 3, "polymer": 6, "silicon_wafer": 8, "titanium_ingot": 8,
 	"sunroot": 4, "ashbean": 5, "rustgourd": 7, "rimeberry": 7, "lampfruit": 11, "brineleaf": 5, "nightcap": 8, "fossil_shard": 9,
 	"seed_sunroot": 1, "seed_ashbean": 1, "seed_rustgourd": 1, "seed_rimeberry": 1, "seed_lampfruit": 2, "seed_brineleaf": 1, "seed_nightcap": 1,
 	"meal_root_mash": 14, "meal_ash_stew": 24, "meal_harbour_broth": 24, "meal_stuffed_gourd": 26, "meal_rime_tart": 32, "meal_lantern_curry": 42, "meal_midnight_noodles": 34, "meal_surveyors_hash": 38, "meal_seven_skies": 80,
@@ -134,6 +157,7 @@ static func tool_bonus(def_id: String) -> int:
 static func install() -> void:
 	for data: Dictionary in ITEMS + load("res://game/quests/homestead.gd").items():
 		Items.catalog().register_def(ItemDef.from_dict(data))
+	preload("res://items/variety.gd").install(Items.catalog())
 	for data: Dictionary in RESOURCES:
 		var def := ResourceDef.from_dict(data)
 		GameData.resources[def.id] = def

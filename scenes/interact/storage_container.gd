@@ -11,6 +11,9 @@ signal inventory_changed
 @export var shipping_visual := false
 @export_file("*.glb", "*.gltf") var model_path := "res://art/props/survival/chest.glb"
 
+## The few models that containers use stay in memory. Otherwise each one was read from the disk again.
+static var _kept := {}
+
 var inventory := InventoryGrid.new()
 var _mesh: MeshInstance3D
 var _material: StandardMaterial3D
@@ -30,6 +33,8 @@ func _ready() -> void:
 	elif _mesh != null:
 		_mesh.visible = false
 		var WorldModels = load("res://game/world_models.gd")
+		if not _kept.has(model_path) and ResourceLoader.exists(model_path):
+			_kept[model_path] = load(model_path)
 		WorldModels.show_fitted(self, model_path, Vector3(1.05, 0.82, 0.78))
 
 

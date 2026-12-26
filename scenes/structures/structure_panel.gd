@@ -4,16 +4,17 @@ extends "res://scenes/space/service_panel.gd"
 ## It only shows what the server sent and asks for orders.
 
 const Catalog = preload("res://game/structure_catalog.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Tenants = preload("res://game/tenants.gd")
-const PANELS := ["land", "structure", "counter", "board", "tenant", "works", "structure_test"]
-const FIRST_TAB := {"land": "deeds", "structure": "general", "counter": "goods", "board": "notice", "tenant": "tenant", "works": "works", "structure_test": "test"}
+const PANELS := ["land", "structure", "counter", "board", "tenant", "works", "town", "stall", "structure_test"]
+const FIRST_TAB := {"land": "deeds", "structure": "general", "counter": "goods", "board": "notice", "tenant": "tenant", "works": "works", "town": "town", "stall": "stall", "structure_test": "test"}
 const SOFT := Color(0.75, 0.86, 0.92)
 
+const Towns = preload("res://game/towns.gd")
 const Works = preload("res://game/works.gd")
 const Machines = preload("res://net/works.gd")
 
 var _field: LineEdit
-var _price: SpinBox
 var _sure := false
 
 
@@ -25,6 +26,8 @@ func open(what: String, now: Dictionary) -> void:
 			tab = "goods"
 		_sure = false
 		view.play("computerNoise_000", -16.0)
+	if what == "town" and bool(now.town.get("fresh", false)):
+		tab = "rules"
 	action = what
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -44,7 +47,7 @@ func _data() -> Dictionary:
 
 func _refresh() -> void:
 	var data := _data()
-	if data.is_empty() and action in ["structure", "counter", "board", "tenant", "works"]:
+	if data.is_empty() and action in ["structure", "counter", "board", "tenant", "works", "town", "stall"]:
 		close()
 		return
 	_title.text = {"land": "LAND OFFICE", "structure_test": "STRUCTURE TEST MENU"}.get(action, str(data.get("name", "")).to_upper())
@@ -55,7 +58,7 @@ func _refresh() -> void:
 	var tabs := {}
 	match action:
 		"land":
-			tabs = {"deeds": "Deeds", "mine": "My structures"}
+			tabs = {"deeds": "Deeds", "mine": "My structures", "places": "Settlements"}
 		"structure":
 			tabs = {"general": "General", "people": "People", "paint": "Outside", "trim": "Walls", "deck": "Floor"}
 		"counter":
@@ -64,6 +67,14 @@ func _refresh() -> void:
 				tabs = {"goods": "For sale", "add": "Put up for sale", "till": "Till"}
 		"works":
 			tabs = {"works": "Work", "care": "Name and colour"}
+		"town":
+			tabs = {"town": "Settlement", "staff": "People at work", "members": "Members"}
+			if bool(state.town.own):
+				tabs.rules = "Rules and name"
+		"stall":
+			tabs = {"stall": "For sale"}
+			if bool(state.town.member):
+				tabs.stall_add = "Put up for sale"
 	for id: String in tabs:
 		var button := _button(_tabs, tabs[id], func() -> void:
 			tab = id
@@ -86,6 +97,8 @@ func _list_deeds(_data: Dictionary) -> void:
 		var kind: Dictionary = Catalog.TYPES[type]
 		var row := _row(str(kind.name), "%s\nOutside %d x %d m, rooms %d x %d m, vault %d x %d" % [kind.note, kind.outer.x * 4, kind.outer.y * 4, kind.inner.x * 4, kind.inner.y * 4, kind.vault.x, kind.vault.y])
 		_button(row, "Buy for %d" % int(kind.price), ask.bind("deed", type), int(state.credits) >= int(kind.price))
+	var marker: Dictionary = Catalog.TYPES.settlement
+	_button(_row(str(marker.name), "%s\nOne for each founder." % marker.note), "Buy for %d" % int(marker.price), ask.bind("deed", "settlement"), int(state.credits) >= int(marker.price))
 	_text(_list, "Machines work by themselves, also while you are away. Put a generator near them.", 13, SOFT)
 	for type: String in Catalog.WORKS:
 		var kind: Dictionary = Catalog.TYPES[type]
@@ -104,6 +117,19 @@ func _list_mine(_data: Dictionary) -> void:
 			var way: Vector3 = Fleet.structures.at(data) - me.global_position
 			far = ", %d m %s of here" % [Vector2(way.x, way.z).length(), _direction(way)]
 		_row(str(data.name), "%s on %s%s" % [Catalog.spec(str(data.type)).name, Galaxy.SITES[str(data.site)].name, far])
+
+
+## Settlements of all players, so that people find each other.
+func _list_places(_data: Dictionary) -> void:
+	_text(_list, "Founded by players, on any world. Most of them are glad about company.", 13, SOFT)
+	var none := true
+	for site: String in Galaxy.SITES:
+		for town: Dictionary in Fleet.structures.settlements(site):
+			none = false
+			var jobs := PackedStringArray((town.staff as Array).map(func(role: String) -> String: return str(Towns.STAFF[role].title).to_lower()))
+			_row(str(town.name), "On %s, founded by %s. %d %s, %s. At work: %s." % [Galaxy.SITES[site].name, town.founder, int(town.members), "resident" if int(town.members) == 1 else "residents", "anybody may join" if town.join else "closed to new members", ", ".join(jobs) if not jobs.is_empty() else "nobody"], GREEN if town.mine else Color(0.88, 0.96, 1.0))
+	if none:
+		_text(_list, "There is no settlement yet. Yours could be the first.", 13, SOFT)
 
 
 static func _direction(way: Vector3) -> String:
@@ -162,7 +188,7 @@ func _list_works(data: Dictionary) -> void:
 	var type := str(data.type)
 	var why := str(now.state)
 	var bag: Dictionary = now.bag
-	var words := {"No power": "No generator of yours with fuel is within 60 metres.", "Low power": "It runs slowly. Another generator would help.", "Store is full": "Take something out and it goes on.", "Missing materials": "Bring what the order needs, water too."}
+	var words := {"No power": "No generator of yours with fuel is within 60 metres.", "Low power": "It runs at %d%% of its speed. Another generator would help." % roundi(100.0 * float(now.power[0]) / maxf(1.0, float(now.power[1]))), "Store is full": "Take something out and it goes on.", "Missing materials": "Bring what the order needs, water too."}
 	_row(why if not why.is_empty() else "Running", str(words.get(why, str(Catalog.spec(type).note))), GREEN if why.is_empty() else GOLD)
 	if type == "generator":
 		var minutes := int(now.fuel)
@@ -172,30 +198,78 @@ func _list_works(data: Dictionary) -> void:
 		_row("Power", "Gives %d. Your machines around it need %d." % [int(now.power[0]), int(now.power[1])])
 		return
 	var store: Dictionary = now.store
-	_button(_row("Ready: %s" % _count(store), "Goes into your bag, as much as fits."), "Take it", ask.bind("take"), not store.is_empty())
+	var passed_on := store.is_empty() and why in ["", "Low power"] and not type in Works.MAKERS
+	_button(_row("Ready: %s" % _count(store), "Your machines around it may be using what comes up." if passed_on else "Goes into your bag, as much as fits."), "Take it", ask.bind("take"), not store.is_empty())
 	_row("Power", "Needs %d. Around here %d is given and %d needed." % [int(Works.NEEDS[type]), int(now.power[0]), int(now.power[1])])
-	if type != "factory":
+	if not type in Works.MAKERS:
 		var item := "water" if type == "well" else str(now.ore)
 		_row("%d %s an hour" % [roundi(Works.per_hour(type, float(now.rich), str(now.ore))), _title_of(item)], "This spot is %d%% as rich as the best. Holds up to %d." % [roundi(float(now.rich) * 100.0), int(Works.ROOM[type])])
 		return
 	var recipe: Dictionary = Machines.recipe(str(now.recipe)) if not str(now.recipe).is_empty() else {}
+	var feeds := bool(now.get("feed", true))
+	_button(_row("Takes materials from your machines nearby: %s" % ("yes" if feeds else "no"), "Everything of yours that shares its power, whatever stands ready there."), "Switch off" if feeds else "Switch on", ask.bind("feed", "", 0 if feeds else 1))
 	if not recipe.is_empty() and int(now.left) > 0:
 		var parts := []
-		for need: Dictionary in recipe.inputs + [{"def_id": "water", "qty": Works.COOLANT}]:
-			parts.append("%s %d of %d (you have %d)" % [_title_of(str(need.def_id)), int(now.inputs.get(need.def_id, 0)), int(need.qty) * int(now.left), int(bag.get(need.def_id, 0))])
-		var row := _row("Making %s, %d to go" % [_title_of(str(recipe.outputs[0].def_id)), int(now.left)], "In the factory: %s." % ", ".join(parts), GREEN)
+		var endless := bool(now.get("endless", false))
+		for need: Dictionary in Works._needs(recipe):
+			var inside := Works.Variety.count(now.inputs, str(need.def_id))
+			parts.append("%s %s (you have %d)" % [_title_of(str(need.def_id)), str(inside) if endless else "%d of %d" % [inside, int(need.qty) * int(now.left)], int(bag.get(need.def_id, 0))])
+		var row := _row("Making %s, %s" % [_title_of(str(recipe.outputs[0].def_id)), "until you stop it" if endless else "%d to go, %s of work" % [int(now.left), _time(Works.seconds_for(recipe) * int(now.left))]], "In the machine: %s." % ", ".join(parts), GREEN)
+		var each := Works.seconds_for(recipe)
+		var many := int(recipe.outputs[0].qty)
+		var share := clampf(float(now.power[0]) / maxf(1.0, float(now.power[1])), 0.0, 1.0)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size.y = 12
+		bar.max_value = 1.0
+		bar.step = 0.001
+		bar.value = clampf(float(now.get("made", 0.0)), 0.0, 1.0)
+		UiTheme.apply_bar(bar, GREEN)
+		bar.show_percentage = false
+		_list.add_child(bar)
+		_text(_list, _pace(recipe, now, each / maxf(share, 0.01), many), 13, SOFT)
 		_button(row, "Bring materials", ask.bind("supply"))
 		_button(row, "Stop", ask.bind("stop"))
 	_text(_list, "Pick what it makes, and how many times.", 13, SOFT)
-	for one: Dictionary in Machines.all_recipes():
+	for one: Dictionary in Machines.all_recipes(type):
 		var made: Dictionary = one.outputs[0]
 		var needs := ", ".join((one.inputs as Array).map(func(need: Dictionary) -> String: return "%d %s" % [int(need.qty), _title_of(str(need.def_id))]))
-		var row := _row("%s   x%d" % [_title_of(str(made.def_id)), int(made.qty)], "%s and %d water. %d seconds each." % [needs, Works.COOLANT, roundi(float(one.duration_sec) * Works.SLOWER)])
+		var cool := " and %d water" % Works.COOLANT if type == "factory" else ""
+		var row := _row("%s   x%d" % [_title_of(str(made.def_id)), int(made.qty)], "%s%s. %s each, %s for 50." % [needs, cool, _time(Works.seconds_for(one)), _time(Works.seconds_for(one) * 50)])
 		if (now.get("locked", {}) as Dictionary).has(str(one.id)):
 			_text(row, str(now.locked[str(one.id)]), 13, SOFT)
 			continue
 		for many: int in [10, 50, 200]:
 			_button(row, str(many), ask.bind("make", str(one.id), many))
+		_button(row, "Always", ask.bind("make", str(one.id), 0))
+
+
+## How fast an order comes along, and what holds it back.
+func _pace(recipe: Dictionary, now: Dictionary, each: float, many: int) -> String:
+	var top := 3600.0 / each * many
+	var made := _title_of(str(recipe.outputs[0].def_id)).to_lower()
+	var bring: Dictionary = now.get("bring", {})
+	var slow := top
+	var short := ""
+	for need: Dictionary in Works._needs(recipe):
+		var id := str(need.def_id)
+		if bring.has(id):
+			var rate := float(bring[id]) / float(need.qty) * many
+			if rate < slow:
+				slow = rate
+				short = id
+	var out := "At most %d %s an hour." % [maxi(1, roundi(top)), made]
+	if not short.is_empty():
+		out += " Your machines bring %d %s an hour, enough for about %d." % [roundi(float(bring[short])), _title_of(short).to_lower(), roundi(slow)]
+	elif not bring.is_empty():
+		out += " What your machines bring keeps up with it."
+	return out
+
+
+static func _time(seconds: float) -> String:
+	if seconds < 100.0:
+		return "%d s" % roundi(seconds)
+	var minutes := roundi(seconds / 60.0)
+	return "%d min" % minutes if minutes < 100 else "%d h %02d min" % [minutes / 60, minutes % 60]
 
 
 func _list_care(data: Dictionary) -> void:
@@ -254,6 +328,116 @@ func _list_tenant(data: Dictionary) -> void:
 		var item: String = Items.catalog().get_def(str(task.item)).display_name
 		_button(_row("Could you bring me %d %s?" % [int(task.qty), item], "You have %d. Pays %d credits." % [int(home.have), int(task.pay)]), "Hand it over", ask.bind("job", "", 1), int(home.have) >= int(task.qty))
 	_rent_row(home, 1)
+
+
+# --- settlements -------------------------------------------------------------------------------
+
+func _list_town(data: Dictionary) -> void:
+	var town: Dictionary = state.town
+	_row("Founded by %s" % data.owner_name, "Reaches %d metres around this marker. %s." % [int(Towns.RADIUS), Towns.RULES[str(town.rule)]], GREEN)
+	if not str(town.left).is_empty():
+		_row(str(town.left), "Put money into the chest and hire them again under People at work.", GOLD)
+	if not bool(town.member):
+		_button(_row("Live here", "Members may sell at the stall and build where the founder allows it." if bool(town.join) else "The founder takes nobody in right now."), "Join", ask.bind("join"), bool(town.join))
+	var chest := _row("Chest: %d credits" % int(town.money), _days(town), GOLD if int(town.wages) > int(town.money) else Color(0.88, 0.96, 1.0))
+	var gift := _spin(maxi(100, int(town.wages)))
+	chest.add_child(gift)
+	_button(chest, "Put in", func() -> void: ask("give", "", int(gift.value)))
+	if bool(town.own):
+		_button(chest, "Take out", func() -> void: ask("take", "", int(gift.value)), int(town.money) > 0)
+	elif bool(town.member):
+		_button(_row("Leave %s" % data.name, "What you built stays yours, and so do your goods on the stall."), "Yes, leave" if _sure else "Leave", func() -> void:
+			if _sure:
+				_sure = false
+				ask("leave")
+			else:
+				_sure = true
+				_refresh())
+
+
+func _days(town: Dictionary) -> String:
+	if int(town.wages) == 0:
+		return "Pays the people who work here. Nobody does yet."
+	return "The people here cost %d credits a day. This lasts %d more days after today." % [int(town.wages), int(town.money) / int(town.wages)]
+
+
+func _list_staff(_data: Dictionary) -> void:
+	var town: Dictionary = state.town
+	_text(_list, "Everybody is paid a day ahead out of the chest, real time, also while you are away. Without pay they leave. Nothing else is lost.", 13, SOFT)
+	for role: String in Towns.STAFF:
+		var job: Dictionary = Towns.STAFF[role]
+		var row: Control
+		if town.staff.has(role):
+			var hours := maxi(0, ceili((float(town.staff[role].until) - float(town.now)) / 3600.0))
+			row = _row("%s: %s" % [job.title, town.staff[role].name], "Hurt, back on duty in a few minutes." if town.down.has(role) else "%s Paid for %d more hours." % [job.note, hours], GOLD if town.down.has(role) else GREEN)
+			if bool(town.own):
+				_button(row, "Let go", ask.bind("dismiss", role))
+		else:
+			row = _row(str(job.title), "%s %d credits a day." % [job.note, int(job.wage)])
+			if bool(town.own):
+				_button(row, "Hire", ask.bind("hire", role), int(town.money) >= int(job.wage))
+
+
+func _list_members(data: Dictionary) -> void:
+	var town: Dictionary = state.town
+	_row(str(data.owner_name), "Founder", GREEN)
+	for id: String in town.members:
+		var row := _row(str(town.members[id]), "Member")
+		if bool(town.own):
+			_button(row, "Remove", ask.bind("remove", id))
+	if bool(town.own):
+		var near: Dictionary = state.get("near", {})
+		for id: String in near:
+			if not town.members.has(id):
+				_button(_row(str(near[id]), "In the game now", SOFT), "Take in", ask.bind("add", id))
+
+
+func _list_rules(data: Dictionary) -> void:
+	var town: Dictionary = state.town
+	var row := _row("Name", "3 to 32 letters, seen by everybody")
+	_field = _line(str(data.name), "Name", 32)
+	row.add_child(_field)
+	_button(row, "Change", func() -> void: ask("rename", _field.text))
+	for rule: String in Towns.RULES:
+		var line := _row(str(Towns.RULES[rule]), "", GREEN if str(town.rule) == rule else Color(0.88, 0.96, 1.0))
+		if str(town.rule) == rule:
+			_text(line, "Now", 14, GREEN)
+		else:
+			_button(line, "Choose", ask.bind("rule", rule))
+	_button(_row("New members: %s" % ("anybody may join" if bool(town.join) else "only those you take in"), "What somebody has built stays, whoever leaves."), "Close it" if bool(town.join) else "Open it", ask.bind("joining"))
+	var pack := _row("Give up the settlement", "The deed goes back into your bag. Buildings stay. Empty the chest first.", GOLD)
+	_button(pack, "Yes, give it up" if _sure else "Give up", func() -> void:
+		if _sure:
+			ask("pack")
+		else:
+			_sure = true
+			_refresh())
+	_text(_list, "Colour of the square", 13, SOFT)
+	_show_looks(data, "paint")
+
+
+func _list_stall(_data: Dictionary) -> void:
+	var town: Dictionary = state.town
+	var open_now: bool = town.staff.has("keeper")
+	_text(_list, "%s sells for members, also to travellers while nobody is here. They pay up to the price of a trade terminal." % town.staff.keeper.name if open_now else "Nobody works at the stall. The founder can hire a shopkeeper at the marker.", 13, SOFT)
+	if int(town.due) > 0:
+		_button(_row("%d credits for you" % int(town.due), "For what was sold of yours.", GOLD), "Take it", ask.bind("earnings"))
+	if town.goods.is_empty():
+		_text(_list, "Nothing is for sale yet.", 13, SOFT)
+	for good: Dictionary in town.goods:
+		var id := str(int(good.id))
+		var many := int(good.item.quantity)
+		var row := _row(_item_title(good.item), "%s%d credits each, from %s" % [_item_note(good.item), int(good.price), good.by_name])
+		if str(good.by) == str(town.me):
+			_button(row, "Take back", ask.bind("stall_back", id))
+			continue
+		_button(row, "Buy 1", ask.bind("stall_buy", id, 1), open_now and int(state.credits) >= int(good.price))
+		if many > 1:
+			_button(row, "Buy all for %d" % (many * int(good.price)), ask.bind("stall_buy", id, many), open_now and int(state.credits) >= many * int(good.price))
+
+
+func _list_stall_add(_data: Dictionary) -> void:
+	_offer("stall_add", "Set a price for one piece. Travellers buy at the price of a trade terminal or below, a few each hour. Other players buy at any price.")
 
 
 func _list_people(data: Dictionary) -> void:
@@ -331,7 +515,11 @@ func _spin(value: int) -> SpinBox:
 
 
 func _list_add(_data: Dictionary) -> void:
-	_text(_list, "Set a price for one piece and put it on the counter. Other players buy it here, also while you are away.", 13, SOFT)
+	_offer("stock", "Set a price for one piece and put it on the counter. Other players buy it here, also while you are away.")
+
+
+func _offer(order: String, words: String) -> void:
+	_text(_list, words, 13, SOFT)
 	var me: Node3D = Fleet.player_of(multiplayer.get_unique_id())
 	if me == null:
 		return
@@ -341,7 +529,7 @@ func _list_add(_data: Dictionary) -> void:
 		var row := _row(_item_title(item.to_dict()), _item_note(item.to_dict()) + ("Trade terminals sell it for %d" % worth if Market.SUPPLIES.has(item.def_id) else "In your bag"))
 		var price := _spin(worth)
 		row.add_child(price)
-		_button(row, "Sell", func() -> void: ask("stock", uid, int(price.value)))
+		_button(row, "Sell", func() -> void: ask(order, uid, int(price.value)))
 
 
 func _list_till(_data: Dictionary) -> void:
@@ -364,13 +552,14 @@ func _list_notice(_data: Dictionary) -> void:
 
 func _list_test(_data: Dictionary) -> void:
 	_text(_list, "For testing. Build one puts it on the nearest free ground, on another world if this one is full, and takes you to its door.", 13, SOFT)
-	for type: String in Catalog.ORDER + Catalog.WORKS:
+	for type: String in Catalog.ORDER + Catalog.WORKS + Catalog.OTHERS:
 		var row := _row(str(Catalog.TYPES[type].name), str(Catalog.TYPES[type].note))
 		_button(row, "Build one", ask.bind("test_spawn", type))
 		_button(row, "Give me the deed", ask.bind("test_deed", type))
 	_button(_row("Furnish the room I am in", "Puts a sample set of furniture into your own empty structure."), "Furnish", ask.bind("test_furnish"))
 	_button(_row("Find a tenant", "Somebody moves into the furnished house I am in right away."), "Move in", ask.bind("test_tenant"))
 	_button(_row("My machines", "Fills your generators and lets everything run for two hours at once."), "Two hours on", ask.bind("test_works"))
+	_button(_row("My settlement", "Everybody who works there is paid for the next day and the stall sells for a day."), "A day passes", ask.bind("test_towns"))
 	for index: int in Fleet.structures.structures:
 		var data: Dictionary = Fleet.structures.structures[index]
 		_button(_row(str(data.name), "%s on %s" % [Catalog.TYPES[data.type].name, Galaxy.SITES[data.site].name], SOFT), "Take me there", ask.bind("test_goto", str(index)))

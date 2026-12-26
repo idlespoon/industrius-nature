@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: The planets have background sounds of their own: birds, insects, wind, caves, city streets and rain. They change between day and night and get quieter under a roof.

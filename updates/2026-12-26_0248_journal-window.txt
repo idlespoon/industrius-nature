@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: The journal is one clear window with a list at the side: quests, goals, people, codex, standing, crafting, fabrication, class, talents, vault and settlement.
+changed: Recipes are cards that show what you have and what is missing. What you can make now comes first.
+removed: The old Skills page, which took your points and gave nothing. {skills} opens your talents, and points spent on that page are free again.
+changed: The main menu is drawn at full sharpness, with a planet at night below your ship.
