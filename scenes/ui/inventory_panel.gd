@@ -239,7 +239,7 @@ func _build() -> void:
 	header.add_child(_credits_label)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "Tab or Esc closes.\nClick to select. Shift-click transfers only while a container is open.\nR rotate. X split. Q drop one. Shift+Q drop stack. F transfer. Z sort. 1-5 hotbar."
+	_help.tooltip_text = "{inventory} or Esc closes.\nClick to select. Shift-click transfers only while a container is open.\n{inventory_rotate} rotate. {inventory_split} split. {inventory_drop} drop one. Shift+{inventory_drop} drop stack. {inventory_transfer} transfer. {inventory_sort} sort. {hotbar_1}-{hotbar_5} hotbar."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -255,7 +255,7 @@ func _build() -> void:
 	# A wrapping label with no width asks for one word per line, which stretches the window.
 	_controls_label.custom_minimum_size = Vector2(440, 0)
 	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_controls_label.text = "[R] Rotate   [X] Split   [Q] Drop one   [Shift+Q] Drop stack   [F] Transfer   [Z] Sort   [Shift+Click] Quick transfer   [1-5] Hotbar"
+	_controls_label.text = "[{inventory_rotate}] Rotate   [{inventory_split}] Split   [{inventory_drop}] Drop one   [Shift+{inventory_drop}] Drop stack   [{inventory_transfer}] Transfer   [{inventory_sort}] Sort   [Shift+Click] Quick transfer   [{hotbar_1}-{hotbar_5}] Hotbar"
 	UiTheme.apply_label(_controls_label, 11, UiTheme.MUTED)
 	box.add_child(_controls_label)
 	_row = HBoxContainer.new()
@@ -740,7 +740,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_selected()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("inventory_drop") and not uid.is_empty():
-		var drop_all := event is InputEventKey and (event as InputEventKey).shift_pressed
+		var drop_all := event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed
 		_drop_selected(-1 if drop_all else 1)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("inventory_split") and not uid.is_empty():

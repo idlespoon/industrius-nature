@@ -46,11 +46,29 @@ func _initialize() -> void:
 	root.get_node("Journal").set_process(false)
 	fleet.create_ship("alpha", "Test ship")
 	await physics_frame
+	_key()
 	_places()
 	_buildings()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
+
+
+## The key can be changed like any other.
+func _key() -> void:
+	var keys: GDScript = load("res://game/keys.gd")
+	var console: Node = root.get_node("DevConsole")
+	keys.reset()
+	keys.take_in()
+	var tilde := InputEventKey.new()
+	tilde.physical_keycode = KEY_QUOTELEFT
+	var other := InputEventKey.new()
+	other.physical_keycode = KEY_F6
+	ok(keys.name_of("admin_console") == "~", "the keys page shows ~, not %s" % keys.name_of("admin_console"))
+	ok(console.is_console_key(tilde) and not console.is_console_key(other), "~ opens the console")
+	keys.set_key("admin_console", other)
+	ok(console.is_console_key(other) and not console.is_console_key(tilde), "another key can be chosen")
+	keys.reset()
 
 
 ## Nobody may end up in a wall, in a rock or in the air.

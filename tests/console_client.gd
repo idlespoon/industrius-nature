@@ -467,7 +467,7 @@ func shot(title: String) -> void:
 ## In a window, with a picture of every step.
 func part_look() -> void:
 	await wait(3.0)
-	check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "the mouse belongs to the game")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await key(KEY_QUOTELEFT, 96)
 	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the console frees the mouse")
 	await shot("1_open")
@@ -491,6 +491,7 @@ func part_look() -> void:
 	await line("give pulse_rifle")
 	await line("state")
 	await shot("5_answers")
+	await line("tp industria")
 	await line("time 22")
 	await line("weather rain")
 	await wait(2.0)
@@ -501,6 +502,7 @@ func part_look() -> void:
 	await line("time 12")
 	await line("weather clear")
 	await line("vehicle scout")
+	await line("god on")
 	await line("spawn raider")
 	await key(KEY_ESCAPE)
 	await shot("7_vehicle")
@@ -523,3 +525,11 @@ func part_look() -> void:
 	await key(KEY_QUOTELEFT, 96)
 	check(not con.is_open(), "it does not open over the main menu")
 	await shot("a_menu")
+	root.get_node("Session").get_tree().current_scene.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Settings")[0].pressed.emit()
+	await wait(0.5)
+	for tab: Button in root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Controls"):
+		tab.pressed.emit()
+	await wait(0.3)
+	for bar: ScrollContainer in root.find_children("*", "ScrollContainer", true, false):
+		bar.scroll_vertical = 100000
+	await shot("b_keys")

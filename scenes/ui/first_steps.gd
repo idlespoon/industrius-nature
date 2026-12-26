@@ -12,16 +12,16 @@ const EXPERIENCED := 5
 
 ## key: what to press. done: checked every half second.
 var _steps: Array[Dictionary] = [
-	{"id": "move", "key": "W A S D", "text": "Walk around your ship. Hold Shift to run.", "done": func() -> bool: return _walked > 6.0},
-	{"id": "bag", "key": "Tab", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
-	{"id": "build", "key": "B", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
-	{"id": "outside", "key": "E", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
-	{"id": "talk", "key": "E", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
-	{"id": "quests", "key": "J", "text": "Open your journal. K shows your skills and N your class.", "done": func() -> bool: return _quests_seen},
-	{"id": "seat", "key": "E", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
-	{"id": "launch", "key": "Space", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
-	{"id": "map", "key": "M", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
-	{"id": "land", "key": "L", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
+	{"id": "move", "key": "{move_forward} {move_left} {move_back} {move_right}", "text": "Walk around your ship. Hold {sprint} to run.", "done": func() -> bool: return _walked > 6.0},
+	{"id": "bag", "key": "{inventory}", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
+	{"id": "build", "key": "{build}", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
+	{"id": "outside", "key": "{interact}", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
+	{"id": "talk", "key": "{interact}", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
+	{"id": "quests", "key": "{quests}", "text": "Open your journal. {skills} shows your skills and {class_menu} your class.", "done": func() -> bool: return _quests_seen},
+	{"id": "seat", "key": "{interact}", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
+	{"id": "launch", "key": "{jump}", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
+	{"id": "map", "key": "{star_map}", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
+	{"id": "land", "key": "{build_lock}", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
 ]
 var _player: Node3D
 var _panel: PanelContainer
@@ -75,7 +75,7 @@ func _ready() -> void:
 	UiTheme.apply_label(_text, 14)
 	box.add_child(_text)
 	var hide := Label.new()
-	hide.text = "H  hide this guide"
+	hide.text = "{hide_guide}  hide this guide"
 	UiTheme.apply_label(hide, 11, UiTheme.MUTED)
 	box.add_child(hide)
 	var cfg := ConfigFile.new()
@@ -137,9 +137,8 @@ func _knows_the_game() -> bool:
 	return int(_player.get("level")) >= EXPERIENCED
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.physical_keycode != KEY_H or not visible or _at >= _steps.size():
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("hide_guide") or not visible or _at >= _steps.size():
 		return
 	var build: Node = _player.get("_build")
 	if build == null or not bool(build.get("active")): # H repairs while building

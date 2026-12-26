@@ -106,7 +106,7 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 	var seen := landmarks.filter(func(id: String) -> bool: return state.found.has(id)).size()
 	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of 18.  Hidden caches %d of 5." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Journal._count_found(state, "cache")], 12, UiTheme.CYAN)
 	if (state.codex as Array).is_empty():
-		_text(body, "Read old screens, find landmarks and use your scanner (U). What you learn is kept here.", 13, UiTheme.MUTED)
+		_text(body, "Read old screens, find landmarks and use your scanner ({scan}). What you learn is kept here.", 13, UiTheme.MUTED)
 	for group in ["Relay records", "Memory shards", "Mystery", "People", "Places", "History"]:
 		var shown := false
 		for id: String in state.codex:

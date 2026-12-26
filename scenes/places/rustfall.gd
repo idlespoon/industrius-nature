@@ -215,7 +215,7 @@ func _cantina() -> void:
 		solid_round(from + spot, 0.9, 0.98)
 		for i in 3:
 			var way: float = TAU * i / 3.0 + spot.x
-			art("Prop_Chair", pose(from + spot + Vector3(cos(way), 0, sin(way)) * 1.5, 90.0 - rad_to_deg(way) + 180.0))
+			prop("Prop_Chair", from + spot + Vector3(cos(way), 0, sin(way)) * 1.5, 90.0 - rad_to_deg(way) + 180.0)
 		art("Prop_Mug", pose(from + spot + Vector3(0.3, 0.97, 0.2), spot.x * 50.0))
 		art("Prop_Mug", pose(from + spot + Vector3(-0.4, 0.97, -0.1), spot.z * 50.0))
 		light(from + spot + Vector3(0, 2.6, 0), LAMP, 1.6, 6.0)
@@ -306,7 +306,7 @@ func _dawn() -> void:
 	for z in [-2.6, 0.0, 2.6]:
 		prop("Prop_Desk_Medium", frame * Vector3(-36.0 + absf(z) * 0.5, 0, z), 97 + z * 6.0)
 		art("Prop_Screen", pose(frame * Vector3(-36.0 + absf(z) * 0.5, 0.92, z), 97 + z * 6.0, 1.1))
-	art("Prop_Chair", pose(frame * Vector3(-32.6, 0.25, 0), 97))
+	prop("Prop_Chair", frame * Vector3(-32.6, 0.25, 0), 97)
 	tube(frame * Vector3(-32.6, 0, 0), 1.3, 0.25, steel, 0.9, true)
 	art("Prop_HologramMap2", pose(frame * Vector3(-33.8, 0.9, -4.3), 20, 0.7))
 	light(frame * Vector3(-35.0, 2.6, 0), CYAN, 2.6, 10.0)
@@ -720,7 +720,7 @@ func _twelfth() -> void:
 		var side := -1.0 if i < 4 else 1.0
 		var x := 5.4 + i * 2.0 if i < 4 else 5.0 + (i - 4) * 1.7
 		var seat := TWELFTH + Vector3(x, 0, 6 + side * 1.75)
-		art("Prop_Chair", pose(seat, 0.0 if side < 0 else 180.0, 1.0), white)
+		prop("Prop_Chair", seat, 0.0 if side < 0 else 180.0, 1.0, white)
 		tube(TWELFTH + Vector3(x, 1.01, 6 + side * 0.66), 0.19, 0.025, china, 1.25, false, 20)
 		art("Prop_Mug", pose(TWELFTH + Vector3(x + 0.34, 1.01, 6 + side * 0.55), i * 47.0))
 	for x in [6.4, 8.4, 10.4]:
@@ -752,7 +752,7 @@ func _twelfth() -> void:
 	# The bridge, looking out at the inside of a dune.
 	prop("Prop_Desk_Large", bridge + Vector3(1.6, 0, 4), 90, 1.0, white)
 	for z in [2.6, 5.4]:
-		art("Prop_Chair", pose(bridge + Vector3(3.2, 0, z), -90))
+		prop("Prop_Chair", bridge + Vector3(3.2, 0, z), -90)
 	art("Prop_HologramMap1", pose(bridge + Vector3(1.6, 1.0, 4), 90, 0.8), Color.WHITE, 1.5)
 	prop("Prop_Computer", bridge + Vector3(5.0, 0, 0.9), 0, 1.0, white)
 	light(bridge + Vector3(3, 2.8, 4), CYAN, 2.6, 9.0)
@@ -820,7 +820,7 @@ func _lookout() -> void:
 	tube(middle + turn * Vector3(1.6, 0.2, 2.3), 0.07, 1.25, steel_of(), 0.8, true, 8)
 	bar(middle + turn * Vector3(1.6, 1.4, 1.9), middle + turn * Vector3(1.6, 1.75, 2.9), 0.2, paint(Color(0.8, 0.7, 0.4), 0.0, 0.8, 0.3))
 	prop("Prop_Crate", middle + turn * Vector3(-2.7, 0.22, -1.8), yaw + 12.0, 0.8)
-	art("Prop_Chair", pose(middle + turn * Vector3(-1.2, 0.22, 1.2), yaw + 180.0))
+	prop("Prop_Chair", middle + turn * Vector3(-1.2, 0.22, 1.2), yaw + 180.0)
 	sign_text("TIMES SEEN  4,118", middle + turn * Vector3(0, 2.7, -3.12), yaw + 180.0, 0.36, Color(1.0, 0.75, 0.35))
 	board("WORM RIDGE  -  STAY OFF THE LOW SAND", 52.0, 60.0, 205, Color(1.0, 0.6, 0.25), 7.4)
 	light(middle + Vector3(0, 2.6, 0), Color(1.0, 0.7, 0.4), 2.0, 8.0)

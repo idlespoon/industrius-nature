@@ -76,7 +76,7 @@ func _refresh() -> void:
 # --- land office -------------------------------------------------------------------------------
 
 func _list_deeds(_data: Dictionary) -> void:
-	_text(_list, "Carry the deed to open ground, press B, pick Structures and choose the spot. You can pack it up again.", 13, SOFT)
+	_text(_list, "Carry the deed to open ground, press {build}, pick Structures and choose the spot. You can pack it up again.", 13, SOFT)
 	for type: String in Catalog.ORDER:
 		var kind: Dictionary = Catalog.TYPES[type]
 		var row := _row(str(kind.name), "%s\nOutside %d x %d m, rooms %d x %d m, vault %d x %d" % [kind.note, kind.outer.x * 4, kind.outer.y * 4, kind.inner.x * 4, kind.inner.y * 4, kind.vault.x, kind.vault.y])
@@ -113,7 +113,7 @@ func _line(text: String, hint: String, most: int, wide := 330) -> LineEdit:
 
 
 func _list_general(data: Dictionary) -> void:
-	_text(_list, "Press B in here to furnish it. Aim at a piece and press F to pick it up again.", 13, SOFT)
+	_text(_list, "Press {build} in here to furnish it. Aim at a piece and press {pickup_object} to pick it up again.", 13, SOFT)
 	var row := _row("Name on the sign", "Up to 40 letters")
 	_field = _line(str(data.name), "Name", 40)
 	row.add_child(_field)

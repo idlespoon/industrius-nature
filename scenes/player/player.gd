@@ -737,9 +737,9 @@ func _update_focus() -> void:
 	if _stance_message_left > 0.0:
 		return
 	if _focus != null and _focus.can_reach(global_position):
-		var prompt := "[E] %s" % str(_focus.get("prompt_text"))
+		var prompt := "[{interact}] %s" % str(_focus.get("prompt_text"))
 		if _pickup_piece() != null:
-			prompt += "    [F] Pick up"
+			prompt += "    [{pickup_object}] Pick up"
 		_show_prompt(prompt)
 	else:
 		_show_prompt("")
@@ -887,7 +887,7 @@ func _add_hint() -> void:
 	label.offset_bottom = 64
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.name = "DebugHint"
-	label.text = "WASD jog  Ctrl walk  Shift sprint  C crouch  Z prone  Space jump  LMB attack  T chat  V voice  Y trade  Alt cursor  Esc menu  F3 debug  %s" % (display_name if not display_name.is_empty() else "Player")
+	label.text = "{walk} walk  {sprint} sprint  {crouch} crouch  {prone} prone  {jump} jump  {attack} attack  {chat} chat  {voice} voice  {trade} trade  {free_cursor} cursor  Esc menu  {debug_overlay} debug  %s" % (display_name if not display_name.is_empty() else "Player")
 	_settlement_label = Label.new()
 	_settlement_label.position = Vector2(12, 106)
 	_settlement_label.text = "Outpost --"

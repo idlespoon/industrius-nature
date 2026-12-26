@@ -195,7 +195,7 @@ func _build_quests() -> void:
 func _build_settlement() -> void:
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.text = "Settlement access applies to every structure you own. P toggles visitor use. A wall panel can replace this menu later. Hotkey O."
+	note.text = "Settlement access applies to every structure you own. {build_permission} toggles visitor use. A wall panel can replace this menu later. Key: {settlement_menu}."
 	UiTheme.apply_label(note, 12, UiTheme.MUTED)
 	_body.add_child(note)
 	if _player == null or Construction == null or not Construction.has_method("access_for"):
@@ -218,7 +218,7 @@ func _build_settlement() -> void:
 func _build_craft() -> void:
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.text = "Inventory crafting makes placeable kits. Stations still manufacture materials. Place a kit on a foundation, then press F to pick the object back up."
+	note.text = "Inventory crafting makes placeable kits. Stations still manufacture materials. Place a kit on a foundation, then press {pickup_object} to pick the object back up."
 	UiTheme.apply_label(note, 12, UiTheme.MUTED)
 	_body.add_child(note)
 	if CraftRegistry == null:

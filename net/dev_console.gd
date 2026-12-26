@@ -9,6 +9,7 @@ const Commands = preload("res://net/dev_commands.gd")
 const ConsolePanel = preload("res://scenes/ui/console_panel.gd")
 const Foes = preload("res://net/dev_foes.gd")
 const BugReport = preload("res://net/bug_report.gd")
+const Keys = preload("res://game/keys.gd")
 const DevSky = preload("res://scenes/ui/dev_sky.gd")
 const LONGEST_LINE := 200
 const LINES_PER_SEC := 20
@@ -96,7 +97,10 @@ func close() -> void:
 
 
 ## The key left of 1 on every keyboard, whatever is printed on it, or any key that types a tilde.
+## Or the key that the player chose instead in Settings, Controls.
 static func is_console_key(event: InputEvent) -> bool:
+	if Keys.chosen.has("admin_console"):
+		return event.is_action("admin_console")
 	return event is InputEventKey and (event.physical_keycode == KEY_QUOTELEFT or event.keycode == KEY_ASCIITILDE or event.unicode == 126)
 
 
@@ -104,6 +108,8 @@ func _input(event: InputEvent) -> void:
 	if not is_console_key(event):
 		return
 	if is_open():
+		if Keys.chosen.has("admin_console") and event is InputEventKey and (event.unicode > 31 or not event.pressed):
+			return # a chosen letter has to be typed in here, and Esc closes
 		get_viewport().set_input_as_handled()
 		if event.pressed and not event.is_echo():
 			close()

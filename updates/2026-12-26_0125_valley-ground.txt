@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Ground deliveries in Industria Valley stop along the road.
+fixed: Whoever left the game where a building stands now comes back beside it, on open ground.
+fixed: The big dome, the round house and the solar panels in Industria Valley stand on the ground at every side.

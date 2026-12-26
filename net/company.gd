@@ -211,7 +211,7 @@ func _invite(cid: String, kind: String, whom: String) -> bool:
 			_tell(cid, "The company is full", "%d people are the most." % CREW_LIMIT)
 			return false
 	_invites[whom] = {"kind": kind, "id": id, "from": cid, "by": _name_of(cid), "left": INVITE_SEC}
-	_tell(whom, "%s invites you" % _name_of(cid), "Join their %s with F6, or answer in the journal (J) under People." % ("group" if kind == "group" else "company, " + str(crews[id].name)))
+	_tell(whom, "%s invites you" % _name_of(cid), "Join their %s with {accept_invite}, or answer in the journal ({quests}) under People." % ("group" if kind == "group" else "company, " + str(crews[id].name)))
 	_tell(cid, "Invitation sent", "%s has a minute to answer." % _name_of(whom))
 	return true
 

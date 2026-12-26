@@ -3,6 +3,7 @@ extends CanvasLayer
 ## The window of the admin console: what was said, a line to type in, and what Tab would complete.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Keys = preload("res://game/keys.gd")
 const Password = preload("res://net/admin_password.gd")
 const COLORS := {"ok": UiTheme.TEXT, "error": UiTheme.DANGER, "info": UiTheme.MUTED, "typed": UiTheme.CYAN}
 const KEEP := 60
@@ -58,7 +59,7 @@ func _ready() -> void:
 	DevConsole.said.connect(write)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
-	write("Admin console. Type admin to switch the test tools on, help for a list, Tab to complete a name, Up for earlier lines. The key left of 1, or Esc, closes it.", "info")
+	write(Keys.say("Admin console. Type admin to switch the test tools on, help for a list, Tab to complete a name, Up for earlier lines. {admin_console} or Esc closes it."), "info")
 
 
 func _fit() -> void:

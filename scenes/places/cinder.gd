@@ -149,7 +149,7 @@ func _operations() -> void:
 		for side in [-1.0, 1.0]:
 			for z in [-1.2, 0.0, 1.2]:
 				if absf(side * 3.0 + z * 2.0) < 4.5:
-					art("Prop_Chair", pose(from + spot + Vector3(side * 1.55, 0, z), side * 90.0))
+					prop("Prop_Chair", from + spot + Vector3(side * 1.55, 0, z), side * 90.0)
 		art("Prop_Mug", pose(from + spot + Vector3(0.4, 1.0, 0.8), 40))
 		art("Prop_Mug", pose(from + spot + Vector3(-0.5, 1.0, -0.9), 190))
 	prop("Prop_Desk_L", from + Vector3(3.0, 0, 2.6), 180)
@@ -238,7 +238,7 @@ func _refinery() -> void:
 	# Belt that brings rock from the headframe side.
 	var high := Vector3(38.5, 6.4, -37.0)
 	var low := Vector3(33.0, 1.2, -46.5)
-	bar(low, high, 1.3, dark)
+	bar(low, high, 1.3, dark, true)
 	bar(low + Vector3(0, 0.7, 0), high + Vector3(0, 0.7, 0), 0.9, paint(Color(0.16, 0.15, 0.14)))
 	for t in [0.15, 0.5, 0.85]:
 		var at := low.lerp(high, t)
@@ -571,7 +571,9 @@ func _array() -> void:
 		lamp(spot.x, spot.y, COOL)
 	board("LISTENING ARRAY", 58.0, 17.5, -90.0, AMBER, 5.4)
 	# The hut, with the desk outside because the air is the same on both sides now.
-	var hut := on(64, 1)
+	# Beside the road, not on it: its walls are solid.
+	var hut := on(59.2, -1.4)
+	clear(59.2, -1.4, 5.5)
 	prop("House_Cylinder", hut, 90, 1.2, HULL)
 	light(hut + Vector3(3.6, 2.6, -1.0), WARM, 2.0, 9.0)
 	cable(hut + Vector3(0, 4.0, 0), on(82, -2, 6.5), 1.6)
@@ -762,7 +764,7 @@ func _station_three() -> void:
 	hum("forceField_002", pit + Vector3(0, 1, 0), -8.0, 18.0, 0.35)
 	for spec in [["Prop_Desk_L", 13.4, 10.6, 180.0], ["Prop_Desk_Medium", 13.2, 1.6, 0.0], ["Prop_Computer", 11.2, 1.0, 0.0], ["Prop_Computer", 5.6, 0.9, 0.0], ["Prop_Shelves_WideTall", 4.6, 11.3, 180.0], ["Prop_Shelves_WideTall", 6.8, 11.3, 180.0], ["Prop_Locker", 0.7, 9.2, 90.0], ["Prop_Locker", 0.7, 10.3, 90.0], ["Prop_Crate_Tarp", 1.4, 6.4, 90.0]]:
 		prop(spec[0], STATION + Vector3(spec[1], 0, spec[2]), spec[3])
-	art("Prop_Chair", pose(STATION + Vector3(11.8, 0, 9.2), 60))
+	prop("Prop_Chair", STATION + Vector3(11.8, 0, 9.2), 60)
 	art("Prop_Mug", pose(STATION + Vector3(13.4, 0.92, 1.6), 40))
 	anchor("vault", STATION + Vector3(4.6, 0, 8.4), 45)
 	anchor("secret_3", STATION + Vector3(12.4, 0, 6.2), 90)
