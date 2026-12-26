@@ -7,6 +7,7 @@ const SILENT_MIN_MSEC := 60000
 const SILENT_MAX_MSEC := 60000
 ## Somebody who answered this long without a pause is done loading.
 const STEADY_MSEC := 15000
+const STEADY_GAP_MSEC := 6000
 ## A player who comes back after a crash takes over a connection that has been silent this long.
 const TAKEOVER_MSEC := 2500
 ## A client that hears nothing from the server for this long goes back to the menu.
@@ -22,6 +23,8 @@ var _join_msec := {}
 var _heard_msec := {}
 ## peer_id -> since when it answers without a pause. Nobody in it who has the short limit already.
 var _steady_msec := {}
+## peer_id -> seconds without an answer, counted like _quiet_sec. ENet itself notices a player who is gone up to twice as late.
+var _silent_sec := {}
 ## Counts timer ticks, so time a frozen client could not listen does not count. Negative before the first one.
 var _quiet_sec := -1.0
 
@@ -362,6 +365,11 @@ func _send_keepalive() -> void:
 		if connected.has(peer_id):
 			keepalive.rpc_id(peer_id)
 			alive.rpc_id(peer_id)
+			_silent_sec[peer_id] = float(_silent_sec.get(peer_id, 0.0)) + KEEPALIVE_SEC
+	for peer_id: int in _silent_sec.keys():
+		if float(_silent_sec[peer_id]) * 1000.0 > (Session.LOADING_MSEC if _steady_msec.has(peer_id) else SILENT_MAX_MSEC):
+			print("Peer %d has not answered for %d s." % [peer_id, roundi(_silent_sec[peer_id])])
+			_let_go(peer_id)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -384,12 +392,13 @@ func still_here() -> void:
 		var peer_id := multiplayer.get_remote_sender_id()
 		var now := Time.get_ticks_msec()
 		if _steady_msec.has(peer_id):
-			if now - int(_heard_msec.get(peer_id, 0)) > 2000:
+			if now - int(_heard_msec.get(peer_id, 0)) > STEADY_GAP_MSEC:
 				_steady_msec[peer_id] = now
 			elif now - int(_steady_msec[peer_id]) > STEADY_MSEC:
 				_steady_msec.erase(peer_id)
 				_limit_silence(peer_id)
 		_heard_msec[peer_id] = now
+		_silent_sec[peer_id] = 0.0
 
 
 ## Frees a character whose own player is asking for it back while the old connection says nothing.
@@ -400,11 +409,15 @@ func _take_over_silent(claim: Dictionary) -> bool:
 	if not players.has(old_peer) or Time.get_ticks_msec() - int(_heard_msec.get(old_peer, 0)) < TAKEOVER_MSEC:
 		return false
 	print("Peer %d went silent. Its player is back." % old_peer)
-	_on_peer_disconnected(old_peer)
-	if multiplayer.get_peers().has(old_peer):
-		# The multiplayer object, not the raw peer: otherwise the old peer stays on its list for good.
-		(multiplayer as SceneMultiplayer).disconnect_peer(old_peer)
+	_let_go(old_peer)
 	return true
+
+
+func _let_go(peer_id: int) -> void:
+	_on_peer_disconnected(peer_id)
+	if multiplayer.get_peers().has(peer_id):
+		# The multiplayer object, not the raw peer: otherwise the old peer stays on its list for good.
+		(multiplayer as SceneMultiplayer).disconnect_peer(peer_id)
 
 
 ## Applied after the world has loaded, because loading can block a client for longer.
@@ -420,6 +433,7 @@ func _limit_silence(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	_heard_msec.erase(peer_id)
 	_steady_msec.erase(peer_id)
+	_silent_sec.erase(peer_id)
 	if not players.has(peer_id):
 		Persist.release_peer(peer_id)
 		return

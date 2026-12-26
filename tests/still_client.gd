@@ -51,13 +51,18 @@ func _run() -> void:
 	await create_timer(12.0).timeout
 	var p := _own()
 	var from := p.global_position if p != null else Vector3.ZERO
-	Input.action_press("move_forward")
-	await create_timer(3.0).timeout
-	Input.action_release("move_forward")
-	await create_timer(1.0).timeout
-	p = _own()
+	var far := 0.0
+	for way: String in ["move_forward", "move_back", "move_left"]:
+		Input.action_press(way)
+		await create_timer(2.0).timeout
+		Input.action_release(way)
+		await create_timer(0.5).timeout
+		p = _own()
+		if p != null:
+			far = maxf(far, p.global_position.distance_to(from))
+			from = p.global_position
 	var fine: bool = p != null and get_multiplayer().multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
-	print("STILL %s after both, round trip %d ms, walked %.1f m" % ["ok, still in the game" if fine else "FAIL not in the game", roundi(p._rtt_seconds() * 1000) if fine else -1, p.global_position.distance_to(from) if fine else 0.0])
+	print("STILL %s after both, round trip %d ms, walked %.1f m" % ["ok, still in the game" if fine else "FAIL not in the game", roundi(p._rtt_seconds() * 1000) if fine else -1, far])
 	if not fine:
 		quit(1)
 		return

@@ -30,6 +30,10 @@ func _process(_delta: float) -> bool:
 		# This measures walking, so the camps may not kill the player. MORTAL=1 lets them.
 		if not OS.has_environment("MORTAL"):
 			node._health.current = node._health.max_health
+	# A hit from behind pushes a climber off the way, and then the test says nothing about climbing.
+	if OS.get_environment("CLIENT") == "climb_client" and not OS.has_environment("MORTAL"):
+		for node in get_nodes_in_group("encounter") + get_nodes_in_group("enemy"):
+			node.queue_free()
 	_obey()
 	var now := Time.get_ticks_msec()
 	_relay.poll()
