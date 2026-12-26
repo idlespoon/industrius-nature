@@ -48,6 +48,7 @@ func _run() -> void:
 	_test_case()
 	_test_professions()
 	_test_pursuits()
+	_test_trust()
 	_test_spare_gear()
 	_test_bells()
 	await _test_many_drops()
@@ -120,7 +121,7 @@ func _test_data() -> void:
 	for shop: String in Crafting.SHOPS:
 		for row: Array in Crafting.SHOPS[shop]:
 			var id := str(row[0])
-			_check(Crafting.BLUEPRINTS.has(id.substr(3)) if id.begins_with("bp:") else _item(id), "shop %s sells %s" % [shop, id])
+			_check(Crafting.BLUEPRINTS.has(id.substr(3)) if id.begins_with("bp:") else _item(id.trim_prefix("gear:").get_slice(":", 0)), "shop %s sells %s" % [shop, id])
 			_check(int(row[1]) > int(Crafting.VALUES.get(id, 0)), "%s cannot be resold at a profit" % id)
 	# Making something must never lose value, or nobody would craft for money; bought parts must not print money.
 	for id: String in Crafting.VALUES:
@@ -290,6 +291,10 @@ func _solve(puzzle: String) -> void:
 ## Does what a quest asks and hands it in. Fails when a step cannot be finished.
 func _play(qid: String, option := "") -> void:
 	var def: Dictionary = Story.QUESTS[qid]
+	if option.is_empty() and def.has("options"):
+		option = str(def.options[0].id)
+	if def.has("trust"):
+		_state().rep[def.trust[0]] = maxi(int(_state().rep.get(def.trust[0], 0)), int(Story.REP_STEPS[int(def.trust[1])]))
 	if not _state().active.has(qid) and def.has("giver"):
 		_speak(def.giver)
 		_check(_press("Job: " + def.title), "%s is offered by %s" % [qid, def.giver])
@@ -338,7 +343,7 @@ func _play(qid: String, option := "") -> void:
 					root.get_node("Vehicles").race_finished.emit(4, target, 1, 60.0)
 				"salvage":
 					_fleet.signals.salvaged.emit(int(_fleet.ship_of(_cid).slot), "halcyon", "wreck", "x")
-					_check(int(_state().active[qid].have[0]) == 0, "salvage counts for who is on board")
+					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "salvage counts for who is on board")
 					_player.global_position = _fleet.origin(_fleet.ship_of(_cid)) + Vector3.UP
 					for i in int(do.need):
 						root.get_node("Fleet").signals.salvaged.emit(int(_fleet.ship_of(_cid).slot), "halcyon", "wreck", "x")
@@ -520,7 +525,7 @@ func _test_trade() -> void:
 	_speak("sable")
 	_press("Show me what you sell")
 	_press("Fuel Cell")
-	_check(_player.inventory.count_def("fuel_cell") == 1 and economy.credits_of(4) == 62, "buying costs credits")
+	_check(_player.inventory.count_def("fuel_cell") == 1 and economy.credits_of(4) == 100 - _journal.price(_state(), 38, "freehold"), "buying costs credits")
 	economy.set_credits(4, 5)
 	_journal.pick(_player, "jn|sable|buy|fuel_cell")
 	_check(_player.inventory.count_def("fuel_cell") == 1, "no credit without credits")
@@ -1027,6 +1032,11 @@ func _test_pursuits() -> void:
 	_check(P.all_done(today) and _player.inventory.count_def("echo_prism") == 1, "a finished day pays one prism, once")
 	var paid: int = root.get_node("Economy").credits_of(peer)
 	_check(paid >= 3 * int(P.reward("d_kill", 20).credits), "and three rewards: %d" % paid)
+	# Jobs from the vehicle terminals count too.
+	_journal._look_around()
+	state.goals.daily = {"d_drive": 0}
+	root.get_node("Vehicles").jobs.job_finished.emit(peer, "freight", 50)
+	_check(int(state.goals.daily.d_drive) == 1, "a vehicle job counts for the day")
 	P.now_override += 86400.0
 	_journal.renew_goals(_player)
 	_check(state.goals.daily.values().all(func(have: int) -> bool: return have == 0), "a new day starts empty")
@@ -1075,3 +1085,63 @@ func _test_pursuits() -> void:
 	state.rep["compact"] = 0
 	_player.level = level
 	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+
+
+## What standing with a faction is good for: prices, pay, private jobs, weapons and gifts.
+func _test_trust() -> void:
+	var state: Dictionary = _state()
+	var kept := state.duplicate(true)
+	state.ending = ""
+	for faction: String in Story.FACTIONS:
+		var last := 1 << 30
+		for i in Story.REP_STEPS.size():
+			state.rep[faction] = int(Story.REP_STEPS[i])
+			var cost: int = _journal.price(state, 1000, faction)
+			_check(cost <= last and cost >= 880, "%s rank %d costs %d" % [faction, i, cost])
+			last = cost
+		state.rep[faction] = 0
+	_check(is_equal_approx(_journal.contract_pay(state, ["compact"]), 1.0), "strangers get the plain pay")
+	state.rep["compact"] = 700
+	_check(is_equal_approx(_journal.contract_pay(state, ["compact"]), 1.1) and is_equal_approx(_journal.contract_pay(state, ["freehold"]), 1.0), "allies get a tenth more, from their friends only")
+	state.rep["freehold"] = 1400
+	_check(is_equal_approx(_journal.contract_pay(state, ["wayfinders"]), 1.1), "Honored Freeholders get a tenth more from everybody")
+	var reach: float = _journal.scan_reach(state, _player.inventory)
+	state.rep["wayfinders"] = 1400
+	_check(is_equal_approx(_journal.scan_reach(state, _player.inventory), reach * 1.25), "the pathkeepers' gift")
+	# Private jobs.
+	for qid: String in Story.QUESTS:
+		var trust: Array = Story.QUESTS[qid].get("trust", [])
+		if trust.is_empty():
+			continue
+		_check(Story.FACTIONS.has(trust[0]) and Story.NPCS[Story.QUESTS[qid].giver].faction == trust[0], qid + " is given by one of theirs")
+		state.active.erase(qid)
+		state.done.erase(qid)
+		for need: String in Story.QUESTS[qid].after:
+			state.done[need] = "x"
+		state.rep[trust[0]] = int(Story.REP_STEPS[int(trust[1])]) - 1
+		_check(not _journal.offered(state, qid), qid + " is not for strangers")
+		state.rep[trust[0]] += 1
+		_check(_journal.offered(state, qid), qid + " is for trusted people")
+	# The weapons they keep under the counter.
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	root.get_node("Economy").set_credits(int(_player.owner_peer_id), 99999)
+	for who: String in ["dax", "sable", "quill"]:
+		var faction := str(Story.NPCS[who].shop)
+		for row: Array in Crafting.SHOPS[faction]:
+			if not str(row[0]).begins_with("gear:"):
+				continue
+			var id := str(row[0]).get_slice(":", 1)
+			_check(_item(id), "%s sells a real %s" % [who, id])
+			_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+			state.rep[faction] = int(Story.REP_STEPS[int(row[2])]) - 1
+			_journal._buy(_player, who, str(row[0]))
+			_check(_player.inventory.count_def(id) == 0, "%s does not sell %s to just anybody" % [who, id])
+			state.rep[faction] += 1
+			_journal._buy(_player, who, str(row[0]))
+			var got: Array = _player.inventory.items.values().filter(func(p: Variant) -> bool: return p.item.def_id == id)
+			if got.size() != 1 or int(got[0].item.traits.get("q", 0)) != 3:
+				print("DBG ", _player.inventory.items, " ", root.get_node("Economy").credits_of(int(_player.owner_peer_id)), " ", state.rep)
+			_check(got.size() == 1 and int(got[0].item.traits.get("q", 0)) == 3, "%s sells one %s of quality 3" % [who, id])
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	for key: String in kept:
+		state[key] = kept[key]

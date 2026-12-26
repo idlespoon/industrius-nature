@@ -27,6 +27,11 @@ const STATE_INTERVAL := 0.1
 const GUARD_FLAG := 64
 const CLOAK_FLAG := 8
 
+## How far a blade carries its user to an enemy, how often, and the share of shots a swinging arc blade turns.
+const LUNGE_M := 4.8
+const LUNGE_WAIT_MSEC := 1400
+const SWING_TURNS := 0.4
+
 var player: CharacterBody3D
 
 var worn := {}
@@ -56,6 +61,7 @@ var _last_stand_wait := 0.0
 var _look_level := -1
 var _trigger := false
 var _trigger_age := 0.0
+var _trigger_lost := false # ended by silence and not by the player
 var _click := 0.0
 var _aim := Vector3.INF
 var _shield_wait := 0.0
@@ -68,6 +74,8 @@ var _last_state := []
 var _next_shot := 0
 var _shots := {}
 var _swing := 0
+var _swung_msec := -10000 # the last swing of an arc blade
+var _next_lunge := 0
 
 
 func _ready() -> void:
@@ -347,6 +355,7 @@ func set_trigger(down: bool, aim: Vector3) -> void:
 	if not _from_owner():
 		return
 	_trigger = down and str(player.held_by).is_empty()
+	_trigger_lost = false
 	_trigger_age = 0.0
 	_aim = aim
 	if down:
@@ -358,6 +367,10 @@ func update_aim(aim: Vector3) -> void:
 	if _from_owner():
 		_aim = aim
 		_trigger_age = 0.0
+		# These only come while the button is down, so a hitch in the game must not end a held attack for good.
+		if _trigger_lost and str(player.held_by).is_empty():
+			_trigger = true
+			_trigger_lost = false
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -381,8 +394,9 @@ func _set_guard(on: bool) -> void:
 func _run_trigger(delta: float) -> void:
 	_click = maxf(0.0, _click - delta)
 	_trigger_age += delta
-	if _trigger_age > TRIGGER_TIMEOUT:
+	if _trigger and _trigger_age > TRIGGER_TIMEOUT:
 		_trigger = false
+		_trigger_lost = true
 	if not _trigger and _click <= 0.0:
 		return
 	var def: ItemDef = player._equipped_def()
@@ -581,11 +595,14 @@ func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 		if not w.has("sweep") and to_enemy.length() > 0.4 and forward.dot(to_enemy.normalized()) < 0.2:
 			continue
 		struck.append(enemy)
+	if w.has("guard"):
+		_swung_msec = Time.get_ticks_msec()
 	if struck.is_empty():
 		for node in get_tree().get_nodes_in_group("resource_node"):
 			if node.has_method("can_reach") and node.can_reach(player.global_position):
 				player._begin_harvest(node)
 				return
+		_lunge(forward, float(w.range))
 		return
 	struck.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
@@ -595,6 +612,39 @@ func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 		opts.crit = crit
 		opts.at = _middle(struck[i])
 		deal(struck[i], (float(w.damage) + float(player.strength)) * _weapon_strength("melee"), opts)
+
+
+## A swing that falls just short carries the player to the enemy they face.
+func _lunge(forward: Vector3, reach: float) -> void:
+	if Time.get_ticks_msec() < _next_lunge or _boost_left > 0.0:
+		return
+	var best: Node3D = null
+	var best_gap := LUNGE_M
+	var way := Vector3.ZERO
+	for node in get_tree().get_nodes_in_group("enemy"):
+		var enemy := node as Node3D
+		if enemy == null or not CombatRays.is_living(enemy):
+			continue
+		var to_enemy := enemy.global_position - player.global_position
+		if absf(to_enemy.y) > 2.6:
+			continue
+		to_enemy.y = 0.0
+		var gap := to_enemy.length() - float(CombatRays.body_of(enemy).radius) - reach * 0.6
+		if gap < best_gap and forward.dot(to_enemy.normalized()) > 0.8 and _sees(enemy):
+			best = enemy
+			best_gap = gap
+			way = to_enemy.normalized()
+	if best == null or best_gap <= 0.0:
+		return
+	_next_lunge = Time.get_ticks_msec() + LUNGE_WAIT_MSEC
+	# The swing that follows comes quickly, so that the lunge ends in a hit.
+	player._attack_cd = minf(player._attack_cd, 0.26)
+	var push := way * clampf(best_gap / 0.2, 5.0, 24.0)
+	launch(push)
+	_boost_hit = {}
+	if _owner_online():
+		client_launch.rpc_id(int(player.owner_peer_id), push)
+	fx_power.rpc("dash", player.global_position, way, PackedVector3Array(), held().get("color", Color.WHITE))
 
 
 func _throw(item: String, w: Dictionary, aim: Vector3, turn: float) -> void:
@@ -748,13 +798,16 @@ func absorb(amount: float) -> float:
 
 ## An arc blade held on guard sends a shot back where it came from.
 func turn_shot(shooter: Node3D, amount: float) -> bool:
-	if not has_buff("guard") or shooter == null:
+	var guarded := has_buff("guard")
+	var lucky := Time.get_ticks_msec() - _swung_msec < 600 and randf() < SWING_TURNS and held().has("guard")
+	if shooter == null or not (guarded or lucky):
 		return false
 	var to_shooter := shooter.global_position - player.global_position
 	to_shooter.y = 0.0
 	if player._aim_forward().dot(to_shooter.normalized()) < 0.3:
 		return false
-	flux = maxf(0.0, flux - 4.0)
+	if guarded:
+		flux = maxf(0.0, flux - 4.0)
 	var at := _middle(shooter)
 	fx_line.rpc(player._muzzle() + player._aim_forward() * 0.5, at, Color(1.0, 0.3, 0.2))
 	fx_power.rpc("guard", player._muzzle() + player._aim_forward() * 0.5, Vector3.ZERO, PackedVector3Array(), held().get("color", Color.WHITE))
@@ -767,8 +820,19 @@ func _middle(enemy: Node3D) -> Vector3:
 	return (body.low + body.high) * 0.5
 
 
+## Any open part of the enemy counts, because big ones often stand half behind something.
 func _sees(enemy: Node3D) -> bool:
-	return CombatRays.clear_line(player.get_world_3d().direct_space_state, player._muzzle(), _middle(enemy))
+	var space := player.get_world_3d().direct_space_state
+	var from: Vector3 = player._muzzle()
+	var middle := _middle(enemy)
+	if CombatRays.clear_line(space, from, middle):
+		return true
+	var radius := float(CombatRays.body_of(enemy).radius)
+	if radius < 0.7:
+		return false
+	var near := Vector3(from.x - middle.x, 0.0, from.z - middle.z)
+	var side := near.normalized() * minf(radius * 0.9, near.length())
+	return CombatRays.clear_line(space, from, Vector3(middle.x, from.y, middle.z) + side) or CombatRays.clear_line(space, from, middle + side)
 
 
 func _enemies_near(at: Vector3, radius: float) -> Array[Node3D]:
@@ -891,6 +955,8 @@ func _run_power(p: Dictionary) -> bool:
 			fx_power.rpc("wave", at, Vector3(float(p.radius), 0, 0), PackedVector3Array(), color)
 		"cone":
 			player._play_action("power_push")
+			if p.has("mend"):
+				shield = minf(max_shield, shield + float(p.mend))
 			for enemy in _enemies_ahead(float(p.radius), 0.55):
 				deal(enemy, damage, _power_effects(p, (_middle(enemy) - chest).normalized()))
 			fx_power.rpc("pull" if float(p.knock) < 0.0 else "push", chest, aim_dir * float(p.radius), PackedVector3Array(), color)

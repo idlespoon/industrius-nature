@@ -31,7 +31,7 @@ func _count_frame() -> void:
 	if _last_frame > 0:
 		frames.append((now - _last_frame) / 1000.0)
 		if now - _last_frame > 400000:
-			say("a freeze of %d ms" % ((now - _last_frame) / 1000))
+			say("a freeze of %d ms%s" % [(now - _last_frame) / 1000, ", at %s" % me.global_position if me != null else ""])
 	_last_frame = now
 
 
@@ -72,7 +72,16 @@ func until(check: Callable, seconds: float) -> bool:
 
 func shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [out, role, label], 0.88)
+	var began := Time.get_ticks_msec()
+	var picture := root.get_texture().get_image()
+	if Time.get_ticks_msec() - began > 200:
+		say("  the test took %d ms to copy the picture %s" % [Time.get_ticks_msec() - began, label])
+	# The disk can take seconds. On its own thread that does not look like a stop of the game.
+	WorkerThreadPool.add_task(func() -> void:
+		var writing := Time.get_ticks_msec()
+		picture.save_jpg("%s/%s_%s.jpg" % [out, role, label], 0.88)
+		if Time.get_ticks_msec() - writing > 400:
+			print("NOTE writing %s took %d ms" % [label, Time.get_ticks_msec() - writing]))
 
 
 ## Frame times since the last call.
@@ -1143,3 +1152,138 @@ func part_homevisit() -> void:
 	await use_here(at + Vector3(0, 1.4, -0.5), at + Vector3(0, 0, -2.2))
 	note(await until(func() -> bool: return me.global_position.y < 300.0, 4.0), "went outside again, at %s" % me.global_position)
 	await shot("left_home")
+
+
+## Walks out to the nearest enemies, uses every power on them and fights with the class weapon.
+func part_powers() -> void:
+	await part_outside()
+	for at: Vector2 in [Vector2(2, 60), Vector2(0, 40), Vector2(0, 20), Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -128)]:
+		if _closest_foe(22.0) != null:
+			break
+		await go(Vector3(at.x, 0, at.y), 3.0, 40.0)
+	var foe := _closest_foe(40.0)
+	note(foe != null, "met an enemy, %s at %s, I am at %s, %d enemies known" % [foe, foe.global_position if foe else "nowhere", me.global_position, get_nodes_in_group("enemy").size()])
+	if foe == null:
+		return
+	var kit: Node = me._kit
+	var keys := [KEY_Q, KEY_6, KEY_7]
+	for i in 3:
+		foe = _closest_foe(60.0)
+		if foe != null:
+			await go(foe.global_position, 9.0, 10.0)
+			_face(foe)
+		await wait(0.3)
+		var flux: float = kit.flux
+		await tap(keys[i])
+		await wait(0.35)
+		await shot("power_%d" % (i + 1))
+		note(kit.cooldowns[i] > 0.0, "power %d %s works, flux %.0f to %.0f" % [i + 1, kit.power(i).get("title", kit.power(i).get("id", "?")), flux, kit.flux])
+		await wait(1.6)
+	var began := Time.get_ticks_msec()
+	var blade: bool = str(kit.held().get("kind", "")) in ["blade", "melee", "saber", "staff", "maul"] or not kit.held().has("magazine")
+	foe = _closest_foe(60.0)
+	var pictured := false
+	while foe != null and is_instance_valid(foe) and foe.health.current > 0.0 and me.is_alive() and Time.get_ticks_msec() - began < 45000:
+		var far := foe.global_position.distance_to(me.global_position)
+		if far > (2.0 if blade else 14.0):
+			await walk_to(foe.global_position, 0.5, 1.8 if blade else 12.0)
+		_face(foe)
+		await press("attack", 0.2)
+		if not pictured and far < (2.5 if blade else 15.0):
+			pictured = true
+			await shot("fighting")
+		if not blade and me.magazine <= 0:
+			await press("reload")
+			await wait(1.0)
+	var won: bool = foe == null or not is_instance_valid(foe) or foe.health.current <= 0.0
+	note(won and me.is_alive(), "beat it with %s in %.0f s, health %d of %d" % [kit.held().get("id", me.hotbar), (Time.get_ticks_msec() - began) / 1000.0, me._health.current, me._health.max_health])
+
+
+func _closest_foe(reach: float) -> Node3D:
+	var best: Node3D = null
+	for each: Node3D in get_nodes_in_group("enemy"):
+		if each.get("health") == null or each.health.current <= 0.0:
+			continue
+		var far := each.global_position.distance_to(me.global_position)
+		if far < reach and (best == null or far < best.global_position.distance_to(me.global_position)):
+			best = each
+	return best
+
+
+func _face(foe: Node3D) -> void:
+	var eye: Vector3 = root.get_camera_3d().global_position
+	var way := foe.global_position + Vector3.UP * 0.7 - eye
+	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+
+
+## Calm against the worst storm from the same spot: frame rate, and how well an enemy shows.
+func part_storm() -> void:
+	if me.global_position.y > 1500.0:
+		await part_outside()
+	var site := str(mine().site)
+	say("on %s at %s, level %d" % [site, me.global_position, me.level])
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	for force: String in ["0", "1", "0", "1"]:
+		OS.set_environment("LIFE_STORM", force)
+		await wait(3.0)
+		frames.clear()
+		await wait(5.0)
+		speed("settlement, storm " + force)
+		await shot("storm_town_" + force)
+	var foe := _closest_foe(400.0)
+	say("%d enemies known, nearest %s" % [get_nodes_in_group("enemy").size(), foe.global_position.distance_to(me.global_position) if foe else -1.0])
+	if foe == null:
+		return
+	for far: float in [35.0, 20.0, 10.0]:
+		if not is_instance_valid(foe) or foe.health.current <= 0.0:
+			foe = _closest_foe(120.0)
+		if foe == null:
+			break
+		await go(foe.global_position, far, 60.0)
+		for force: String in ["0", "1"]:
+			OS.set_environment("LIFE_STORM", force)
+			await wait(1.2)
+			if is_instance_valid(foe):
+				_face(foe)
+				await wait(0.1)
+				say("enemy at %.0f m, storm %s, health %d" % [foe.global_position.distance_to(me.global_position), force, me._health.current])
+			await shot("storm_%d_%s" % [int(far), force])
+	OS.unset_environment("LIFE_STORM")
+
+
+## The first-steps card: H hides it for a new player, and it never shows for an experienced one.
+func part_card() -> void:
+	var card: CanvasLayer = null
+	for each: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
+		if each.get_script() != null and str(each.get_script().resource_path).ends_with("first_steps.gd"):
+			card = each
+	note(card != null, "the card exists, level %d" % me.level)
+	if card == null:
+		return
+	await wait(1.5)
+	if me.level >= 5:
+		note(not card.visible and card._at >= card._steps.size(), "level %d sees no card" % me.level)
+		return
+	note(card.visible, "a new player sees the card, step %d" % (card._at + 1))
+	await shot("card")
+	await tap(KEY_H)
+	await wait(1.2)
+	note(not card.visible, "H hides it")
+	var cfg := ConfigFile.new()
+	cfg.load(root.get_node("Session").settings_path())
+	note(int(cfg.get_value("first_steps", card._who(), 0)) >= card._steps.size(), "and it stays hidden the next time")
+
+
+## Walks a wide loop around the landing field without taking pictures, to find stops of the game itself.
+func part_loop() -> void:
+	if me.global_position.y > 1500.0:
+		await part_outside()
+	var site := str(mine().site)
+	frames.clear()
+	var base: Vector3 = current_scene.sites[site].global_position if site != "industria" else Vector3.ZERO
+	var stops := [Vector2(0, 15), Vector2(0, -20), Vector2(45, -35), Vector2(70, 20), Vector2(0, -20), Vector2(-45, -35), Vector2(-70, 10), Vector2(0, 15)]
+	for at: Vector2 in stops:
+		await go(base + Vector3(at.x, 0, at.y), 4.0, 25.0)
+		say("at %s of %s" % [me.global_position - base, site])
+	speed("a walk around " + site)

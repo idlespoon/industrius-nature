@@ -7,6 +7,9 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const WINDUP := 0.45
+const LOB_SEC := 1.1
+const STOMP_SEC := 0.95
+const STOMP_M := 6.5
 
 var kind_id := "watcher"
 var rank_id := "normal"
@@ -23,6 +26,8 @@ var _strafe_left := 0.0
 var _clip_left := 0.0
 var _stun_shown := false
 var _summoned := 0
+## Warning rings on this computer: where, how wide, and when it lands.
+var rings: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -287,9 +292,21 @@ func _strike(style: String) -> void:
 				_hurt(_target, attack_damage)
 			_tell(show_shot.bind(PackedVector3Array(), "melee"))
 		"lob":
-			var at := _target.global_position + Vector3(_target.velocity.x, 0, _target.velocity.z) * 0.5
-			_tell(show_lob.bind(_muzzle(), at))
-			_land_lob(at)
+			# Sometimes it aims far ahead and sometimes not at all, so watching the ring beats running straight on.
+			var at := _target.global_position + Vector3(_target.velocity.x, 0, _target.velocity.z) * randf_range(0.0, 0.7)
+			var near := Vector2(_target.global_position.x - global_position.x, _target.global_position.z - global_position.z).length()
+			if rank_id == "boss" and near < float(_def.radius) * _size + 4.0 and randf() < 0.65:
+				_tell(show_stomp)
+				_land(global_position, STOMP_M, STOMP_SEC)
+				return
+			var spots := [at]
+			if rank_id == "boss" and _summoned > 0:
+				# Once it is damaged it throws three, with room to stand between them.
+				var side := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * _blast_size() * 1.9
+				spots.append_array([at + side, at - side])
+			for spot: Vector3 in spots:
+				_tell(show_lob.bind(_muzzle(), spot))
+				_land(spot, _blast_size(), LOB_SEC)
 		_:
 			for i in (3 if style == "burst" else 1):
 				if i > 0:
@@ -322,14 +339,14 @@ func _hurt(target: Node3D, amount: float) -> void:
 		target.server_receive_damage(amount, 0)
 
 
-func _land_lob(at: Vector3) -> void:
-	await get_tree().create_timer(1.1).timeout
-	if not is_inside_tree():
+func _land(at: Vector3, size: float, sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+	if not is_inside_tree() or not health.alive:
 		return
 	for node in get_tree().get_nodes_in_group("player"):
 		var spot := node as Node3D
-		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < _blast_size():
-			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / (_blast_size())))
+		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < size:
+			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / size))
 
 
 func _on_died() -> void:
@@ -353,7 +370,7 @@ func _on_died() -> void:
 	# Everyone close to the fight learns from it. The killer always does.
 	var killer := _killer()
 	for node in get_tree().get_nodes_in_group("player"):
-		if node == killer or (node as Node3D).global_position.distance_to(global_position) < 30.0:
+		if node == killer or (node as Node3D).global_position.distance_to(global_position) < 30.0 or Journal.company.together(node, killer):
 			if node.has_method("server_add_xp"):
 				node.server_add_xp(xp)
 	if killer and has_node("/root/Journal"):
@@ -389,16 +406,37 @@ func show_shot(path: PackedVector3Array, style: String) -> void:
 
 @rpc("authority", "unreliable", "call_remote")
 func show_lob(from: Vector3, at: Vector3) -> void:
+	_warn(at, _blast_size(), LOB_SEC)
 	Fx.sound("laserLarge_002", from, 0.0)
-	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), _blast_size(), 1.1)
 	var ball := Fx._place(self, Fx._unit_ball(), Fx.glow(_def.color, 3.0))
 	ball.scale = Vector3.ONE * 0.22
 	var tween := ball.create_tween()
-	tween.tween_method(func(t: float) -> void: ball.global_position = from.lerp(at, t) + Vector3.UP * sin(t * PI) * 5.0, 0.0, 1.0, 1.1)
+	tween.tween_method(func(t: float) -> void: ball.global_position = from.lerp(at, t) + Vector3.UP * sin(t * PI) * 5.0, 0.0, 1.0, LOB_SEC)
 	tween.tween_callback(func() -> void:
 		Fx.burst(self, at, _def.color, _blast_size())
 		Fx.sound("explosionCrunch_001", at, 2.0, 120.0)
 		ball.queue_free())
+
+
+## A big machine rears up over players who stand under it.
+@rpc("authority", "unreliable", "call_remote")
+func show_stomp() -> void:
+	var at := global_position
+	_warn(at, STOMP_M, STOMP_SEC)
+	Fx.sound("laserLarge_004", at, 0.0)
+	var tween := _visual.create_tween()
+	tween.tween_property(_visual, "position:y", 0.9, STOMP_SEC * 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_visual, "position:y", 0.0, STOMP_SEC * 0.25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(func() -> void:
+		Fx.burst(self, at + Vector3.UP * 0.3, Color(1.0, 0.45, 0.2), STOMP_M * 0.6)
+		Fx.ring(self, at + Vector3.UP * 0.2, Color(1.0, 0.6, 0.3), STOMP_M, 0.3)
+		Fx.sound("explosionCrunch_000", at, 3.0, 120.0))
+
+
+func _warn(at: Vector3, size: float, sec: float) -> void:
+	rings = rings.filter(func(ring: Dictionary) -> bool: return ring.lands > Time.get_ticks_msec())
+	rings.append({"at": at, "size": size, "shown": Time.get_ticks_msec(), "lands": Time.get_ticks_msec() + int(sec * 1000.0)})
+	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), size, sec)
 
 
 @rpc("authority", "reliable", "call_remote")

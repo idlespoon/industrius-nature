@@ -803,3 +803,90 @@ func part_circuit() -> void:
 		note(close and await until(func() -> bool: return ship().mode == "docked", 12.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
 		if ship().mode != "docked":
 			return
+
+
+## Collects from a solar panel and a drill, and uses a wall med kit. Needs SERVER=works_server.
+func part_works() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var build := root.get_node("Construction")
+	var mode: Node = me.get("_build")
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0), Vector3(-3.2, 0, 0)])
+	mode.enter_mode()
+	mode.select_category(mode.categories().find("living"))
+	mode.piece_index = root.get_node("BuildingRegistry").ids_in_category("living").find("med_kit_wall")
+	for pitch: float in [0.0, 0.15, 0.3]:
+		for yaw: float in [PI * 0.5, PI * 0.4, PI * 0.6]:
+			if not mode.last_valid:
+				look(yaw, pitch)
+				await wait(0.4)
+	mode.request_place()
+	await wait(1.0)
+	mode.exit_mode()
+	await _use_piece("med_kit_wall", "patches you up")
+	note(float(me._health.current) > 30.0, "health is %.0f after the med kit" % float(me._health.current))
+	await _use_piece("med_kit_wall", "It refills")
+	await _walk_to(deck, [Vector3(0, 0, 0), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 6.0), "walked out")
+	var pad: Vector3 = current_scene.pad_position("industria", int(ship().pad))
+	var site := pad + Vector3(-2, 0, 27)
+	await _walk([pad + Vector3(0, 0, 17), site])
+	for row: Array in [["solar_small", Vector3(2.5, 0, -2), "Collected 40"], ["ore_drill", Vector3(-3, 0, 0.6), "Collected 12"]]:
+		var at: Vector3 = site + row[1]
+		var ground: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0.013, 12, 0.017), at + Vector3(0.013, -12, 0.017), 1))
+		build.request_place.rpc_id(1, row[0], at.x, ground.position.y, at.z, 0.0, "works-" + str(row[0]), 0)
+		await wait(1.2)
+		await _use_piece(row[0], row[2])
+		await _use_piece(row[0], "Nothing is ready")
+
+
+func _use_piece(id: String, want: String) -> void:
+	var found: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return str(n.def_id) == id)
+	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+	if found.is_empty():
+		note(false, "there is a %s" % id)
+		return
+	found[0].request_interact.rpc_id(1)
+	note(await until(func() -> bool: return want in me._hud._toast.text, 5.0), "%s: %s" % [id, me._hud._toast.text])
+	await shot("use_" + id)
+
+
+## Buys illegal freight on Glowmire and flies it into a patrolled system. Start in ashmere, SERVER=works_server.
+func part_smuggle() -> void:
+	var deck: Vector3 = fleet.origin(ship())
+	if ship().mode == "flying":
+		fleet.request_flight.rpc_id(1, "course", "glowmire")
+		await until(func() -> bool: return fleet.landable(ship()) == "glowmire", 60.0)
+		fleet.request_flight.rpc_id(1, "land", "")
+		await until(func() -> bool: return ship().mode == "docked", 12.0)
+	note(str(ship().site) == "glowmire", "docked on %s" % ship().site)
+	if int(ship().pilot) != 0:
+		fleet.request_leave_seat.rpc_id(1)
+		await wait(1.0)
+	await _walk_to(deck, [Vector3(0, 0, 0), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 1000.0, 6.0), "walked out")
+	fleet.request_trade.rpc_id(1, "buy_good", "ghost_cores", 2)
+	note(await until(func() -> bool: return int(ship().cargo.get("ghost_cores", 0)) == 2, 4.0), "bought two ghost cores, cargo %s" % ship().cargo)
+	await until(func() -> bool: return view.services.visible, 2.0)
+	await shot("smuggle_buy")
+	view.services.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var side: float = current_scene._hatch_side("glowmire")
+	await _walk([current_scene.pad_position("glowmire", int(ship().pad)) + Vector3(0, 0, 5 * side)])
+	use("Hull_%d/Hatch" % int(ship().slot))
+	await until(func() -> bool: return me.global_position.y > 1000.0, 6.0)
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, 0), Vector3(0, 0, -10.6)])
+	use("PilotSeat")
+	await until(func() -> bool: return int(ship().pilot) != 0, 4.0)
+	fleet.request_flight.rpc_id(1, "launch", "")
+	await until(func() -> bool: return ship().mode == "flying", 8.0)
+	var heard := []
+	fleet.ship_event.connect(func(_slot: int, kind: String, text: String) -> void: heard.append(kind + ": " + text))
+	for system: String in ["kestrel", "halcyon"]:
+		fleet.request_flight.rpc_id(1, "jump", system)
+		await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 14.0)
+	note(await until(func() -> bool: return not ship().cargo.has("ghost_cores"), 4.0), "the patrol took them: %s" % [heard])
+	await shot("smuggle_caught")
