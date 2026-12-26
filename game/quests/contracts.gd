@@ -111,7 +111,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			pay = need * 17.0 * danger
 		"survey":
 			var need := rng.randi_range(3, 5)
-			title = "Survey: %d readings" % need
+			title = "Survey: take %d scanner readings" % need
 			summary = "Take %d scanner readings ({scan}) around %s, at least 50 metres apart." % [need, place]
 			do = {"type": "scan", "target": "", "site": site, "need": need, "title": "Survey %s" % place}
 			pay = need * 22.0 * danger
@@ -143,7 +143,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			pay = need * 65.0
 		"raiders":
 			var need := rng.randi_range(2, 4)
-			title = "Escort: %d raiders" % need
+			title = "Escort: hold off %d raiders" % need
 			summary = "Raiders are hunting freighters. Destroy %d of their ships in any system." % need
 			do = {"type": "raider", "target": "", "need": need, "title": "Destroy raider ships"}
 			pay = need * 60.0

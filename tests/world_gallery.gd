@@ -3,6 +3,7 @@ extends SceneTree
 ## Pictures of whole worlds without a server, from where a player would stand.
 ##   SITES=vesper_w0,nocturne OUT=C:/pictures godot --path . -s tests/world_gallery.gd
 ## VIEWS=7_yard,5_side takes only these.
+## AT="hall:0 1.7 -5:0 3 -20;..." takes these instead: name, where from and where to, seen from the middle of the site.
 ## Then a yard, the screen to choose a landing site, and with MAP=1 the star map.
 
 var out := ""
@@ -59,12 +60,19 @@ func _run() -> void:
 			var mid: Vector3 = galaxy.SITES[site].at
 			spots = [["1_pads", pad + Vector3(9, 0, 13 * way), pad + Vector3(-4, 1, -6 * way), 1.7], ["2_street", mid + Vector3(0, 0, 2), mid + Vector3(0, 4, -60), 1.7], ["3_market", mid + Vector3(30, 0, -39), mid + Vector3(-60, 3, -39), 1.7],
 				["4_drowned", mid + Vector3(-60, 0, -39), mid + Vector3(-88, 2, -42), 1.7], ["5_side", mid + Vector3(52, 0, -20), mid + Vector3(52, 3, -90), 1.7], ["6_back", mid + Vector3(-50, 0, -86), mid + Vector3(40, 3, -86), 1.7]]
+		if not OS.get_environment("AT").is_empty():
+			spots = []
+			for one: String in OS.get_environment("AT").split(";", false):
+				var from := one.get_slice(":", 1).split_floats(" ")
+				var to := one.get_slice(":", 2).split_floats(" ")
+				spots.append([one.get_slice(":", 0), galaxy.SITES[site].at + Vector3(from[0], from[1], from[2]), galaxy.SITES[site].at + Vector3(to[0], to[1], to[2]), -1.0])
 		var only := OS.get_environment("VIEWS")
 		for spot: Array in spots:
 			if not only.is_empty() and not only.split(",").has(spot[0]):
 				continue
 			var from: Vector3 = spot[1]
-			from.y = world.ground_height(site, from.x, from.z) + float(spot[3])
+			if spot[3] > 0.0:
+				from.y = world.ground_height(site, from.x, from.z) + float(spot[3])
 			camera.global_position = from
 			camera.look_at(spot[2])
 			var slowest := 0

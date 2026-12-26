@@ -87,17 +87,21 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		return _fail("skill")
 	if int(recipe.get("energy_cost", 0)) > 0:
 		return _fail("energy")
+	var used := {}
+	var gear: bool = Journal.Professions.kind(str(recipe.outputs[0].def_id)) in ["weapon", "armor"]
 	var free_craft := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	if not free_craft:
 		if Journal.active:
-			if not Journal.pay_inputs(player, station.input_inventory, recipe.get("inputs", [])):
+			if not Journal.pay_inputs(player, station.input_inventory, recipe.get("inputs", []), gear):
 				return _fail("ingredients")
+			used = Journal.last_paid.duplicate()
 		elif not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
 		elif not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
 	elif free_craft:
 		print("Development free craft peer %d recipe %s" % [peer_id, recipe_id])
+	var grade: Dictionary = Journal.Variety.grade(used)
 	_job_seq += 1
 	var job := {
 		"job_id": "job_%s_%d" % [str(station.entity_id), _job_seq],
@@ -105,7 +109,10 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		"character_id": str(player.get("character_id")),
 		"request_id": clean_request,
 		"status": "queued",
-		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id")), str(station.station_type)),
+		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id")), str(station.station_type)) * (1.0 - 0.2 * float(grade.energy)),
+		"purity": float(grade.purity),
+		"strength": float(grade.strength),
+		"as": Journal.Variety.carry(str(recipe.outputs[0].def_id), used),
 		"queued_unix": now(),
 		"started_unix": 0.0,
 		"completes_unix": 0.0,
@@ -214,17 +221,18 @@ func _advance_station(station: Node, at_time: float) -> void:
 			changed = true
 			continue
 		var recipe: Dictionary = RecipeRegistry.get_recipe(str(job.get("recipe_id", "")))
-		if recipe.is_empty() or not _outputs_fit(station.output_inventory, recipe.get("outputs", [])):
+		if recipe.is_empty() or not _outputs_fit(station.output_inventory, recipe.get("outputs", []), job):
 			job["status"] = "blocked"
 			station.active = true
 			changed = true
 			break
-		if not _create_outputs(station.output_inventory, recipe.get("outputs", []), str(job.get("character_id", ""))):
+		if not _create_outputs(station.output_inventory, recipe.get("outputs", []), str(job.get("character_id", "")), job):
 			job["status"] = "blocked"
 			station.active = true
 			break
 		job["output_created"] = true
 		job["status"] = "complete"
+		_add_extra(station.output_inventory, recipe, job)
 		Journal.note_craft(str(job.get("character_id", "")), recipe, station)
 		station.queue.remove_at(0)
 		changed = true
@@ -297,30 +305,31 @@ func _consume_inputs(grid: InventoryGrid, inputs: Array) -> bool:
 		return false
 	for entry in inputs:
 		var def_id := str(entry.get("def_id", ""))
-		var remaining := int(entry.get("qty", 0))
-		for uid in grid.items.keys():
-			if remaining <= 0:
-				break
-			var item: ItemInstance = grid.get_item(str(uid))
-			if item == null or item.def_id != def_id:
-				continue
-			var take_qty := mini(item.quantity, remaining)
-			item.quantity -= take_qty
-			remaining -= take_qty
-			if item.quantity <= 0:
-				grid.remove(str(uid))
-		if remaining > 0:
+		if not grid.consume_def(def_id, int(entry.get("qty", 0))):
 			return false
 	return true
 
 
-func _outputs_fit(grid: InventoryGrid, outputs: Array) -> bool:
+## Pure materials sometimes give one more.
+func _add_extra(grid: InventoryGrid, recipe: Dictionary, job: Dictionary) -> void:
+	var made := str(recipe.outputs[0].def_id)
+	if randf() < 0.25 * float(job.get("purity", 0.0)) and Journal.Professions.kind(made) == "material":
+		grid.add_or_stack(Items.catalog().make_instance(_named(made, job), 1))
+
+
+## The product under the name of the variety it is made from.
+func _named(def_id: String, job: Dictionary) -> String:
+	var name: String = Journal.Variety.safe(str(job.get("as", "")))
+	return name if Journal.Variety.base(name) == def_id and Items.catalog().has_def(name) else def_id
+
+
+func _outputs_fit(grid: InventoryGrid, outputs: Array, job := {}) -> bool:
 	var probe := InventoryGrid.new()
 	probe.from_dict(grid.to_dict())
-	return _create_outputs(probe, outputs)
+	return _create_outputs(probe, outputs, "", job)
 
 
-func _create_outputs(grid: InventoryGrid, outputs: Array, maker := "") -> bool:
+func _create_outputs(grid: InventoryGrid, outputs: Array, maker := "", job := {}) -> bool:
 	for entry in outputs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			return false
@@ -328,7 +337,7 @@ func _create_outputs(grid: InventoryGrid, outputs: Array, maker := "") -> bool:
 		var def_id := str(entry.get("def_id", ""))
 		if qty <= 0 or not Items.catalog().has_def(def_id):
 			return false
-		var item: ItemInstance = Journal.crafted(maker, def_id, qty)
+		var item: ItemInstance = Journal.crafted(maker, _named(def_id, job), qty, float(job.get("strength", 0.0)))
 		var leftover: ItemInstance = grid.add_or_stack(item)
 		if leftover != null:
 			return false

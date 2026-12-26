@@ -246,7 +246,7 @@ func _speak(who: String) -> void:
 ## Presses the first button that starts with these words.
 func _press(words: String) -> bool:
 	for choice: Dictionary in _journal.last_shown.get("choices", []):
-		if str(choice.label).begins_with(words):
+		if str(choice.label).begins_with(words) or str(choice.get("tag", "")).begins_with(words):
 			_journal.pick(_player, choice.id)
 			return true
 	return false

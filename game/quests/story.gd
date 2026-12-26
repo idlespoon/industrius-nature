@@ -773,6 +773,11 @@ static func item_name(def_id: String) -> String:
 
 
 ## How the valley's own characters greet someone they have nothing new for.
+## Said instead to somebody who began on another world, until The Dead Station is done.
+const ARRIVALS := {
+	"quartermaster": "So you're the one they sent. Somebody's taught you to stand up straight, I can see that. Did they teach you to make your own nails? No. They never do.",
+	"surveyor": "You're not from here. Good. Everybody from here has got used to those lights in the north.",
+}
 const GREETINGS := {
 	"quartermaster": "Quartermaster's desk. If it can be cut, dug, smelted or bolted together, I want to hear about it.",
 	"surveyor": "Mind the wind up on the hill. And mind the drones past the pass, they mind you.",

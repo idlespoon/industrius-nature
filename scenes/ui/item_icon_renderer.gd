@@ -143,7 +143,5 @@ static func _draw_quantity(canvas: CanvasItem, rect: Rect2, quantity: int, alpha
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var pad := Vector2(3, 2)
 	var origin := Vector2(rect.end.x - text_size.x - pad.x - 1.0, rect.end.y - 4.0)
-	var back := Rect2(origin.x - pad.x, origin.y - font_size, text_size.x + pad.x * 2.0, font_size + 3.0)
-	canvas.draw_rect(back, Color(0.04, 0.04, 0.05, 0.72 * alpha))
-	canvas.draw_string(font, origin + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.7 * alpha))
+	canvas.draw_string_outline(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.01, 0.02, 0.03, 0.9 * alpha))
 	canvas.draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, alpha))

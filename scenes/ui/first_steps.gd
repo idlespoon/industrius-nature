@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const ClassHomes = preload("res://game/class_homes.gd")
+const Hud = preload("res://scenes/ui/hud.gd")
 const CONFIG_SECTION := "first_steps"
 ## A step that the player has gone past stays this long.
 const PATIENCE := 40.0
@@ -45,7 +46,7 @@ var _home := ""
 var _power_used := false
 var _player: Node3D
 var _panel: PanelContainer
-var _key: Label
+var _keys: HBoxContainer
 var _text: Label
 var _count: Label
 var _at := 0
@@ -71,7 +72,7 @@ func _ready() -> void:
 	layer = 17
 	_panel = PanelContainer.new()
 	# Under the level. The top middle is for messages and the right side for quests.
-	_panel.position = Vector2(12, 160)
+	_panel.position = Vector2(12, 44)
 	_panel.custom_minimum_size.x = 226
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.74))
@@ -81,10 +82,9 @@ func _ready() -> void:
 	_panel.add_child(box)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	_key = Label.new()
-	_key.add_theme_stylebox_override("normal", UiTheme.primary_style())
-	UiTheme.apply_title(_key, 14, Color.WHITE)
-	row.add_child(_key)
+	_keys = HBoxContainer.new()
+	_keys.add_theme_constant_override("separation", 4)
+	row.add_child(_keys)
 	_count = Label.new()
 	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -94,10 +94,9 @@ func _ready() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.apply_label(_text, 14)
 	box.add_child(_text)
-	var hide := Label.new()
-	hide.text = "{hide_guide}  hide this guide"
-	UiTheme.apply_label(hide, 11, UiTheme.MUTED)
-	box.add_child(hide)
+	var hide := UiTheme.key_row(box, [["{hide_guide}", "hide this guide"]])
+	UiTheme.apply_label(hide.get_child(1) as Label, 11, UiTheme.MUTED)
+	_panel.modulate.a = 0.0
 	_recall()
 	_show_step()
 
@@ -149,12 +148,14 @@ func _process(delta: float) -> void:
 		return
 	_watch()
 	UiTheme.shrink(_panel)
-	visible = _hold <= 0.0 and not _covered()
+	var open := _hold <= 0.0 and not Hud.covered(_player)
+	_panel.modulate.a = move_toward(_panel.modulate.a, 1.0 if open else 0.0, delta * 6.0)
+	visible = _panel.modulate.a > 0.0
 	if _hold > 0.0:
 		_hold -= delta
 		return
 	_left -= delta
-	_shown += delta if visible else 0.0
+	_shown += delta if open else 0.0
 	if _left > 0.0:
 		return
 	_left = 0.5
@@ -183,6 +184,8 @@ func _go_to(step: int) -> void:
 	cfg.set_value(CONFIG_SECTION, _who(), _at)
 	cfg.save(Session.settings_path())
 	_hold = 0.8
+	_panel.modulate.a = 0.0
+	visible = false
 	_show_step()
 
 
@@ -202,7 +205,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _show_step() -> void:
 	if _at >= _steps.size():
 		return
-	_key.text = str(_steps[_at].key)
+	for cap in _keys.get_children():
+		cap.free()
+	for key: String in str(_steps[_at].key).split(" ", false):
+		if key != "+":
+			UiTheme.key_cap(_keys, key, 14)
 	_text.text = str(_steps[_at].text)
 	_count.text = "%d / %d" % [_at + 1, _steps.size()]
 
@@ -248,15 +255,3 @@ func _in_seat() -> bool:
 
 func _has_landed() -> bool:
 	return _flew and (_flight_mode() == "docked" or _player.global_position.y < 1500.0)
-
-
-func _covered() -> bool:
-	var ui: Node = _player.get("_ui")
-	if ui != null and bool(ui.is_blocking()):
-		return true
-	for part in ["_menu", "_systems", "_dialogue"]:
-		var panel: Node = _player.get(part)
-		if panel != null and bool(panel.get("visible")):
-			return true
-	var fleet := get_node_or_null("/root/Fleet")
-	return fleet != null and bool(fleet.blocks_input())

@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Furniture, crates and buildings of the home valley do not stand in each other or in a wall. Looks at the triangles
 ## of the models as a player sees them, after the colony has been dressed.
-## Usage: ALL_ART=1 godot --headless --path . -s tests/run_valley_clip_tests.gd -- outpost 1/2 (or facility, and the other parts beside it)
+## Usage: ALL_ART=1 godot --headless --path . -s tests/run_valley_clip_tests.gd -- outpost 1/2 (or facility or meridian, and the other parts beside it)
 
 const LOOK := ["Outpost/Yard", "Outpost/Interiors", "Outpost/BuildingField", "Outpost/Skyline", "Facility"]
 const SOFT := ["Shell", "Grass", "Decal", "Light", "Fluid", "Shade", "Platform", "Cable", "Top", "Scrap", "Cone", "Bedroll", "Prop_Pipe", "Prop_Rail"] ## Rails stand on the base of the machine they go round.
@@ -16,13 +16,17 @@ func _initialize() -> void:
 	await process_frame
 	var scene: String = OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else "outpost"
 	create_timer(60.0).timeout.connect(func() -> void: print("FAIL took too long, got to ", done); quit(1))
-	var world: Node3D = load("res://scenes/world/%s.tscn" % scene).instantiate()
-	world.set_script(null)
-	root.add_child(world)
+	var things := []
+	var world: Node3D
+	if scene == "meridian":
+		world = _station(things)
+	else:
+		world = load("res://scenes/world/%s.tscn" % scene).instantiate()
+		world.set_script(null)
+		root.add_child(world)
 	if scene == "outpost":
 		load("res://scenes/world/colony.gd").dress(world)
 	await process_frame
-	var things := []
 	for path in LOOK:
 		var group := world.get_node_or_null(path)
 		if group != null:
@@ -40,10 +44,11 @@ func _initialize() -> void:
 		printerr("AT ", done) # at once, for when the engine does not come back
 		await _probe(things[i], things, found)
 	var failed := found.size()
+	var least := 20 if scene == "meridian" else 60
 	for line: String in found:
 		printerr("FAIL ", line)
-	printerr("%s run_valley_clip_tests things=%d failed=%d" % ["OK" if failed == 0 and things.size() > 60 else "FAIL", things.size(), failed])
-	quit(0 if failed == 0 and things.size() > 60 else 1)
+	printerr("%s run_valley_clip_tests things=%d failed=%d" % ["OK" if failed == 0 and things.size() > least else "FAIL", things.size(), failed])
+	quit(0 if failed == 0 and things.size() > least else 1)
 
 
 func _gather(group: Node, things: Array) -> void:
@@ -56,6 +61,53 @@ func _gather(group: Node, things: Array) -> void:
 			var made := _thing(node)
 			if not made.faces.is_empty():
 				things.append(made)
+
+
+## The deck and hall of the station with everything that stands there. What place.gd puts there is drawn in batches.
+func _station(things: Array) -> Node3D:
+	var site: Node3D = load("res://scenes/space/station_site.gd").new()
+	site.setup("meridian")
+	root.add_child(site)
+	site.show_art()
+	var places: Node3D = site.get_node("Places")
+	places.set_process(false)
+	for node: Node in site.get_node("Art").get_children():
+		var model := node.scene_file_path.get_file().get_basename()
+		if model.is_empty() and node is MeshInstance3D and node.mesh != null:
+			model = node.mesh.resource_path.get_file().get_basename()
+		if not model.is_empty():
+			node.name = model + "_1"
+		if node is Node3D and not SOFT.any(func(part: String) -> bool: return str(node.name).begins_with(part)):
+			var made := _thing(node)
+			made.wall = made.wall or str(node.name).begins_with("Door_")
+			if not made.faces.is_empty():
+				things.append(made)
+	for label: String in places._zones:
+		for job: Callable in places._zones[label].jobs:
+			job.call()
+		places._zones[label].jobs.clear()
+		var models := {}
+		for key: String in places._zones[label].batches:
+			var batch: Dictionary = places._zones[label].batches[key]
+			var words := key.split(" ")
+			for i in batch.at.size():
+				var mark := "%s#%d" % [" ".join(words.slice(0, 3)) if words.size() == 4 else key, i]
+				if not models.has(mark):
+					models[mark] = {"name": words[0].get_file(), "faces": PackedVector3Array(), "wall": true} # among themselves the clip test looks at them
+				models[mark].faces.append_array(places.global_transform * (batch.at[i] as Transform3D) * (batch.mesh as Mesh).get_faces())
+		for mark: String in models:
+			var one: Dictionary = models[mark]
+			if one.faces.is_empty() or SOFT.any(func(part: String) -> bool: return str(one.name).begins_with(part)):
+				continue
+			one.box = AABB(one.faces[0], Vector3.ZERO)
+			for corner: Vector3 in one.faces:
+				one.box = (one.box as AABB).expand(corner)
+			things.append(one)
+	var movable := things.filter(func(one: Dictionary) -> bool: return not one.wall)
+	var near := things.filter(func(one: Dictionary) -> bool: return one.wall and movable.any(func(other: Dictionary) -> bool: return (one.box as AABB).intersects(other.box)))
+	printerr("%d pieces in all, %d of the deck to look at: %s" % [things.size(), movable.size(), movable.map(func(one: Dictionary) -> String: return one.name)])
+	things.assign(movable + near)
+	return site
 
 
 func _thing(node: Node3D) -> Dictionary:
@@ -73,7 +125,7 @@ func _thing(node: Node3D) -> Dictionary:
 ## that touching does not count.
 func _probe(solid: Dictionary, things: Array, found: Dictionary) -> void:
 	var near := things.filter(func(other: Dictionary) -> bool:
-		return not is_same(other, solid) and not (other.wall and solid.wall) and (solid.box as AABB).grow(-LEAST).intersects(other.box))
+		return not is_same(other, solid) and not (other.wall and solid.wall) and (solid.box as AABB).grow(-minf(LEAST, (solid.box as AABB).get_shortest_axis_size() * 0.4)).intersects(other.box))
 	if near.is_empty():
 		return
 	var body := StaticBody3D.new()

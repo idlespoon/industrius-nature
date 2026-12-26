@@ -1,6 +1,8 @@
 extends RefCounted
 class_name InventoryGrid
 
+const Variety = preload("res://items/variety.gd")
+
 ## Tetris-style inventory. All fields serialize to Dictionary for later DB storage.
 
 var width := 1
@@ -372,29 +374,41 @@ func split_stack(uid: String, amount: int, x: int, y: int, new_uid: String = "")
 func consume_def(def_id: String, quantity: int) -> bool:
 	if quantity <= 0:
 		return true
-	if count_def(def_id) < quantity:
-		return false
-	var left := quantity
-	var uids: Array = items.keys()
-	for uid in uids:
-		if left <= 0:
-			break
+	return not take_def(def_id, quantity).is_empty()
+
+
+## Takes pieces of a material, all or nothing, and says which ones: {id: how many}. The plain id takes every variety,
+## the plain and poor ones first, or the best first.
+func take_def(def_id: String, quantity: int, best: bool = false) -> Dictionary:
+	if quantity <= 0 or count_def(def_id) < quantity:
+		return {}
+	var stock := {}
+	for uid in items.keys():
 		var item: ItemInstance = items[uid].item
-		if item.def_id != def_id:
-			continue
-		var take := mini(left, item.quantity)
-		item.quantity -= take
-		left -= take
-		if item.quantity <= 0:
-			remove(str(uid))
-	return left <= 0
+		if Variety.matches(item.def_id, def_id):
+			stock[item.def_id] = int(stock.get(item.def_id, 0)) + item.quantity
+	var out := Variety.take(stock, def_id, quantity, best)
+	for id: String in out:
+		var left := int(out[id])
+		for uid in items.keys():
+			if left <= 0:
+				break
+			var item: ItemInstance = items[uid].item
+			if item.def_id != id:
+				continue
+			var piece := mini(left, item.quantity)
+			item.quantity -= piece
+			left -= piece
+			if item.quantity <= 0:
+				remove(str(uid))
+	return out
 
 
 func count_def(def_id: String) -> int:
 	var total := 0
 	for uid in items.keys():
 		var item: ItemInstance = items[uid].item
-		if item.def_id == def_id:
+		if Variety.matches(item.def_id, def_id):
 			total += item.quantity
 	return total
 

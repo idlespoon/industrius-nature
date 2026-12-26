@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Talents = preload("res://game/combat/talents.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
@@ -380,13 +381,16 @@ func _process(_delta: float) -> void:
 		if _hud and _hud.has_method("set_crosshair"):
 			var placing := _build != null and bool(_build.get("active"))
 			_hud.set_crosshair(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not placing and harvest_left <= 0.0)
+		if _chat != null:
+			# Half a chat line behind a window is only noise.
+			_chat.visible = bool(_chat.get("open")) or not (ui_open or _panel_open() or (_dialogue != null and bool(_dialogue.visible)))
 		if _hint_layer:
 			_hint_layer.visible = not ui_open and held_by != "ship"
-		_set_nameplates_visible(true)
+		_set_nameplates_visible(not HudScript.covered(self))
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -958,6 +962,9 @@ func handle_cancel() -> bool:
 		return true
 	if _dialogue != null and bool(_dialogue.visible):
 		_dialogue.close()
+		return true
+	var scanner := get_tree().get_first_node_in_group("scanner_hud")
+	if scanner != null and scanner.close_list():
 		return true
 	if Fleet and Fleet.handle_cancel():
 		return true
@@ -1572,9 +1579,15 @@ func _refresh_hud() -> void:
 		"equip": def.display_name if def else "",
 		"ammo": magazine,
 		"mag": def.magazine_size if def else 0,
+		"reserve": _reserve_ammo(),
 		"equipped_uid": equipped_uid,
 		"hotbar": _hotbar_hud(),
 	})
+
+
+func _reserve_ammo() -> int:
+	var def := _equipped_def()
+	return inventory.count_def(def.ammo_def) if def != null and def.magazine_size > 0 and not def.ammo_def.is_empty() else -1
 
 
 func _hotbar_hud() -> Array:
@@ -1601,6 +1614,7 @@ func _refresh_hud_from(data: Dictionary) -> void:
 		var merged := data.duplicate()
 		merged["equipped_uid"] = equipped_uid
 		merged["hotbar"] = _hotbar_hud()
+		merged["reserve"] = _reserve_ammo()
 		_hud.apply(merged)
 
 
@@ -1695,6 +1709,10 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	class_id = str(blob.get("class_id", class_id))
 	Journal.load_blob(character_id, blob.get("journal", {}))
 	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
+	# Points put into the first skill page, which never did anything, are free again.
+	for id: String in skill_ranks.keys():
+		if Talents.find(id).is_empty():
+			skill_ranks.erase(id)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
@@ -1720,6 +1738,9 @@ func receive_inventory(data: Dictionary) -> void:
 		_sync_inv_icon_state()
 	if _prod_ui != null and _prod_ui.visible:
 		_prod_ui.refresh(inventory)
+	# The ammunition left in the bag is on the display.
+	if is_local_owner():
+		_refresh_hud()
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -2740,10 +2761,12 @@ func _refresh_nameplate() -> void:
 
 
 func _set_nameplates_visible(show_plates: bool) -> void:
+	var talking := _dialogue != null and bool(_dialogue.visible)
 	for node in get_tree().get_nodes_in_group("player"):
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
-			plate.visible = show_plates and (node != self or (riding == null and held_by != "ship"))
+			# Your own name over your own head only stands in the way.
+			plate.visible = show_plates and node != self and not talking
 			var shown := str(node.get("display_name"))
 			plate.text = shown if not shown.is_empty() else "Player"
 
@@ -3197,13 +3220,15 @@ func _setup_social_ui() -> void:
 	_systems.name = "SystemsPanel"
 	_systems.bind_player(self)
 	_systems.craft_requested.connect(_on_craft_requested)
-	_systems.class_requested.connect(_on_class_requested)
-	_systems.skill_requested.connect(_on_skill_requested)
-	_systems.bank_move_requested.connect(_on_bank_move_requested)
 	_systems.tracker_autohide_changed.connect(_on_tracker_autohide)
 	_systems.settlement_access_requested.connect(_on_settlement_access_requested)
 	_systems.closed.connect(_on_systems_closed)
 	add_child(_systems)
+	if not OS.has_environment("NO_READ_AHEAD"):
+		IconRegistry.read_ahead()
+	var talk_view: Camera3D = load("res://scenes/player/talk_camera.gd").new()
+	talk_view.setup(self)
+	add_child(talk_view)
 	_dialogue = DialoguePanelScript.new()
 	_dialogue.name = "DialoguePanel"
 	_dialogue.choice_picked.connect(_on_dialogue_choice)
@@ -3282,8 +3307,6 @@ func _handle_system_keys() -> void:
 		_open_systems("quests")
 	elif Input.is_action_just_pressed("craft_menu"):
 		_open_systems("craft")
-	elif Input.is_action_just_pressed("skills"):
-		_open_systems("skills")
 	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
@@ -3399,23 +3422,11 @@ func _refresh_quest_tracker() -> void:
 
 ## A window over the middle of the screen. The display behind it would show through.
 func _panel_open() -> bool:
-	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (Fleet and Fleet.blocks_input())
+	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (has_node("CombatControl") and $CombatControl.panel != null and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input())
 
 
 func _on_craft_requested(recipe_id: String) -> void:
 	request_craft_kit.rpc_id(1, recipe_id, _next_tx())
-
-
-func _on_class_requested(next_class: String) -> void:
-	request_select_class.rpc_id(1, next_class)
-
-
-func _on_skill_requested(skill_id: String) -> void:
-	request_spend_skill.rpc_id(1, skill_id)
-
-
-func _on_bank_move_requested(from_bank: bool, uid: String) -> void:
-	request_bank_move.rpc_id(1, from_bank, uid, _next_tx())
 
 
 func _on_tracker_autohide(autohide: bool) -> void:
@@ -3560,34 +3571,6 @@ func request_select_class(next_class: String) -> void:
 		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 		if comes_home:
 			Journal.origins.arrive(self, next_class)
-
-
-@rpc("any_peer", "reliable", "call_remote")
-func request_spend_skill(skill_id: String) -> void:
-	if not multiplayer.is_server():
-		return
-	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
-		return
-	if ClassRegistry == null:
-		return
-	var node := {}
-	for entry in ClassRegistry.skill_nodes():
-		if str(entry.get("id", "")) == skill_id:
-			node = entry
-			break
-	if node.is_empty():
-		return
-	var requires := str(node.get("requires", ""))
-	if not requires.is_empty() and int(skill_ranks.get(requires, 0)) <= 0:
-		return
-	var spent := 0
-	for key in skill_ranks.keys():
-		spent += int(skill_ranks[key])
-	if spent + int(node.get("cost", 1)) > maxi(0, level - 1):
-		return
-	skill_ranks[skill_id] = int(skill_ranks.get(skill_id, 0)) + 1
-	_mark_persist_dirty()
-	client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 
 
 @rpc("authority", "reliable", "call_remote")
