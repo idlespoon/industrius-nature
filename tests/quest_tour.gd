@@ -226,9 +226,7 @@ func _fight(site: String) -> void:
 				foe = enemy
 		most = maxi(most, count)
 		if foe != null:
-			var eye: Vector3 = root.get_camera_3d().global_position
-			var way := _chest(foe) - eye
-			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			await _aim(foe)
 			if pictures < 2 and near < 16.0:
 				pictures += 1
 				await wait(0.1)
@@ -375,8 +373,7 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 		if not foes.is_empty():
 			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 			Input.action_release("move_forward")
-			var way: Vector3 = _chest(foes[0]) - root.get_camera_3d().global_position
-			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			await _aim(foes[0])
 			Input.action_press("attack")
 			await wait(0.4)
 			Input.action_release("attack")
@@ -1104,8 +1101,7 @@ func _hunt(enough: Callable, seconds: float) -> void:
 				foe = enemy
 		if foe == null:
 			return
-		var way: Vector3 = _chest(foe) - root.get_camera_3d().global_position
-		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+		await _aim(foe)
 		if near > 24.0:
 			Input.action_press("move_forward")
 			await wait(0.3)
@@ -1158,3 +1154,23 @@ func part_trust() -> void:
 	for qid: String in (OS.get_environment("QUESTS") if OS.has_environment("QUESTS") else "thirty_percent,blank_spaces").split(","):
 		if not journal.mine.done.has(qid):
 			await _do_quest(qid)
+
+
+## The camera looks past the shoulder and swings round the player as it turns, so the direction has to be taken again from where it ends up.
+func _aim(foe: Node3D) -> void:
+	for i in 4:
+		if not is_instance_valid(foe):
+			return
+		var eye := root.get_camera_3d()
+		var way: Vector3 = _chest(foe) - eye.project_ray_origin(eye.get_viewport().get_visible_rect().size * 0.5)
+		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+		await process_frame
+
+
+## Says what is in the line of fire, from the eye and from the hand.
+func _blocked(foe: Node3D) -> void:
+	var space := me.get_world_3d().direct_space_state
+	for from: Vector3 in [root.get_camera_3d().global_position, me.global_position + Vector3.UP * 1.4]:
+		var ray := PhysicsRayQueryParameters3D.create(from, _chest(foe), 0xFFFFFFFF, [me.get_rid()])
+		var hit := space.intersect_ray(ray)
+		print("at line of fire: ", "nothing" if hit.is_empty() else "%s at %.1f m, layer %d" % [(hit.collider as Node).get_path(), from.distance_to(hit.position), hit.collider.collision_layer], ", me ", me.global_position, " foe ", foe.global_position)

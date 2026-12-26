@@ -436,6 +436,8 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 	# Goals of the day are everybody's own work.
 	if not bool(more.get("shared", false)):
 		_pursue(player, cid, state, kind, target, qty, site, more)
+	if kind != "kill":
+		company.note_work(player, kind, qty, more)
 	for qid: String in state.active.keys():
 		var stage := current_stage(state, qid)
 		if stage.is_empty():
@@ -548,10 +550,13 @@ func note_kill(enemy: Node, killer: Node) -> void:
 	var kind := str(enemy.get("kind_id")) if enemy.get("kind_id") != null else ("scavenger" if int(enemy.get("kind")) == 1 else "wildlife")
 	var rank := str(enemy.get("rank_id")) if enemy.get("rank_id") != null else "normal"
 	var at: Vector3 = (enemy as Node3D).global_position
+	var there := []
 	# Everyone who is there shares the credit, so groups do not compete for it.
 	for player in get_tree().get_nodes_in_group("player"):
 		if player == killer or (player as Node3D).global_position.distance_to(at) < 40.0 or company.together(player, killer):
 			event(player, "kill", kind, 1, {"rank": rank, "site": Galaxy.site_at(at)})
+			there.append(player)
+	company.note_kill(there, rank)
 
 
 ## Called with what one swing yields. Returns the extra pieces a better tool brings.

@@ -52,9 +52,9 @@ func shot(label: String) -> void:
 
 func look(yaw: float, pitch := -0.15) -> void:
 	var rig := me.get_node("CameraRig")
-	rig.set("_yaw", yaw)
-	rig.set("_pitch", pitch)
 	rig.rotation.y = yaw
+	rig.pitch = clampf(pitch, rig.min_pitch, rig.max_pitch)
+	rig._arm.rotation.x = rig.pitch
 
 
 func ship() -> Dictionary:
