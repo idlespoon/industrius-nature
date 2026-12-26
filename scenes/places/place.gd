@@ -526,10 +526,8 @@ func track(points: Array, width: float, color: Color) -> void:
 		data.node.add_child(node))
 
 
-## Godot works a noise texture out in the first frame, a quarter of a second each. A server never shows one.
 static func _fill(texture: NoiseTexture2D, noise: FastNoiseLite) -> void:
-	if DisplayServer.get_name() != "headless":
-		texture.noise = noise
+	load("res://game/late_noise.gd").fill(texture, noise)
 
 
 static func _track_material() -> StandardMaterial3D:

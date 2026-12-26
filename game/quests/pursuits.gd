@@ -19,6 +19,8 @@ const DAILY := {
 	"d_salvage": {"title": "Lost and found", "text": "Work %d signals in open space", "type": "salvage", "need": 2, "level": 4},
 	"d_raider": {"title": "Safe lanes", "text": "Destroy %d raider ships", "type": "raider", "need": 2, "level": 5},
 	"d_mine": {"title": "Rock breaker", "text": "Mine %d ore from asteroids", "type": "mine", "need": 12, "level": 3},
+	"d_drive": {"title": "Behind the wheel", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 2, "level": 1},
+	"d_race": {"title": "Against the clock", "text": "Finish %d races", "type": "race", "need": 2, "level": 2},
 }
 const WEEKLY := {
 	"w_kill": {"title": "A quieter galaxy", "text": "Defeat %d hostiles anywhere", "type": "kill", "need": 100, "level": 1},
@@ -28,6 +30,7 @@ const WEEKLY := {
 	"w_contract": {"title": "A name on every board", "text": "Finish %d contracts", "type": "contract", "need": 10, "level": 2},
 	"w_anomaly": {"title": "Choir practice", "text": "Calm %d anomalies", "type": "anomaly", "need": 6, "level": 5},
 	"w_salvage": {"title": "Nobody left behind", "text": "Work %d signals in open space", "type": "salvage", "need": 8, "level": 4},
+	"w_drive": {"title": "Known at every gate", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 8, "level": 1},
 }
 
 const MAX_DEPTH := 20

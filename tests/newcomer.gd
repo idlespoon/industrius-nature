@@ -31,7 +31,7 @@ func _count_frame() -> void:
 	if _last_frame > 0:
 		frames.append((now - _last_frame) / 1000.0)
 		if now - _last_frame > 400000:
-			say("a freeze of %d ms" % ((now - _last_frame) / 1000))
+			say("a freeze of %d ms%s" % [(now - _last_frame) / 1000, ", at %s" % me.global_position if me != null else ""])
 	_last_frame = now
 
 
@@ -72,7 +72,16 @@ func until(check: Callable, seconds: float) -> bool:
 
 func shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [out, role, label], 0.88)
+	var began := Time.get_ticks_msec()
+	var picture := root.get_texture().get_image()
+	if Time.get_ticks_msec() - began > 200:
+		say("  the test took %d ms to copy the picture %s" % [Time.get_ticks_msec() - began, label])
+	# The disk can take seconds. On its own thread that does not look like a stop of the game.
+	WorkerThreadPool.add_task(func() -> void:
+		var writing := Time.get_ticks_msec()
+		picture.save_jpg("%s/%s_%s.jpg" % [out, role, label], 0.88)
+		if Time.get_ticks_msec() - writing > 400:
+			print("NOTE writing %s took %d ms" % [label, Time.get_ticks_msec() - writing]))
 
 
 ## Frame times since the last call.
@@ -871,3 +880,410 @@ func pick_class() -> void:
 ## Leaves room for someone who wants to board.
 func part_aside() -> void:
 	await go(me.global_position + Vector3(-9, 0, 4), 1.5, 15.0)
+
+
+## Back through the hatch, to the helm, up, over to another place and down again.
+func travel(system: String, goal: String) -> bool:
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var ahead := hatch.global_basis.z.normalized()
+	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
+	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
+	var way := hatch.global_position - me.global_position
+	look(atan2(-way.x, -way.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	if not await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
+		note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
+		await shot("no_hatch")
+		return false
+	await wait(1.0)
+	var origin: Vector3 = fleet.origin(mine())
+	await go(origin, 1.0)
+	note(await go(origin + Vector3(0, 0, -10.0), 0.7), "walked to the cockpit")
+	look(0.0, -0.1)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
+	await wait(0.6)
+	await press("jump")
+	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	await wait(1.0)
+	if str(mine().system) != system:
+		fleet.request_flight.rpc_id(1, "jump", system)
+		note(await until(func() -> bool: return str(mine().system) == system and mine().mode == "flying", 15.0), "jumped to " + system)
+	fleet.request_flight.rpc_id(1, "course", goal)
+	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 90.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
+	await tap(KEY_L)
+	note(await until(func() -> bool: return mine().mode == "docked", 15.0), "landed")
+	await wait(1.0)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == 0, 3.0), "left the seat")
+	await part_outside()
+	return str(mine().site) == goal
+
+
+## Oriel's next job: steel for Sable on Meridian Station.
+func part_meridian() -> void:
+	say("starts at %s, %s, ship %s" % [me.global_position, quest_state("meridian_price"), mine().site])
+	if str(mine().site) == "meridian":
+		if me.global_position.y > 1500.0 and me.global_position.distance_to(fleet.origin(mine())) < 60.0:
+			await part_outside()
+	else:
+		note(await talk_to("oriel"), "Oriel answers")
+		if quest_state("meridian_price") != "active":
+			await choose("Job: ")
+			await choose("I will do it")
+		note(quest_state("meridian_price") == "active", "took The Price of a Map")
+		await leave_talk()
+		if not await travel("kestrel", "meridian"):
+			return
+	note(await talk_to("sable"), "Sable answers")
+	await shot("sable")
+	await leave_talk()
+	say("carrying %d steel ingots, needs 4" % me.inventory.count_def("steel_ingot"))
+	await talk_to("sable")
+	say("answers: %s" % [me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return str(c.label))])
+	for i in 3:
+		if quest_state("meridian_price") == "done":
+			break
+		if not await choose("Hand over"):
+			await choose("Finish: ")
+	note(quest_state("meridian_price") == "done", "finished The Price of a Map, level %d, %d credits" % [me.level, me.credits])
+	await shot("sable_done")
+	await leave_talk()
+
+
+## Sable's next job: Juno, the three wrecks and the vault on Rustfall.
+func part_rustfall() -> void:
+	if str(mine().site) == "meridian":
+		note(await talk_to("sable"), "Sable has more work")
+		if quest_state("red_ledger") != "active":
+			await choose("Job: ")
+			await choose("I will do it")
+		note(quest_state("red_ledger") == "active", "took The Red Ledger")
+		await leave_talk()
+		if not await travel("kestrel", "rustfall"):
+			return
+	await shot("rustfall")
+	var base: Vector3 = current_scene.sites["rustfall"].global_position
+	var off := Vector2(base.x, base.z)
+	note(await follow([off + Vector2(0, 15), off + Vector2(0, -8)], 2.5), "walked through the gate of Sandgate")
+	note(await talk_to("juno"), "Juno answers")
+	await shot("juno")
+	await leave_talk()
+	await follow([off + Vector2(12, -28), off + Vector2(40, -29), off + Vector2(56, -36)], 3.0)
+	note(await at_spot("rus_vane"), "read the log of the Vane")
+	await shot("vane")
+	await leave_talk()
+	note(await at_spot("rus_iron"), "read the log of the Ironside")
+	await leave_talk()
+	await follow([off + Vector2(0, -78), off + Vector2(-34, -78)], 3.0)
+	note(await at_spot("rus_solace"), "read the log of the Solace")
+	await leave_talk()
+	await follow([off + Vector2(-60, -40), off + Vector2(-92, -20)], 3.0)
+	await at_spot("rus_lock")
+	await shot("vault")
+	for symbol in ["Turn the rings", "Heron", "Anvil", "Thorn"]:
+		await choose(symbol)
+	await shot("vault_open")
+	await leave_talk()
+	note(await at_spot("rus_shard"), "took the red shard")
+	await leave_talk()
+	await follow([off + Vector2(-92, -20), off + Vector2(-70, -26), off + Vector2(-36, -30), off + Vector2(-12, -28)], 3.0)
+	note(await talk_to("juno"), "back at Juno")
+	await choose("Finish: ")
+	await shot("ledger_choice")
+	await choose("Publish the ledger")
+	note(quest_state("red_ledger") == "done", "finished The Red Ledger, level %d, %d credits" % [me.level, me.credits])
+	speed("Rustfall")
+	await leave_talk()
+
+
+## Presses a button of a console window by what is written on it, on the row that holds these words.
+func press_row(words: String, on_button: String) -> bool:
+	for button: Button in view.services.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and not button.disabled and button.text.begins_with(on_button):
+			var row := button.get_parent()
+			var texts := row.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+			if words.is_empty() or " ".join(texts).contains(words):
+				button.pressed.emit()
+				await wait(0.8)
+				return true
+	say("no button '%s' for '%s', window says '%s'" % [on_button, words, view.services.state.get("said", "")])
+	await shot("no_button")
+	return false
+
+
+func pieces_at_home(index: int) -> int:
+	return root.get_node("Construction").piece_records().filter(func(piece: Dictionary) -> bool:
+		var at: Variant = piece.get("position", piece.get("pos"))
+		return fleet.homes.index_at(at if at is Vector3 else Vector3(at[0], at[1], at[2])) == index).size()
+
+
+func residences() -> bool:
+	var door: Vector3 = current_scene.residence_door(str(mine().site))
+	await go(door + Vector3(-6, 0, 0), 2.0, 120.0)
+	var there := await go(door + Vector3(-1.8, 0, 0), 0.7, 20.0)
+	look(-PI * 0.5, -0.1)
+	await wait(0.4)
+	await shot("residences")
+	var opened := false
+	for attempt in 3:
+		say("at %s, %.1f m from the door, focus %s, walked there %s" % [me.global_position, me.global_position.distance_to(door), me._focus, there])
+		await press("interact")
+		opened = await until(func() -> bool: return view.services.visible, 3.0)
+		if opened:
+			break
+		await shot("no_window_%d" % attempt)
+		await go(door + Vector3(-1.8, 0, 0), 0.7, 10.0)
+		look(-PI * 0.5, -0.1)
+		await wait(0.4)
+	note(opened, "the residence window opens")
+	return opened
+
+
+func use_here(at: Vector3, stand: Vector3) -> void:
+	await go(stand, 0.5, 12.0)
+	var way := at - me.global_position
+	look(atan2(-way.x, -way.z), -0.15)
+	await wait(0.5)
+	await press("interact")
+	await wait(0.8)
+
+
+## Buys a home, furnishes it, opens it to visitors, waits inside, then locks it.
+func part_home() -> void:
+	if not await residences():
+		return
+	await shot("home_window")
+	await press_row("Studio", "Buy")
+	var cid := str(root.get_node("Session").character_id)
+	var home: Dictionary = fleet.homes.home_of(cid, str(mine().site))
+	note(not home.is_empty(), "bought a home, %d credits left, %s" % [me.credits, view.services.state.said])
+	if home.is_empty():
+		return
+	await press_row("", "Enter")
+	var index := int(home.index)
+	note(await until(func() -> bool: return fleet.homes.index_at(me.global_position) == index, 4.0), "went up to it")
+	if view.services.visible:
+		await press("ui_cancel")
+	await wait(2.0)
+	look(0.0, -0.1)
+	await wait(0.4)
+	await shot("home")
+	speed("at home")
+	var before := pieces_at_home(index)
+	await press("build")
+	await wait(0.6)
+	for turn in 5:
+		look(0.5 + 0.3 * turn, -0.5)
+		await wait(0.4)
+		await press("attack")
+		if await until(func() -> bool: return pieces_at_home(index) > before, 1.5):
+			break
+	note(pieces_at_home(index) > before, "furnished it with a click, %d pieces, last answer '%s'" % [pieces_at_home(index), me._build.last_error])
+	await press("build")
+	await wait(0.4)
+	var at: Vector3 = fleet.homes.origin(index)
+	await use_here(at + Vector3(2.4, 0.85, -0.9), at + Vector3(2.0, 0, -2.6))
+	note(view.services.visible, "the panel inside opens")
+	await press_row("Front door", "Open")
+	note(bool(fleet.homes.homes[index].open), "opened the door to visitors, %s" % view.services.state.said)
+	if view.services.visible:
+		await press("ui_cancel")
+	await wait(0.3)
+	await go(at + Vector3(3, 0, -9), 0.8, 10.0)
+	look(2.6, -0.1)
+	say("waiting for a visitor")
+	var came := await until(func() -> bool: return get_nodes_in_group("player").any(func(p: Node3D) -> bool: return p != me and fleet.homes.index_at(p.global_position) == index), 100.0)
+	note(came, "a visitor came in")
+	await wait(1.0)
+	await shot("visitor")
+	await wait(25.0)
+	say("pieces at home after the visit: %d" % pieces_at_home(index))
+	var kept := pieces_at_home(index)
+	me._menu._disconnect()
+	await wait(3.0)
+	await _join("Nova")
+	if me == null:
+		return
+	await wait(2.0)
+	note(pieces_at_home(index) == kept, "furniture is still there after leaving and returning, %d" % pieces_at_home(index))
+	note(fleet.homes.index_at(me.global_position) == index, "woke up at home, at %s" % me.global_position)
+	await shot("home_again")
+
+
+## Visits the open home of the other player.
+func part_homevisit() -> void:
+	note(await until(func() -> bool: return fleet.homes.homes.values().any(func(h: Dictionary) -> bool: return bool(h.open)), 90.0), "somebody opened a home")
+	if not await residences():
+		return
+	await press_row("", "Visit")
+	await shot("visit_window")
+	await press_row("home", "Visit")
+	var index: int = fleet.homes.index_at(me.global_position)
+	note(index >= 0, "came into the other player's home")
+	if index < 0:
+		return
+	if view.services.visible:
+		await press("ui_cancel")
+	await wait(2.0)
+	look(0.0, -0.1)
+	await wait(0.4)
+	await shot("visiting_home")
+	var at: Vector3 = fleet.homes.origin(index)
+	var before := pieces_at_home(index)
+	await press("build")
+	await wait(0.6)
+	for turn in 3:
+		look(-0.6 - 0.4 * turn, -0.5)
+		await wait(0.4)
+		await press("attack")
+		await wait(0.8)
+	note(pieces_at_home(index) == before, "a visitor can not furnish somebody else's home, told '%s'" % me._build.last_error)
+	await press("build")
+	await wait(0.3)
+	await use_here(at + Vector3(2.4, 0.85, -0.9), at + Vector3(2.0, 0, -2.6))
+	note(not view.services.visible, "the owner's panel stays closed for a visitor")
+	await use_here(at + Vector3(-2.6, 0.6, -1.0), at + Vector3(-2.2, 0, -2.6))
+	note(await until(func() -> bool: return me._ui.is_blocking(), 5.0), "the vault opens for a visitor")
+	await shot("vault")
+	await leave_talk()
+	await use_here(at + Vector3(0, 1.4, -0.5), at + Vector3(0, 0, -2.2))
+	note(await until(func() -> bool: return me.global_position.y < 300.0, 4.0), "went outside again, at %s" % me.global_position)
+	await shot("left_home")
+
+
+## Walks out to the nearest enemies, uses every power on them and fights with the class weapon.
+func part_powers() -> void:
+	await part_outside()
+	for at: Vector2 in [Vector2(2, 60), Vector2(0, 40), Vector2(0, 20), Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -128)]:
+		if _closest_foe(22.0) != null:
+			break
+		await go(Vector3(at.x, 0, at.y), 3.0, 40.0)
+	var foe := _closest_foe(40.0)
+	note(foe != null, "met an enemy, %s at %s, I am at %s, %d enemies known" % [foe, foe.global_position if foe else "nowhere", me.global_position, get_nodes_in_group("enemy").size()])
+	if foe == null:
+		return
+	var kit: Node = me._kit
+	var keys := [KEY_Q, KEY_6, KEY_7]
+	for i in 3:
+		foe = _closest_foe(60.0)
+		if foe != null:
+			await go(foe.global_position, 9.0, 10.0)
+			_face(foe)
+		await wait(0.3)
+		var flux: float = kit.flux
+		await tap(keys[i])
+		await wait(0.35)
+		await shot("power_%d" % (i + 1))
+		note(kit.cooldowns[i] > 0.0, "power %d %s works, flux %.0f to %.0f" % [i + 1, kit.power(i).get("title", kit.power(i).get("id", "?")), flux, kit.flux])
+		await wait(1.6)
+	var began := Time.get_ticks_msec()
+	var blade: bool = str(kit.held().get("kind", "")) in ["blade", "melee", "saber", "staff", "maul"] or not kit.held().has("magazine")
+	foe = _closest_foe(60.0)
+	var pictured := false
+	while foe != null and is_instance_valid(foe) and foe.health.current > 0.0 and me.is_alive() and Time.get_ticks_msec() - began < 45000:
+		var far := foe.global_position.distance_to(me.global_position)
+		if far > (2.0 if blade else 14.0):
+			await walk_to(foe.global_position, 0.5, 1.8 if blade else 12.0)
+		_face(foe)
+		await press("attack", 0.2)
+		if not pictured and far < (2.5 if blade else 15.0):
+			pictured = true
+			await shot("fighting")
+		if not blade and me.magazine <= 0:
+			await press("reload")
+			await wait(1.0)
+	var won: bool = foe == null or not is_instance_valid(foe) or foe.health.current <= 0.0
+	note(won and me.is_alive(), "beat it with %s in %.0f s, health %d of %d" % [kit.held().get("id", me.hotbar), (Time.get_ticks_msec() - began) / 1000.0, me._health.current, me._health.max_health])
+
+
+func _closest_foe(reach: float) -> Node3D:
+	var best: Node3D = null
+	for each: Node3D in get_nodes_in_group("enemy"):
+		if each.get("health") == null or each.health.current <= 0.0:
+			continue
+		var far := each.global_position.distance_to(me.global_position)
+		if far < reach and (best == null or far < best.global_position.distance_to(me.global_position)):
+			best = each
+	return best
+
+
+func _face(foe: Node3D) -> void:
+	var eye: Vector3 = root.get_camera_3d().global_position
+	var way := foe.global_position + Vector3.UP * 0.7 - eye
+	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+
+
+## Calm against the worst storm from the same spot: frame rate, and how well an enemy shows.
+func part_storm() -> void:
+	if me.global_position.y > 1500.0:
+		await part_outside()
+	var site := str(mine().site)
+	say("on %s at %s, level %d" % [site, me.global_position, me.level])
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	for force: String in ["0", "1", "0", "1"]:
+		OS.set_environment("LIFE_STORM", force)
+		await wait(3.0)
+		frames.clear()
+		await wait(5.0)
+		speed("settlement, storm " + force)
+		await shot("storm_town_" + force)
+	var foe := _closest_foe(400.0)
+	say("%d enemies known, nearest %s" % [get_nodes_in_group("enemy").size(), foe.global_position.distance_to(me.global_position) if foe else -1.0])
+	if foe == null:
+		return
+	for far: float in [35.0, 20.0, 10.0]:
+		if not is_instance_valid(foe) or foe.health.current <= 0.0:
+			foe = _closest_foe(120.0)
+		if foe == null:
+			break
+		await go(foe.global_position, far, 60.0)
+		for force: String in ["0", "1"]:
+			OS.set_environment("LIFE_STORM", force)
+			await wait(1.2)
+			if is_instance_valid(foe):
+				_face(foe)
+				await wait(0.1)
+				say("enemy at %.0f m, storm %s, health %d" % [foe.global_position.distance_to(me.global_position), force, me._health.current])
+			await shot("storm_%d_%s" % [int(far), force])
+	OS.unset_environment("LIFE_STORM")
+
+
+## The first-steps card: H hides it for a new player, and it never shows for an experienced one.
+func part_card() -> void:
+	var card: CanvasLayer = null
+	for each: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
+		if each.get_script() != null and str(each.get_script().resource_path).ends_with("first_steps.gd"):
+			card = each
+	note(card != null, "the card exists, level %d" % me.level)
+	if card == null:
+		return
+	await wait(1.5)
+	if me.level >= 5:
+		note(not card.visible and card._at >= card._steps.size(), "level %d sees no card" % me.level)
+		return
+	note(card.visible, "a new player sees the card, step %d" % (card._at + 1))
+	await shot("card")
+	await tap(KEY_H)
+	await wait(1.2)
+	note(not card.visible, "H hides it")
+	var cfg := ConfigFile.new()
+	cfg.load(root.get_node("Session").settings_path())
+	note(int(cfg.get_value("first_steps", card._who(), 0)) >= card._steps.size(), "and it stays hidden the next time")
+
+
+## Walks a wide loop around the landing field without taking pictures, to find stops of the game itself.
+func part_loop() -> void:
+	if me.global_position.y > 1500.0:
+		await part_outside()
+	var site := str(mine().site)
+	frames.clear()
+	var base: Vector3 = current_scene.sites[site].global_position if site != "industria" else Vector3.ZERO
+	var stops := [Vector2(0, 15), Vector2(0, -20), Vector2(45, -35), Vector2(70, 20), Vector2(0, -20), Vector2(-45, -35), Vector2(-70, 10), Vector2(0, 15)]
+	for at: Vector2 in stops:
+		await go(base + Vector3(at.x, 0, at.y), 4.0, 25.0)
+		say("at %s of %s" % [me.global_position - base, site])
+	speed("a walk around " + site)

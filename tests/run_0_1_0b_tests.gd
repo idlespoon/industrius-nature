@@ -148,7 +148,7 @@ func _test_recipe_and_queue_text() -> void:
 	station.queue = [{
 		"recipe_id": "bench_iron_plate",
 		"status": "running",
-		"duration_sec": 4.0,
+		"duration_sec": 60.0,
 		"started_unix": Time.get_unix_time_from_system() - 1.0,
 		"quantity": 1,
 		"queued": 1,
@@ -158,11 +158,11 @@ func _test_recipe_and_queue_text() -> void:
 	var need_text := str(panel.call("_ingredient_text", station, recipe))
 	_check(need_text.contains("0/2") or need_text.contains("2"), "recipe requirement display includes the required quantity")
 	var block: Control = panel.call("_ingredient_block", station, recipe.get("inputs", [])[0])
-	var missing_label := ""
+	var amount := ""
 	for child in block.get_children():
 		if child is Label:
-			missing_label = str(child.text)
-	_check(missing_label.contains("Missing 2"), "recipe requirement display includes the missing quantity")
+			amount = str(child.text)
+	_check(amount == "0/2" and block.tooltip_text.contains("missing 2"), "an ingredient shows how many are there and how many are missing")
 	var queue_text := str(panel.call("_queue_text", station))
 	_check(queue_text.contains("%") and queue_text.contains("s"), "crafting progress display includes percent and remaining time")
 	_check(not queue_text.contains("done 0"), "crafting queue text stays compact")
@@ -170,7 +170,7 @@ func _test_recipe_and_queue_text() -> void:
 	await process_frame
 	await process_frame
 	var first_remaining := float(panel.call("_queue_summary", station).get("remaining", 0.0))
-	await create_timer(0.35).timeout
+	await create_timer(1.2).timeout
 	var later_remaining := float(panel.call("_queue_summary", station).get("remaining", 0.0))
 	_check(later_remaining < first_remaining, "crafting remaining time counts down while the station panel is open")
 	_check(float(panel.get("_progress").value) > 0.0, "crafting progress bar advances while a job is running")

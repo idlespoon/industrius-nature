@@ -233,6 +233,8 @@ func _homes() -> void:
 	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(0, 0.5, -1.5)).is_empty(), "the entrance stays clear")
 	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(9, 0.5, -7)).is_empty(), "a studio ends at its walls")
 	_check(not fleet.build_zone(homes.origin(5) + Vector3(0, 0.5, -7), []).get("problem", "").is_empty(), "nothing can be built where no home is")
+	_check(fleet.guest_problem("ann", middle).is_empty() and not fleet.guest_problem("bob", middle).is_empty(), "only the owner furnishes a home")
+	_check(fleet.place_owner(middle) == "ann" and fleet.place_owner(Vector3(0, 2, 0)).is_empty(), "a home knows whose it is")
 	var saved: Array = JSON.parse_string(JSON.stringify(homes.snapshots()))
 	homes.restore(saved)
 	_check(str(homes.home_of("ann", "cinder").owner_name) == "Ann" and int(homes.homes[0].trim) == 2 and homes.homes[0].open, "a home is saved whole")
