@@ -19,6 +19,7 @@ class Actor extends Node3D:
 	var display_name := "Ann#0001"
 	var velocity := Vector3.ZERO
 	var inventory := InventoryGrid.new()
+	var bank := InventoryGrid.new()
 	var said := ""
 	var combat_flags := 0
 	var level := 1
@@ -28,6 +29,7 @@ class Actor extends Node3D:
 		character_id = id
 		display_name = id.capitalize()
 		inventory.setup(8, 10, "bag_" + id)
+		bank.setup(8, 10, "bank_" + id)
 		add_to_group("player")
 
 	func _push_inventory() -> void:
@@ -94,7 +96,7 @@ func _catalog() -> void:
 		for row: Array in Catalog.SAMPLES[type]:
 			var def: Dictionary = registry.get_def(row[0])
 			ok(not def.is_empty(), "%s sample %s exists" % [type, row[0]])
-	ok(Catalog.type_of("sofa").is_empty() and Catalog.ORDER.size() + Catalog.WORKS.size() == Catalog.TYPES.size(), "nothing else is a structure")
+	ok(Catalog.type_of("sofa").is_empty() and Catalog.ORDER.size() + Catalog.WORKS.size() + Catalog.OTHERS.size() == Catalog.TYPES.size(), "nothing else is a structure")
 
 
 ## Every set of rooms has a place of its own inside the play area.

@@ -55,9 +55,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var look := sensitivity * Session.mouse_sensitivity * look_scale
+		var look := sensitivity * Session.mouse_sensitivity * look_scale * (Session.aim_sensitivity if look_scale < 0.999 else 1.0)
 		rotate_y(-event.relative.x * look)
-		pitch = clampf(pitch - event.relative.y * look, min_pitch, max_pitch)
+		pitch = clampf(pitch - event.relative.y * look * (-1.0 if Session.invert_look else 1.0), min_pitch, max_pitch)
 		_arm.rotation.x = pitch
 
 
@@ -87,6 +87,11 @@ func place_view(delta: float) -> void:
 	at += turn.y * _rise
 	room = _reach(at, turn.z * _arm.spring_length)
 	_back = minf(room, lerpf(_back, room, ease_out))
+	# The way round the shoulder can be free while a sharp edge still stands in the straight line.
+	for _i in 3:
+		if not _blocked(from, at + turn.z * _back):
+			break
+		_back *= 0.6
 	camera.position = Vector3(0, 0, _back)
 	camera.h_offset = _side
 	camera.v_offset = _rise
@@ -95,6 +100,15 @@ func place_view(delta: float) -> void:
 	var body := (get_parent() as Node3D).global_position
 	var axis := Vector3(body.x, clampf(at.y, body.y + 0.3, body.y + 1.7), body.z)
 	too_close = at.distance_to(axis) < (0.75 if too_close else 0.65)
+
+
+func _blocked(from: Vector3, to: Vector3) -> bool:
+	var player := get_parent() as CollisionObject3D
+	var skip: Array[RID] = [player.get_rid()]
+	var ride: Variant = player.get("riding")
+	if is_instance_valid(ride) and ride is CollisionObject3D:
+		skip.append(ride.get_rid())
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, CombatRays.WORLD_MASK, skip)).is_empty()
 
 
 ## How far a ball gets along a line before it touches something.

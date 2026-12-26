@@ -334,7 +334,7 @@ func _do_grow() -> void:
 		await press("Upgrade" if pair[1] == "Upgrade" else "Yes, take it apart")
 		await shot("7_done_" + pair[0])
 	await press("Talents")
-	await press("Take back all points")
+	await press("Reset talents")
 	await shot("8_reset")
 	await press("Close")
 	await shot("9_closed")

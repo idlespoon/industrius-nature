@@ -25,7 +25,7 @@ func _run() -> void:
 		_end()
 		return
 	var names: Array = menu._nav.get_children().filter(func(node: Node) -> bool: return node is Button).map(func(node: Button) -> String: return node.text)
-	_check(names == ["PLAY", "Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits", "Quit"], "the menu offers %s" % [names])
+	_check(names == ["CREATE YOUR CHARACTER", "Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits", "Quit"], "the menu offers %s" % [names])
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(960, 540), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
 		root.size = size
 		for i in 3:
@@ -47,7 +47,7 @@ func _run() -> void:
 		words.append(label.text)
 	var builds := 0
 	for word in words:
-		builds += 1 if word.begins_with("Build ") else 0
+		builds += 1 if word.begins_with("Build ") and word.substr(6, 1).is_valid_int() else 0
 	var history: Array = load("res://game/updates.gd").history()
 	_check(builds == history.size() and words[1] == "Build %s" % history[0].build, "What's new shows %d builds and days, newest first" % builds)
 	menu._show_page("")
