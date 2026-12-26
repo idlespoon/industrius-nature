@@ -12,6 +12,7 @@ const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
+const Skyfall = preload("res://net/skyfall.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
@@ -47,6 +48,7 @@ var _panel: CanvasLayer
 var guns: Node
 var workshop: Node
 var jobs: Node
+var falls: Node
 
 
 func _ready() -> void:
@@ -60,6 +62,9 @@ func _ready() -> void:
 	jobs = Jobs.new()
 	jobs.name = "Jobs"
 	add_child(jobs)
+	falls = Skyfall.new()
+	falls.name = "Falls"
+	add_child(falls)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -110,6 +115,7 @@ func _enter(scene: Node) -> void:
 	_listeners.clear()
 	_pads.clear()
 	jobs.clear()
+	falls.clear()
 	_leave_seat()
 	if scene == null or not scene.has_node("Spawner"):
 		return
@@ -117,6 +123,7 @@ func _enter(scene: Node) -> void:
 	_host.name = HOST
 	scene.add_child(_host)
 	_add_terminals()
+	falls.add_camps(_host)
 	if scene.has_method("ground_height"):
 		var courses := Courses.new()
 		courses.name = "Courses"
@@ -307,6 +314,7 @@ func request_vehicles() -> void:
 		if not vehicle.is_queued_for_deletion():
 			list.append(_describe(vehicle))
 	add_vehicles.rpc_id(peer, list)
+	falls.send_all(peer)
 
 
 func _describe(vehicle: Node3D) -> Dictionary:
