@@ -3,6 +3,7 @@ extends Node
 ## Foundational audio playback with spatial SFX (Build 0.0.4b).
 ## UI/music stay 2D; world events use AudioStreamPlayer3D pools.
 
+const Footsteps = preload("res://game/footsteps.gd")
 const MANIFEST_PATH := "res://assets/audio/audio_manifest.json"
 const PRIVATE_MANIFEST_PATH := "res://assets/audio_private/audio_manifest_private.json"
 const SCENE_MUSIC := "res://assets/scifi_runtime/music/%s.mp3"
@@ -130,7 +131,6 @@ var _music: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
 var _spatial_root: Node3D
 var _world_emitters: Array[AudioStreamPlayer3D] = []
-var _footstep_cd := 0.0
 var _music_track := ""
 ## Track asked for by the place the player is in. Empty means the valley's own rotation.
 var _scene_track := ""
@@ -161,10 +161,6 @@ func apply_volumes(sfx: float, music: float, ambience: float) -> void:
 		_ambience.volume_db = ambience_volume_db
 
 
-func _process(delta: float) -> void:
-	_footstep_cd = maxf(0.0, _footstep_cd - delta)
-
-
 func play_event(event_id: String, at: Vector3 = Vector3.ZERO) -> void:
 	if not enabled:
 		return
@@ -178,23 +174,15 @@ func play_ui(event_id: String) -> void:
 	play_event(event_id, Vector3.ZERO)
 
 
-func play_footstep(running: bool = false, at: Vector3 = Vector3.ZERO) -> void:
+## One foot comes down. Force goes from 0 for a careful step to 1 for a sprint or a landing.
+func play_step(ground: Object, side: int, at: Vector3, force: float, wet: bool = false) -> void:
 	if not _can_audibly_play():
 		return
-	var gap := 0.28 if running else 0.42
-	if _footstep_cd > 0.0:
-		return
-	_footstep_cd = gap
-	var variants := [
-		"player_fantozzi_sandl1", "player_fantozzi_sandl2", "player_fantozzi_sandl3",
-		"player_fantozzi_sandr1", "player_fantozzi_sandr2", "player_fantozzi_sandr3",
-		"player_fantozzi_stonel1", "player_fantozzi_stonel2", "player_fantozzi_stoner1",
-	]
-	var pick: String = variants[Time.get_ticks_msec() % variants.size()]
-	var pos := at
-	if pos == Vector3.ZERO:
-		pos = _listener_position()
-	_play_spatial_id(pick, pos, sfx_volume_db + (-2.0 if running else 0.0))
+	var surface := "water" if wet else Footsteps.surface_of(ground, at)
+	for one: Array in Footsteps.sounds(surface, side):
+		var player := _play_spatial_id(str(one[0]), at, sfx_volume_db + float(one[2]) + lerpf(-13.0, 0.0, sqrt(clampf(force, 0.0, 1.0))), 22.0)
+		if player != null:
+			player.pitch_scale = float(one[1]) * randf_range(0.93, 1.07) * lerpf(1.06, 0.96, force)
 
 
 ## Plays one of the sci-fi tracks in place of the valley music, such as "Title" or "Pulse". An empty name
@@ -359,19 +347,20 @@ func _play_id(asset_id: String, volume_db: float) -> void:
 	player.play()
 
 
-func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float, reach: float = SPATIAL_MAX_DISTANCE) -> void:
+func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float, reach: float = SPATIAL_MAX_DISTANCE) -> AudioStreamPlayer3D:
 	var stream := _stream_for(asset_id)
 	if stream == null:
-		return
+		return null
 	var player := _next_spatial()
 	if player == null:
-		return
+		return null
 	player.stream = stream
 	player.volume_db = volume_db
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.global_position = at
 	player.max_distance = reach
 	player.play()
+	return player
 
 
 func _stream_for(asset_id: String) -> AudioStream:

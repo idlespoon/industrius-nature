@@ -181,6 +181,24 @@ func _enemy_blow() -> void:
 		var hurt: bool = _player._health.current < before
 		_check(hurt == (way == "stay"), "an enemy blow %s a player who %s" % ["hits" if hurt else "misses", {"stay": "stays", "aside": "steps aside", "dodge": "dodges"}[way]])
 		_player.global_position = Vector3(0, 0.05, 0)
+	for dodging: bool in [false, true]:
+		await _clear()
+		var foe := _foe(Vector3(0, 0, -1.5), "raptor")
+		for way: String in ["bite", "blast"]:
+			_player._health.heal_full()
+			_kit.shield = 0.0
+			_kit._shield_wait = 99.0
+			var before: float = _player._health.current
+			if way == "blast":
+				foe._go_off(foe.global_position)
+			for i in (110 if way == "blast" else 1):
+				_body.act = _body.STEP if dodging else 0
+				_body.act_age = 0.1
+				_body.act_time = 0.44
+				if way == "bite":
+					foe._bite(_player)
+				await _ticks(1)
+			_check((_player._health.current < before) != dodging, "a %s %s a player who %s" % [way, "misses" if dodging else "hits", "dodges" if dodging else "stays"])
 	_body.act = 0
 	_check(Tempo.enemy_wind(28.0) >= 0.4 and Tempo.enemy_wind(900.0) >= 0.8, "blows can be seen coming")
 

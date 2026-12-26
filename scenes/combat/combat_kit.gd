@@ -200,6 +200,8 @@ func _buff_sum(key: String) -> float:
 func refresh_totals() -> void:
 	_totals = Arsenal.armor_totals(worn)
 	_bonus = Talents.bonuses(player.skill_ranks) if player else {}
+	if player != null and Journal.counters != null:
+		_add_bonus(_bonus, {"bonus": Journal.counters.bonus_for(player)})
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
@@ -1393,7 +1395,8 @@ func use_power(index: int) -> bool:
 		return false
 	if power.is_empty() or not player.is_alive() or player.harvest_left > 0.0 or cooldowns[index] > 0.0 or not str(player.held_by).is_empty():
 		return false
-	if fight.motion() != null and not fight.motion().can_act("power"):
+	# A blow under way comes first. Its recovery may be cut short by a power, as by a dodge.
+	if fight.busy() or (fight.motion() != null and fight.motion().act != Motion.NONE):
 		return false
 	if flux < float(power.cost):
 		_tell("Not enough flux")

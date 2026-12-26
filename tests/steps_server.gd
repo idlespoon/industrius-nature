@@ -25,6 +25,7 @@ func _process(_delta: float) -> bool:
 		# This measures walking, so the camps may not kill the player. MORTAL=1 lets them.
 		if not OS.has_environment("MORTAL"):
 			node._health.current = node._health.max_health
+	_obey()
 	var now := Time.get_ticks_msec()
 	_relay.poll()
 	while _relay.is_connection_available():
@@ -39,3 +40,29 @@ func _process(_delta: float) -> bool:
 		var one: Dictionary = _held.pop_front()
 		one.to.put_packet(one.data)
 	return false
+
+
+## Tests can ask for things only a server can do, through a file named in ORDERS: "lift 9" puts every player that many
+## metres up, "shift 1 0 0" moves them, "hurt 80" takes health, "enemy" puts something hostile in front of them.
+func _obey() -> void:
+	var path := OS.get_environment("ORDERS")
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return
+	var words := FileAccess.get_file_as_string(path).strip_edges().split(" ")
+	if not words[0] in ["lift", "shift", "enemy", "spent"]:
+		return
+	DirAccess.remove_absolute(path)
+	for p in get_nodes_in_group("player"):
+		match words[0]:
+			"lift":
+				p.global_position.y += float(words[1])
+			"shift":
+				p.global_position += Vector3(float(words[1]), float(words[2]), float(words[3]))
+			"spent":
+				p._motion.stamina = 0.0
+				p._motion.client_stamina.rpc_id(int(p.owner_peer_id), 0.0)
+			"enemy":
+				var near := get_nodes_in_group("enemy")
+				if not near.is_empty():
+					near[0].global_position = p.global_position + Vector3(4, 0.2, -4)
+	print("STEPS did ", " ".join(words))

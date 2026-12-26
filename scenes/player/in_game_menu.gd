@@ -52,10 +52,7 @@ func _ready() -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shell.add_theme_constant_override("separation", 8)
 	margin.add_child(shell)
-	var title := Label.new()
-	title.text = "INDUSTRIUS NATURE"
-	UiTheme.apply_title(title, 18, UiTheme.CYAN)
-	shell.add_child(title)
+	shell.add_child(load("res://scenes/ui/title_mark.gd").make(24))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	shell.add_child(tabs)
@@ -279,6 +276,16 @@ func _build_gameplay_page() -> VBoxContainer:
 		session.save_client_settings()
 	)
 	box.add_child(sensitivity)
+	var tap := CheckButton.new()
+	tap.name = "TapDodge"
+	tap.text = "A short tap on the sprint key dodges"
+	tap.toggled.connect(func(on: bool) -> void:
+		var session := _session()
+		if session != null:
+			session.tap_dodge = on
+			session.save_client_settings()
+	)
+	box.add_child(tap)
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.text = "Harvesting with a pickaxe or axe locks movement until the progress bar finishes. Esc opens this menu. Alt frees the cursor."
@@ -291,8 +298,10 @@ func _build_controls_page() -> VBoxContainer:
 	var box := _page()
 	var lines := [
 		"W A S D  Move",
-		"Ctrl  Walk",
-		"Shift  Sprint",
+		"Ctrl  Walk, mouse wheel for the pace",
+		"Shift  Sprint, short tap to dodge",
+		"X or mouse button 4  Dodge: a step aside in a fight, otherwise a roll",
+		"U or middle mouse  Keep an enemy in view",
 		"C  Crouch",
 		"Z  Prone, or sort while the inventory is open",
 		"Space  Jump",
@@ -377,6 +386,7 @@ func _sync_settings_controls() -> void:
 	_set_slider("Audio", "Music", float(session.music_volume))
 	_set_slider("Audio", "Ambience", float(session.ambience_volume))
 	_set_slider("Gameplay", "Sensitivity", float(session.mouse_sensitivity))
+	_set_check("Gameplay", "TapDodge", bool(session.tap_dodge))
 
 
 func _set_check(page: String, node_name: String, value: bool) -> void:

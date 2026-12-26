@@ -121,6 +121,7 @@ func _foe(at: Vector3, kind: String = "raider", frozen: bool = true) -> Characte
 
 
 func _clear() -> void:
+	_kit.fight.cancel(0.0) # nothing of the last check is still going on
 	for node in get_nodes_in_group("enemy"):
 		node.remove_from_group("enemy")
 		node.queue_free()

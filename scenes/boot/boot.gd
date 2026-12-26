@@ -2,6 +2,7 @@ extends Node
 
 const WarmUp = preload("res://game/warm_up.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const TitleMark = preload("res://scenes/ui/title_mark.gd")
 ## What a server or client started from a command line uses when it names no world.
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
 ## The game itself: what the start menu and packaged builds play, on client and server alike.
@@ -163,12 +164,9 @@ func _build_ui(show_form: bool) -> void:
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_theme_constant_override("separation", 6)
 	_columns.add_child(box)
-	var title := Label.new()
-	title.text = "INDUSTRIUS NATURE"
-	UiTheme.apply_title(title, 32, Color.WHITE)
-	box.add_child(title)
+	box.add_child(TitleMark.make(54))
 	var tagline := Label.new()
-	tagline.text = "Your ship.  Your trade.  Five star systems."
+	tagline.text = "Your homestead in the void."
 	UiTheme.apply_label(tagline, 14, UiTheme.CYAN)
 	box.add_child(tagline)
 	_status = Label.new()

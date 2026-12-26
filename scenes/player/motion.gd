@@ -91,7 +91,7 @@ func has(flag: int) -> bool:
 func steady() -> bool:
 	if not Movement.weighty:
 		return true
-	return has(STEADY) or _aims()
+	return has(STEADY) or _aims() or lock_target() != null
 
 
 ## What the ground and the load leave of the speed.
@@ -120,7 +120,7 @@ func sense(delta: float) -> void:
 	if _sense > 0.0:
 		return
 	_sense = SENSE_SEC
-	if _aims() or player._attack_cd > 0.0 or _enemy_near():
+	if _aims() or player._attack_cd > 0.0 or lock_target() != null or _enemy_near():
 		_ready_left = STEADY_SEC
 	var flags := STEADY if _ready_left > 0.0 else 0
 	var health: Health = player._health
@@ -219,6 +219,13 @@ func client_stamina(value: float) -> void:
 		stamina = value
 
 
+## The player's own computer: keep this enemy in view, or none.
+func choose_target(enemy: Node3D) -> void:
+	_target = enemy
+	if not player.multiplayer.is_server():
+		request_target.rpc_id(1, get_path_to(enemy) if enemy != null else NodePath(""))
+
+
 @rpc("any_peer", "reliable", "call_remote")
 func request_target(path: NodePath) -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != int(player.owner_peer_id):
@@ -255,9 +262,10 @@ func _grace() -> float:
 # --- Dodging, falling, breath ------------------------------------------------------------------------
 
 ## The player's own computer: asks for a dodge. It begins with the next step, here and on the server.
-func want_dodge() -> void:
-	if not can_act("dodge") or player.harvest_left > 0.0 or stamina <= 0.5 or not player.is_on_floor():
-		return
+## False if the body is not free for one.
+func want_dodge() -> bool:
+	if not can_act("dodge") or player.harvest_left > 0.0 or stamina <= 0.5 or not player.is_on_floor() or int(player._stance) == Movement.STANCE_PRONE:
+		return false
 	var wish: Vector2 = player._wish
 	var away := Vector3(wish.x, 0.0, wish.y) if wish.length() > 0.1 else Vector3(0.0, 0.0, 1.0)
 	away = Basis(Vector3.UP, player._sample_yaw()) * away
@@ -268,6 +276,7 @@ func want_dodge() -> void:
 	var turn := roundi(fposmod(atan2(away.x, away.z), TAU) / TAU * 32.0) % 32
 	_wish_code = _wish_count | (kind << 3) | (turn << 6)
 	take_wish(_wish_code)
+	return true
 
 
 ## Goes along with every input, so that a lost packet does not lose the dodge.

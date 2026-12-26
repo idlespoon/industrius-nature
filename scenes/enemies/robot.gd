@@ -753,7 +753,8 @@ func _go_off(at: Vector3) -> void:
 		return
 	for node in get_tree().get_nodes_in_group("player"):
 		var gap := (node as Node3D).global_position.distance_to(at)
-		if gap < FUSE_M and node.is_alive():
+		var body := node.get_node_or_null("Motion")
+		if gap < FUSE_M and node.is_alive() and (body == null or not body.invulnerable()):
 			node.server_receive_damage(attack_damage * 2.0 * lerpf(1.0, 0.4, gap / FUSE_M), 0)
 	for other in get_tree().get_nodes_in_group("enemy"):
 		if other != self and other.health.alive and other.global_position.distance_to(at) < FUSE_M:

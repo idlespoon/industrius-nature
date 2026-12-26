@@ -931,8 +931,6 @@ func _open_ground() -> void:
 			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 12.0)
 			var size := rng.randf_range(0.35, 1.5) * (1.7 if i == 0 else 1.0)
 			art("Rock_%d" % (i % 3 + 1), pose(on(spot.x, spot.y, -0.12 * size), rng.randf() * 360.0, size), Color(0.42, 0.4, 0.4).darkened(rng.randf() * 0.35))
-			if i == 0:
-				solid(on(spot.x, spot.y, size * 0.4), Vector3.ONE * size * 1.2)
 		if rng.randf() < 0.6:
 			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * 4.0
 			crystals(on(spot.x, spot.y), 5, rng.randf_range(1.2, 2.4), [Color(1.0, 0.55, 0.2), Color(0.35, 0.85, 1.0)][rng.randi() % 2], 1.1, rng.randi())

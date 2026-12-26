@@ -184,13 +184,26 @@ func _update_ai(delta: float) -> void:
 			if _attack_cd <= 0.0 and _target:
 				_attack_cd = attack_cooldown
 				if _target.has_method("server_receive_damage"):
-					_target.server_receive_damage(attack_damage, 0)
+					_bite(_target)
 		_:
 			velocity = Vector3.ZERO
 	if not is_on_floor():
 		velocity.y -= 19.6 * delta
 	else:
 		velocity.y = -1.0
+
+
+## A dodge avoids it, and a guard can meet it.
+func _bite(target: Node3D) -> void:
+	var body := target.get_node_or_null("Motion")
+	if body != null and body.invulnerable():
+		return
+	var amount := attack_damage
+	var kit := target.get_node_or_null("Kit")
+	if kit != null and target.get("riding") == null:
+		amount = kit.fight.meet(self, amount)
+	if amount > 0.0:
+		target.server_receive_damage(amount, 0)
 
 
 func _can_strike(target: Node3D) -> bool:

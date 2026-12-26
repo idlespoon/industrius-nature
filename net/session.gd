@@ -6,7 +6,8 @@ const SETTINGS_PATH := "user://industrius_client.cfg"
 const CONNECT_TIMEOUT_SEC := 10.0
 const HOST_START_TIMEOUT_SEC := 60.0
 ## A server started from the menu closes this long after its last player leaves, or if nobody joins.
-const EMPTY_GRACE_SEC := 8.0
+## Longer than it takes to load the world: somebody who comes back at once connects only after that.
+const EMPTY_GRACE_SEC := 90.0
 const EMPTY_START_SEC := 120.0
 
 signal client_connected
@@ -65,6 +66,8 @@ var music_volume := 0.2
 var ambience_volume := 0.13
 var mouse_sensitivity := 1.0
 var quest_autohide := false
+## A short tap on the sprint key is a dodge.
+var tap_dodge := true
 var _window_remembered := false
 var _window_mode := DisplayServer.WINDOW_MODE_WINDOWED
 var _window_size := Vector2i(1280, 720)
@@ -314,6 +317,10 @@ func _ready() -> void:
 	_bind_key("dev_cheat", KEY_F9)
 	_bind_key("settlement_menu", KEY_O)
 	_bind_key("star_map", KEY_M)
+	_bind_key("dodge", KEY_X)
+	_bind_mouse("dodge", MOUSE_BUTTON_XBUTTON1)
+	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
+	_bind_key("lock_on", KEY_U)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -622,6 +629,7 @@ func load_client_settings() -> void:
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
 	quest_autohide = bool(cfg.get_value("client", "quest_autohide", quest_autohide))
+	tap_dodge = bool(cfg.get_value("client", "tap_dodge", tap_dodge))
 	apply_display_settings()
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("apply_volumes"):
@@ -680,6 +688,7 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "ambience_volume", ambience_volume)
 	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("client", "quest_autohide", quest_autohide)
+	cfg.set_value("client", "tap_dodge", tap_dodge)
 	cfg.save(settings_path())
 
 

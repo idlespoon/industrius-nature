@@ -11,6 +11,7 @@ var player: CharacterBody3D
 var _bars: VBoxContainer
 var _shield: ProgressBar
 var _flux: ProgressBar
+var _stamina: ProgressBar
 var _slots: Array[Control] = []
 var _slot_row: HBoxContainer
 var _effects: Label
@@ -55,6 +56,7 @@ func _ready() -> void:
 	_bars.add_child(_effects)
 	_shield = _bar(Color(0.35, 0.78, 1.0))
 	_flux = _bar(Color(0.68, 0.45, 1.0))
+	_stamina = _bar(Color(0.55, 0.86, 0.42))
 
 	_slot_row = HBoxContainer.new()
 	_slot_row.anchor_left = 0.5
@@ -111,7 +113,7 @@ func _fit() -> void:
 	_slot_row.offset_bottom = -24.0
 	_slot_row.offset_top = -84.0
 	_bars.offset_bottom = -92.0
-	_bars.offset_top = _bars.offset_bottom - 40.0
+	_bars.offset_top = _bars.offset_bottom - 50.0
 
 
 func set_scope(on: bool) -> void:
@@ -138,6 +140,10 @@ func _process(delta: float) -> void:
 	_shield.value = lerpf(_shield.value, kit.shield, 1.0 - exp(-14.0 * delta))
 	_flux.max_value = kit.max_flux
 	_flux.value = lerpf(_flux.value, kit.flux, 1.0 - exp(-14.0 * delta))
+	var motion: Node = player._motion
+	_stamina.max_value = motion.MAX_STAMINA
+	_stamina.value = lerpf(_stamina.value, motion.stamina, 1.0 - exp(-14.0 * delta))
+	_stamina.modulate = Color(1.0, 0.55, 0.4) if motion.has(motion.TIRED) else Color.WHITE
 	for i in _slots.size():
 		var power: Dictionary = kit.power(i)
 		_slots[i].modulate.a = 1.0 if kit.power_unlocked(i) else 0.35
