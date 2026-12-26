@@ -1094,23 +1094,39 @@ func _do_vehicle(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var def := VehicleCatalog.def(found.id)
-	var at := _ahead(player, maxf(7.0, float(def.length) + 3.0))
+	if player.global_position.y > 300.0:
+		return no("Go outside first: it would not fit in here.")
+	var wet := str(def.domain) == VehicleCatalog.WATER
 	var yaw := float(player._yaw)
-	if str(def.domain) == VehicleCatalog.WATER:
-		var top := Water.surface(get_tree(), at)
-		if is_nan(top) or top - at.y < 1.0:
-			return no("Stand at the shore and look at the water.")
-		at.y = top
-	else:
-		at = Vehicles.open_spot(found.id, at, yaw)
-	# It must not land on somebody or on another vehicle and press them into the ground.
-	for other: Node3D in get_tree().get_nodes_in_group("player") + Vehicles.all():
-		var need := float(def.length) * 0.5 + (float(other.def.length) * 0.5 if other in Vehicles.all() else 1.0)
+	var reach := maxf(7.0, float(def.length) + 3.0)
+	var dry := 0
+	# Straight ahead, or else a little to the side of what stands there.
+	for aside: float in [0.0, 7.0, -7.0, 14.0, -14.0]:
+		var at := _ahead(player, reach, aside)
+		if wet:
+			var top := Water.surface(get_tree(), at)
+			if is_nan(top) or top - at.y < 1.0:
+				dry += 1
+				continue
+			at.y = top
+		else:
+			at = Vehicles.open_spot(found.id, at, yaw)
+		if not _room_for(float(def.length), at):
+			continue
+		if Vehicles.spawn_vehicle(found.id, at, yaw, PAD) == null:
+			return no("There are too many vehicles. despawn takes away those made here.")
+		return yes("%s, ready to go." % def.label)
+	return no("Stand at the shore and look at the water." if dry == 5 else "There is not enough room in front of you.")
+
+
+## Nothing may land on somebody or on another vehicle and press them into the ground.
+func _room_for(length: float, at: Vector3) -> bool:
+	var vehicles: Array = Vehicles.all()
+	for other: Node3D in get_tree().get_nodes_in_group("player") + vehicles:
+		var need := length * 0.5 + (float(other.def.length) * 0.5 if other in vehicles else 1.0)
 		if absf(other.global_position.y - at.y) < 5.0 and Vector2(other.global_position.x - at.x, other.global_position.z - at.z).length() < need:
-			return no("There is not enough room in front of you.")
-	if Vehicles.spawn_vehicle(found.id, at, yaw, PAD) == null:
-		return no("No room for another vehicle here. despawn takes away those made here.")
-	return yes("%s, ready to go." % def.label)
+			return false
+	return true
 
 
 func _do_despawn(_player: Node3D, _words: Array) -> Dictionary:
