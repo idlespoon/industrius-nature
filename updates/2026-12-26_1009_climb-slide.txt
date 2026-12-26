@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: On a slow connection, players no longer get pulled back a step right after climbing up somewhere.
