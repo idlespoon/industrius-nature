@@ -84,7 +84,7 @@ void vertex() {
 		push += vec3(away.x, 0.0, away.z) * near * high * 0.5;
 		push.y -= dot(push, push) * 0.6;
 	}
-	vec3 world = vec3(at.x, y, at.z) + p + push;
+	vec3 world = vec3(at.x, y - (1.0 - up.y) * 0.25 * (1.0 - stone), at.z) + p + push;
 	if (show <= 0.001) world = vec3(at.x, y - 5.0, at.z);
 	spot = world;
 	VERTEX = (world - at) * turned; // squares are only turned and moved

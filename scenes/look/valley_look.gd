@@ -33,6 +33,7 @@ func _ready() -> void:
 	if _terrain == null:
 		return
 	_bounds()
+	_soil()
 	_far_land()
 	# The first physics frames build the shapes that show where houses and pads stand.
 	for i in 4:
@@ -40,6 +41,23 @@ func _ready() -> void:
 	if Trees.here():
 		_forest()
 	_meadow()
+
+
+## The valley's own ground: finer and calmer pictures, the colours of the land around it, and rock that is not
+## stretched where it stands upright.
+func _soil() -> void:
+	var material: Resource = _terrain.material
+	for name in ["projection_enabled", "dual_scaling_enabled", "macro_variation_enabled"]:
+		if name in material:
+			material.set(name, true)
+	for row: Array in [["dual_scale_texture", 1], ["dual_scale_near", 25.0], ["dual_scale_far", 90.0], ["dual_scale_reduction", 0.3],
+		["macro_variation1", Color(0.80, 0.86, 0.78)], ["macro_variation2", Color(1.0, 0.95, 0.86)]]:
+		material.set_shader_param(row[0], row[1])
+	var looks := [[0.42, Color(0.50, 0.42, 0.50)], [0.30, Color(0.76, 0.80, 0.86)], [0.42, Color(0.72, 0.72, 0.74)], [0.42, Color(0.85, 0.85, 0.85)]]
+	for i in mini(looks.size(), _terrain.assets.get_texture_count()):
+		var asset: Resource = _terrain.assets.get_texture_asset(i)
+		asset.uv_scale = looks[i][0]
+		asset.albedo_color = looks[i][1]
 
 
 func _bounds() -> void:
@@ -109,7 +127,8 @@ func _far_land() -> void:
 	Ground.paint(material, "verdant", {})
 	material.set_shader_parameter("flat_color", Color(0.24, 0.29, 0.1))
 	material.set_shader_parameter("patch_color", Color(0.17, 0.25, 0.1))
-	material.set_shader_parameter("steep_color", Color(0.42, 0.38, 0.34))
+	material.set_shader_parameter("steep_color", Color(0.33, 0.315, 0.30))
+	material.set_shader_parameter("cliff", 0.70)
 	material.set_shader_parameter("strata", 0.25)
 	material.set_shader_parameter("snow_at", 165.0)
 	var middle := _from + Vector2(_size) * 0.5
@@ -150,13 +169,13 @@ func _meadow() -> void:
 			ask.from = Vector3(at.x, h + 7.0, at.z)
 			ask.to = Vector3(at.x, h + 0.12, at.z)
 			var free := space.intersect_ray(ask).is_empty()
-			data[i + 1] = grass if free else 0.0
+			data[i + 1] = smoothstep(0.3, 0.6, grass) if free else 0.0
 			data[i + 2] = 1.0 if free else 0.0
-		if Time.get_ticks_msec() - last > 5:
+		if Time.get_ticks_msec() - last > 8:
 			await get_tree().process_frame
 			last = Time.get_ticks_msec()
 	var image := Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBF, data.to_byte_array())
-	var spec := {"grass": 1.0, "tall": 0.85, "stones": 0.5, "tip": Color(0.33, 0.42, 0.11), "dry": Color(0.52, 0.47, 0.2), "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
+	var spec := {"grass": 1.0, "tall": 1.0, "stones": 0.5, "tip": Color(0.33, 0.42, 0.11), "dry": Color(0.52, 0.47, 0.2), "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
 	var cover := Meadow.make(image, _from, 1.0, Ground.layers(spec, Color(0.13, 0.17, 0.05), Color(0.3, 0.28, 0.12), Color(0.4, 0.38, 0.35), -10000.0, 0.2))
 	add_child(cover)
 	if _terrain.get("instancer") != null: # the old, thin grass

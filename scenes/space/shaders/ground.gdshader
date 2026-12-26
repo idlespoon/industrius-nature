@@ -101,8 +101,9 @@ void fragment() {
 		vec4 c = grain(rock_tex, world_pos.xy / rock_wide);
 		vec4 a2 = grain(rock_tex, world_pos.zy / rock_wide * 0.19 + 0.3);
 		vec4 c2 = grain(rock_tex, world_pos.xy / rock_wide * 0.19 + 0.3);
+		vec3 cracks = grain(rock_tex, world_pos.zy / rock_wide * 0.031 + 0.6).rgb * w.x + grain(rock_tex, at / rock_wide * 0.031).rgb * w.y + grain(rock_tex, world_pos.xy / rock_wide * 0.031 + 0.6).rgb * w.z;
 		rock_look = a.rgb * w.x + b.rgb * w.y + c.rgb * w.z;
-		rock_look = mix(vec3(1.0), rock_look, 0.35 + 0.65 * middle) * mix(vec3(1.0), a2.rgb * w.x + b.rgb * w.y + c2.rgb * w.z, 0.75);
+		rock_look = mix(vec3(1.0), rock_look, 0.35 + 0.65 * middle) * mix(vec3(1.0), a2.rgb * w.x + b.rgb * w.y + c2.rgb * w.z, 0.75) * mix(vec3(1.0), cracks * cracks, 0.65 * smoothstep(60.0, 400.0, far));
 		vec3 na = bump(rock_bump, world_pos.zy / rock_wide);
 		vec3 nb = bump(rock_bump, at / rock_wide);
 		vec3 nc = bump(rock_bump, world_pos.xy / rock_wide);

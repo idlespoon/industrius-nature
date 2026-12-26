@@ -99,7 +99,7 @@ static func _leaf(base: BaseMaterial3D, points: PackedVector3Array, kind: String
 
 ## Draws many of them. where holds [label, colors, Transform3D]. Each square of land is one batch, so what lies
 ## behind the eye costs nothing.
-static func plant(parent: Node3D, where: Array, square := 48.0) -> Node3D:
+static func plant(parent: Node3D, where: Array, square := 24.0) -> Node3D:
 	var grove := Node3D.new()
 	grove.name = "Grove"
 	parent.add_child(grove)
@@ -108,7 +108,7 @@ static func plant(parent: Node3D, where: Array, square := 48.0) -> Node3D:
 		var at: Transform3D = one[2]
 		var key := "%s %s %d %d" % [one[0], one[1], roundi(at.origin.x / square), roundi(at.origin.z / square)]
 		if not batches.has(key):
-			batches[key] = [mesh(one[0], one[1]), []]
+			batches[key] = [mesh(one[0], one[1]), [], one[0], one[1]]
 		batches[key][1].append(at)
 	for key: String in batches:
 		if batches[key][0] == null:
@@ -123,12 +123,28 @@ static func plant(parent: Node3D, where: Array, square := 48.0) -> Node3D:
 		node.multimesh = many
 		node.extra_cull_margin = 1.0
 		grove.add_child(node)
+		_thin(node, batches[key][2], batches[key][3])
 	return grove
 
 
+## From forty metres on a batch is drawn with a quarter of its leaves, each of them larger.
+static func _thin(node: MultiMeshInstance3D, label: String, colors: Dictionary) -> void:
+	var mid := far(label, colors, 260) if not label.begins_with("Palm") else null
+	if mid == null or mid == node.multimesh.mesh:
+		return
+	var many := node.multimesh.duplicate() as MultiMesh
+	many.mesh = mid
+	var other := MultiMeshInstance3D.new()
+	other.multimesh = many
+	other.extra_cull_margin = 1.0
+	other.visibility_range_begin = 42.0
+	node.visibility_range_end = 42.0
+	node.get_parent().add_child(other)
+
+
 ## The same tree for the far hills: some ninety larger leaves and a plain trunk in place of thousands of points.
-static func far(label: String, colors := {}) -> ArrayMesh:
-	var key := "far %s %s" % [label, colors]
+static func far(label: String, colors := {}, cards := 90) -> ArrayMesh:
+	var key := "far %d %s %s" % [cards, label, colors]
 	if _meshes.has(key):
 		return _meshes[key]
 	var full := mesh(label, colors)
@@ -141,15 +157,15 @@ static func far(label: String, colors := {}) -> ArrayMesh:
 			if full.get_surface_count() == 1: # a bare tree is all trunk
 				_meshes[key] = full
 				return full
-			made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _trunk(full.get_aabb()))
+			made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _trunk(full.get_aabb()) if cards < 200 else full.surface_get_arrays(i))
 		else:
-			made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _fewer(full.surface_get_arrays(i)))
+			made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _fewer(full.surface_get_arrays(i), cards))
 		made.surface_set_material(made.get_surface_count() - 1, material)
 	_meshes[key] = made
 	return made
 
 
-static func _fewer(arrays: Array) -> Array:
+static func _fewer(arrays: Array, most: int) -> Array:
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var cards := []
 	var i := 0
@@ -162,7 +178,7 @@ static func _fewer(arrays: Array) -> Array:
 			i += 6
 		else:
 			i += 3
-	var every := maxi(1, cards.size() / 90)
+	var every := maxi(1, cards.size() / most)
 	var grow := clampf(sqrt(float(every)) * 0.88, 1.0, 2.6)
 	var from: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]

@@ -16,6 +16,7 @@ const VIEWS := {
 	"glowmire.pads": [0, 1.7, 48, 10, 4, 0, 65], "glowmire.far": [-40, 1.7, -30, -100, 10, -110, 65], "glowmire.high": [60, 24, 90, -30, 0, -40, 65], "glowmire.ground": [40, 1.5, 0, 46, 0.2, -8, 60],
 	"tidewater.pads": [0, 1.7, 30, 0, 3, -20, 65], "tidewater.shore": [0, 2.5, 52, 30, 0, 140, 65], "tidewater.high": [60, 40, 150, 0, 0, 0, 65], "tidewater.sun": [0, 3, 50, 45, 14, 110, 65],
 	"meridian.pads": [0, 1.7, 48, 10, 4, 0, 65],
+	"nocturne.pads": [0, 1.7, 48, 10, 4, 0, 65], "nocturne.far": [-40, 1.7, -30, -100, 10, -110, 65], "zephyr.pads": [0, 1.7, 48, 10, 4, 0, 65], "zephyr.high": [60, 24, 90, -30, 0, -40, 65],
 }
 
 
@@ -43,6 +44,7 @@ func _run() -> void:
 	var wanted := OS.get_environment("VIEWS").split(",", false)
 	var burst := int(OS.get_environment("BURST"))
 	var move := float(OS.get_environment("MOVE"))
+	var shown := ""
 	var views := VIEWS.duplicate()
 	for want in wanted:
 		var id := want.get_slice(".", 0)
@@ -58,8 +60,11 @@ func _run() -> void:
 		var site := id.get_slice(".", 0)
 		if not wanted.is_empty() and not (id in wanted or site in wanted):
 			continue
-		if view.place != site:
+		if shown != site:
+			shown = site
 			view._enter(site)
+			for i in int(OS.get_environment("SETTLE") if OS.has_environment("SETTLE") else "200"): # grass and woods grow over some frames
+				await process_frame
 		var v: Array = views[id]
 		var base: Vector3 = view.Galaxy.SITES[site].at
 		var from := base + Vector3(v[0], 0, v[2])

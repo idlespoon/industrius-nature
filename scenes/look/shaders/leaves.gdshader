@@ -58,7 +58,7 @@ void fragment() {
 	ALBEDO = col;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ROUGHNESS = gloss;
-	SPECULAR = 0.22;
+	SPECULAR = 0.05;
 	AO = mix(0.45, 1.0, inside);
 	AO_LIGHT_AFFECT = 0.35;
 	BACKLIGHT = col * vec3(1.15, 1.2, 0.55) * through;
