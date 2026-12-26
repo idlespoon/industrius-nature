@@ -51,10 +51,32 @@ func _ready() -> void:
 	if kind == "relay":
 		max_range = 5.0
 	set_process(DisplayServer.get_name() != "headless")
+	if kind == "lock":
+		# The way in opens for each player who has solved it, on the server and on their own computer.
+		var timer := Timer.new()
+		timer.wait_time = 0.4
+		timer.autostart = true
+		timer.timeout.connect(_let_through.bind(body))
+		add_child(timer)
 
 
 func can_reach(from_position: Vector3) -> bool:
 	return global_position.distance_to(from_position) <= max_range
+
+
+func opened_by(player: Node) -> bool:
+	var found: Dictionary = Journal.state_of(str(player.character_id)).found if multiplayer.is_server() else Journal.mine.get("found", {})
+	return found.has(str(spec.puzzle))
+
+
+func _let_through(body: StaticBody3D) -> void:
+	for player: PhysicsBody3D in get_tree().get_nodes_in_group("player"):
+		if str(player.character_id).is_empty() or player.global_position.distance_to(global_position) > 40.0:
+			continue
+		if not multiplayer.is_server() and int(player.owner_peer_id) != multiplayer.get_unique_id():
+			continue
+		if opened_by(player):
+			player.add_collision_exception_with(body)
 
 
 func focus_point() -> Vector3:
@@ -103,6 +125,9 @@ func _process(delta: float) -> void:
 	if kind in ["echo", "shard", "salvage"]:
 		# Everyone finds their own, so what is taken only disappears for the one who took it.
 		_art.visible = not found
+	if kind == "lock":
+		var open: bool = (Journal.mine.get("found", {}) as Dictionary).has(str(spec.puzzle))
+		_art.position.y = move_toward(_art.position.y, 3.1 if open else 0.0, delta * 1.6)
 	if _spin != null:
 		_spin.rotation.y += delta * 0.8
 		_spin.position.y = 1.0 + sin(_time * 1.6) * 0.08 if kind == "shard" else 0.45 + sin(_time * 1.6) * 0.05

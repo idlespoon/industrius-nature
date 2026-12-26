@@ -66,6 +66,8 @@ func _ready() -> void:
 	zone("Ground", Vector3.ZERO, 420.0)
 	for x in [-14.0, 0.0, 14.0]:
 		clear(x, 53.0, 8.0) # the rover, bike and jet that wait here
+	for x in [24.0, 32.0]:
+		clear(x, 50.0, 8.0) # the vehicle terminal, and where called vehicles appear
 	for z in [14.0, 25.0, 36.0]:
 		clear(-63.0, z, 7.0)
 	_build()

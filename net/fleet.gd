@@ -8,6 +8,7 @@ const Layout = preload("res://game/ship_layout.gd")
 const SpaceCombat = preload("res://net/space_combat.gd")
 const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
+const Homes = preload("res://net/homes.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
 signal ships_changed
@@ -37,6 +38,7 @@ var world: Node3D
 var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
+var homes: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _seen := {} # request keys
@@ -51,6 +53,10 @@ func _ready() -> void:
 	signals.name = "Signals"
 	add_child(signals)
 	signals.setup(self)
+	homes = Homes.new()
+	homes.name = "Homes"
+	add_child(homes)
+	homes.setup(self)
 	set_physics_process(false)
 
 
@@ -60,6 +66,7 @@ func start(galaxy_world: Node3D) -> void:
 	ships.clear()
 	combat.reset()
 	signals.reset()
+	homes.reset()
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -269,6 +276,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	_broadcast()
 	combat.sync_peer(peer_id)
 	signals.sync_peer(peer_id)
+	homes.sync_peer(peer_id)
 	if mine.is_empty():
 		tell(peer_id, "Every ship berth is taken.")
 		return
@@ -278,7 +286,8 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	else:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
-		if slot >= 0 and not ships.has(slot):
+		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0
+		if (slot >= 0 and not ships.has(slot)) or no_home:
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
@@ -349,6 +358,9 @@ func _remote(peer_id: int) -> bool:
 ## Every fixed control in a ship or on its hull ends up here, on the server.
 func use_console(slot: int, action: String, peer_id: int) -> void:
 	var player := player_of(peer_id)
+	if player != null and (action == "home" or slot >= Homes.SLOT_BASE):
+		homes.use(player, slot, action)
+		return
 	if player != null and slot < 0:
 		station_service(player, action)
 		return
@@ -629,6 +641,8 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 			if at.distance_to(aim) < 9.0:
 				pads.append({"entity_id": "", "def_id": "deck", "role": "foundation", "position": at, "yaw": 0, "size": Vector3(2, 0.25, 2)})
 		return {"base_y": deck.y - 0.25, "pads": pads}
+	if absf(aim.y - Homes.ALTITUDE) < 20.0:
+		return homes.build_zone(aim)
 	var site := Galaxy.site_at(aim)
 	if site.is_empty():
 		return {"problem": "There is nothing to build on here."}
@@ -671,6 +685,8 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 				if absf(spot.z - door) < 1.5 + size.z * 0.5:
 					return "Keep the doorway clear."
 		return ""
+	if absf(at.y - Homes.ALTITUDE) < 20.0:
+		return homes.build_problem(def, at)
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
 		return "Keep the landing pads clear."
 	return ""
