@@ -74,7 +74,7 @@ static var HOMES := {
 ## The classes that really begin on their world. The others start aboard their ship, as before. A class goes on this list
 ## once it was played from the class window to Mara and looked at on screen.
 ## CLASS_HOMES in the environment changes that for tests: "all", "off", or names such as "vanguard,ghost".
-const READY: Array[String] = ["vanguard"]
+const READY: Array[String] = ["vanguard", "ghost"]
 
 
 static func ready(class_id: String) -> bool:

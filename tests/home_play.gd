@@ -278,6 +278,6 @@ func part_word() -> void:
 	await leave_talk()
 	await talk_to("surveyor")
 	await wait(0.4)
-	var labels: Array = me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return str(c.label))
-	note(labels.any(func(l: String) -> bool: return l.contains("Dead Station")), "Bram offers The Dead Station: %s" % [labels])
+	var labels: Array = me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return "%s %s" % [c.label, c.get("tag", "")])
+	note(labels.any(func(l: String) -> bool: return l.contains("The Dead Station")), "Bram offers The Dead Station: %s" % [labels])
 	await leave_talk()
