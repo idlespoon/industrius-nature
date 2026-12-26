@@ -51,3 +51,19 @@ static func terminals(id: String) -> Array:
 			var at := here + Vector3(spot.x, swell(id, noise, place.at.x, place.at.y), spot.y)
 			out.append({"key": "%s_%s" % [id, place.id], "domains": ["ground", "sky"], "at": at, "turn": 0.0, "bay": at + Vector3(8, 0.4, 0), "yaw": 0.0})
 	return out
+
+
+## Where no house may stand: the places, and a strip along every track. [middle, radius, why], for net/structures.gd.
+static func kept_clear(id: String) -> Array:
+	var out := []
+	var here: Vector3 = Galaxy.SITES[id].at
+	out.append([here + Vector3(0, 0, -30), 40.0, "Too close to a settlement. Go a little further out."])
+	for place: Dictionary in WORLDS[id].places:
+		out.append([here + Vector3(place.at.x, 0, place.at.y), float(place.flat) + 8.0, "Too close to a settlement. Go a little further out."])
+	for road: Array in WORLDS[id].tracks:
+		for i in road.size() - 1:
+			var steps := ceili((road[i] as Vector2).distance_to(road[i + 1]) / 14.0)
+			for k in steps:
+				var at: Vector2 = (road[i] as Vector2).lerp(road[i + 1], float(k) / steps)
+				out.append([here + Vector3(at.x, 0, at.y), 10.0, "Haulers drive here. Move off the track."])
+	return out

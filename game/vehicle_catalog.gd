@@ -80,7 +80,7 @@ const DEFS := {
 		"sound": "spaceEngineLarge_001.ogg", "about": "Carries four people anywhere.",
 	},
 	"wave_runner": {
-		"label": "Wave Runner", "price": 0, "domain": WATER, "drive": "boat",
+		"label": "Skipjack", "price": 0, "domain": WATER, "drive": "boat",
 		"model": OPEN + "boat-speed-j.glb", "fallback": OPEN + "boat-speed-j.glb", "turn_model": 0.0, "length": 7.0,
 		"body": Vector3(2.7, 1.3, 6.4), "clear": 0.1, "ride": 0.1, "draft": 0.4,
 		"top": 27.0, "reverse": 6.0, "accel": 11.0, "brake": 9.0, "turn": 1.35, "grip": 1.5, "hull": 170.0,

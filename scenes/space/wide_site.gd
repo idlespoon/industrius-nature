@@ -249,6 +249,8 @@ func _ready() -> void:
 				var at: Vector3 = to_local(mark.global_position)
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
 	_lay_fixed()
+	if Fleet and Fleet.get("structures"):
+		Fleet.structures.changed.connect(_make_way)
 	built = true
 	finished.emit()
 
@@ -505,8 +507,25 @@ static func _tile_of(id: String) -> Vector2i:
 	return Vector2i(int(parts[0]), int(parts[1]))
 
 
+## Rocks and plants make way for players' houses, and come back when a house goes.
+func _under_house(item: Dictionary) -> bool:
+	var homes: Object = Fleet.get("structures") if Fleet else null
+	return homes != null and homes.world_root() == get_parent() and homes.covers(global_position + item.at, float(item.radius) + 0.4)
+
+
+func _make_way() -> void:
+	for key: Vector2i in _tiles:
+		var standing: Dictionary = _tiles[key].loose
+		for item: Dictionary in _loose_of(key):
+			if not standing.has(item.id):
+				_put_body(key, item)
+			elif _under_house(item):
+				standing[item.id].queue_free()
+				standing.erase(item.id)
+
+
 func _put_body(key: Vector2i, item: Dictionary) -> void:
-	if _cleared.has(item.id) or (float(item.radius) <= 0.0 and not _drawn):
+	if _cleared.has(item.id) or _under_house(item) or (float(item.radius) <= 0.0 and not _drawn):
 		return
 	var node: Node3D
 	if float(item.radius) > 0.0:
