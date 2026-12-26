@@ -10,6 +10,7 @@ const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
 const Skyfall = preload("res://net/skyfall.gd")
+const Summon = preload("res://net/vehicle_summon.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
@@ -43,6 +44,7 @@ var guns: Node
 var workshop: Node
 var jobs: Node
 var falls: Node
+var summon: Node
 
 
 func _ready() -> void:
@@ -59,6 +61,9 @@ func _ready() -> void:
 	falls = Skyfall.new()
 	falls.name = "Falls"
 	add_child(falls)
+	summon = Summon.new()
+	summon.name = "Summon"
+	add_child(summon)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 

@@ -19,6 +19,7 @@ const PLACES := {
 	"attack": ["world", "build", "ship"], "interact": ["world", "build", "ship"], "pickup_object": ["world", "build", "ship"], "reload": ["world", "build", "ship"],
 	"inventory": ["world", "build", "bag"], "chat": ["world", "build", "ship"], "voice": ["world", "build", "ship"], "build": ["world", "build", "ship"],
 	"inventory_drop": ["bag", "build"], "inventory_rotate": ["bag"], "inventory_sort": ["bag"], "inventory_split": ["bag"], "inventory_transfer": ["bag"],
+	"call_vehicle": ["world"],
 	"build_repair": ["build"], "build_dismantle": ["build"], "build_permission": ["build"], "build_lock": ["build", "ship"],
 	"hotbar_1": ["world", "build", "bag"], "hotbar_2": ["world", "build", "bag"], "hotbar_3": ["world", "build", "bag"],
 	"hotbar_4": ["world", "build", "bag"], "hotbar_5": ["world", "build", "bag"], "hotbar_6": ["world", "build", "ship"],
@@ -36,7 +37,7 @@ const GROUPS := [
 		["hotbar_1", "Hotbar 1"], ["hotbar_2", "Hotbar 2"], ["hotbar_3", "Hotbar 3"], ["hotbar_4", "Hotbar 4"], ["hotbar_5", "Hotbar 5"], ["hotbar_6", "Hotbar 6"],
 	]],
 	["World", [
-		["interact", "Use, talk, get out"], ["pickup_object", "Pick up a placed object, work on a signal, finish"], ["scan", "Scanner"],
+		["interact", "Use, talk, get out"], ["pickup_object", "Pick up a placed object, work on a signal, finish"], ["scan", "Scanner"], ["call_vehicle", "Call your vehicle"],
 		["build", "Build"], ["star_map", "Star map"],
 	]],
 	["Windows", [
