@@ -16,7 +16,13 @@ const GOODS := {
 	"medicine": {"name": "Medicine", "price": 42, "home": ["meridian"], "wants": ["glowmire", "rustfall", "cinder"]},
 	"machine_parts": {"name": "Machine Parts", "price": 55, "home": ["industria", "meridian"], "wants": ["tidewater", "frosthollow", "glowmire"]},
 	"relics": {"name": "Precursor Fragments", "price": 95, "home": ["rustfall", "glowmire"], "wants": ["meridian"]},
+	"ghost_cores": {"name": "Ghost Cores", "price": 160, "home": ["glowmire"], "wants": ["industria", "tidewater"], "illegal": true},
 }
+
+## Patrols look into some of the ships that jump into patrolled space. Each level of hidden hold makes them look less closely.
+const SCAN_CHANCE := 0.2
+const SCAN_HIDDEN := 0.05
+const FINE_SHARE := 0.25
 
 ## Materials for building and crafting, bought into and sold from the backpack.
 const SUPPLIES := {
@@ -33,6 +39,7 @@ const UPGRADES := {
 	"shield": {"name": "Shield Emitter", "note": "+30% shield per level", "price": 260},
 	"plating": {"name": "Hull Plating", "note": "+25% hull per level", "price": 200},
 	"lasers": {"name": "Pulse Lasers", "note": "+25% damage per level", "price": 280},
+	"hidden": {"name": "Hidden Hold", "note": "Patrols find illegal freight less often: 20% of the time at first, 5% less per level", "price": 240},
 	"cargo": {"name": "Freight Racks", "note": "+50% freight room per level", "price": 180},
 }
 const UPGRADE_LEVELS := 3
@@ -46,6 +53,21 @@ static func upgrade_price(id: String, level: int) -> int:
 
 static func freight_room(hull_id: String, level: int) -> int:
 	return int(FREIGHT.get(hull_id, 40) * (1.0 + 0.5 * level))
+
+
+## What a patrol takes from a hold, as {goods: how many}, and the fine for it.
+static func contraband(cargo: Dictionary) -> Dictionary:
+	var found := {}
+	var fine := 0
+	for id: String in cargo:
+		if bool(GOODS[id].get("illegal", false)):
+			found[id] = int(cargo[id])
+			fine += roundi(int(cargo[id]) * int(GOODS[id].price) * FINE_SHARE)
+	return {"goods": found, "fine": fine}
+
+
+static func scan_chance(hidden_level: int) -> float:
+	return maxf(0.0, SCAN_CHANCE - SCAN_HIDDEN * hidden_level)
 
 
 static func freight_used(cargo: Dictionary) -> int:
@@ -66,8 +88,8 @@ static func price(site: String, id: String, bucket: int) -> int:
 	return maxi(2, roundi(float(good.price) * factor * lerpf(0.88, 1.12, swing)))
 
 
-static func sell_price(buy: int) -> int:
-	return maxi(1, floori(buy * SELL_CUT))
+static func sell_price(buy: int, bonus := 0.0) -> int:
+	return maxi(1, floori(buy * minf(0.99, SELL_CUT + bonus)))
 
 
 static func supply_sell_price(id: String) -> int:

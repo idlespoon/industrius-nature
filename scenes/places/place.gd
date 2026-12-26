@@ -45,6 +45,14 @@ var _zone := ""
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
+## What life.gd moves about. Filled in by walker(), critters(), flock() and weather().
+var walkers: Array[Dictionary] = []
+var herds: Array[Dictionary] = []
+var flocks: Array[Dictionary] = []
+var flights: Array[Dictionary] = []
+var geysers: Array[Dictionary] = []
+var beasts: Array[Dictionary] = []
+var sky := {}
 static var _templates := {}
 static var _paints := {}
 
@@ -74,6 +82,11 @@ func _ready() -> void:
 		clear(-63.0, z, 7.0)
 	_build()
 	set_process(not headless)
+	if not headless:
+		var life: Node3D = load("res://scenes/places/life.gd").new()
+		life.name = "Life"
+		life.place = self
+		add_child(life)
 
 
 func _build() -> void:
@@ -1138,3 +1151,37 @@ static func _clear_sky_shader() -> Shader:
 		made.code = (load("res://scenes/space/shaders/planet.gdshader") as Shader).code.replace("render_mode ambient_light_disabled;", "render_mode ambient_light_disabled, fog_disabled;")
 		_paints["sky globe"] = made
 	return _paints["sky globe"]
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+## Somebody who goes round and round a way: [x, z] to pass, or [x, z, seconds, pose, yaw] to stop there. Nobody can
+## talk to them. tools/world/find_way.gd works out a way that is clear.
+func walker(look: String, points: Array, pace := 1.0) -> void:
+	walkers.append({"look": look, "points": points, "pace": pace})
+
+
+## Small animals round a spot: puff, snail, bot or shell. shy is how fast they run from people, 0 for not at all.
+func critters(kind: String, x: float, z: float, count: int, roam: float, color: Color, second: Color, size := 1.0, pace := 1.0, shy := 5.0, glow := 0.0, steps := 5.0) -> void:
+	herds.append({"kind": kind, "at": Vector2(x, z), "count": count, "roam": roam, "color": color, "second": second, "size": size, "pace": pace, "shy": shy, "glow": glow, "steps": steps})
+
+
+## Things that fly in wide rounds. call is a sound from sound_box.gd.
+func flock(at: Vector3, count: int, reach: float, wide: float, color: Color, call_name: String, speed := 9.0, beat := 7.0, glow := 1.0) -> void:
+	flocks.append({"at": at, "count": count, "reach": reach, "wide": wide, "color": color, "call": call_name, "speed": speed, "beat": beat, "glow": glow})
+
+
+## A ship that passes over every so many seconds, by the clock. from and to are far apart and out of sight.
+## thrown: starts slowly and goes faster and faster, like something that leaves a rail.
+func flight(model: String, from: Vector3, to: Vector3, every: float, seconds: float, offset := 0.0, size := 1.0, turn := 180.0, color := Color(0.6, 0.85, 1.0), sound := "engine", thrown := false) -> void:
+	flights.append({"model": model, "from": from, "to": to, "every": every, "seconds": seconds, "offset": offset, "size": size, "turn": turn, "color": color, "sound": sound, "thrown": thrown})
+
+
+## Water that goes up by the clock.
+func geyser(at: Vector3, every: float, lasts: float, offset: float, tall: float) -> void:
+	geysers.append({"at": at, "every": every, "lasts": lasts, "offset": offset, "tall": tall})
+
+
+## A worm as long as a street that goes from one hole in the ground to another, by the clock.
+func great_worm(from: Vector3, to: Vector3, tall: float, radius: float, every: float, lasts: float, offset := 0.0) -> void:
+	beasts.append({"from": from, "to": to, "tall": tall, "radius": radius, "every": every, "lasts": lasts, "offset": offset})

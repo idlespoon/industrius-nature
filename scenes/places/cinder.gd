@@ -14,6 +14,7 @@ const WRECK := Vector2(98, -112)
 const STATION := Vector3(60, -46, 24)
 const STAR := Vector2(4, 86)
 const FIRST := Vector2(-74, 62)
+const DRIVER := Vector2(38, -66)
 const FIRST_FACE := 135.0
 
 var steel: Material
@@ -45,6 +46,8 @@ func _build() -> void:
 	_split_star()
 	_first_lander()
 	_open_ground()
+	_driver()
+	_life()
 
 
 func _camp() -> void:
@@ -922,7 +925,7 @@ func _open_ground() -> void:
 	zone("OpenGround", Vector3(0, 0, 0), 260.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2207
-	for heap in [Vector2(98, 34), Vector2(60, -62), Vector2(48, 70), Vector2(-38, 72), Vector2(-96, 22), Vector2(-88, -88), Vector2(38, -112), Vector2(-28, 104), Vector2(104, -46), Vector2(-104, -20)]:
+	for heap in [Vector2(98, 34), Vector2(48, 70), Vector2(-38, 72), Vector2(-96, 22), Vector2(-88, -88), Vector2(38, -112), Vector2(-28, 104), Vector2(104, -46), Vector2(-104, -20)]:
 		for i in 11:
 			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 12.0)
 			var size := rng.randf_range(0.35, 1.5) * (1.7 if i == 0 else 1.0)
@@ -932,3 +935,84 @@ func _open_ground() -> void:
 		if rng.randf() < 0.6:
 			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * 4.0
 			crystals(on(spot.x, spot.y), 5, rng.randf_range(1.2, 2.4), [Color(1.0, 0.55, 0.2), Color(0.35, 0.85, 1.0)][rng.randi() % 2], 1.1, rng.randi())
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("M_Spacesuit", [[0.0, 8.0, 6], [0.0, -20.0, 5], [2.0, -54.0, 10, "Idle_Neutral", 0], [-2.0, -20.0]])
+	walker("F_Worker", [[-7.0, -15.0, 8, "Idle_Neutral", 90], [-9.3, -36.3], [-20.0, -42.0, 9, "Interact", 0], [-4.0, -42.0, 4], [6.8, -22.8], [8.0, -22.0, 7]], 1.1)
+	walker("M_Worker", [[34.0, -36.0, 9, "Interact", -90], [18.0, -44.0, 5], [5.7, -56.7], [4.0, -60.0, 10, "Interact", 0]])
+	walker("M_Swat", [[20.0, 9.0, 6], [-19.3, 10.0], [-30.0, 10.0, 8, "Idle_Neutral", 90], [-6.0, 2.0, 6], [16.2, 9.0]])
+	var hull := Color(0.62, 0.62, 0.6)
+	critters("bot", -10, -6, 2, 12.0, hull, Color(1.0, 0.6, 0.2), 1.0, 0.9, 0.0, 3.0)
+	critters("bot", 14, -34, 2, 12.0, hull, Color(0.4, 0.9, 1.0), 1.0, 0.9, 0.0, 3.0)
+	critters("bot", 60, -20, 3, 16.0, hull, Color(1.0, 0.6, 0.2), 1.2, 0.8, 0.0, 3.0)
+	flight("Dispatcher", Vector3(420, 110, -140), Vector3(-420, 80, 120), 240.0, 28.0, 20.0, 3.0)
+	flight("Zenith", Vector3(-300, 70, 330), Vector3(280, 95, -330), 170.0, 13.0, 90.0, 2.0)
+	sky = {"sound": "suit"}
+
+
+# --- the mass driver -------------------------------------------------------------------------------
+
+## Sixty metres of coils that throw refined ore at the home world, a pod at a time. The pods go by the clock.
+func _driver() -> void:
+	zone("Driver", Vector3(DRIVER.x + 14, 8, DRIVER.y - 10), 280.0)
+	var flat := Vector3(36, 0, -26).normalized()
+	var foot := on(DRIVER.x, DRIVER.y, 2.2)
+	var rise := 0.36
+	var along := Vector3(flat.x, rise, flat.z).normalized()
+	var length := 62.0
+	var end := foot + along * length
+	var side := flat.cross(Vector3.UP)
+	var yaw := rad_to_deg(atan2(flat.x, flat.z))
+	var lean := rad_to_deg(atan(rise))
+	clear(DRIVER.x, DRIVER.y, 13.0)
+	clear_way([DRIVER, Vector2(end.x, end.z)], 8.0)
+	track([Vector2(34, -48), Vector2(DRIVER.x - 6.0, DRIVER.y + 5.0)], 5.0, Color(0.23, 0.225, 0.22, 0.85))
+	# Two rails under a row of coils that light up towards the end.
+	for out in [-0.9, 0.9]:
+		bar(foot + side * out, end + side * out, 0.34, steel)
+		bar(foot + side * out * 1.5 + Vector3.UP * -0.7, end + side * out * 1.5 + Vector3.UP * -0.7, 0.2, yellow)
+	var coils := 16
+	for i in coils:
+		var at := foot + along * (2.5 + i * (length - 3.5) / (coils - 1)) + Vector3(0, 0.75, 0)
+		ring(at, 2.1, 0.42, dark, Vector3(90.0 - lean, 0, 0), yaw)
+		ring(at + along * 0.3, 2.12, 0.12, paint(Color(1.0, 0.5, 0.15).lerp(Color(0.5, 0.85, 1.0), float(i) / coils), 0.9 + i * 0.05), Vector3(90.0 - lean, 0, 0), yaw)
+		if i % 3 == 0:
+			light(at, Color(1.0, 0.6, 0.3).lerp(Color(0.5, 0.85, 1.0), float(i) / coils), 2.2, 9.0)
+	for i in range(1, 7):
+		var at := foot + along * (i * 10.0)
+		for out in [-1.0, 1.0]:
+			var ground := on(at.x + side.x * out * (2.0 + at.y * 0.16), at.z + side.z * out * (2.0 + at.y * 0.16), -0.4)
+			bar(ground, at + side * out * 1.1 - Vector3(0, 0.7, 0), 0.42, yellow)
+			solid_round(ground, 0.45, 3.0)
+			if at.y > 9.0:
+				bar(ground.lerp(at, 0.5), at + along * 5.0 - Vector3(0, 0.8, 0), 0.2, yellow)
+		bar(at - side * 1.6 - Vector3(0, 0.8, 0), at + side * 1.6 - Vector3(0, 0.8, 0), 0.4, steel)
+	ball(end + Vector3(0, 3.4, 0), 0.3, paint(Color(1.0, 0.2, 0.15), 6.0))
+	light(end + Vector3(0, 3.4, 0), Color(1.0, 0.3, 0.2), 4.0, 14.0)
+	# The breech, the pods that wait their turn, and the hut of the only man who may press the button.
+	var back := foot - flat * 2.6
+	block(back + Vector3(0, -0.4, 0), Vector3(5.6, 4.6, 4.4), dark, yaw)
+	block(back + Vector3(0, 2.05, 0), Vector3(5.8, 0.34, 4.6), yellow, yaw, false)
+	block(back + Vector3(0, 1.0, 0) - flat * 2.24, Vector3(3.4, 0.2, 0.1), paint(AMBER, 3.0), yaw, false)
+	sign_text("DRIVER 1   STAND CLEAR", back + Vector3(0, 1.55, 0) - flat * 2.3, yaw + 180.0, 0.42, AMBER)
+	for i in 5:
+		var at := on(DRIVER.x - 5.0 - side.x * 5.4 - flat.x * (1.0 + i * 2.7), DRIVER.y - side.z * 5.4 - flat.z * (1.0 + i * 2.7))
+		prop("Prop_Barrel_Large" if ResourceLoader.exists(path_of("Prop_Barrel_Large")) else "Prop_Barrel1", at, i * 30.0, 1.5)
+	var hut := on(DRIVER.x + side.x * 8.0 - flat.x * 2.0, DRIVER.y + side.z * 8.0 - flat.z * 2.0)
+	prop("House_Single", hut, yaw - 90.0, 1.0)
+	var desk := hut - side * 3.6 - flat * 1.4
+	prop("Prop_Computer", Vector3(desk.x, on(desk.x, desk.z).y, desk.z), yaw + 90.0, 1.1)
+	lamp(DRIVER.x - flat.x * 9.0, DRIVER.y - flat.z * 9.0, WARM)
+	board("MASS DRIVER  -  ORE TO INDUSTRIA", 33.0, -51.0, 35, AMBER, 7.0)
+	hum("spaceEngineLow_002", foot, -14.0, 40.0, 0.5)
+	anchor("cin_driver", on(DRIVER.x - flat.x * 7.6 + side.x * 3.0, DRIVER.y - flat.z * 7.6 + side.z * 3.0, 0.05), yaw)
+	cache("LoadersChest", hut + flat * 4.2, yaw, "Open the loaders' chest", [["iron_plate", 8], ["copper_coil", 3], ["steel_component", 4], ["repair_kit", 1]])
+	var spot := on(desk.x - side.x * 1.7, desk.z - side.z * 1.7)
+	person("Bashir Quill", "M_Worker", spot, yaw + 90.0, "Driver hand", {"lines": [
+		"One every fifty seconds. Two tonnes, and Industria catches it eleven hours later. I have never missed. They would have said.",
+		"You feel it in your teeth first. There is no air out here to carry the noise. That is the ground, telling you about it.",
+		"One pod came back. Same dent, same number, forty years of dust on it. It is inside. I do not open it."]}, "Idle_Neutral")
+	flight("Prop_Barrel1", foot + along * 1.0 + Vector3(0, 0.3, 0), foot + along * 900.0, 50.0, 6.5, 0.0, 2.0, 0.0, Color(0.6, 0.85, 1.0), "launch", true)

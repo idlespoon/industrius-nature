@@ -35,13 +35,13 @@ const PIECES: Array[Array] = [
 	["desk_medium", "Desk", "living", ESS + "Prop_Desk_Medium.gltf", Vector3(2.84, 0.94, 1.03), 4, {}, {}],
 	["desk_corner", "Corner Desk", "living", ESS + "Prop_Desk_L.gltf", Vector3(2.22, 0.94, 2.22), 5, {}, {}],
 	["table_briefing", "Briefing Table", "living", ESS + "Prop_Desk_Large.gltf", Vector3(4.05, 1.0, 2.0), 7, {}, {}],
-	["bunk", "Bunk", "living", "make:bunk", Vector3(1.1, 0.75, 2.2), 4, {}, {}],
+	["bunk", "Bunk", "living", "make:bunk", Vector3(1.1, 0.75, 2.2), 4, {}, {"does": "rest"}],
 	["sofa", "Lounge Seat", "living", "make:sofa", Vector3(2.2, 0.85, 0.95), 4, {}, {}],
 	["stool", "Stool", "living", "make:stool", Vector3(0.5, 0.55, 0.5), 1, {}, {}],
 	["rug", "Deck Rug", "living", "make:rug", Vector3(3.0, 0.04, 2.0), 1, {}, {"soft": true}],
-	["planter", "Hydroponic Planter", "living", "make:planter", Vector3(1.6, 1.5, 0.6), 3, {"copper_wire": 1}, {}],
+	["planter", "Hydroponic Planter", "living", "make:planter", Vector3(1.6, 1.5, 0.6), 3, {"copper_wire": 1}, {"makes": ["ration_pack", 1, 600, 4]}],
 	["mug", "Mug", "living", ESS + "Prop_Mug.gltf", Vector3(0.18, 0.17, 0.13), 1, {}, {"soft": true}],
-	["med_kit_wall", "Wall Med Kit", "living", ESS + "Prop_HealthPack.gltf", Vector3(0.43, 0.6, 0.17), 2, {}, {"mount": "wall"}],
+	["med_kit_wall", "Wall Med Kit", "living", ESS + "Prop_HealthPack.gltf", Vector3(0.43, 0.6, 0.17), 2, {}, {"mount": "wall", "does": "heal"}],
 
 	["locker", "Locker", "stores", ESS + "Prop_Locker.gltf", Vector3(0.98, 2.67, 0.5), 4, {}, {"holds": [8, 6]}],
 	["supply_chest", "Supply Chest", "stores", ESS + "Prop_Chest.gltf", Vector3(1.84, 0.94, 0.98), 5, {}, {"holds": [10, 6]}],
@@ -87,13 +87,30 @@ const PIECES: Array[Array] = [
 	["hab_open", "Open Habitat", "outpost", ENV + "House_Open.gltf", Vector3(3.99, 4.0, 3.61), 10, {"iron_plate": 2}, {"ground": true, "hollow": true}],
 	["hab_cylinder", "Silo", "outpost", ENV + "House_Cylinder.gltf", Vector3(5.61, 4.32, 5.61), 16, {"steel_component": 1}, {"ground": true}],
 	["hab_base", "Command Base", "outpost", ENV + "Base_Large.gltf", Vector3(8.53, 4.97, 8.53), 24, {"steel_component": 3}, {"ground": true}],
-	["solar_small", "Solar Panel", "outpost", ENV + "SolarPanel_Ground.gltf", Vector3(1.29, 1.1, 1.67), 4, {"copper_wire": 2}, {"ground": true}],
-	["solar_array", "Solar Array", "outpost", ENV + "SolarPanel_Structure.gltf", Vector3(4.0, 3.07, 4.0), 10, {"copper_wire": 4}, {"ground": true}],
+	["solar_small", "Solar Panel", "outpost", ENV + "SolarPanel_Ground.gltf", Vector3(1.29, 1.1, 1.67), 4, {"copper_wire": 2}, {"ground": true, "makes": ["energy_cell", 10, 300, 60]}],
+	["solar_array", "Solar Array", "outpost", ENV + "SolarPanel_Structure.gltf", Vector3(4.0, 3.07, 4.0), 10, {"copper_wire": 4}, {"ground": true, "makes": ["energy_cell", 30, 300, 180]}],
+	["ore_drill", "Ore Drill", "outpost", "make:drill", Vector3(1.8, 2.6, 1.8), 8, {"steel_component": 2, "circuit_board": 1}, {"ground": true, "makes": ["ore", 3, 300, 18]}],
 	["dish", "Satellite Dish", "outpost", ESS + "Prop_SatelliteDish.gltf", Vector3(1.84, 5.79, 2.78), 10, {"circuit_board": 2}, {"ground": true}],
 	["antenna", "Antenna Mast", "outpost", ENV + "Roof_Antenna.gltf", Vector3(1.41, 3.54, 1.43), 5, {"copper_wire": 2}, {"ground": true}],
 	["radar", "Radar", "outpost", ENV + "Roof_Radar.gltf", Vector3(1.63, 2.71, 1.65), 5, {"circuit_board": 1}, {"ground": true}],
 	["cargo_stack", "Cargo Stack", "outpost", ESS + "Prop_Crate_Tarp_Large.gltf", Vector3(3.22, 1.57, 1.72), 8, {}, {"ground": true, "holds": [12, 14]}],
 ]
+
+
+## What an ore drill brings up on each world.
+const DRILL_ORE := {"industria": "iron_ore", "cinder": "copper_ore", "rustfall": "scrap_metal", "frosthollow": "cobalt_ore", "glowmire": "lunite_ore", "tidewater": "copper_ore"}
+const MED_KIT_SECONDS := 180
+const MED_KIT_HEALS := 60.0
+
+
+## What a working piece has ready, how far its clock moves when that is taken, and the seconds until more is ready.
+static func ready(makes: Array, since: int, now: int) -> Dictionary:
+	var every := int(makes[2])
+	var most := int(makes[3]) / int(makes[1])
+	var rounds := maxi(0, now - since) / every
+	if rounds >= most:
+		return {"qty": most * int(makes[1]), "since": now, "wait": 0}
+	return {"qty": rounds * int(makes[1]), "since": since + rounds * every, "wait": every - maxi(0, now - since) % every}
 
 
 static func definitions() -> Array[Dictionary]:
@@ -115,6 +132,7 @@ static func definitions() -> Array[Dictionary]:
 			"mount": str(options.get("mount", "floor")), "holds": options.get("holds", []), "light": options.get("light", []),
 			"station_type": str(options.get("station", "")), "soft": bool(options.get("soft", false)),
 			"hollow": bool(options.get("hollow", false)), "ground": bool(options.get("ground", false)), "fit": bool(options.get("fit", false)),
+			"makes": options.get("makes", []), "does": str(options.get("does", "")),
 			"range": 6.0 + maxf(size.x, size.z) * 0.6,
 		})
 	return out

@@ -192,8 +192,16 @@ func _draw_marks() -> void:
 	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere):
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
+		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
+		if not aboard.is_empty() and str(aboard.mode) == Fleet.DOCKED and str(aboard.site) == elsewhere:
+			note = "Leave through the airlock: %s is outside" % spec.name
 		var wide := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
+		# Below the message box while one is showing.
+		var player := _player()
+		var box: Control = player._hud._toast_panel if player != null and player._hud != null else null
+		if box != null and box.is_visible_in_tree():
+			at.y = maxf(at.y, box.get_global_rect().end.y - _marks.global_position.y + 18.0)
 		_marks.draw_string_outline(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.7))
 		_marks.draw_string(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.75, 0.3))
 	_draw_anomaly(camera, font, site)

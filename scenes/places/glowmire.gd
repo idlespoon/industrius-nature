@@ -49,6 +49,8 @@ func _build() -> void:
 	_sky()
 	_high_stone()
 	_choir()
+	_ways_down()
+	_life()
 
 
 # --- growing things ----------------------------------------------------------------------------
@@ -170,7 +172,7 @@ func _village() -> void:
 	clear_way([Vector2(26, -36), Vector2(18, -78)], 10.0)
 	board("LANTERNROOT", -7.0, 6.0, 14.0, LANTERN, 5.4)
 	great_tree(TREE.x, TREE.y, 3.6, 34.0, 3, VIOLET)
-	deck(TREE.x, TREE.y, 9.0, DECK, [90.0, 45.0, 135.0, 225.0, 315.0])
+	deck(TREE.x, TREE.y, 9.0, DECK, [90.0, 270.0, 45.0, 135.0, 225.0, 315.0])
 	# The long ramp up.
 	ramp(Vector3(TREE.x, DECK, TREE.y + 8.7), 0, 3.0, 15.0, DECK, wood)
 	for side in [-1.55, 1.55]:
@@ -213,13 +215,13 @@ func _village() -> void:
 		lantern(Vector3(TREE.x + cos(way) * 7.4, DECK + 4.4 + 0.5 * sin(i * 3.0), TREE.y + sin(way) * 7.4), 0.6 + 0.5 * (i % 3), [LANTERN, LANTERN, TEAL, PINK][i % 4], i % 3 == 0)
 		bar(Vector3(TREE.x + cos(way) * 3.0, DECK + 7.4, TREE.y + sin(way) * 3.0), Vector3(TREE.x + cos(way) * 7.4, DECK + 4.4 + 0.5 * sin(i * 3.0), TREE.y + sin(way) * 7.4), 0.08, bark)
 	# Trading on the middle deck, under the lanterns.
-	for spot in [["Prop_Crate_Tarp", -4.6, -36.8, 30.0], ["Prop_Barrel1", 4.6, -37.0, 0.0], ["Prop_Barrel1", 5.4, -36.4, 0.0], ["Prop_Crate", 6.6, -30.6, 15.0]]:
+	for spot in [["Prop_Crate_Tarp", -7.7, -34.8, 20.0], ["Prop_Barrel1", 8.0, -32.8, 0.0], ["Prop_Barrel1", 8.1, -31.9, 0.0], ["Prop_Crate", 6.6, -30.6, 15.0]]:
 		prop(spot[0], Vector3(spot[1], DECK, spot[2]), spot[3], 0.8)
 	block(Vector3(-6.2, DECK + 0.5, -32.0), Vector3(0.9, 1.0, 3.6), wood)
 	for i in 4:
 		art(["Plant_1", "Pickup_Jar", "Plant_2", "Prop_HealthPack_Tube"][i], pose(Vector3(-6.2, DECK + [1.0, 1.25, 1.0, 1.1][i], -33.3 + i * 0.9), i * 40.0, [0.25, 0.4, 0.25, 1.4][i]))
 	# Under the decks: ground nobody sleeps on.
-	for spec in [[-8.0, -20.0, 2.6, TEAL], [9.0, -21.0, 3.4, PINK], [-11.0, -44.0, 3.0, VIOLET], [10.5, -45.0, 2.2, TEAL], [-26.0, -28.0, 4.6, PINK], [27.0, -27.0, 5.0, TEAL], [1.0, -52.0, 4.0, VIOLET], [-30.0, -47.0, 6.4, TEAL], [31.0, -45.0, 7.0, VIOLET], [-24.0, -4.0, 5.0, TEAL], [27.0, -4.0, 4.4, PINK]]:
+	for spec in [[-8.0, -20.0, 2.6, TEAL], [9.0, -21.0, 3.4, PINK], [-11.0, -44.0, 3.0, VIOLET], [10.5, -45.0, 2.2, TEAL], [-26.0, -28.0, 4.6, PINK], [27.0, -27.0, 5.0, TEAL], [7.0, -56.0, 4.0, VIOLET], [-30.0, -47.0, 6.4, TEAL], [31.0, -45.0, 7.0, VIOLET], [-24.0, -4.0, 5.0, TEAL], [27.0, -4.0, 4.4, PINK]]:
 		mushroom(spec[0], spec[1], spec[2], spec[3])
 	for i in 26:
 		var way := i * 2.4
@@ -797,3 +799,57 @@ func _choir() -> void:
 	block(middle + Vector3(0, 0.15, 0), Vector3(1.4, 0.3, 1.4), stone, 20)
 	motes(middle + Vector3(0, 3, 0), Vector3(17, 6, 17), 90, Color(0.7, 1.0, 0.9, 0.85), 0.07, 0.3, 0.25, 2.4, 7.0)
 	anchor("glo_choir", middle + Vector3(0, 0.05, -2.0), 180)
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("F_Adventurer", [[0.0, 12.0, 6], [-1.0, -5.0, 9, "Idle_Neutral", 0], [4.0, -2.0, 6, "Interact", 50]])
+	walker("M_Casual_Hoodie", [[-8.0, 2.0, 5], [-30.0, 3.0, 4], [-52.0, 7.0, 12, "Idle_Neutral", 140]], 0.9)
+	walker("F_Worker", [[13.0, -13.0, 5, "Interact", 45], [26.0, -33.0, 8, "Interact", -90], [24.0, -58.0, 9], [19.5, -44.2]])
+	walker("M_Worker", [[30.0, 12.0, 6], [48.0, 13.0, 9, "Idle_Neutral", -90], [8.0, 9.0, 5]])
+	var foot := Color(0.3, 0.2, 0.42)
+	for spec in [[-14, 4, 5, 13.0, TEAL, 0.8], [26, -8, 5, 14.0, LANTERN, 0.9], [-50, -30, 6, 16.0, PINK, 1.2], [50, 40, 6, 18.0, VIOLET, 1.1], [-40, 40, 6, 16.0, TEAL, 1.4], [20, 70, 5, 16.0, PINK, 1.0]]:
+		critters("snail", spec[0], spec[1], spec[2], spec[3], foot, spec[4], spec[5], 0.35, 0.9, 2.2, 3.0)
+	flock(Vector3(10, 40, -10), 7, 46.0, 2.6, Color(0.5, 0.95, 0.9), "ray", 7.0, 2.6, 1.3)
+	flock(Vector3(-60, 34, 30), 5, 36.0, 2.0, Color(0.95, 0.5, 0.9), "ray", 6.0, 3.0, 1.3)
+	flight("Pancake", Vector3(-420, 100, 130), Vector3(420, 85, -120), 280.0, 30.0, 70.0, 3.0, 180.0, Color(0.9, 0.6, 1.0))
+	sky = {"sound": "night", "every": 420.0, "lasts": 170.0, "offset": 90.0, "wind": Vector3(1.4, 1.0, 0.8), "color": Color(0.6, 1.0, 0.85, 0.9), "grains": 1300, "grain": Vector2(0.07, 0.07), "glow": 1.2, "thick": 2.2, "always": 0.05}
+
+
+## Every way down from the trees is lit and named, because the only one was behind a trunk from most of the decks.
+func _ways_down() -> void:
+	# A second ramp, at the back, towards the relay and the boardwalk.
+	var back := TREE.y - 8.7
+	ramp(Vector3(TREE.x, DECK, back), 180, 3.0, 15.0, DECK, wood)
+	for side in [-1.55, 1.55]:
+		bar(Vector3(side, DECK + 1.0, back), Vector3(side, 1.0, back - 15.0), 0.09, wood)
+		for i in 6:
+			var t := i / 5.0
+			bar(Vector3(side, DECK * (1.0 - t) - 0.1, back - 15.0 * t), Vector3(side, DECK * (1.0 - t) + 1.0, back - 15.0 * t), 0.09, wood)
+		for run in [3.3, 7.8]:
+			tube(Vector3(side, -0.3, back - run), 0.16, DECK * (1.0 - run / 15.0), bark, 0.9, true, 8)
+		tube(Vector3(side, -0.3, back - 15.3), 0.09, 3.3, bark, 1.0, true, 8)
+		lantern(Vector3(side, 3.0, back - 15.3), 0.3)
+	for spec in [[TREE.y + 8.6, 180.0, "DOWN TO THE PADS"], [TREE.y - 8.6, 0.0, "DOWN TO THE RELAY"]]:
+		var z: float = spec[0]
+		for side in [-1.75, 1.75]:
+			tube(Vector3(side, DECK, z), 0.11, 3.3, bark, 1.0, true, 8)
+			lantern(Vector3(side, DECK + 3.3, z), 0.25)
+		bar(Vector3(-1.9, DECK + 3.2, z), Vector3(1.9, DECK + 3.2, z), 0.16, wood)
+		sign_text(spec[2], Vector3(0, DECK + 2.8, z - signf(z - TREE.y) * 0.15), spec[1], 0.25, LANTERN)
+		light(Vector3(0, DECK + 2.4, z), LANTERN, 2.4, 9.0)
+	# From each of the lesser decks, lights along the bridge lead to the middle, and a board says so.
+	for at: Vector2 in [Vector2(18, -14), Vector2(-18, -14), Vector2(-18, -50), Vector2(18, -50)]:
+		var out := (at - TREE).normalized()
+		var side_way := Vector2(-out.y, out.x)
+		var gate: Vector2 = at - out * 5.7
+		var yaw := rad_to_deg(atan2(out.x, out.y))
+		for side in [-1.55, 1.55]:
+			var post: Vector2 = gate + side_way * side
+			tube(Vector3(post.x, DECK, post.y), 0.09, 2.7, bark, 1.0, true, 8)
+			lantern(Vector3(post.x, DECK + 2.7, post.y), 0.2)
+		var one: Vector2 = gate - side_way * 1.6
+		var two: Vector2 = gate + side_way * 1.6
+		bar(Vector3(one.x, DECK + 2.65, one.y), Vector3(two.x, DECK + 2.65, two.y), 0.12, wood)
+		sign_text("WAY DOWN", Vector3(gate.x + out.x * 0.12, DECK + 2.35, gate.y + out.y * 0.12), yaw, 0.3, LANTERN)

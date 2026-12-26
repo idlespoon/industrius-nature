@@ -54,6 +54,10 @@ func _test_definitions() -> void:
 	for def_id in ids:
 		var def: Dictionary = registry.get_def(def_id)
 		_check(registry.validate_def(def).is_empty(), "definition %s validates" % def_id)
+		var makes: Array = def.get("makes", [])
+		if not makes.is_empty():
+			for made: String in (load("res://game/furnishings.gd").DRILL_ORE.values() if str(makes[0]) == "ore" else [str(makes[0])]):
+				_check(Items.catalog().has_def(made) and int(makes[3]) <= Items.catalog().get_def(made).max_stack, "%s holds at most one stack of %s" % [def_id, made])
 		_check(str(def.get("id", "")) == def_id, "definition %s keeps a stable id" % def_id)
 		for cost in def.get("costs", []):
 			_check(Items.catalog().has_def(str(cost.get("def_id", ""))), "%s cost %s exists" % [def_id, str(cost.get("def_id", ""))])
@@ -140,6 +144,26 @@ func _test_placement_and_transactions() -> void:
 	if desk_node != null:
 		construction.pickup_local(2, str(desk_node.entity_id), "t-desk-up")
 	_check(actor.inventory.count_def("scrap_metal") == scrap and actor.inventory.count_def("circuit_board") == 2, "picking furniture up returns everything")
+
+	# A planter fills up over time, and only its owner may empty it.
+	_grant(actor, "copper_wire", 1)
+	var planter: Node = construction.find_piece(str(construction.request_place_local(2, "planter", Vector3(3.3, 0.25, -7.1), 0.0, "t-plant").get("entity_id", "")))
+	_check(planter != null, "a planter can be placed")
+	if planter != null:
+		_check(construction.collect(actor, planter).begins_with("Nothing is ready"), "a new planter is empty")
+		planter.built_unix -= 1250
+		_check(construction.collect(actor, planter).begins_with("Collected 2") and actor.inventory.count_def("ration_pack") == 2, "two harvests are ready after 20 minutes")
+		_check(construction.collect(actor, planter).begins_with("Nothing is ready"), "a harvest is taken once")
+		planter.apply_spawn(planter.snapshot())
+		_check(construction.collect(actor, planter).begins_with("Nothing is ready"), "the planter remembers it after a save")
+		planter.built_unix -= 999999
+		planter.worked_unix -= 999999
+		var full: String = construction.collect(actor, planter)
+		_check(full.begins_with("Collected 4"), "a planter stops when it is full: %s, bag holds %d, free cells %d" % [full, actor.inventory.count_def("ration_pack"), actor.inventory.find_fit(Items.catalog().make_instance("ration_pack", 1)).x])
+		planter.owner_character_id = "bravo"
+		_check(construction.collect(actor, planter).begins_with("This belongs"), "a stranger cannot empty it")
+		planter.owner_character_id = "alpha"
+		construction.pickup_local(2, str(planter.entity_id), "t-plant-up")
 
 	var stranger := Actor.new()
 	stranger.owner_peer_id = 3

@@ -15,6 +15,7 @@ const GLASS := Vector3(-20, -46, -20)
 const LAKE := Vector3(97, -4.6, 24)
 const ARRAY := Vector2(24, -112)
 const DRILL := Vector2(-74, 66)
+const SPRINGS := Vector2(64, 80)
 const BORE := Vector3(-74, -46, 72)
 const GOLD := Color(1.0, 0.74, 0.34)
 
@@ -58,6 +59,9 @@ func _build() -> void:
 	_lake()
 	_drill()
 	_under_the_drill()
+	_aurora()
+	_springs()
+	_life()
 
 
 ## A drift or a cap of snow: a flattened ball that does not block.
@@ -698,3 +702,92 @@ func _under_the_drill() -> void:
 	light(cave.on(-25.0, 11.5, 2.4), GOLD, 2.2, 9.0)
 	cache("WatchersBox", cave.on(-23.4, 15.8), 200, "Open the watcher's box", [["circuit_board", 6], ["copper_coil", 5], ["steel_component", 6], ["repair_kit", 2]])
 	camp("BoreCrew", cave.on(8.0, -4.0, 0.3), ["syndicate_trooper", "syndicate_trooper", "enforcer"], 9, 4.0)
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("F_Worker", [[0.0, 10.0, 6], [0.0, -15.0, 5, "Interact", 0], [4.0, -16.0, 9], [-3.0, -12.0]])
+	walker("M_Casual_Hoodie", [[-11.0, -27.0, 7], [-11.2, -22.3], [-30.7, -22.3], [-36.7, -26.8], [-40.0, -29.0, 6], [-62.0, -35.0, 12, "Idle_Neutral", 90], [-34.2, -25.3], [-30.2, -22.3], [-11.2, -22.3]], 1.1)
+	walker("F_SciFi", [[9.0, -42.0, 6], [13.0, -54.0, 8, "Interact", 0], [13.2, -66.0], [16.0, -78.0, 11, "Idle_Neutral", 0], [11.2, -50.5]])
+	walker("M_Spacesuit", [[30.0, 11.0, 7], [-30.0, 12.0, 7], [-10.3, 7.0], [-4.0, 4.0, 5]], 1.1)
+	var down := Color(0.9, 0.93, 0.98)
+	critters("puff", 20, 2, 5, 13.0, down, Color(0.62, 0.7, 0.85), 0.8, 1.3, 6.0)
+	critters("puff", 48, -16, 6, 15.0, down, Color(0.5, 0.62, 0.8), 1.0, 1.3, 6.0)
+	critters("puff", -46, 26, 6, 16.0, down, Color(0.62, 0.7, 0.85), 1.0, 1.3, 6.0)
+	critters("puff", -30, -70, 6, 18.0, down, Color(0.5, 0.62, 0.8), 1.2, 1.2, 6.0)
+	flock(Vector3(40, 34, -50), 12, 40.0, 1.1, Color(0.95, 0.97, 1.0), "gull", 10.0, 9.0)
+	flock(Vector3(-60, 30, 20), 8, 32.0, 1.0, Color(0.95, 0.97, 1.0), "gull", 9.0, 9.0)
+	flight("Dispatcher", Vector3(-420, 95, 160), Vector3(420, 120, -60), 210.0, 26.0, 40.0, 3.0)
+	flight("Pancake", Vector3(300, 85, 330), Vector3(-260, 70, -330), 330.0, 22.0, 130.0, 3.0)
+	sky = {"sound": "wind", "every": 540.0, "lasts": 180.0, "offset": 260.0, "wind": Vector3(-11, -3.0, 5), "color": Color(1.0, 1.0, 1.0, 0.85), "grains": 5000, "grain": Vector2(0.1, 0.1), "thick": 16.0, "haze": Color(0.78, 0.86, 0.92), "always": 0.08}
+
+
+# --- the south: lights in the sky and warm water --------------------------------------------------
+
+func _aurora() -> void:
+	zone("Sky", Vector3.ZERO, 420.0)
+	for spec in [[Vector3(-60, 105, -430), 760.0, 150.0, 0.0, 0.0, 0.85], [Vector3(-380, 95, -120), 560.0, 125.0, 78.0, 4.0, 0.6], [Vector3(120, 130, 440), 640.0, 140.0, 184.0, 8.0, 0.6]]:
+		job(func(data: Dictionary) -> void:
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for i in 80:
+				for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+					var x := (i + corner.x) / 80.0
+					tool.set_uv(Vector2(x, corner.y))
+					tool.set_normal(Vector3.BACK)
+					tool.add_vertex(Vector3((x - 0.5) * float(spec[1]), corner.y * float(spec[2]), 60.0 * sin(x * PI)))
+			var node := MeshInstance3D.new()
+			node.mesh = tool.commit()
+			var look := ShaderMaterial.new()
+			look.shader = load("res://scenes/places/shaders/aurora.gdshader")
+			look.set_shader_parameter("shift", spec[4])
+			look.set_shader_parameter("power", spec[5])
+			node.material_override = look
+			node.position = spec[0]
+			node.rotation_degrees.y = spec[3]
+			node.extra_cull_margin = 60.0
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			data.node.add_child(node))
+
+
+## Warm pools on steps of pale stone, three vents that go up by the clock, and somebody who has no plans to leave.
+func _springs() -> void:
+	zone("Springs", Vector3(SPRINGS.x, 4, SPRINGS.y), 230.0)
+	clear(SPRINGS.x, SPRINGS.y, 21.0)
+	track([Vector2(48, 13), Vector2(50, 46), Vector2(54, 58), Vector2(SPRINGS.x, SPRINGS.y - 8)], 4.0, Color(0.36, 0.56, 0.66, 0.75))
+	clear_way([Vector2(50, 46), Vector2(SPRINGS.x, SPRINGS.y - 8)], 6.0)
+	var shelf := weathered(Color(0.86, 0.82, 0.72), Color(0.86, 0.55, 0.3), 0.0, 0.75, 0.3)
+	var pools := [[0.0, 0.0, 5.0], [8.4, 3.6, 3.6], [-7.6, 4.8, 3.3], [3.0, 9.6, 3.0], [-3.4, -8.0, 2.5]]
+	for i in pools.size():
+		var x: float = SPRINGS.x + pools[i][0]
+		var z: float = SPRINGS.y + pools[i][1]
+		var wide: float = pools[i][2]
+		var top := terrace(x, z, wide + 0.9, shelf, 0.12)
+		var base := on(x, z, -2.2)
+		tube(base, (wide + 0.9) * 1.55, top - base.y - 0.06, shelf, 0.65, true, 24)
+		ring(Vector3(x, top + 0.02, z), wide + 0.25, 0.3, shelf)
+		water(Vector3(x, top + 0.14, z), wide, Color(0.1, 0.62, 0.66).lerp(Color(0.2, 0.75, 0.5), i * 0.2), 0.5)
+		light(Vector3(x, top + 1.2, z), Color(0.5, 1.0, 0.95), 1.6, wide * 2.4)
+		motes(Vector3(x, top + 1.6, z), Vector3(wide * 1.6, 2.2, wide * 1.6), 26, Color(0.95, 0.98, 1.0, 0.16), 1.5, 0.5, 0.25, 0.0, 5.0)
+	for spec in [[-11.0, -4.6, 41.0, 7.0, 0.0, 17.0], [12.6, -4.0, 67.0, 9.0, 20.0, 13.0], [9.0, 12.4, 97.0, 12.0, 50.0, 21.0]]:
+		var foot := on(SPRINGS.x + spec[0], SPRINGS.y + spec[1])
+		tube(foot - Vector3(0, 0.5, 0), 1.7, 1.3, shelf, 0.42, true, 14)
+		tube(foot + Vector3(0, 0.78, 0), 0.5, 0.05, paint(Color(0.1, 0.5, 0.55), 0.8), 1.0, false, 14)
+		geyser(foot + Vector3(0, 0.8, 0), spec[2], spec[3], spec[4], spec[5])
+		motes(foot + Vector3(0, 1.8, 0), Vector3(0.8, 1.6, 0.8), 10, Color(0.95, 0.98, 1.0, 0.2), 1.1, 0.9, 0.2, 0.0, 3.0)
+	for spec in [[-6.0, -3.8, 30.0], [6.2, -4.4, -20.0]]:
+		var foot := on(SPRINGS.x + spec[0], SPRINGS.y + spec[1])
+		block(foot + Vector3(0, 0.22, 0), Vector3(1.9, 0.44, 0.6), steel, spec[2])
+	for i in 9:
+		var way := i * 0.7 + 0.35
+		stand(["Rock_1", "Rock_3", "Rock_2"][i % 3], SPRINGS.x + cos(way) * 16.0, SPRINGS.y + sin(way) * 16.0, i * 50.0, 0.7 + (i % 3) * 0.3)
+	board("WARM WATER  -  MIND THE VENTS", 49.5, 58.0, 150, CYAN, 6.4)
+	lamp(SPRINGS.x - 5.6, SPRINGS.y - 11.0, WARM)
+	hum("forceField_002", Vector3(SPRINGS.x, 1, SPRINGS.y), -24.0, 26.0, 0.4)
+	anchor("fro_springs", on(SPRINGS.x - 1.0, SPRINGS.y - 11.6, 0.05), 0)
+	cache("BathersLocker", on(SPRINGS.x + 13.4, SPRINGS.y + 6.6), -110, "Open the bathers' locker", [["ration_pack", 3], ["bandage", 4], ["copper_wire", 6], ["ammo_pistol", 24]])
+	person("Eskil Moe", "M_Casual_2", on(SPRINGS.x + 4.6, SPRINGS.y - 6.6), 20, "On holiday", {"lines": [
+		"I came for a weekend. That was nineteen years ago. The water is very good.",
+		"The small vent goes every forty seconds. The big one takes its time. If your ears pop, you are standing in the wrong place.",
+		"It is not the core that warms it. I asked the drill crew. There is something down there running a temperature."]}, "Idle_Neutral")
