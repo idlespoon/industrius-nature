@@ -16,6 +16,15 @@ static var _materials := {}
 
 
 ## Adds a model as a child of parent. Its own collision is removed: callers add simple shapes instead.
+## The camera that looks at a landing site for somebody who is aboard a ship there, or null.
+static var outlook: Camera3D
+
+
+## Where this player looks at the world from. Whoever draws things only near the player should ask this.
+static func eye(node: Node) -> Camera3D:
+	return outlook if is_instance_valid(outlook) else node.get_viewport().get_camera_3d()
+
+
 static func place(parent: Node3D, path: String, at := Transform3D.IDENTITY) -> Node3D:
 	var node: Node3D
 	if ResourceLoader.exists(path):

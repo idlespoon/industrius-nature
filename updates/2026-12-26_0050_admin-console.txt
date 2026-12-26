@@ -1,0 +1,9 @@
+build: 0.2.0a
+added: A console for testing opens with the ~ key, left of 1. Type help in it to see everything it can do.
+added: The person who hosts chooses an admin password the first time they type admin in the console.
+added: The console can give items and credits, take you to places and people, and start, skip or finish quests.
+added: The console can set your level and class, heal you, refill ammunition and fuel, and bring in enemies and vehicles.
+added: The console can change the light and weather outside. This is only a look for testing.
+changed: Players on another computer need the admin password before any test tool works for them.
+removed: The F9 key. Type free in the console for free building and crafting.
+fixed: Your character no longer keeps walking on your screen when you open the chat or the menu while moving.

@@ -38,6 +38,13 @@ func _run() -> void:
 	# The free starting armor has its own check. These start from bare stats.
 	_kit.worn = {}
 	_kit._gear_changed()
+	await _checks()
+	print("OK" if _failures == 0 else "FAIL %d" % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+## The other half is in run_arms_fights_tests.gd, so that neither takes long.
+func _checks() -> void:
 	await _test_classes()
 	await _test_guns()
 	await _test_blades()
@@ -47,10 +54,6 @@ func _run() -> void:
 	_test_saving()
 	_test_growth()
 	_test_newcomer()
-	await _test_camp()
-	await _test_blade_light()
-	print("OK" if _failures == 0 else "FAIL %d" % _failures)
-	quit(0 if _failures == 0 else 1)
 
 
 func _test_data() -> void:
@@ -85,7 +88,8 @@ func _test_classes() -> void:
 		_kit.class_changed()
 		_check(_kit.handles(_player._equipped_def()), "%s starts with a sci-fi weapon in hand" % id)
 		_check(_kit.worn.size() == 4 and _kit.max_shield > 0.0, "%s wears a full set with a shield" % id)
-		_check(is_equal_approx(_player._health.max_health, 100.0 + float(Abilities.class_def(id).mods.get("health", 0.0))), "%s has its health bonus" % id)
+		var set_gives: Dictionary = load("res://game/combat/relics.gd").set_bonus({str(Abilities.class_def(id).armor): 4})
+		_check(is_equal_approx(_player._health.max_health, 100.0 + float(Abilities.class_def(id).mods.get("health", 0.0)) + float(set_gives.get("health", 0.0))), "%s has its health bonus" % id)
 	var before: int = _player.inventory.items.size()
 	_kit.class_changed()
 	_check(_player.inventory.items.size() == before, "choosing a class again gives no second kit")
@@ -336,7 +340,7 @@ func _test_camp() -> void:
 	camp.name = "Camp"
 	camp.members = ["watcher", "strider:elite", "raider"] as Array[String]
 	camp.position = Vector3(0, 0, -14)
-	camp.respawn_sec = 0.5
+	camp.respawn_sec = 1.5 # longer than the fuse of a volatile elite
 	_world.add_child(camp)
 	await _ticks(75)
 	var foes := get_nodes_in_group("enemy")
@@ -353,6 +357,252 @@ func _test_camp() -> void:
 	_check(_player.xp > xp, "defeating enemies gives experience")
 	await _ticks(240)
 	_check(get_nodes_in_group("enemy").size() >= 3, "a camp comes back after its rest")
+
+
+func _test_reactions() -> void:
+	var Reactions: GDScript = load("res://game/combat/reactions.gd")
+	_check(Reactions.find({}, {"knock": 9.0, "burn": 3.0, "stun": 1.0}) == "", "nothing reacts on a clean enemy")
+	_check(Reactions.find({"slow": 1.0}, {"knock": -15.0}) == "shatter", "a heavy blow shatters a chilled enemy")
+	_check(Reactions.find({"burn": 1.0}, {"slow": 2.0, "stun": 1.0}) == "thermal", "cold on fire is a thermal shock")
+	_kit.buffs.clear()
+	var foes := []
+	for i in 2:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = "trilobite"
+		foe.position = _player.global_position + Vector3(i * 3.4, 0.1, -12)
+		_world.add_child(foe)
+		foe.set_physics_process(false)
+		foes.append(foe)
+	await _ticks(2)
+	foes[0].server_apply_status({"burn": 4.0}, 4)
+	var near: float = foes[1].health.current
+	_kit.deal(foes[0], 30.0, {"stun": 1.0})
+	await _ticks(3)
+	_check(foes[1].health.current < near and not foes[0]._status.has("burn"), "an overload hurts the enemies around it (%.0f)" % (near - foes[1].health.current))
+	foes[1].server_apply_status({"slow": 3.0}, 9)
+	_kit.deal(foes[1], 30.0, {"knock": 8.0})
+	_check(not foes[1]._status.has("slow") and foes[1].reacts_at > Time.get_ticks_msec(), "one player shatters what another chilled")
+	foes[1].server_apply_status({"slow": 3.0}, 9)
+	_kit.deal(foes[1], 1.0, {"knock": 8.0})
+	_check(foes[1]._status.has("slow"), "an enemy does not react twice at once")
+	for foe: Node in foes:
+		foe.queue_free()
+	await _ticks(2)
+	for broken in [false, true]:
+		var giant: Node3D = load("res://scenes/enemies/robot.gd").new()
+		giant.kind_id = "brood_giant"
+		giant.position = _player.global_position + Vector3(0, 0.1, -11)
+		_world.add_child(giant)
+		giant._leap_rest = 0.0
+		_player._health.current = _player._health.max_health
+		_kit.shield = 0.0
+		_kit._shield_wait = 99.0
+		await _ticks(12)
+		_check(giant._leap_left > 0.0 and not giant.rings.is_empty(), "a big melee enemy leaps at a distant player")
+		if broken:
+			giant.server_apply_status({"stun": 2.0}, 4)
+		await _ticks(75)
+		if broken:
+			_check(_player._health.current == _player._health.max_health and giant.global_position.distance_to(_player.global_position) > 8.0, "a stun breaks the leap")
+		else:
+			_check(_player._health.current < _player._health.max_health and giant.global_position.distance_to(_player.global_position) < 4.0, "the leap lands beside the player and hurts")
+		giant.queue_free()
+		await _ticks(2)
+	_player._health.current = _player._health.max_health
+	_kit._shield_wait = 0.0
+	var wall := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	slab.shape.size = Vector3(7, 5, 0.6)
+	wall.add_child(slab)
+	wall.position = _player.global_position + Vector3(0, 2.5, -6)
+	_world.add_child(wall)
+	var hunter: Node3D = load("res://scenes/enemies/robot.gd").new()
+	hunter.kind_id = "raptor"
+	hunter.position = _player.global_position + Vector3(0, 0.1, -9)
+	_world.add_child(hunter)
+	var closest := INF
+	for i in 480:
+		await physics_frame
+		closest = minf(closest, hunter.global_position.distance_to(_player.global_position))
+	_check(closest < 4.0, "an enemy finds its way around a wall (%.1f m)" % closest)
+	hunter.queue_free()
+	wall.queue_free()
+	_player._health.heal_full()
+	await _ticks(2)
+
+
+func _test_relics() -> void:
+	var Relics: GDScript = load("res://game/combat/relics.gd")
+	var Quality: GDScript = load("res://game/combat/quality.gd")
+	for id: String in Arsenal.SETS:
+		_check(Relics.SETS.has(id) and Relics.SETS[id].has(2) and Relics.SETS[id].has(4), "%s has two set bonuses" % id, true)
+	_kit.worn = {}
+	_kit.refresh_totals()
+	var gun: float = _kit.mod("gun")
+	var reload: float = _kit.mod("reload")
+	for slot: String in ["head", "chest"]:
+		_kit.worn[slot] = _kit._new_piece(Arsenal.armor_id("aegis", slot))
+	_kit.refresh_totals()
+	_check(is_equal_approx(_kit.mod("gun") - gun, 0.06) and is_equal_approx(_kit.mod("reload"), reload), "two pieces give the first set bonus only")
+	for slot: String in ["arms", "legs"]:
+		_kit.worn[slot] = _kit._new_piece(Arsenal.armor_id("aegis", slot))
+	_kit.refresh_totals()
+	_check(is_equal_approx(_kit.mod("reload") - reload, 0.2), "four pieces give the second one")
+	_kit.worn = {}
+	var item: ItemInstance = Quality.make("pulse_rifle", 4, 5)
+	_check(Relics.RELICS.has(item.traits.relic) and ItemInstance.from_dict(item.to_dict()).traits.relic == item.traits.relic, "a relic weapon has a lasting effect: %s" % Quality.title(item))
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_player.inventory.add_or_stack(item)
+	_player.equipped_uid = item.uid
+	var foes := []
+	for i in 2:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = "trilobite"
+		foe.position = _player.global_position + Vector3(i * 3.4, 0.1, -12)
+		_world.add_child(foe)
+		foe.set_physics_process(false)
+		foes.append(foe)
+	await _ticks(2)
+	item.traits.relic = "arc"
+	_kit.refresh_totals()
+	var near: float = foes[1].health.current
+	for i in 4:
+		_check(i > 0 or foes[1].health.current == near, "the storm waits for its hits", true)
+		_kit.deal(foes[0], 10.0)
+	_check(foes[1].health.current < near, "a relic of the Storm jumps to another enemy")
+	item.traits.relic = "pyre"
+	_kit.refresh_totals()
+	near = foes[1].health.current
+	_kit.deal(foes[0], 99999.0)
+	await _ticks(3)
+	_check(foes[1].health.current < near, "a relic of the Pyre makes the fallen explode")
+	item.traits.relic = "hunger"
+	_kit.refresh_totals()
+	_player._health.current = 20.0
+	_kit.deal(foes[1], 99999.0)
+	_check(_player._health.current > 25.0, "a relic of Hunger heals with each defeat")
+	_player._health.heal_full()
+	await _ticks(2)
+
+
+func _test_blade_light() -> void:
+	const LIT := 512
+	var blade: ItemInstance = Items.catalog().make_instance("arc_blade_azure", 1)
+	var baton: ItemInstance = Items.catalog().make_instance("shock_baton", 1)
+	for uid: String in _player.inventory.items.keys():
+		_player.inventory.remove(uid)
+	_player.inventory.add_or_stack(blade)
+	_player.inventory.add_or_stack(baton)
+	_player.equipped_uid = blade.uid
+	_player.global_position = Vector3(60, 0.05, 60)
+	await _ticks(3)
+	_check(_player.combat_flags & LIT == 0, "an energy blade starts switched off")
+	_player._attack_cd = 0.0
+	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
+	_check(_player.combat_flags & LIT != 0, "a swing lights it, for everybody")
+	_kit._lit_left = 0.05
+	await _ticks(8)
+	_check(_player.combat_flags & LIT == 0, "it goes out after a while")
+	_kit.reload()
+	_check(_player.combat_flags & LIT != 0, "the key lights it")
+	_player.equipped_uid = baton.uid
+	await _ticks(3)
+	_check(_player.combat_flags & LIT == 0, "putting it away puts it out")
+	_player._attack_cd = 0.0
+	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
+	_check(_player.combat_flags & LIT == 0, "other weapons do not light")
+	_player.equipped_uid = blade.uid
+	_kit._set_guard(true)
+	_check(_player.combat_flags & LIT != 0 and _kit.has_buff("guard"), "guarding lights it")
+	_kit.reload()
+	_check(_player.combat_flags & LIT == 0 and not _kit.has_buff("guard"), "the key puts it out and ends the guard")
+	# What players see: the beam grows out of the hilt and the hilt stays.
+	var model: Node3D = load("res://art/weapons/arc_blade_azure.tscn").instantiate()
+	var core := model.get_node("Core") as MeshInstance3D
+	var middle := core.position.y
+	var Light := load("res://scenes/combat/blade_light.gd")
+	Light.extend(model, 0.0)
+	_check(not core.visible and model.find_children("*", "MeshInstance3D", true, false).any(func(part: Node) -> bool: return part.visible), "an unlit blade shows only its hilt")
+	Light.extend(model, 0.5)
+	_check(core.visible and core.position.y < middle, "the beam grows out of the hilt")
+	Light.extend(model, 1.0)
+	_check(is_equal_approx(core.position.y, middle) and is_equal_approx(core.scale.y, 1.0), "and reaches its full length")
+	model.free()
+
+
+func _test_city() -> void:
+	_player._health.heal_full()
+	_kit.shield = 0.0
+	var got := {}
+	for i in 40:
+		for item: ItemInstance in Bestiary.roll_gear("yard_breaker", "chief", 6, 0.0):
+			if item.def_id == "gravity_maul":
+				got[i] = str(item.traits.get("relic", ""))
+	_check(got.size() == 40 and "static" in got.values() and "" in got.values(), "the Breaker always drops its maul, sometimes as a relic")
+	for id: String in ["debt_collector", "appraiser"]:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = id
+		var start := 9.0 if id == "debt_collector" else 3.0
+		foe.position = _player.global_position + Vector3(0, 0.1, -start)
+		_world.add_child(foe)
+		foe._blink_rest = 0.0
+		var ahead: Vector3 = _player._aim_forward()
+		await _ticks(50)
+		var way: Vector3 = foe.global_position - _player.global_position
+		if id == "debt_collector":
+			_check(way.length() < 4.0 and foe._blink_rest > 0.0, "a collector blinks to its target (%.1f m, %.1f in front)" % [way.length(), way.dot(ahead)])
+		else:
+			_check(way.length() > 8.0, "the Appraiser blinks away from somebody close (%.1f m)" % way.length())
+		foe.queue_free()
+		await _ticks(2)
+	_player._health.heal_full()
+
+
+func _test_traits() -> void:
+	await _clear()
+	for node in get_nodes_in_group("encounter"):
+		node.queue_free()
+	await _ticks(5)
+	for node in get_nodes_in_group("enemy"):
+		node.queue_free()
+	await _ticks(2)
+	var Traits: Dictionary = load("res://game/combat/bestiary.gd").TRAITS
+	var camp: Node3D = load("res://scenes/enemies/encounter.gd").new()
+	camp.name = "TraitCamp"
+	camp.position = Vector3(0, 0, -20)
+	camp.wake_range = 0.0
+	_world.add_child(camp)
+	var foes := {}
+	var spot := 0
+	for id: String in ["", "swift", "armored", "volatile"]:
+		foes[id] = camp._make(100 + spot, "strider", "elite" + ("/" + id if not id.is_empty() else ""), 1, camp.position + Vector3(spot * 12.0 - 18.0, 0.2, -30))
+		camp.add_child(foes[id])
+		spot += 1
+	_check(foes.swift.move_speed > foes[""].move_speed and foes.swift.attack_cooldown < foes[""].attack_cooldown, "a swift elite moves and attacks faster")
+	_check(foes.armored.health.max_health > foes[""].health.max_health * 1.4, "an armored elite has more health")
+	_check(foes.volatile.title().begins_with("Volatile Elite") and foes[""].title().begins_with("Elite"), "the name tells the trait")
+	var alone: float = foes[""].health.current
+	foes[""].server_receive_damage(20.0, 0)
+	alone -= foes[""].health.current
+	var ward: Node3D = camp._make(110, "strider", "elite/warding", 1, foes[""].global_position + Vector3(4, 0, 0))
+	camp.add_child(ward)
+	var covered: float = foes[""].health.current
+	foes[""].server_receive_damage(20.0, 0)
+	covered -= foes[""].health.current
+	_check(is_equal_approx(covered, alone * 0.65), "a warding elite protects those near it (%.1f, then %.1f)" % [alone, covered])
+	var own: float = ward.health.current
+	ward.server_receive_damage(20.0, 0)
+	_check(is_equal_approx(own - ward.health.current, alone), "a warding elite does not protect itself")
+	ward.global_position = foes.volatile.global_position + Vector3(2, 0, 0)
+	own = ward.health.current
+	foes.volatile.server_receive_damage(99999.0, 0)
+	await _ticks(20)
+	_check(is_equal_approx(ward.health.current, own), "a volatile elite waits before it goes off")
+	await _ticks(70)
+	_check(ward.health.current < own, "a volatile elite hurts its own side when it goes off")
+	camp.queue_free()
+	await _ticks(2)
 
 
 func _ticks(count: int) -> void:
@@ -402,6 +652,27 @@ func _test_growth() -> void:
 	_kit.train_power(0)
 	_kit.train_power(0)
 	_check(not _kit.train_power(0), "power points run out")
+	_kit._shield_wait = 0.0
+	var Forms: GDScript = load("res://game/combat/forms.gd")
+	var plain_time := float(_kit.power(0).time)
+	_check(not _kit.choose_form(1, 1), "an untrained power has no forms")
+	_check(_kit.choose_form(0, 1) and is_equal_approx(_kit.power(0).time, plain_time * 1.5), "a form changes its power")
+	_kit.flux = 200.0
+	_check(_kit.choose_form(0, 2) and _kit.use_power(0) and _kit.has_buff("deadeye") and _kit.has_buff("overcharge"), "the second form adds its own effect")
+	_kit._shield_wait = 1.0
+	_check(not _kit.choose_form(0, 1), "forms stay as they are in a fight")
+	_kit._shield_wait = 0.0
+	_check(int(_kit.to_dict().power_forms["trooper/overcharge"]) == 2, "the chosen form is saved")
+	_kit.buffs.clear()
+	for id: String in Abilities.POWERS:
+		var pair: Array = Forms.of(id)
+		_check(pair.size() == 2, "%s has two forms" % id, true)
+		for choice in [1, 2]:
+			var base: Dictionary = Abilities.POWERS[id].duplicate()
+			base.id = id
+			for key: String in pair[choice - 1].get("mul", {}):
+				_check(base.has(key), "%s has %s to change" % [id, key], true)
+			_check(Forms.apply(base, choice).form == pair[choice - 1].name, "%s takes form %d" % [id, choice], true)
 
 	var item: ItemInstance = Quality.make("pulse_rifle", 3, 5)
 	_check(Quality.of(item.traits) == 3 and item.traits.bonus.size() == 3, "a prototype has three bonuses")
@@ -480,50 +751,3 @@ func _test_class_kit(id: String) -> void:
 	_check(used <= 48, "%s leaves room in the bag, %d of 80 cells used" % [id, used])
 	print("KIT ", id, " ", used, " cells ", bar)
 	fresh.free()
-
-
-func _test_blade_light() -> void:
-	const LIT := 512
-	var blade: ItemInstance = Items.catalog().make_instance("arc_blade_azure", 1)
-	var baton: ItemInstance = Items.catalog().make_instance("shock_baton", 1)
-	for uid: String in _player.inventory.items.keys():
-		_player.inventory.remove(uid)
-	_player.inventory.add_or_stack(blade)
-	_player.inventory.add_or_stack(baton)
-	_player.equipped_uid = blade.uid
-	_player.global_position = Vector3(60, 0.05, 60)
-	await _ticks(3)
-	_check(_player.combat_flags & LIT == 0, "an energy blade starts switched off")
-	_player._attack_cd = 0.0
-	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
-	_check(_player.combat_flags & LIT != 0, "a swing lights it, for everybody")
-	_kit._lit_left = 0.05
-	await _ticks(8)
-	_check(_player.combat_flags & LIT == 0, "it goes out after a while")
-	_kit.reload()
-	_check(_player.combat_flags & LIT != 0, "the key lights it")
-	_player.equipped_uid = baton.uid
-	await _ticks(3)
-	_check(_player.combat_flags & LIT == 0, "putting it away puts it out")
-	_player._attack_cd = 0.0
-	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
-	_check(_player.combat_flags & LIT == 0, "other weapons do not light")
-	_player.equipped_uid = blade.uid
-	_kit._set_guard(true)
-	_check(_player.combat_flags & LIT != 0 and _kit.has_buff("guard"), "guarding lights it")
-	_kit.reload()
-	_check(_player.combat_flags & LIT == 0 and not _kit.has_buff("guard"), "the key puts it out and ends the guard")
-	# What players see: the beam grows out of the hilt and the hilt stays.
-	var model: Node3D = load("res://art/weapons/arc_blade_azure.tscn").instantiate()
-	var core := model.get_node("Core") as MeshInstance3D
-	var middle := core.position.y
-	var Light := load("res://scenes/combat/blade_light.gd")
-	Light.extend(model, 0.0)
-	_check(not core.visible and model.find_children("*", "MeshInstance3D", true, false).any(func(part: Node) -> bool: return part.visible), "an unlit blade shows only its hilt")
-	Light.extend(model, 0.5)
-	_check(core.visible and core.position.y < middle, "the beam grows out of the hilt")
-	Light.extend(model, 1.0)
-	_check(is_equal_approx(core.position.y, middle) and is_equal_approx(core.scale.y, 1.0), "and reaches its full length")
-	model.free()
-
-

@@ -43,7 +43,7 @@ func _station() -> void:
 		arc(frame, 21.0, 27.5, 0, 180, 1.3, hull, 1.0, 18)
 		arc(frame, 19.9, 26.4, 8, 172, 0.16, paint(CYAN if absf(x) < 40.0 else AMBER, 3.0), 1.0, 18)
 		for z in [-5.6, 49.6]:
-			block(Vector3(x, 1.0, z), Vector3(3.0, 9.0, 2.2), steel, 0, false)
+			block(Vector3(x, 1.0, z), Vector3(3.0, 9.0, 2.2), steel, 0, true)
 			block(Vector3(x, 5.7, z), Vector3(3.5, 0.5, 2.7), pale, 0, false)
 	bar(Vector3(-62, 22.0, 22), Vector3(62, 22.0, 22), 1.0, hull)
 	for x in [-46.0, -15.0, 15.0, 46.0]:
@@ -155,7 +155,7 @@ func _row() -> void:
 	prop("Prop_Crate_Large", Vector3(40.6, 0, -1.0), 0, 1.2)
 	prop("Prop_Crate_Tarp_Large", Vector3(40.4, 0, 1.6), 90, 1.1)
 	prop("Prop_Crate", Vector3(43.0, 0, 2.3), 12)
-	block(Vector3(43.3, 1.1, -3.35), Vector3(1.7, 2.0, 0.24), dark, 0, false)
+	block(Vector3(43.3, 1.1, -3.35), Vector3(1.7, 2.0, 0.24), dark, 0, true)
 	for i in 5:
 		block(Vector3(43.3, 0.4 + i * 0.36, -3.2), Vector3(1.6, 0.07, 0.16), pale, 0, false, Vector3(30, 0, 0))
 	block(Vector3(42.35, 1.1, -3.1), Vector3(0.08, 2.0, 0.5), pale, 0, false)
@@ -239,9 +239,10 @@ func _berth() -> void:
 	tube(middle, 0.55, 2.2, steel, 1.0, true, 12)
 	for level in 3:
 		tube(middle + Vector3(0, 0.75 + level * 0.55, 0), 0.95, 0.05, paint(VIOLET, 1.4), 1.0, false, 16)
+		surface(middle + Vector3(0, 0.8 + level * 0.55, 0), 1.9, 1.9)
 		for i in 9:
 			var way := TAU * i / 9.0 + level * 0.3
-			art(["Prop_HealthPack_Tube", "Pickup_Jar", "Prop_Syringe"][(i + level) % 3], pose(middle + Vector3(cos(way) * 0.78, 0.8 + level * 0.55 + (0.17 if (i + level) % 3 == 1 else 0.06), sin(way) * 0.78), i * 40.0, [1.2, 0.3, 1.2][(i + level) % 3]))
+			art(["Prop_HealthPack_Tube", "Pickup_Jar", "Prop_Syringe"][(i + level) % 3], pose(middle + Vector3(cos(way) * 0.78, 0.8 + level * 0.55 + (0.17 if (i + level) % 3 == 1 else 0.06), sin(way) * 0.78), i * 40.0, [1.2, 0.3, 0.7][(i + level) % 3]))
 	actor("Planet_8", pose(middle + Vector3(0, 3.3, 0), 0, 0.34), func(node: Node3D) -> void: sway(node, 16.0, 0.06, 4.0))
 	light(middle + Vector3(0, 3.0, 0), VIOLET, 2.4, 9.0)
 	light(BERTH + Vector3(4, 2.8, 3.0), CYAN, 1.7, 8.0)
@@ -338,7 +339,8 @@ func _stash() -> void:
 	tube(pod + Vector3(0, 2.8, 0), 1.05, 0.4, steel, 0.8, false, 16)
 	actor("Alien_Oculichrysalis", pose(pod + Vector3(0, 0.75, 0), -90, 0.55), func(node: Node3D) -> void: sway(node, 5.0, 0.08, 3.4))
 	light(pod + Vector3(-1.2, 1.7, 0), Color(0.3, 1.0, 0.85), 2.0, 6.0)
-	sign_text("DO NOT WAKE. PAID IN FULL.", pod + Vector3(-1.1, 3.05, 0), -90, 0.2, Color(0.6, 1.0, 0.9))
+	block(pod + Vector3(-1.09, 2.95, 0), Vector3(0.06, 0.6, 1.7), dark, 0, false)
+	sign_text("DO NOT WAKE.\nPAID IN FULL.", pod + Vector3(-1.13, 2.95, 0), -90, 0.2, Color(0.6, 1.0, 0.9))
 	hum("forceField_001", pod + Vector3(0, 1.5, 0), -10.0, 12.0, 0.5)
 	# A desk, a lamp and forty years of other people's letters.
 	prop("Prop_Desk_L", STASH + Vector3(10.6, 0, 10.4), 180)
@@ -402,7 +404,7 @@ func _view() -> void:
 		for i in 7:
 			var z := 11.0 + i * 4.9
 			var x: float = side * 60.6
-			prop("Prop_Crate_Large" if i % 3 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
+			prop("Prop_Crate_Large" if i % 3 or i % 2 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
 			if i % 2:
 				prop("Prop_Crate_Large", Vector3(x, 1.5, z), 90.0 + i * 2.0)
 		for z in [13.5, 28.0, 42.0]:

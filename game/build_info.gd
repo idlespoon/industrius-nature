@@ -3,7 +3,7 @@ extends Node
 ## Shipped build identity. Protocol changes when client and server must match.
 
 const VERSION := "0.2.0a"
-const PROTOCOL := 35
+const PROTOCOL := 36
 ## The name players see. The name in project.godot stays the old one: the folder with saves and settings is called after it.
 const PRODUCT := "Voidstead"
 

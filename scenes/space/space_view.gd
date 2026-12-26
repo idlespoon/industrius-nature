@@ -11,6 +11,8 @@ const PlanetSite = preload("res://scenes/space/planet_site.gd")
 const PilotHud = preload("res://scenes/space/pilot_hud.gd")
 const StarMap = preload("res://scenes/space/star_map.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
+const Outlook = preload("res://scenes/space/outlook.gd")
+const FlightPath = preload("res://game/flight_path.gd")
 const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
 ## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
@@ -28,6 +30,7 @@ var land: Control
 var pos := Vector3.ZERO
 var rot := Quaternion.IDENTITY
 var chase := false
+var _shown := ""
 
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
@@ -49,7 +52,9 @@ var _shake := 0.0
 var _fade: ColorRect
 var _was_pilot := false
 var _engine: AudioStreamPlayer
-var _effect: AudioStreamPlayer
+var _effects: Array[AudioStreamPlayer] = []
+var _next_effect := 0
+var _stood := Vector3.INF ## Where the player was a moment ago.
 var _music_name := "none yet"
 var _danger_until := 0
 var _music_check := 0.0
@@ -57,6 +62,12 @@ var _stick := Vector2.ZERO
 var _throttle := 0.0
 var _send_left := 0.0
 var _bolts := []
+var _outlook: Node3D
+var _seat_from := Transform3D()
+var _seat_blend := 1.0 ## 0 where the player stood, 1 in the seat
+var _leaving := 0.0
+
+const SEAT_SEC := 1.3
 
 
 func setup(galaxy_world: Node3D) -> void:
@@ -77,6 +88,10 @@ func setup(galaxy_world: Node3D) -> void:
 	_camera.near = 0.08
 	_camera.fov = 72.0
 	add_child(_camera)
+	_outlook = Outlook.new()
+	_outlook.view = self
+	_outlook.name = "Outlook"
+	add_child(_outlook)
 	var layer := CanvasLayer.new()
 	layer.layer = 12
 	add_child(layer)
@@ -105,8 +120,9 @@ func setup(galaxy_world: Node3D) -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_fade)
 	_engine = _player_for("spaceEngineLow_001", true, -60.0)
-	_effect = AudioStreamPlayer.new()
-	add_child(_effect)
+	for _i in 6:
+		_effects.append(AudioStreamPlayer.new())
+		add_child(_effects[-1])
 	Fleet.ship_event.connect(_on_ship_event)
 	Fleet.signals.log_found.connect(func(system: String, count: int) -> void: hud.show_log(system, count))
 	Fleet.combat.shot_fired.connect(_on_shot)
@@ -130,11 +146,36 @@ func _loudness() -> float:
 	return AudioManager.sfx_volume_db + 6.0
 
 
-func play(sound: String, volume := -8.0) -> void:
-	_effect.stream = Art.sound(sound)
-	_effect.volume_db = volume + _loudness()
-	if _effect.stream != null:
-		_effect.play()
+## Several can sound at once, so a door does not cut off the guns.
+func play(sound: String, volume := -8.0, wait := 0.0) -> void:
+	if wait > 0.0:
+		get_tree().create_timer(wait).timeout.connect(play.bind(sound, volume))
+		return
+	var player := _effects[_next_effect]
+	_next_effect = (_next_effect + 1) % _effects.size()
+	player.stream = Art.sound(sound)
+	player.volume_db = volume + _loudness()
+	if player.stream != null:
+		player.play()
+
+
+## Doors and lifts put the player somewhere else at once. That is when they are heard.
+func _doors(at: Vector3) -> void:
+	var before := _stood
+	_stood = at
+	if not before.is_finite() or at.distance_to(before) < 5.0:
+		return
+	var from_ship := Galaxy.ship_slot_at(before)
+	if slot >= 0 and from_ship == slot:
+		play("forceField_001", -20.0)
+		play("doorOpen_002", -12.0, 0.25)
+	elif slot >= 0 or from_ship >= 0: # the airlock
+		play("doorOpen_000", -8.0)
+		play("thrusterFire_004", -26.0, 0.12)
+		play("doorClose_000", -9.0, 0.75)
+	elif (at.y > 300.0) != (before.y > 300.0): # the front door of a home or a building
+		play("doorOpen_001", -11.0)
+		play("doorClose_002", -12.0, 0.6)
 
 
 func ship() -> Dictionary:
@@ -204,31 +245,52 @@ func _make_environment(biome_id: String) -> Environment:
 func _enter(next: String) -> void:
 	place = next
 	var in_ship := place == "ship"
-	world.set_valley_visible(place == "industria")
-	for id: String in world.sites:
-		world.sites[id].visible = id == place
-		if id == place:
-			world.sites[id].show_art()
+	_show_site(place)
 	_space.visible = in_ship
 	if in_ship:
 		_environment.environment = _space_environment
 	elif place == "industria" or place.is_empty():
 		_environment.environment = _home_environment
+		_light(Galaxy.HOME_SITE)
+	else:
+		_environment.environment = environment_of(place)
+		_light(place)
+	_choose_music()
+
+
+## The sky and the air of a landing site.
+func environment_of(site: String) -> Environment:
+	if site == Galaxy.HOME_SITE or not Galaxy.SITES.has(site):
+		return _home_environment
+	if not _site_environments.has(site):
+		var spec: Dictionary = Galaxy.SITES[site]
+		_site_environments[site] = _make_environment(str(spec.get("biome", "moon")))
+		var material: ShaderMaterial = _site_environments[site].sky.sky_material
+		material.set_shader_parameter("nebula", Galaxy.SYSTEMS[str(spec.system)].nebula)
+		material.set_shader_parameter("star_color", Galaxy.SYSTEMS[str(spec.system)].star_color)
+	return _site_environments[site]
+
+
+func _light(site: String) -> void:
+	if site == Galaxy.HOME_SITE:
 		_sun.basis = _home_sun.basis
 		_sun.light_color = _home_sun.color
 		_sun.light_energy = _home_sun.energy
-	else:
-		var spec: Dictionary = Galaxy.SITES[place]
-		if not _site_environments.has(place):
-			_site_environments[place] = _make_environment(str(spec.get("biome", "moon")))
-			var material: ShaderMaterial = _site_environments[place].sky.sky_material
-			material.set_shader_parameter("nebula", Galaxy.SYSTEMS[str(spec.system)].nebula)
-			material.set_shader_parameter("star_color", Galaxy.SYSTEMS[str(spec.system)].star_color)
-		_environment.environment = _site_environments[place]
-		_sun.look_at_from_position(Vector3.ZERO, -STAR_DIR)
-		_sun.light_color = Galaxy.SYSTEMS[str(spec.system)].star_color
-		_sun.light_energy = float(PlanetSite.BIOMES[str(spec.get("biome", "moon"))].sun)
-	_choose_music()
+		return
+	var spec: Dictionary = Galaxy.SITES[site]
+	_sun.look_at_from_position(Vector3.ZERO, -STAR_DIR)
+	_sun.light_color = Galaxy.SYSTEMS[str(spec.system)].star_color
+	_sun.light_energy = float(PlanetSite.BIOMES[str(spec.get("biome", "moon"))].sun)
+
+
+## Only the world the player is on is drawn, or the one outside the windows of their ship.
+func _show_site(site: String) -> void:
+	_shown = site
+	world.set_valley_visible(site == Galaxy.HOME_SITE)
+	for id: String in world.sites:
+		world.sites[id].visible = id == site
+		if id == site:
+			world.sites[id].show_art()
 
 
 ## Stays true a little after the last raider is gone, so the music does not flip back and forth.
@@ -262,6 +324,9 @@ func _process(delta: float) -> void:
 	var next := "ship" if slot >= 0 else Galaxy.site_at(me.global_position)
 	if next != place:
 		_enter(next)
+	_outlook.step(ship() if place == "ship" else {}, delta)
+	if place == "ship" and _shown != _outlook.site:
+		_show_site(_outlook.site)
 	for other: int in Fleet.ships:
 		var inside: Node3D = world.interior(other)
 		if inside != null:
@@ -278,6 +343,7 @@ func _process(delta: float) -> void:
 	if not _haze.has(air):
 		_haze[air] = air.fog_density
 	air.fog_density = float(_haze[air]) * (0.12 if home >= 0 else (0.0 if place != "ship" and me.global_position.y > 300.0 else 1.0))
+	_doors(me.global_position)
 	var data := ship()
 	if place == "ship" and not data.is_empty():
 		_follow(data, delta)
@@ -297,7 +363,7 @@ func _process(delta: float) -> void:
 func _follow(data: Dictionary, delta: float) -> void:
 	var goal: Vector3 = data.pos
 	var turn: Quaternion = data.rot
-	if goal.distance_to(pos) > 400.0:
+	if goal.distance_to(pos) > 400.0 and _outlook.pose.is_empty():
 		pos = goal
 		rot = turn
 	pos += rot * Vector3.FORWARD * float(data.speed) * delta
@@ -308,19 +374,26 @@ func _follow(data: Dictionary, delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.4)
 	if mode in [Fleet.LAUNCHING, Fleet.LANDING]:
 		_shake = maxf(_shake, 0.35)
-	var dark := 0.0
-	if mode == Fleet.LAUNCHING:
-		dark = clampf(1.0 - float(data.timer) / 0.7, 0.0, 1.0)
-	elif mode == Fleet.LANDING:
-		dark = clampf(1.0 - float(data.timer) / 0.8, 0.0, 1.0)
-	_fade.color.a = move_toward(_fade.color.a, dark, delta * 2.5)
+	_fade.color.a = move_toward(_fade.color.a, 0.0, delta * 2.5)
+	# Out of the air and up to the orbit, or down from it to the edge of the air.
+	if not _outlook.pose.is_empty() and Galaxy.SITES.has(str(data.site)):
+		var spec: Dictionary = Galaxy.SITES[str(data.site)]
+		var body: Dictionary = Galaxy.body(str(spec.system), str(spec.body))
+		var orbit: Vector3 = Galaxy.orbit_point(str(spec.system), str(spec.body), int(data.slot))
+		var down := ((body.at as Vector3) - orbit).normalized()
+		var edge: Vector3 = (body.at as Vector3) - down * (float(body.radius) * (1.12 if float(body.radius) > 2.0 else 1.0) + 60.0)
+		if mode == Fleet.LAUNCHING:
+			pos = edge.lerp(orbit, float(_outlook.pose.space))
+			rot = Quaternion(Basis.looking_at(-down + Vector3(0, 0.15, 0), Vector3.UP))
+		else:
+			pos = pos.lerp(edge, 1.0 - exp(-1.2 * delta))
+			rot = rot.slerp(Quaternion(Basis.looking_at(down + Vector3(0, 0.05, 0.001), Vector3.UP)), 1.0 - exp(-1.6 * delta)).normalized()
 
 
 # --- outside the windows -----------------------------------------------------------------------
 
 func _draw_space(data: Dictionary) -> void:
 	_space.global_position = _eye()
-	var docked := str(data.mode) == Fleet.DOCKED
 	var system := str(data.system)
 	if _drawn_system != system:
 		_clear_drawn()
@@ -330,20 +403,17 @@ func _draw_space(data: Dictionary) -> void:
 	var view := rot
 	_sky.set_shader_parameter("turn", Basis(view))
 	_sky.set_shader_parameter("warp", _warp)
-	# Parked under an atmosphere, the windows show that world's sky.
-	var biome: Dictionary = PlanetSite.BIOMES.get(str(Galaxy.SITES.get(str(data.site), {}).get("biome", "")), {}) if docked else {}
-	var valley := docked and str(data.site) == "industria"
-	_sky.set_shader_parameter("air", 1.0 if valley else float(biome.get("air", 0.0)))
-	_sky.set_shader_parameter("sky_top", Color(0.2, 0.42, 0.72) if valley else biome.get("top", Color.BLACK))
-	_sky.set_shader_parameter("sky_horizon", Color(0.66, 0.78, 0.88) if valley else biome.get("horizon", Color.BLACK))
-	_sky.set_shader_parameter("stars", 0.0 if valley else float(biome.get("stars", 1.0)))
+	_space.visible = place == "ship" and _outlook.site.is_empty()
+	if not _outlook.site.is_empty():
+		_light(_outlook.site)
+		return
+	_sky.set_shader_parameter("air", 0.0)
+	_sky.set_shader_parameter("stars", 1.0)
 	_sun.basis = Basis(view.inverse()) * Basis.looking_at(-STAR_DIR)
 	_sun.light_color = Galaxy.SYSTEMS[system].star_color
 	_sun.light_energy = 1.6
 	var seen := {}
-	if docked:
-		_show_dock(data, seen)
-	elif _warp < 0.6:
+	if _warp < 0.6:
 		var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
 		for id: String in bodies:
 			if str(bodies[id].kind) == "belt":
@@ -372,7 +442,7 @@ func _draw_space(data: Dictionary) -> void:
 				_glide(_vessel(key, str(raider.model), SHIP_SIZE * 0.8), raider)
 		for other: int in Fleet.ships:
 			var ship_data: Dictionary = Fleet.ships[other]
-			if other != slot and str(ship_data.system) == system and str(ship_data.mode) in [Fleet.FLYING, Fleet.LANDING]:
+			if other != slot and str(ship_data.system) == system and str(ship_data.mode) == Fleet.FLYING:
 				var key := "ship %d %s" % [other, ship_data.hull_id]
 				seen[key] = true
 				_glide(_vessel(key, str(ship_data.hull_id), SHIP_SIZE), ship_data)
@@ -539,10 +609,10 @@ func _power(data: Dictionary) -> float:
 	match str(data.get("mode", Fleet.FLYING)):
 		Fleet.DOCKED:
 			return 0.0
-		Fleet.LAUNCHING, Fleet.WARPING:
+		Fleet.WARPING:
 			return 1.5
-		Fleet.LANDING:
-			return 0.4
+		Fleet.LAUNCHING, Fleet.LANDING:
+			return float(_outlook.pose.get("power", 0.4)) if int(data.get("slot", -1)) == slot else 0.6
 	if int(data.get("slot", -1)) == slot and piloting():
 		return _throttle * (1.6 if _boosting else 1.0)
 	if data.has("throttle"):
@@ -554,6 +624,9 @@ func _power(data: Dictionary) -> float:
 func _burn(holder: Node3D, power: float) -> void:
 	var now := lerpf(float(holder.get_meta("burn", 0.0)), power, 1.0 - exp(-7.0 * get_process_delta_time()))
 	holder.set_meta("burn", now)
+	for flame: Node3D in holder.get_meta("lifters", []):
+		flame.visible = now > 0.03
+		flame.scale = Vector3(1, maxf(0.02, minf(now, 1.2) * randf_range(0.8, 1.1)), 1)
 	for flame: Node3D in holder.get_meta("flames", []):
 		flame.visible = now > 0.03
 		var long := maxf(0.02, now * randf_range(0.93, 1.07))
@@ -581,34 +654,6 @@ func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 		holder.set_meta("flames", holder.get_meta("flames", []) + [flame])
 
 
-## While parked, the windows look out on the landing site's own colours.
-func _show_dock(data: Dictionary, seen: Dictionary) -> void:
-	seen["dock"] = true
-	var site := str(data.site)
-	if _drawn.has("dock"):
-		if str(_drawn["dock"].get_meta("site")) == site:
-			return
-		_drawn["dock"].queue_free()
-		_drawn.erase("dock")
-	var biome: Dictionary = PlanetSite.BIOMES.get(str(Galaxy.SITES[site].get("biome", "")), {})
-	var ground := MeshInstance3D.new()
-	ground.mesh = PlaneMesh.new()
-	ground.mesh.size = Vector2(1600, 1600)
-	ground.position.y = -4.0
-	var material := StandardMaterial3D.new()
-	material.albedo_color = biome.get("flat", Color(0.2, 0.26, 0.13) if site == "industria" else Color(0.2, 0.22, 0.26))
-	material.roughness = 1.0
-	ground.material_override = material
-	ground.set_meta("site", site)
-	_keep("dock", ground)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(site)
-	for i in 26:
-		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(140, 520)
-		var hill := Art.place_sized(ground, Art.NATURE + "Rock_Large_%d.gltf" % (i % 3 + 1), rng.randf_range(10, 70), Vector3(way.x, -3, way.y), rng.randf_range(0, 360))
-		PlanetSite._tinted(hill, biome.get("steep", Color(0.17, 0.21, 0.15)))
-
-
 func _clear_drawn() -> void:
 	for key: String in _drawn:
 		_drawn[key].queue_free()
@@ -634,17 +679,36 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 		if me.has_node("Visual"):
 			me.get_node("Visual").visible = not flying
 		if flying:
+			var stood := get_viewport().get_camera_3d()
+			_seat_from = _aboard(stood.get_camera_transform()) if stood != null and place == "ship" else Transform3D(Basis.IDENTITY, Layout.SEAT_EXIT + Vector3(0, 1.8, 0))
+			_seat_blend = 0.0
+			_camera.fov = stood.fov if stood != null else 76.0
 			_camera.current = true
+			play("doorClose_002", -20.0)
 		elif me.has_node("CameraRig/SpringArm3D/Camera3D"):
+			_leaving = 1.0 if place == "ship" and not chase else 0.0
 			chase = false
-			me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+			if _leaving <= 0.0:
+				me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
 			_fade.color.a = 0.0
-	if _own_hull != null:
-		_own_hull.visible = flying and chase
 	if not flying:
+		_camera.environment = null
+		if _own_hull != null:
+			_own_hull.visible = false
+		if _leaving > 0.0 and me.has_node("CameraRig/SpringArm3D/Camera3D"):
+			var home: Camera3D = me.get_node("CameraRig/SpringArm3D/Camera3D")
+			_leaving = move_toward(_leaving, 0.0, delta / (SEAT_SEC * 0.7))
+			var way := smoothstep(0.0, 1.0, 1.0 - _leaving)
+			_camera.global_transform = _camera.global_transform.interpolate_with(home.get_camera_transform(), way)
+			_camera.fov = lerpf(_camera.fov, home.fov, way)
+			if _leaving <= 0.0 or place != "ship":
+				_leaving = 0.0
+				home.current = true
 		return
+	_seat_blend = move_toward(_seat_blend, 1.0, delta / SEAT_SEC)
+	hud.modulate.a = smoothstep(0.6, 1.0, _seat_blend)
 	_place_camera(data)
-	var busy := map.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	var busy := map.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
 	var roll := 0.0
 	var boost := false
 	var firing := false
@@ -656,7 +720,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 		boost = Input.is_action_pressed("sprint")
 		firing = Input.is_action_pressed("attack")
 		if Input.is_action_just_pressed("jump"):
-			order("launch" if str(data.mode) == Fleet.DOCKED else "stop")
+			order({Fleet.DOCKED: "launch", Fleet.LAUNCHING: "skip", Fleet.LANDING: "skip"}.get(str(data.mode), "stop"))
 			_throttle = 0.0
 		if Input.is_action_just_pressed("build_lock"):
 			order("land")
@@ -670,7 +734,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			Fleet.request_leave_seat.rpc_id(1)
 	if not str(data.course).is_empty():
 		_throttle = 0.5
-	if str(data.mode) == Fleet.DOCKED:
+	if str(data.mode) in [Fleet.DOCKED, Fleet.LAUNCHING, Fleet.LANDING]:
 		_stick = Vector2.ZERO
 		_throttle = 0.0
 	_boosting = boost
@@ -699,9 +763,15 @@ func _eye() -> Vector3:
 	return Galaxy.ship_origin(slot) - Vector3(0, 700.0 if chase and piloting() else 0.0, 0)
 
 
+func _aboard(at: Transform3D) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, -Galaxy.ship_origin(slot)) * at
+
+
 func _place_camera(data: Dictionary) -> void:
 	var at := _eye()
 	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.05
+	var on_site: bool = chase and not _outlook.site.is_empty()
+	_camera.environment = environment_of(_outlook.site) if on_site else null
 	if chase:
 		var hull_id := str(data.hull_id)
 		if _own_hull == null or _own_hull_id != hull_id:
@@ -712,14 +782,46 @@ func _place_camera(data: Dictionary) -> void:
 			add_child(_own_hull)
 			ShipHull.model(_own_hull, hull_id, SHIP_SIZE, Vector3(0, -2, 0))
 			_add_thrusters(_own_hull, SHIP_SIZE, Color(0.4, 0.75, 1.0))
+		_own_hull.visible = not on_site
+		if on_site:
+			_watch_from_site(jitter)
+			return
 		_burn(_own_hull, _power(data))
 		_own_hull.global_transform = Transform3D(Basis.from_euler(Vector3(-_stick.y * 0.18, -_stick.x * 0.18, -_stick.x * 0.4)), at)
 		_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -0.13), at + Vector3(_stick.x * 1.5, 9.0, 34.0) + jitter * 8.0)
 		_camera.fov = 68.0 + 10.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
-	else:
-		# Just behind the glass, so the frame of the window stays in view.
-		_camera.global_transform = Transform3D(Basis.from_euler(Vector3(-0.02 - _stick.y * 0.05, -_stick.x * 0.06, 0)), at + Layout.SEAT + Vector3(0, 1.75, -0.35) + jitter)
-		_camera.fov = 76.0 + 6.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
+		return
+	if _own_hull != null:
+		_own_hull.visible = false
+	# Just behind the glass, so the frame of the window stays in view.
+	var seat := Transform3D(Basis.from_euler(Vector3(-0.02 - _stick.y * 0.05, -_stick.x * 0.06, 0)), Layout.SEAT + Vector3(0, 1.75, -0.35) + jitter)
+	var wide := 76.0 + 6.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
+	if _seat_blend < 1.0:
+		var way := smoothstep(0.0, 1.0, _seat_blend)
+		seat = _seat_from.interpolate_with(seat, way)
+		wide = lerpf(_camera.fov, wide, way)
+	_camera.global_transform = Transform3D(Basis.IDENTITY, at) * seat
+	_camera.fov = wide
+
+
+## The outside view of a ship on its pad, or on its way up or down. Buildings and hills do not get in the way.
+func _watch_from_site(jitter: Vector3) -> void:
+	var hull: Node3D = world.hull(slot)
+	if hull == null:
+		return
+	var long := float(ShipHull.LENGTHS.get(_own_hull_id, 13.0)) / SHIP_SIZE
+	var yaw := Basis(Vector3.UP, world.pad_pose(str(ship().site), int(ship().pad)).basis.get_euler().y)
+	var middle: Vector3 = hull.global_transform * Vector3(0, 3.0, -2.0)
+	# The camera swings along with the nose, so the ship stays in the middle of the picture.
+	var from := middle + yaw * Basis(Vector3.RIGHT, hull.rotation.x * 0.5) * (Vector3(0, 9.0, 34.0) * long)
+	var ray := PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 2.0, from, 1)
+	ray.exclude = hull.find_children("*", "CollisionObject3D", true, false).map(func(body: CollisionObject3D) -> RID: return body.get_rid())
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		from = (hit.position as Vector3).move_toward(middle, 0.8)
+	var look := yaw * Basis(Vector3.RIGHT, -0.13 + hull.rotation.x * 0.5)
+	_camera.global_transform = Transform3D(look, from + jitter * 5.0)
+	_camera.fov = 68.0
 
 
 # --- effects -----------------------------------------------------------------------------------
@@ -739,9 +841,11 @@ func _on_ship_event(event_slot: int, kind: String, text: String) -> void:
 			play("forceField_002", -4.0)
 		"arrive":
 			play("forceField_000", -8.0)
-			_shake = 0.6
+			_shake = 0.2
+			_throttle = 0.25
 		"docked":
-			play("doorClose_001", -8.0)
+			play("impactMetal_002", -10.0)
+			play("doorClose_001", -8.0, 0.35)
 		"wreck":
 			play("explosionCrunch_003", -2.0)
 			_shake = 1.0
@@ -763,6 +867,8 @@ func _on_shot(system: String, from: Vector3, to: Vector3, hostile: bool, hit: bo
 	_bolts.append({"node": bolt, "from": from, "to": to, "t": 0.0, "time": clampf(from.distance_to(to) / 3200.0, 0.05, 0.5), "hit": hit, "hostile": hostile, "side": randf_range(-4, 4) if mine else 0.0})
 	if mine:
 		play("laserSmall_002", -14.0)
+	elif hostile and not hit and to.distance_to(pos) < 260.0:
+		play("laserRetro_002", -22.0)
 	elif hostile and hit and to.distance_to(pos) < 60.0:
 		_shake = maxf(_shake, 0.5)
 		play("forceField_004" if float(ship().shield) > 1.0 else "impactMetal_003", -8.0)

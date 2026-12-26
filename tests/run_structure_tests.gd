@@ -64,6 +64,7 @@ func _initialize() -> void:
 	_ground()
 	_edges()
 	await _rocks()
+	await _tenants()
 	await _life()
 	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
@@ -163,11 +164,12 @@ func _edges() -> void:
 		if str(Galaxy.SITES[site].kind) == "station":
 			continue
 		var middle: Vector3 = Galaxy.SITES[site].at
-		var rim := Rect2(-143, -143, 286, 286)
+		var edge: float = land.edge_of(site)
+		var rim := Rect2(-edge, -edge, edge * 2.0, edge * 2.0)
 		if site == Galaxy.HOME_SITE:
 			rim = land.VALLEY
-		elif site == "tidewater":
-			rim = Rect2(-390, -390, 780, 780)
+		else:
+			ok(edge > 100.0, "%s: its edge is known, %d m" % [site, edge])
 		var wrong := 0
 		var tried := 0
 		for step in 24:
@@ -210,6 +212,126 @@ func _rocks() -> void:
 				break
 		ok(done, "%s: found a rock or tree to build on, of %d" % [site, land._scenery(site).size()])
 		await physics_frame
+
+
+## A furnished house gets a tenant who pays, gives jobs, walks between the furniture and leaves when it goes.
+func _tenants() -> void:
+	var Tenants = load("res://game/tenants.gd")
+	var registry: Node = root.get_node("BuildingRegistry")
+	var Tenant = load("res://scenes/structures/tenant.gd")
+	var economy: Node = root.get_node("Economy")
+	var build: Node = root.get_node("Construction")
+	for kind: String in Tenants.KINDS:
+		for id: String in Tenants.KINDS[kind].likes:
+			ok(not registry.get_def(id).is_empty(), "%s is furniture" % id)
+		for id: String in Tenants.KINDS[kind].wants:
+			ok(land.Market.SUPPLIES.has(id) and Items.catalog().get_def(id) != null, "%s can be bought" % id)
+	ok(Tenants.judge(["bunk", "sofa", "rug", "stool", "mug"]).missing.size() == 1, "a dark house is not enough")
+	ok(Tenants.judge(["bunk", "lamp_floor", "rug", "stool", "mug"]).kind == "settler", "a plain house brings a settler")
+	ok(Tenants.judge(["bunk", "lamp_floor", "planter", "planter", "computer"]).kind == "botanist", "plants bring a botanist")
+	ok(Tenants.judge(["bunk", "lamp_floor", "planter", "crew_furnace", "computer"]).kind == "engineer", "machines bring an engineer")
+	ok(Tenants.clean({"kind": "ghost"}, {}).is_empty() and Tenants.clean(7, {}).is_empty(), "damaged tenants are left out")
+	var ann := Actor.new(2, "ann")
+	var bob := Actor.new(3, "bob")
+	world.get_node("Players").add_child(ann)
+	world.get_node("Players").add_child(bob)
+	var index: int = land.raise("ann", "Ann", "house", land.find_spot("house", world.pad_position("cinder", 0)), 0)
+	var data: Dictionary = land.structures[index]
+	ann.global_position = land.inside_point(index)
+	bob.global_position = land.inside_point(index)
+	land.visit(1000.0)
+	land.visit(5000.0)
+	ok(data.tenant.is_empty(), "nobody moves into an empty house")
+	for row: Array in land.Catalog.SAMPLES["house"]:
+		build.furnish("ann", row[0], land.origin(index) + row[1], row[2], row[3])
+	await physics_frame
+	var now: float = land.Clock.now() - 4000.0
+	land.visit(now)
+	ok(data.tenant.is_empty(), "it takes a while")
+	land.visit(now + 61.0)
+	ok(not data.tenant.is_empty(), "a tenant moves in")
+	if data.tenant.is_empty():
+		return
+	var body: Node3D = land.inside_of(index).get_node_or_null("Tenant")
+	ok(body != null and body.display_name == data.tenant.name, "%s stands in the house" % data.tenant.name)
+	# Walking.
+	body._plan()
+	ok(body.route.size() >= 3, "has somewhere to walk, %d stops" % body.route.size())
+	var boxes := []
+	for piece: Node3D in land.pieces_in(index):
+		var def: Dictionary = registry.get_def(piece.def_id)
+		var away: Vector3 = piece.global_position - land.origin(index)
+		if def.size.y >= 0.15 and away.y - def.size.y * 0.5 <= 2.1:
+			boxes.append([Vector2(away.x, away.z), Vector2(def.size.x, def.size.z) * 0.5, piece.global_rotation.y])
+	var hits := 0
+	var last: Vector3 = body.where(0.0).at
+	var jump := 0.0
+	for step in 1200:
+		var here: Vector3 = body.where(step * 0.25).at
+		jump = maxf(jump, here.distance_to(last))
+		last = here
+		hits += int(not land.Catalog.in_room("house", here, 0.0) or not Tenant._free(Vector2(here.x, here.z), boxes.map(func(b: Array) -> Array: return [b[0], b[1] - Vector2.ONE * 0.3, b[2]])))
+	ok(hits == 0 and jump < 0.4, "never walks through furniture or walls, %d hits, longest step %.2f" % [hits, jump])
+	# Rent.
+	economy.set_credits(2, 0)
+	economy.set_credits(3, 0)
+	land.order(3, index, "rent")
+	ok(economy.credits_of(3) == 0, "a guest cannot take the rent")
+	land.order(2, index, "rent")
+	var first: int = economy.credits_of(2)
+	ok(first >= 15 and first <= 17, "an hour of rent is %d credits" % first)
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) == first, "only once")
+	data.tenant.paid = land.Clock.now() - 40 * 3600.0
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) - first == 120, "the box holds 120 credits at most, %d" % (economy.credits_of(2) - first))
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) - first == 120, "and is empty then")
+	# Jobs.
+	ok(land._home(bob, data, true).job.is_empty(), "guests hear of no job")
+	var task: Dictionary = land._home(ann, data, true).job
+	ok(not task.is_empty(), "the owner hears of a job")
+	economy.set_credits(2, 0)
+	land.order(2, index, "job")
+	ok(economy.credits_of(2) == 0 and not data.tenant.job.is_empty(), "no pay without the goods")
+	if not task.is_empty():
+		var qty: int = task.qty
+		while qty > 0:
+			var part: int = mini(qty, Items.catalog().get_def(task.item).max_stack)
+			ann.inventory.add_or_stack(Items.catalog().make_instance(task.item, part))
+			qty -= part
+		land.order(2, index, "job")
+		ok(economy.credits_of(2) == task.pay and ann.inventory.count_def(task.item) == 0, "%d %s for %d credits" % [task.qty, task.item, task.pay])
+		ok(land._home(ann, data, true).job.is_empty(), "the next job takes a while")
+	# Saving.
+	var saved: Array = JSON.parse_string(JSON.stringify(land.snapshots()))
+	var who: String = data.tenant.name
+	land.restore(saved)
+	data = land.structures[index]
+	ok(data.tenant.get("name", "") == who and land.inside_of(index).has_node("Tenant"), "%s still lives there after a restart" % who)
+	ok(land._public(data, "bob").tenant.keys() == ["kind", "name"], "others learn only who lives there")
+	# Leaving.
+	ok(land._pack(ann, index).begins_with("Pick up"), "a furnished house is not packed up")
+	for piece: Node in land.pieces_in(index):
+		piece.get_parent().remove_child(piece)
+		piece.queue_free()
+	now = land.Clock.now()
+	data.tenant.paid = now - 7200.0
+	land.visit(now)
+	ok(not data.tenant.is_empty(), "a tenant gives you time")
+	land.visit(now + 181.0)
+	ok(data.tenant.is_empty() and not land.inside_of(index).has_node("Tenant"), "and leaves an empty house")
+	ok(int(data.till) == 30, "what they owed stays in the box, %d" % int(data.till))
+	economy.set_credits(2, 0)
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) == 30 and land.pack_problem(index) == "Somebody is still inside.", "the owner takes it: %s" % land.pack_problem(index))
+	land.structures.clear()
+	land.refresh()
+	for actor: Node in [ann, bob]:
+		actor.get_parent().remove_child(actor)
+		actor.queue_free()
+	economy.set_credits(2, 0)
+	economy.set_credits(3, 0)
 
 
 func _life() -> void:

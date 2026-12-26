@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Satellites, cargo pods and meteors crash on seven worlds. Bring the crates to a vehicle terminal for credits, before raiders stop you.

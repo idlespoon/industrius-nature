@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: Walking, running and jumping online no longer jerk back as often, even on a slow connection.
+fixed: Your character stops when you open the menu or start typing instead of being pulled back.

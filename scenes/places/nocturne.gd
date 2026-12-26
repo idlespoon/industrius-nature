@@ -369,8 +369,8 @@ func _halflight() -> void:
 	light(Vector3(0, 7.5, -5.0), PINK, 3.0, 15.0)
 	# East side, from the south.
 	shop(Vector3(8.8, 0, -16), -90, 6.0, "NOODLES 24H", AMBER, [["Prop_Mug", 1.3, 0.0], ["Pickup_Jar", 0.4, 0.24], ["Prop_Mug", 1.3, 0.0], ["Pickup_Jar", 0.45, 0.27]])
-	shop(Vector3(8.8, 0, -26), -90, 6.0, "SECOND EYES", CYAN, [["Prop_Screen", 0.6, 0.0], ["Prop_HealthPack_Tube", 1.2, 0.1], ["Prop_Syringe", 1.4, 0.05]])
-	shop(Vector3(8.8, 0, -54), -90, 7.0, "RAINCOATS", GREEN, [["Prop_Locker", 0.5, 0.0], ["Prop_Crate", 0.45, 0.0], ["Prop_Locker", 0.5, 0.0]])
+	shop(Vector3(8.8, 0, -26), -90, 6.0, "SECOND EYES", CYAN, [["Prop_Screen", 0.6, 0.0], ["Prop_HealthPack_Tube", 1.2, 0.17], ["Prop_Syringe", 1.4, 0.23]])
+	shop(Vector3(8.8, 0, -54), -90, 7.0, "RAINCOATS", GREEN, [["Prop_Locker", 0.3, 0.0], ["Prop_Crate", 0.17, 0.0], ["Prop_Locker", 0.3, 0.0]])
 	shop(Vector3(8.8, 0, -72), -90, 7.0, "KEPT PROMISES", VIOLET, [["Prop_KeyCard", 2.0, 0.1], ["Prop_Mug", 1.2, 0.0], ["Prop_KeyCard", 2.0, 0.1]])
 	# West side.
 	shop(Vector3(-8.8, 0, -54), 90, 7.0, "TOOLS & TEETH", AMBER, [["Prop_Clamp", 0.8, 0.0], ["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Clamp", 0.8, 0.0], ["Prop_Fan_Small", 0.3, 0.0]])
@@ -409,9 +409,9 @@ func _halflight() -> void:
 	for z in [-31.4, -46.4, -61.4]:
 		for side in [-1.0, 1.0]:
 			bar(Vector3(side * 8.8, 0, z), Vector3(side * 8.8, 22 if z < -40.0 else 16, z), 0.24, steel)
-	stand("Prop_Barrel2_Open", 7.9, -20.8, 30)
-	stand("Prop_Crate", -7.9, -61.0, 12, 0.8)
-	stand("Prop_Barrel1", -8.0, -47.2, 0)
+	stand("Prop_Barrel2_Open", 7.9, -20.8, 30, 1.0, Color.WHITE, -0.065)
+	stand("Prop_Crate", -7.9, -61.0, 12, 0.8, Color.WHITE, -0.065)
+	stand("Prop_Barrel1", -8.0, -47.2, 0, 1.0, Color.WHITE, -0.065)
 	# Machines that sell things to people who cannot sleep.
 	for spot: Array in [[8.0, -31.0, -90.0, CYAN], [-8.0, -49.6, 90.0, PINK], [8.0, -48.0, -90.0, AMBER], [-7.9, -30.0, 90.0, GREEN]]:
 		var turn := Basis(Vector3.UP, deg_to_rad(spot[2]))
@@ -444,7 +444,7 @@ func _cable_row() -> void:
 	zone("CableRow", Vector3(10, 4, -39), 170.0)
 	# A night market along the south side, under strings of lamps.
 	var cloths := [[PINK, Color(0.9, 0.8, 0.7)], [Color(0.2, 0.5, 0.7), Color(0.85, 0.85, 0.8)], [AMBER, Color(0.4, 0.15, 0.12)], [VIOLET, Color(0.8, 0.75, 0.9)], [Color(0.2, 0.6, 0.4), Color(0.9, 0.9, 0.75)]]
-	var goods := [["Prop_Mug", 1.3, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Clamp", 0.7, 0.0], ["Plant_1", 0.25, 0.0], ["Prop_HealthPack_Tube", 1.3, 0.1], ["Prop_Fan_Small", 0.3, 0.0], ["Prop_Syringe", 1.4, 0.05]]
+	var goods := [["Prop_Mug", 1.3, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Clamp", 0.7, 0.0], ["Plant_1", 0.25, 0.0], ["Prop_HealthPack_Tube", 1.3, 0.18], ["Prop_Fan_Small", 0.3, 0.0], ["Prop_Syringe", 1.4, 0.05]]
 	for i in 5:
 		var x := 14.5 + i * 6.4
 		stall(x, -34.6, 180, (cloths[i][0] as Color).darkened(0.25), cloths[i][1], [goods[i], goods[(i + 3) % 8], goods[(i + 5) % 8], goods[(i + 1) % 8]])
@@ -516,7 +516,7 @@ func _lift() -> void:
 		"There was a city on the day side as well. Same plan, same streets. We were meant to be the spare."]}, "Idle")
 	anchor("noc_lift", LIFT + Vector3(-5.0, 0, 15.0), 180)
 	# Halfway: a ring of floor round the cable, with the whole city under it.
-	zone("Halfway", STOP, 60.0)
+	zone("Halfway", STOP, 125.0)
 	for i in 12:
 		var way := TAU * (i + 0.5) / 12.0
 		var out := Vector3(cos(way), 0, sin(way))
@@ -548,7 +548,7 @@ func _lift() -> void:
 # --- over the roofs ------------------------------------------------------------------------------
 
 func _roofs() -> void:
-	zone("Roofs", Vector3(10, 31, -54), 110.0)
+	zone("Roofs", Vector3(10, 31, -54), 150.0)
 	var a := Vector3(-17, 34, -54)
 	var b := Vector3(17, 30, -54)
 	var c := Vector3(37.5, 29, -54)
@@ -704,16 +704,20 @@ func _drowned() -> void:
 	zone("Drowned", Vector3(-88, 6, -42), 210.0)
 	water(Vector3(-88, 0.16, -42), 36.0, Color(0.012, 0.03, 0.04))
 	# Towers that lean on each other. skins[3] has nearly no lights left.
-	for one: Array in [[-74, -18, 14, 16, 30, 0.0, 5.0], [-101, -20, 16, 15, 38, 4.0, -7.0], [-76, -68, 15, 16, 34, -6.0, 3.0], [-104, -64, 17, 17, 26, 5.0, 8.0]]:
+	var leaning := [[-74, -18, 14, 16, 30, 0.0, 5.0], [-101, -20, 16, 15, 38, 4.0, -7.0], [-76, -68, 15, 16, 34, -6.0, 3.0], [-104, -64, 17, 17, 26, 5.0, 8.0]]
+	for one: Array in leaning:
 		block(Vector3(one[0], one[4] * 0.5 - 3.0, one[1]), Vector3(one[2], one[4], one[3]), skins[3], 0, true, Vector3(one[5], 0, one[6]))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 55
-	for i in 26: # what floated out of them
+	var others: Array[Vector3] = [Vector3(-81.1, 0.1, -32.2), Vector3(-86.0, 0.1, -46.4), Vector3(-91.5, 0.1, -45.0)] # the post, the fire and the crate
+	for i in 60: # what floated out of them
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(9.0, 32.0)
 		var at := Vector3(-88 + way.x, 0.1, -42 + way.y)
-		if absf(at.z + 39.0) < 5.0:
+		var lies := pose(at, rng.randf() * 360.0, rng.randf_range(0.7, 1.0), Vector3(rng.randf_range(-24, 24), 0, rng.randf_range(-70, 70)))
+		if others.any(func(one: Vector3) -> bool: return one.distance_to(at) < 2.6) or absf(at.z + 39.0) < 7.0 or leaning.any(func(one: Array) -> bool: return absf(at.x - one[0]) < one[2] * 0.5 + 3.5 and absf(at.z - one[1]) < one[3] * 0.5 + 3.5):
 			continue
-		art(["Prop_Crate", "Prop_Barrel1", "Prop_Chair", "Prop_Locker", "Prop_Barrel2_Open"][i % 5], pose(at, rng.randf() * 360.0, rng.randf_range(0.7, 1.0), Vector3(rng.randf_range(-24, 24), 0, rng.randf_range(-70, 70))))
+		others.append(at)
+		art(["Prop_Crate", "Prop_Barrel1", "Prop_Chair", "Prop_Locker", "Prop_Barrel2_Open"][i % 5], lies)
 	for i in 7:
 		var at := Vector3(-66.0 - i * 7.4, 0, -46.5 if i % 2 else -31.5)
 		bar(at - Vector3(0, 0.5, 0), at + Vector3(rng.randf_range(-1.4, 1.4), 5.0, rng.randf_range(-1, 1)), 0.14, steel)
@@ -733,7 +737,7 @@ func _drowned() -> void:
 	motes(Vector3(-86.0, 1.5, -46.4), Vector3(0.4, 0.5, 0.4), 18, Color(1.0, 0.5, 0.15, 1.0), 0.1, 1.2, 0.4, 5.0, 1.4)
 	prop("Prop_Crate_Large", Vector3(-91.5, 0.1, -45.0), 20)
 	board("FLOODED  -  PROPERTY OF THE LENDER", -60.0, -32.2, 60, PINK, 8.0)
-	camp("Repossessors", Vector3(-86, 0.4, -41), ["syndicate_trooper", "syndicate_trooper", "enforcer"], 7, 7.0)
+	camp("Repossessors", Vector3(-86, 0.4, -41), ["appraiser:chief", "debt_collector", "debt_collector", "syndicate_trooper"], 7, 7.0, 300.0)
 	cache("LendersCase", Vector3(-104.0, 0.1, -42.0), 90, "Open the lender's case", [["steel_component", 5], ["circuit_board", 5], ["copper_coil", 3], ["ammo_rifle", 40]])
 	for at in [Vector3(-80, 0, -56), Vector3(-98, 0, -33), Vector3(-70, 0, -30)]:
 		resource("scrap_pile", at, at.x * 9.0)
@@ -829,7 +833,8 @@ func _yard() -> void:
 	solid_round(foot, 0.8, 8.0)
 	light(foot + Vector3(-11, 8.4, -15), Color(1.0, 0.85, 0.7), 5.0, 18.0)
 	ball(foot + Vector3(-11, 9.0, -15), 0.35, paint(Color(1.0, 0.85, 0.7), 5.0))
-	camp("YardDogs", on(76, 80, 0.4), ["watcher", "strider", "watcher"], 6, 7.0)
+	clear_way([Vector2(50, 58), Vector2(62, 78), Vector2(72, 80)], 7.0)
+	camp("YardDogs", on(76, 80, 0.4), ["yard_breaker:chief", "scrap_hound", "scrap_hound", "scrap_hound"], 6, 7.0, 300.0)
 	cache("BreakersBox", on(83.5, 79.0), -90, "Open the breaker's box", [["scrap_metal", 14], ["steel_component", 4], ["machine_frame", 1]])
 	resource("scrap_pile", on(70, 90), 20)
 	resource("scrap_pile", on(73, 69), 140)
@@ -890,7 +895,7 @@ func _club() -> void:
 	for level in 2:
 		block(CLUB + Vector3(19.6, 1.6 + level * 0.8, 12.0), Vector3(0.5, 0.06, 7.0), paint(VIOLET, 1.2), 0, false)
 		for i in 9:
-			art(["Pickup_Jar", "Prop_HealthPack_Tube"][(i + level) % 2], pose(CLUB + Vector3(19.55, 1.63 + level * 0.8 + (0.17 if (i + level) % 2 == 0 else 0.06), 8.8 + i * 0.8), i * 35.0, 0.3 if (i + level) % 2 == 0 else 1.2))
+			art(["Pickup_Jar", "Prop_HealthPack_Tube"][(i + level) % 2], pose(CLUB + Vector3(19.55, 1.63 + level * 0.8 + (0.17 if (i + level) % 2 == 0 else 0.17), 8.8 + i * 0.8), i * 35.0, 0.3 if (i + level) % 2 == 0 else 1.2))
 	light(CLUB + Vector3(18, 3.0, 12), AMBER, 1.6, 7.0)
 	person("Cass Halloran", "F_Punk", CLUB + Vector3(18.6, 0, 11.2), 90, "Bar", {"lines": [
 		"First drink is on the house. Second one is on whoever you were last year.",
@@ -906,7 +911,7 @@ func _club() -> void:
 		ball(CLUB + Vector3(2.9, 0.86, z), 0.1, paint(PINK, 5.0))
 	hum("spaceEngineSmall_002", CLUB + Vector3(10, 2, 3), -10.0, 26.0, 0.4)
 	block(CLUB + Vector3(0.1, 1.3, 17.6), Vector3(0.14, 2.6, 1.7), steel, 0, false)
-	sign_text("STAFF", CLUB + Vector3(0.24, 2.9, 17.6), 90, 0.26, AMBER)
+	sign_text("STAFF", CLUB + Vector3(0.24, 2.9, 17.5), 90, 0.2, AMBER)
 	passage("StaffDoor", CLUB + Vector3(0.4, 1.3, 17.6), "Slip through the staff door", LINE + Vector3(3.4, 0.15, 4.0), 270.0, Vector3(0.7, 2.6, 1.8))
 	anchor("noc_club", CLUB + Vector3(4.4, 0, 16.4), 200)
 
@@ -977,8 +982,8 @@ func _line_zero() -> void:
 	block(LINE + Vector3(18, 0.02, 7.2), Vector3(36, 0.05, 0.3), paint(AMBER, 0.6), 0, false)
 	for i in 5:
 		tube(LINE + Vector3(5.0 + i * 6.5, 0, 2.2), 0.3, 6.4, tile, 1.0, true, 10)
-	sign_text("CABLE ROW", LINE + Vector3(18, 3.4, 0.08), 0, 0.9, Color(0.6, 0.95, 1.0))
-	block(LINE + Vector3(18, 3.4, 0.02), Vector3(9.0, 1.4, 0.08), dark, 0, false)
+	sign_text("CABLE ROW", LINE + Vector3(15.5, 3.4, 0.08), 0, 0.7, Color(0.6, 0.95, 1.0))
+	block(LINE + Vector3(15.5, 3.4, 0.02), Vector3(4.5, 1.2, 0.08), dark, 0, false)
 	# The clock.
 	bar(LINE + Vector3(11.5, 6.4, 5.4), LINE + Vector3(11.5, 4.9, 5.4), 0.08, steel)
 	for turn in [90.0, -90.0]:
@@ -1101,7 +1106,7 @@ func _sky() -> void:
 		whale.extra_cull_margin = 10.0
 		round.add_child(whale)
 		# Everybody sees it in the same place.
-		var turn := fmod(Time.get_unix_time_from_system(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
+		var turn := fmod(preload("res://game/clock.gd").now(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
 		round.rotation.y = TAU * turn
 		sway(round, 150.0, 5.0, 24.0))
 
@@ -1156,4 +1161,4 @@ func _life() -> void:
 	flight("Dispatcher", Vector3(-420, 120, 170), Vector3(420, 105, -90), 95.0, 34.0, 10.0, 3.0)
 	sky = {"sound": "rain", "every": 480.0, "lasts": 150.0, "offset": 40.0, "wind": Vector3(1.2, -15.0, 0.8), "color": Color(0.7, 0.75, 1.0, 0.32), "grains": 2600, "grain": Vector2(0.016, 0.62), "thick": 1.6, "always": 0.45,
 		"haze": Color(0.2, 0.12, 0.28),
-		"fixed": {"dir": Vector3(0.35, 0.8, -0.48).normalized(), "disc": 0.0, "sun": 0.42, "sun_color": Color(0.85, 0.6, 1.0), "ambient_color": Color(0.5, 0.45, 0.72)}}
+		"fixed": {"dir": Vector3(0.35, 0.8, -0.48).normalized(), "disc": 0.0, "sun": 0.8, "sun_color": Color(0.8, 0.66, 1.0), "ambient_color": Color(0.62, 0.56, 0.9), "ambient": 2.1}}

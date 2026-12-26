@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Nocturne City in the new Veil system, a town of neon and rain where it is always night
+added: Nocturne has streets and shops, a lift to the roofs, a club, an old train line, a flooded quarter and a wrecking yard

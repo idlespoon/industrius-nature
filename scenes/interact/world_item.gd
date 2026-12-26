@@ -1,5 +1,7 @@
 extends Node3D
 
+const WorldModels = preload("res://game/world_models.gd")
+
 signal picked_up(peer_id: int, item_uid: String)
 
 @export var prompt_text := "Pick up"
@@ -9,6 +11,10 @@ var item_data := {}
 var _claimed := false
 var _mesh: MeshInstance3D
 var _material: StandardMaterial3D
+## Models read so far, by path. They stay, so that the next one of a kind appears at once.
+static var _kept := {}
+var _reading := ""
+var _shown := ""
 
 
 func _ready() -> void:
@@ -108,11 +114,35 @@ func _apply_visual() -> void:
 	_show_model()
 
 
+## The model is read in the background: the first loot of a fight must not stop the game. A plain shape stands in.
 func _show_model() -> void:
+	set_process(false)
 	var def_id := str(item_data.get("def_id", ""))
 	if def_id.is_empty():
 		return
+	var path := WorldModels.item_path(def_id)
+	if path == _shown:
+		return
+	if _kept.has(path) or (DisplayServer.get_name() == "headless" and not OS.has_environment("PLAY_WITHOUT_WINDOW")):
+		_use_model(path)
+	elif ResourceLoader.load_threaded_request(path) == OK or ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		_reading = path
+		set_process(true)
+	else:
+		_use_model(path)
+
+
+func _process(_delta: float) -> void:
+	if ResourceLoader.load_threaded_get_status(_reading) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		set_process(false)
+		_use_model(_reading)
+
+
+func _use_model(path: String) -> void:
+	if not _kept.has(path):
+		var read := ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED
+		_kept[path] = ResourceLoader.load_threaded_get(path) if read else load(path)
+	_shown = path
 	if _mesh:
 		_mesh.visible = false
-	var WorldModels = load("res://game/world_models.gd")
-	WorldModels.show_prop(self, WorldModels.item_path(def_id), 0.48)
+	WorldModels.show_prop(self, path, 0.48)

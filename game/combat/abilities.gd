@@ -12,7 +12,7 @@ const CLASSES := {
 	"trooper": {"title": "Trooper", "icon_id": "item.steel_component", "summary": "Rifle specialist with steady firepower.", "color": Color(0.4, 0.8, 1.0), "mods": {"gun": 0.12, "health": 20.0}, "powers": ["overcharge", "missile_swarm", "frag_toss"],
 		"loadout": {"pulse_rifle": 1, "pulse_pistol": 1, "energy_cell": 400, "frag_grenade": 4}, "armor": "aegis"},
 	"ghost": {"title": "Ghost", "icon_id": "weapon.combat_knife", "summary": "Unseen sniper. Attacks from cloak hit twice as hard.", "color": Color(0.7, 0.45, 1.0), "mods": {"crit": 0.5, "speed": 0.06, "health": -10.0}, "powers": ["cloak", "phase_dash", "deadeye"],
-		"loadout": {"rail_lance": 1, "mono_katana": 1, "rail_slug": 40, "proximity_mine": 2}, "armor": "shade"},
+		"loadout": {"rail_lance": 1, "mono_katana": 1, "rail_slug": 40, "proximity_mine": 2, "med_gel": 1}, "armor": "shade"},
 	"scout": {"title": "Pathfinder", "icon_id": "item.ration_pack", "summary": "Fast explorer with a jump jet and a scanner.", "color": Color(1.0, 0.82, 0.3), "mods": {"speed": 0.12}, "powers": ["jet_leap", "pulse_scan", "overdrive"],
 		"loadout": {"plasma_smg": 1, "ember_pistol": 1, "energy_cell": 600, "med_gel": 2}, "armor": "nomad"},
 	"medic": {"title": "Medic", "icon_id": "item.repair_kit", "summary": "Heals allies and drains enemies.", "color": Color(0.4, 1.0, 0.55), "mods": {"heal": 0.3, "flux": 20.0}, "powers": ["nano_cloud", "stim_field", "toxin_burst"],
@@ -24,7 +24,7 @@ const CLASSES := {
 	"luminar": {"title": "Luminar", "icon_id": "weapon.basic_melee", "summary": "Resonance in balance. Guards, throws the blade, bends motion.", "color": Color(0.35, 0.65, 1.0), "mods": {"melee": 0.25, "flux": 40.0, "speed": 0.05, "health": 20.0}, "powers": ["blade_throw", "resonant_push", "resonant_leap"],
 		"loadout": {"arc_blade_azure": 1, "arc_blade_verdant": 1, "flux_syringe": 3, "med_gel": 2}, "armor": "luminar"},
 	"umbral": {"title": "Umbral", "icon_id": "weapon.iron_blade", "summary": "Resonance as a weapon. Lightning, crushing grip, stolen life.", "color": Color(1.0, 0.15, 0.2), "mods": {"melee": 0.15, "flux": 40.0, "power": 0.2}, "powers": ["storm", "crushing_grip", "resonant_pull"],
-		"loadout": {"arc_blade_crimson": 1, "arc_staff": 1, "flux_syringe": 3}, "armor": "umbral"},
+		"loadout": {"arc_blade_crimson": 1, "arc_staff": 1, "flux_syringe": 3, "med_gel": 1}, "armor": "umbral"},
 }
 
 ## cost is flux, cool is seconds. "buff" entries last "time" seconds.

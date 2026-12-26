@@ -210,6 +210,52 @@ func _to_door(index: int) -> void:
 	await wait(0.6)
 
 
+## A furnished house, the person who moves in, and what they say to the owner.
+func part_tenant() -> void:
+	await with_view()
+	me.request_dev_cheat.rpc_id(1)
+	await order("test_spawn", "house")
+	view.land.close()
+	note(await until(func() -> bool: return mine_of("house") >= 0 and me.global_position.y < 100.0, 6.0), "built a house")
+	var index := mine_of("house")
+	await go_in(index)
+	await order("test_tenant")
+	note(str(view.land.state.said).contains("Missing"), "an empty house: %s" % view.land.state.said)
+	await order("test_furnish")
+	await until(func() -> bool: return land().pieces_in(index).size() == Catalog.SAMPLES.house.size(), 5.0)
+	await order("test_tenant")
+	view.land.close()
+	var moved := await until(func() -> bool: return not (land().structures[index].tenant as Dictionary).is_empty(), 5.0)
+	note(moved, "somebody moved in: %s" % land().structures[index].tenant)
+	if not moved:
+		return
+	var body: Node3D = land().inside_of(index).get_node("Tenant")
+	var began := body.position
+	var far := 0.0
+	for i in 60:
+		await wait(0.5)
+		far = maxf(far, body.position.distance_to(began))
+	note(far > 1.0, "walks about, %.1f m" % far)
+	await pictures("tenant", [0.0, 0.7])
+	# Up to them, as they walk.
+	note(await until(func() -> bool:
+		var away := body.global_position - me.global_position
+		away.y = 0
+		look(atan2(-away.x, -away.z))
+		if away.length() > 1.6:
+			Input.action_press("move_forward")
+			return false
+		Input.action_release("move_forward")
+		return true, 25.0), "walked up to them")
+	Input.action_release("move_forward")
+	use("In_%d/Tenant" % index)
+	note(await until(func() -> bool: return view.land.visible and view.land.action == "tenant", 4.0), "they talk")
+	note(not (view.land.state.get("home", {}).get("job", {}) as Dictionary).is_empty(), "and have a job: %s" % view.land.state.get("home", {}))
+	await wait(0.4)
+	await shot("tenant_talk")
+	view.land.close()
+
+
 ## Walks straight to a point and says whether it got there in time.
 func _stroll(goal: Vector3, seconds: float) -> bool:
 	var there := await until(func() -> bool:

@@ -43,6 +43,13 @@ const SOLID := {
 }
 
 const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
+## Heights of the boards and tops one can put things on. tests/run_clip_tests.gd compares them with the models.
+const TOPS := {
+	"Prop_Shelves_WideTall": [0.48, 1.21, 1.94], "Prop_Shelves_ThinTall": [0.48, 1.21, 1.94], "Prop_Shelves_WideShort": [0.48, 1.21], "Prop_Shelves_ThinShort": [0.48, 1.21],
+	"Prop_Desk_L": [0.94], "Prop_Desk_Large": [0.99], "Prop_Desk_Medium": [0.94], "Prop_Desk_Small": [0.94],
+}
+## Things that lie on furniture. Whoever stands in a shelf or on a desk is put down on the nearest board of it.
+const LOOSE := ["Prop_Mug", "Prop_Screen", "Prop_Ammo_Closed", "Prop_Ammo_Small", "Prop_Mine", "Prop_Barrel2_Closed", "Prop_HealthPack_Tube", "Prop_Syringe", "Prop_Clamp", "Pickup_Jar"]
 
 var site: Node3D
 var headless := true
@@ -50,6 +57,7 @@ var _zones := {} # name -> {node, at, reach, jobs, batches}
 var _zone := ""
 var shells := [] ## Every building that can be walked into: {box, zone}.
 var stalls := [] ## Where the market stalls stand: {at, yaw}. Nothing big may stand in one.
+var _ways := [] ## The lintels over doors into a hall. A sign there has 3.7 m.
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
@@ -114,7 +122,7 @@ func zone(label: String, at: Vector3, reach: float) -> void:
 	node.name = "Zone" + label
 	node.visible = false
 	add_child(node)
-	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false}
+	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false, "things": [], "settled": false}
 
 
 func _process(delta: float) -> void:
@@ -125,7 +133,7 @@ func _process(delta: float) -> void:
 
 func _tend(delta: float) -> void:
 	_look -= delta
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	if camera == null:
 		return
 	var eye := to_local(camera.global_position)
@@ -283,10 +291,48 @@ func art(piece: String, at: Transform3D, tone := Color.WHITE, glow := 0.0, shado
 	if piece.begins_with("Rock_"):
 		Solids.add_rock(_solids, piece, at)
 	_need(piece)
+	var thing := {"piece": piece, "at": at}
+	if not headless and (TOPS.has(piece) or LOOSE.has(piece)):
+		_zones[_zone].things.append(thing)
 	job(func(data: Dictionary) -> void:
+		if not data.settled:
+			_settle(data)
 		var parts := _template(piece, tone, glow)
 		for i in parts.size():
-			_batch(data, "%s %s %.2f %d" % [piece, tone.to_html(), glow, i], parts[i][0], at * (parts[i][1] as Transform3D), shadow))
+			_batch(data, "%s %s %.2f %d" % [piece, tone.to_html(), glow, i], parts[i][0], thing.at * (parts[i][1] as Transform3D), shadow))
+
+
+## A flat top that is no model, such as a counter: loose things nearest to it are put down on it.
+func surface(middle: Vector3, wide: float, deep: float, yaw := 0.0) -> void:
+	if not headless:
+		_zones[_zone].things.append({"piece": "", "at": pose(middle, yaw), "half": Vector3(wide, 0, deep) * 0.5})
+
+
+## Puts loose things down on the furniture they are at, however high somebody wrote that they should be.
+func _settle(data: Dictionary) -> void:
+	data.settled = true
+	for thing: Dictionary in data.things:
+		if not LOOSE.has(thing.piece):
+			continue
+		var box := AABB()
+		for part: Array in _template(thing.piece, Color.WHITE, 0.0):
+			var here: AABB = thing.at * (part[1] as Transform3D) * (part[0] as Mesh).get_aabb()
+			box = here if box.size == Vector3.ZERO else box.merge(here)
+		var foot := box.position.y
+		var best := INF
+		for under: Dictionary in data.things:
+			if not TOPS.has(under.piece) and not under.has("half"):
+				continue
+			var spot: Vector3 = (under.at as Transform3D).affine_inverse() * box.get_center()
+			var half: Vector3 = under.half if under.has("half") else SOLID[under.piece] * 0.5
+			if absf(spot.x) > half.x + 0.1 or absf(spot.z) > half.z + 0.1 or spot.y < -0.5 or spot.y > 3.6:
+				continue
+			for top: float in ([0.0] if under.has("half") else TOPS[under.piece]):
+				var high: float = ((under.at as Transform3D) * Vector3(0, top, 0)).y
+				if absf(high - foot) < absf(best - foot):
+					best = high
+		if best != INF:
+			thing.at.origin.y += best - foot + 0.004
 
 
 func _batch(data: Dictionary, key: String, mesh: Mesh, at: Transform3D, shadow := true) -> void:
@@ -487,13 +533,16 @@ func lamp(x: float, z: float, color: Color, tall := 4.2) -> void:
 	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0, false, true)
 
 
-func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true) -> void:
+func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true, wide := INF) -> void:
+	for way: Dictionary in _ways:
+		if (at - (way.at as Vector3)).length() < 1.0:
+			wide = minf(wide, 3.7)
 	job(func(data: Dictionary) -> void:
 		var label := Label3D.new()
 		label.text = text
 		label.font_size = 96
 		label.outline_size = 0
-		label.pixel_size = tall / 96.0
+		label.pixel_size = minf(tall / 96.0, wide / _font().get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x)
 		label.modulate = color * (1.6 if glow else 1.0)
 		label.modulate.a = 1.0
 		label.shaded = not glow
@@ -501,6 +550,11 @@ func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Colo
 		label.transform = pose(at, yaw)
 		label.visibility_range_end = 110.0
 		data.node.add_child(label))
+
+
+static func _font() -> Font:
+	var theme := ThemeDB.get_project_theme()
+	return theme.default_font if theme != null and theme.default_font != null else ThemeDB.fallback_font
 
 
 ## A free-standing board with a name on it, readable from its front (+Z before turning).
@@ -512,7 +566,7 @@ func board(text: String, x: float, z: float, yaw: float, color := Color(1.0, 0.7
 		block(foot + turn * Vector3(side * wide * 0.42, 1.2, 0), Vector3(0.16, 3.2, 0.16), steel, yaw)
 	block(foot + turn * Vector3(0, 2.4, 0), Vector3(wide, 0.95, 0.14), steel, yaw)
 	block(foot + turn * Vector3(0, 1.86, 0.02), Vector3(wide, 0.05, 0.16), paint(color, 3.0), yaw, false)
-	sign_text(text, foot + turn * Vector3(0, 2.42, 0.09), yaw, minf(0.52, wide * 1.55 / maxf(text.length(), 1.0)), color)
+	sign_text(text, foot + turn * Vector3(0, 2.42, 0.09), yaw, 0.52, color, true, wide - 0.3)
 
 
 # --- ground ------------------------------------------------------------------------------------
@@ -873,6 +927,7 @@ func hall(from: Vector3, cells: Vector2i, floors: Array, ceiling: String, walls:
 				# The way through the wall: jambs, lintel and a sill.
 				var middle: Vector3 = from + Vector3((cell.x + 0.5) * CELL, 0, (cell.y + 0.5) * CELL) + OUT[side] * (2.0 + GAP * 0.5 + 0.1)
 				var across := side in ["N", "S"]
+				_ways.append({"at": middle + Vector3(0, 4.4, 0)})
 				var along := Vector3(1, 0, 0) if across else Vector3(0, 0, 1)
 				for way in [-1.0, 1.0]:
 					block(middle + along * way * 1.78 + Vector3(0, 2.5, 0), Vector3(0.46, 5, GAP + 0.5) if across else Vector3(GAP + 0.5, 5, 0.46), steel)
@@ -1123,6 +1178,7 @@ func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: A
 		block(foot + turn * Vector3((i - 2.5) * 0.66, 2.3, 1.72), Vector3(0.62, 0.36, 0.04), paint(cloth if i % 2 else second), yaw, false)
 	block(foot + turn * Vector3(0, 0.5, 0.7), Vector3(3.3, 1.0, 0.8), wood, yaw)
 	block(foot + turn * Vector3(0, 1.03, 0.7), Vector3(3.5, 0.08, 1.0), paint(cloth.darkened(0.35)), yaw, false)
+	surface(foot + turn * Vector3(0, 1.07, 0.7), 3.5, 1.0, yaw)
 	for i in goods.size():
 		art(str(goods[i][0]), pose(foot + turn * Vector3(-1.35 + 2.7 * i / maxf(goods.size() - 1, 1), 1.07 + float(goods[i][2]), 0.7), yaw + i * 47.0, float(goods[i][1])))
 	light(foot + turn * Vector3(0, 2.2, 0.6), Color(1.0, 0.72, 0.4), 1.0, 5.0)

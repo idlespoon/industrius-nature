@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 
 
 func _live(delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	var here := camera != null and is_visible_in_tree()
 	_sound(here, delta)
 	if not here:
@@ -117,6 +117,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	if not Day.LOOKS.has(id) and fixed.is_empty():
 		return
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if air != null and air.has_meta("source"): # the picture behind a ship's windows copies the real one
+		air = air.get_meta("source")
 	if air == null or air.sky == null or not air.sky.sky_material is ShaderMaterial:
 		return
 	if _light == null:
@@ -215,12 +217,6 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	node.position = Vector3(next.x, lerpf(node.position.y, floor_at.y, 1.0 - exp(-14.0 * delta)), next.z)
 
 
-func _unseen(node: Node3D, eye: Vector3) -> bool:
-	var camera := get_viewport().get_camera_3d()
-	var far := node.position.distance_to(eye)
-	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
-
-
 func _player_near(node: Node3D) -> Node3D:
 	var best: Node3D = null
 	var nearest := 4.0
@@ -230,6 +226,12 @@ func _player_near(node: Node3D) -> Node3D:
 			nearest = far
 			best = player
 	return best
+
+
+func _unseen(node: Node3D, eye: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var far := node.position.distance_to(eye)
+	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
 
 
 func _do(one: Dictionary, what: String) -> void:
@@ -536,7 +538,7 @@ func _sound(here: bool, delta: float) -> void:
 			one.volume_db = -60.0
 			add_child(one)
 	var loud: float = AudioManager.ambience_volume_db + 6.0
-	var below: bool = here and to_local(get_viewport().get_camera_3d().global_position).y < -20.0
+	var below: bool = here and (get_viewport().get_camera_3d().global_position.y > 1500.0 or to_local(get_viewport().get_camera_3d().global_position).y < -20.0) # or behind the windows of a ship
 	for pair in [[_bed, str(place.sky.sound), 0.0 if not below else -9.0], [_gale, "gale", lerpf(-40.0, 3.0, sqrt(storm)) - 14.0 * _sheltered if storm > 0.01 and not below and (place.sky.wind as Vector3).length() > 5.0 else -60.0]]:
 		var player: AudioStreamPlayer = pair[0]
 		if player.stream == null:

@@ -5,7 +5,12 @@ const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 var _log: RichTextLabel
 var _entry: LineEdit
 var _panel: PanelContainer
-var open := false
+## Also true while the admin console is open: everything that must wait while somebody types asks here.
+var open: bool:
+	get:
+		var console := get_node_or_null("/root/DevConsole")
+		return _typing or (console != null and console.is_open())
+var _typing := false
 var _has_history := false
 
 
@@ -70,14 +75,14 @@ func _fit() -> void:
 
 
 func toggle() -> void:
-	if open:
+	if _typing:
 		close()
 	else:
 		begin()
 
 
 func begin() -> void:
-	open = true
+	_typing = true
 	_entry.visible = true
 	_entry.text = ""
 	_entry.grab_focus()
@@ -86,7 +91,7 @@ func begin() -> void:
 
 
 func close() -> void:
-	open = false
+	_typing = false
 	_entry.visible = false
 	_entry.release_focus()
 	_apply_chrome()
@@ -96,7 +101,7 @@ func close() -> void:
 func _apply_chrome() -> void:
 	if _panel == null or _log == null:
 		return
-	if open:
+	if _typing:
 		_panel.visible = true
 		_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		_log.mouse_filter = Control.MOUSE_FILTER_STOP
