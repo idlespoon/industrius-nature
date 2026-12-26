@@ -145,6 +145,10 @@ const ENTRIES := {
 ## without them shows the clips above instead.
 const MOVES_AT := "res://assets/scifi_runtime/moves/%s.res"
 const MOVES := {
+	"Jump01_Begin": false,
+	"Idle01": true, "Walk01_Forward": true, "Walk01_Backward": true, "Run01_Forward": true, "Run01_Backward": true, "Sprint01_Forward": true,
+	"StrafeWalk01_ForwardRight": true, "StrafeWalk01_Right": true, "StrafeWalk01_BackwardRight": true, "StrafeWalk01_BackwardLeft": true, "StrafeWalk01_Left": true, "StrafeWalk01_ForwardLeft": true,
+	"StrafeRun01_ForwardRight": true, "StrafeRun01_Right": true, "StrafeRun01_BackwardRight": true, "StrafeRun01_BackwardLeft": true, "StrafeRun01_Left": true, "StrafeRun01_ForwardLeft": true,
 	"CombatIdle01": true, "CombatIdle1H01": true, "CombatIdle2H01": true, "CombatIdlePolearm01": true, "IdleWounded01": true,
 	"Dodge01": false, "Stun01": true, "Knockdown01_Fall": false, "Knockdown01_Ground": true, "Knockdown01_StandUp": false,
 	"CombatDamage01": false, "CombatDamage02": false,

@@ -100,7 +100,10 @@ func _run() -> void:
 
 	await _wait(1.0)
 	_order("spent")
-	await _wait(0.45)
+	for _i in 40:
+		await _wait(0.05)
+		if motion.stamina < 20.0:
+			break
 	var low: float = motion.stamina
 	await _tap("dodge", 2)
 	await _wait(0.1)

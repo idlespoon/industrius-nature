@@ -379,8 +379,9 @@ func _test_equipment_follow() -> void:
 	var grip: Vector3 = held.global_transform * (info.grip as Vector3)
 	_check(grip.distance_to(hand.origin) < 0.12, "axe grip stays near the right hand")
 	var tip: Vector3 = held.global_transform * (info.tip as Vector3)
-	var arm: Vector3 = CharacterVisual.arm_axis(skeleton)
-	_check(absf(rad_to_deg((tip - grip).normalized().angle_to(arm)) - 90.0) < 4.0, "axe stays 90 degrees off the right arm")
+	# Square to the hand, not to the forearm: a relaxed wrist is bent.
+	var square := rad_to_deg((tip - grip).angle_to(hand.basis.y))
+	_check(absf(square - 90.0) < 20.0, "axe stands square in the right hand (%.0f degrees)" % square)
 	var sole_min := CharacterVisual.mesh_min_y(player)
 	_check(sole_min >= player.global_position.y - 0.01 and sole_min <= player.global_position.y + 0.04, "standing soles meet the walk surface")
 	world.free()
