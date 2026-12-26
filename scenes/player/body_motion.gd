@@ -4,6 +4,8 @@ extends SkeletonModifier3D
 ## and rocks and stay where they were put down, the hips follow, and the back leans, bends or limps.
 ## Only drawn and heard. Nothing here moves the character itself.
 
+## How far the back straightens in a steady run, in radians.
+const RUN_UPRIGHT := 0.26
 const Movement = preload("res://net/movement.gd")
 const Motion = preload("res://scenes/player/motion.gd")
 
@@ -160,10 +162,18 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 	var goals: Array[Transform3D] = []
 	var low := 0.0
+	var middle := 0.0
+	var reach := INF
 	for side in 2:
 		var goal := _place(side, ankles[side], balls[side], floor_y, delta)
 		goals.append(goal)
-		low = minf(low, goal.origin.y - ankles[side].origin.y) if side > 0 else goal.origin.y - ankles[side].origin.y
+		var rise := goal.origin.y - ankles[side].origin.y
+		low = minf(low, rise) if side > 0 else rise
+		middle += rise * 0.5
+		if bool(_feet[side].get("down", false)):
+			reach = minf(reach, _reach(skeleton, world, side, goal.origin))
+	# The hips ride between both feet, and only as low as the straightest leg that carries weight needs them.
+	low = clampf(minf(middle, reach), low, middle)
 	# In a run both feet leave the ground, and the hips keep their own line.
 	var share := lerpf(1.0, 0.55, clampf((speed - 3.0) / 4.0, 0.0, 1.0))
 	_drop = lerpf(_drop, clampf(low * share, -MOST_DROP, 0.12), 1.0 - exp(-12.0 * delta))
@@ -179,6 +189,16 @@ func _process_modification_with_delta(delta: float) -> void:
 		_solve_leg(skeleton, _bones[side], into * goal, into.basis * (-body.z))
 	if force:
 		set_meta("final", [world * skeleton.get_bone_global_pose(_bones[0][3]).origin, world * skeleton.get_bone_global_pose(_bones[1][3]).origin])
+
+
+## How far the hips can go up (or must come down) before this leg is straight.
+func _reach(skeleton: Skeleton3D, world: Transform3D, side: int, goal: Vector3) -> float:
+	var hip := world * skeleton.get_bone_global_pose(_bones[side][0]).origin
+	var knee := world * skeleton.get_bone_global_pose(_bones[side][1]).origin
+	var ankle := world * skeleton.get_bone_global_pose(_bones[side][2]).origin
+	var long := (hip.distance_to(knee) + knee.distance_to(ankle)) * 0.985
+	var away := Vector2(goal.x - hip.x, goal.z - hip.z).length()
+	return goal.y - hip.y + sqrt(maxf(0.0, long * long - away * away))
 
 
 ## Follows speed, turning and tiredness, each at its own pace.
@@ -206,7 +226,10 @@ func _feel(delta: float) -> void:
 	var wanted := Vector2.ZERO
 	if grounded:
 		var ahead := velocity.dot(-body.z)
-		wanted.x = push.dot(-body.z) * 0.011 + maxf(ahead - 5.0, 0.0) * 0.008
+		wanted.x = push.dot(-body.z) * 0.011
+		# The recorded runs lean like somebody off the blocks. At a steady pace the back is nearly upright.
+		if not OS.has_environment("OLD_RING"):
+			wanted.x -= RUN_UPRIGHT * smoothstep(2.6, 4.6, ahead) * (1.0 - 0.35 * smoothstep(6.0, 8.5, ahead))
 		wanted.y = push.dot(body.x) * 0.008 - turning * clampf(ahead, 0.0, 8.0) * 0.007
 		var normal := Vector3.UP
 		if host is CharacterBody3D and (host as CharacterBody3D).is_on_floor():
@@ -217,7 +240,7 @@ func _feel(delta: float) -> void:
 			# Into the hill going up, back on the heels going down.
 			var rise := -normal.dot(-body.z) / normal.y
 			wanted.x += clampf(rise * 0.3, -0.12, 0.26)
-	wanted = wanted.clamp(Vector2(-0.24, -0.2), Vector2(0.36, 0.2))
+	wanted = wanted.clamp(Vector2(-0.36, -0.2), Vector2(0.36, 0.2))
 	_lean = _lean.lerp(wanted, 1.0 - exp(-7.0 * delta))
 	_stand = move_toward(_stand, 1.0 - stanced if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
 	_tired = move_toward(_tired, 1.0 if (flags & Motion.TIRED) != 0 else 0.0, delta * 0.9)

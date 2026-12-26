@@ -1102,7 +1102,9 @@ static func _set_ring(anim: AnimationPlayer, tree: AnimationTree, locomotion: in
 	hip = lerp_angle(float(tree.get_meta("hip", 0.0)), hip, 1.0 - exp(-9.0 * delta))
 	tree.set_meta("hip", hip)
 	angle = wrapf(angle - hip, -PI, PI)
-	var fit := ring_fit(angle, speed)
+	var quick := _short_steps(tree, body, speed, delta)
+	var fit := ring_fit(angle, speed / quick)
+	fit.y *= quick
 	var gait := float(fit.x)
 	tree.set_meta("gait", gait)
 	tree.set("parameters/Locomotion/Locomotion/Gait/blend_position", Vector2(sin(angle), cos(angle)) * gait)
@@ -1132,6 +1134,18 @@ static func _set_ring(anim: AnimationPlayer, tree: AnimationTree, locomotion: in
 	tired = move_toward(tired, 1.0 if (flags & Motion.TIRED) != 0 and speed < 0.3 else 0.0, delta * 1.2)
 	tree.set_meta("tired", tired)
 	tree.set("parameters/Locomotion/Locomotion/Gait/rest/Mix/blend_amount", tired)
+
+
+## On stairs and steep ground people take shorter and quicker steps. The answer is how much quicker.
+static func _short_steps(tree: AnimationTree, body: CharacterBody3D, speed: float, delta: float) -> float:
+	if body == null or not Movement.weighty:
+		return 1.0
+	var height := body.global_position.y
+	var rise := clampf((height - float(tree.get_meta("height", height))) / maxf(delta, 0.001), -12.0, 12.0)
+	tree.set_meta("height", height)
+	var climbing := lerpf(float(tree.get_meta("climbing", 0.0)), rise if body.is_on_floor() or absf(rise) < 12.0 else 0.0, 1.0 - exp(-4.0 * delta))
+	tree.set_meta("climbing", climbing)
+	return 1.0 + 0.5 * smoothstep(0.15, 0.45, absf(climbing) / maxf(speed, 1.0))
 
 
 ## The place between standing (0), walking (1), jogging (2) and sprinting (3), and the cycles per second, at which
