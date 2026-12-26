@@ -56,8 +56,6 @@ func _ready() -> void:
 	add_child(shape)
 	collision_layer = 2
 	collision_mask = 1
-	if _online() and not multiplayer.is_server():
-		i_have_this_enemy.rpc_id(1)
 
 
 func title() -> String:

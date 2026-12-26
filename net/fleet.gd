@@ -470,7 +470,7 @@ func _show_service(player: Node3D, action: String, said := "") -> void:
 		return
 	var data := ship_of(str(player.character_id))
 	var bag := {}
-	for id: String in Market.SUPPLIES:
+	for id: String in Market.SUPPLIES.keys() + Market.AMMO.keys():
 		bag[id] = player.inventory.count_def(id)
 	_open_service.rpc_id(peer_id, action, {
 		"slot": data.slot, "site": data.site, "credits": Economy.credits_of(peer_id), "bucket": Market.bucket_now(), "bag": bag, "said": said,
@@ -557,6 +557,23 @@ func _market_order(player: Node3D, data: Dictionary, site: String, kind: String,
 			_pay(peer_id, each * got)
 			player._push_inventory()
 			return "Bought %d for %d credits." % [got, each * got] if got > 0 else "No room in the bag."
+		"buy_ammo":
+			if not Market.AMMO.has(id):
+				return "Unknown goods."
+			var box: Array = Market.AMMO[id]
+			qty = mini(qty, Economy.credits_of(peer_id) / int(box[1]))
+			if qty <= 0:
+				return "Not enough credits."
+			var boxes := 0
+			while boxes < qty:
+				var before: Dictionary = player.inventory.to_dict()
+				if player.inventory.add_or_stack(Items.catalog().make_instance(id, int(box[0]))) != null:
+					player.inventory.from_dict(before) # half a box is not sold
+					break
+				boxes += 1
+			_pay(peer_id, int(box[1]) * boxes)
+			player._push_inventory()
+			return "Bought %d rounds for %d credits." % [int(box[0]) * boxes, int(box[1]) * boxes] if boxes > 0 else "No room in the bag."
 		"sell_item":
 			qty = mini(qty, player.inventory.count_def(id))
 			if qty <= 0 or not Market.SUPPLIES.has(id) or not player.inventory.consume_def(id, qty):
