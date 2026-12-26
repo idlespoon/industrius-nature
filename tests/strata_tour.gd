@@ -61,6 +61,27 @@ func admin() -> void:
 	await wait(0.8)
 
 
+## Puts a machine right over a point with a deed from the bag, as a player does in build mode.
+func place_over(type: String, flat: Vector2) -> void:
+	var middle: Vector3 = Galaxy.SITES[site()].at
+	await order("test_deed", type)
+	view.land.close()
+	note(await until(func() -> bool: return bag("deed_" + type) == 1, 4.0), "a deed for a %s" % type)
+	for ring in 6:
+		for i in maxi(1, ring * 6):
+			var at := flat + Vector2.from_angle(i * TAU / maxi(1, ring * 6)) * ring * 2.0
+			var from := middle + Vector3(at.x, 250.0, at.y)
+			var hit := me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 500, 0), 1))
+			for yaw: int in [0, 90, 180, 270]:
+				if hit.is_empty() or not str(land().survey(type, hit.position, yaw).problem).is_empty():
+					continue
+				root.get_node("Construction").request_place.rpc_id(1, "structure_" + type, hit.position.x, hit.position.y, hit.position.z, float(yaw), "tour-" + type, 0)
+				note(await until(func() -> bool: return mine_of(type) >= 0, 5.0), "placed a %s %d m from the middle: %s" % [type, ring * 2, land().works.says(type, hit.position)])
+				await wait(0.5)
+				return
+	note(false, "there is room for a %s over the deposit" % type)
+
+
 func bag(plain: String) -> int:
 	return me.inventory.count_def(plain)
 
@@ -98,7 +119,9 @@ func part_dig() -> void:
 	await _stroll(me.global_position + Vector3(6, 0, 0), 2.0)
 	note(await until(func() -> bool: return samples.any(func(one: Dictionary) -> bool: return str(one.get("problem", "")).contains("moved")), 4.0), "walking away stops the drill")
 	# Machines over it.
-	for type: String in ["pumpjack", "generator", "refinery"]:
+	await go(spots[0].at)
+	await place_over("pumpjack", spots[0].at)
+	for type: String in ["generator", "refinery"]:
 		await go(spots[0].at)
 		await order("test_spawn", type)
 		view.land.close()
@@ -192,3 +215,76 @@ func part_after() -> void:
 	await order("take", "", 0, mine_of("refinery"))
 	note(bag("refined_fuel") > fuel, "and it made more, %d" % (bag("refined_fuel") - fuel))
 	view.land.close()
+
+
+## Pictures of everything a player sees. Needs a window.
+func part_show() -> void:
+	await with_view()
+	listen()
+	await admin()
+	await order("test_spawn", "well")
+	view.land.close()
+	note(await until(func() -> bool: return mine_of("well") >= 0 and me.global_position.y < 100.0, 8.0), "outside on %s" % site())
+	var hud: Node = get_first_node_in_group("scanner_hud")
+	note(hud != null, "the scanner is on the screen")
+	if hud == null:
+		return
+	await wait(1.0)
+	hud.open_list()
+	await wait(0.4)
+	await shot("1_list")
+	hud.choose(Strata.OIL)
+	await wait(2.0)
+	await shot("2_first_scan")
+	var spots := Strata.deposits(site(), Strata.OIL).duplicate()
+	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.power > b.power)
+	var spot: Vector2 = spots[0].at
+	await go(spot + Vector2(0, 30))
+	await wait(2.0)
+	hud.scan()
+	await wait(2.2)
+	look(0.0, -0.25)
+	await wait(0.6)
+	await shot("3_deposit_ahead")
+	await go(spot)
+	hud.sample()
+	await wait(3.0)
+	await shot("4_drilling")
+	await wait(4.5)
+	await shot("5_sampled")
+	await place_over("pumpjack", spot)
+	for type: String in ["generator", "refinery", "gas_tap"]:
+		await go(spot)
+		await order("test_spawn", type)
+		view.land.close()
+		note(await until(func() -> bool: return mine_of(type) >= 0, 8.0), "built a " + type)
+	await _look_at("refinery")
+	await shot("6_refinery_orders")
+	await _press("Always", "Refined Fuel")
+	view.land.close()
+	await order("test_works")
+	view.land.close()
+	for type: String in ["pumpjack", "gas_tap", "refinery"]:
+		await _to_door(mine_of(type))
+		var data: Dictionary = land().structures[mine_of(type)]
+		await _stroll(land().door_point(data) + Vector3(4.0, 0, 6.0 if type != "refinery" else 11.0).rotated(Vector3.UP, deg_to_rad(data.yaw)), 5.0)
+		look(deg_to_rad(data.yaw) + 0.45, -0.02 if type != "refinery" else 0.06)
+		await wait(2.5)
+		await shot("7_" + type)
+		await wait(0.9)
+		await shot("7_%s_later" % type)
+	for type: String in ["pumpjack", "refinery"]:
+		await _look_at(type)
+		await shot("8_panel_" + type)
+		view.land.close()
+	hud._ready_at = 0
+	hud.scan()
+	await wait(2.0)
+	await shot("9_scan_between_machines")
+
+
+## Without a window the test hands take the place of the real panels, so put those there.
+func with_view() -> void:
+	if view != null and not "land" in view:
+		view = null
+	await super.with_view()

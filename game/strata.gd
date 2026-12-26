@@ -21,6 +21,13 @@ const MORE := {
 	"ice": ["iron_ore", "crude_oil", "cobalt_ore"], "alien": ["crude_oil", "copper_ore", "silica"], "city": ["titanium_ore", "copper_ore", "crude_oil"],
 	"cloud": ["lunite_ore", "silica", "titanium_ore"], "ocean": ["silica", "crude_oil", "iron_ore"],
 }
+## In the narrow home valley few places are free, so its deposits lie on those. Found with tests/strata_places.gd.
+const PLACES := {
+	"industria": {
+		"iron_ore": [Vector2(-32, -32), Vector2(48, 72)], "crude_oil": [Vector2(32, -32), Vector2(-48, 112), Vector2(48, -176)],
+		"copper_ore": [Vector2(-48, 16), Vector2(8, -88)], "silica": [Vector2(-48, -104), Vector2(-48, -176)],
+	},
+}
 const TRACES := 0.1 # away from the deposits of the materials above
 const COLORS := {
 	"iron_ore": Color(0.86, 0.55, 0.42), "copper_ore": Color(1.0, 0.6, 0.28), "cobalt_ore": Color(0.38, 0.55, 1.0), "lunite_ore": Color(0.82, 0.86, 1.0),
@@ -74,11 +81,14 @@ static func deposits(site_id: String, material: String) -> Array:
 	var out := []
 	if material in materials(site_id):
 		var kind := _rich_kind(site_id, material)
+		var places: Array = (PLACES.get(site_id, {}) as Dictionary).get(material, [])
+		for i in places.size():
+			out.append({"at": places[i], "reach": [40.0, 34.0, 30.0][i], "power": [0.7, 0.9, 1.0][i]})
 		if not kind.is_empty():
 			for spot: Dictionary in Riches.spots(site_id):
 				if str(spot.kind) == kind:
 					out.append({"at": spot.at, "reach": spot.reach, "power": spot.power})
-		else:
+		elif places.is_empty():
 			var rng := RandomNumberGenerator.new()
 			rng.seed = Frontier.number_of(site_id + ":strata:" + material)
 			var wild := Galaxy.is_wild(site_id)

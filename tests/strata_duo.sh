@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: tests/strata_duo.sh <port> [window]. Scan, sample, pump, refine and take with two players, then the server restarts on the same save.
-# Without "window" both clients run headless and take no pictures. Everything it writes stays in tests/results/strata.
-cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/strata"; rm -rf "$O"; mkdir -p "$O"
+# Without "window" both clients run headless and take no pictures. Everything it writes stays in tests/results/strata_<port>.
+cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/strata_$1"; rm -rf "$O"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; P="$R/$O/save"; PORT=$1
 [ "$2" = window ] && LOOK="--audio-driver Dummy --resolution 1600x900" || LOOK="--headless"
 server() { # A new APPDATA each time, so that the test can become admin
@@ -15,6 +15,10 @@ client() { # name parts tag
 }
 # Killing the console program leaves the game behind it running, so stop the server by its port.
 stop() { powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'Godot%'\" | Where-Object { \$_.CommandLine -match '--port $PORT ' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"; wait $S 2>/dev/null; }
+if [ -n "$PARTS" ]; then # some parts with one player, such as PARTS=show for pictures
+	server 1; client alpha "$PARTS" solo; stop
+	grep -E "^(PASS|FAIL|at )|SCRIPT ERROR|Parse Error" -A1 "$O/solo.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-420; exit
+fi
 server 1; client alpha dig a1 & A=$!; client bravo watch b1 & B=$!; wait $A $B; stop
 server 2; client alpha after a2; stop
 for f in a1 b1 a2; do echo "== $f"; grep -E "^(PASS|FAIL|at )|SCRIPT ERROR|Parse Error" -A1 "$O/$f.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-420; done
