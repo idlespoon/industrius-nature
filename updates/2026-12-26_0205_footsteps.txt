@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Footsteps match the ground: grass, sand, snow, dirt, stone, wood, metal decks and shallow water all sound different.
+changed: You hear each step at the moment the foot touches the ground, louder when sprinting or landing and softer when crouching. You also hear other people walking near you.

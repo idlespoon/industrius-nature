@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Alpacas graze on Zephyr Isles, two huskies live in Frosthollow, and one small dog in Noon Park in Nocturne.
+added: Pipes, air conditioners, barred windows and antennas on the walls and roofs of Nocturne City.
+changed: Arriving in Nocturne City stops the game for a shorter time.

@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: Dodge with X, mouse button 4 or a short tap on Shift. In a fight you step aside; twice in a row, or outside a fight, you roll.
+added: Press the middle mouse button or L to keep an enemy in view. Move the mouse sharply to the side for the next one.
+added: A green bar shows your breath. Sprinting and dodging use it up, and out of breath you run slower.
+added: After a long fall you roll if you keep moving, or land hard on your knees if you stand still.

@@ -12,6 +12,7 @@ var player: CharacterBody3D
 var _bars: VBoxContainer
 var _shield := 0.0
 var _flux: ProgressBar
+var _stamina: ProgressBar
 var _slots: Array[Control] = []
 var _slot_row: HBoxContainer
 var _effects: Label
@@ -126,16 +127,8 @@ func _ready() -> void:
 	_effects.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
 	_effects.add_theme_constant_override("outline_size", 4)
 	_bars.add_child(_effects)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
-	_bars.add_child(line)
-	var word := Label.new()
-	word.text = "Flux"
-	UiTheme.apply_label(word, 11, Color(0.78, 0.64, 1.0))
-	word.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
-	word.add_theme_constant_override("outline_size", 4)
-	line.add_child(word)
-	_flux = _bar(line, Color(0.68, 0.45, 1.0))
+	_stamina = _named_bar("Stamina", Color(0.62, 0.9, 0.5), Color(0.55, 0.86, 0.42))
+	_flux = _named_bar("Flux", Color(0.78, 0.64, 1.0), Color(0.68, 0.45, 1.0))
 
 	_slot_row = HBoxContainer.new()
 	_slot_row.anchor_left = 0.5
@@ -170,6 +163,20 @@ func _ready() -> void:
 	_target.add_child(_target_bar)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+
+
+func _named_bar(title: String, ink: Color, color: Color) -> ProgressBar:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	_bars.add_child(line)
+	var word := Label.new()
+	word.text = title
+	word.custom_minimum_size.x = 46
+	UiTheme.apply_label(word, 11, ink)
+	word.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
+	word.add_theme_constant_override("outline_size", 4)
+	line.add_child(word)
+	return _bar(line, color)
 
 
 func _bar(parent: Node, color: Color) -> ProgressBar:
@@ -230,9 +237,13 @@ func _process(delta: float) -> void:
 			hud.stir()
 		_slot_row.modulate.a = hud.seen
 		_target.modulate.a = hud.seen
-		_bars.modulate.a = hud.seen * (hud.calm if kit.flux >= kit.max_flux - 0.5 and kit.buffs.is_empty() else 1.0)
+		_bars.modulate.a = hud.seen * (hud.calm if kit.flux >= kit.max_flux - 0.5 and player._motion.stamina >= player._motion.MAX_STAMINA - 0.5 and kit.buffs.is_empty() else 1.0)
 	_flux.max_value = kit.max_flux
 	_flux.value = lerpf(_flux.value, kit.flux, 1.0 - exp(-14.0 * delta))
+	var motion: Node = player._motion
+	_stamina.max_value = motion.MAX_STAMINA
+	_stamina.value = lerpf(_stamina.value, motion.stamina, 1.0 - exp(-14.0 * delta))
+	_stamina.modulate = Color(1.0, 0.55, 0.4) if motion.has(motion.TIRED) else Color.WHITE
 	for i in _slots.size():
 		var power: Dictionary = kit.power(i)
 		_slots[i].set_locked(not kit.power_unlocked(i))

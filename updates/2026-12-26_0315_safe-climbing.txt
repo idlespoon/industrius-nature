@@ -1,0 +1,3 @@
+build: 0.2.0a
+changed: Railings with a drop behind them cannot be climbed over by accident.
+fixed: Taking a seat in the middle of a climb or dodge ends it, so nothing goes on from there after getting out.

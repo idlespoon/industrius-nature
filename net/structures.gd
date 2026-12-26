@@ -877,6 +877,8 @@ func keep_clear(site: String) -> Array:
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
 	if Galaxy.SITES[site].get("wide", false):
 		out.append_array(load("res://game/wide_worlds.gd").kept_clear(site))
+	for yard: Array in load("res://game/quests/origins.gd").kept_free(site):
+		out.append([middle + yard[0], yard[1], "A class trains here. Go a little further out."])
 	if fleet.world != null:
 		for stop: Vector3 in OpenGround.stops(fleet.world, site):
 			out.append([stop, 6.0, "Vehicle deliveries stop here. Move a little."])

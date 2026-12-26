@@ -227,12 +227,14 @@ static func pad_spot(pad: int) -> Vector3:
 func _ready() -> void:
 	var slowly := _heights.is_empty()
 	if slowly:
-		var task := WorkerThreadPool.add_task(func() -> void:
+		_task = WorkerThreadPool.add_task(func() -> void:
 			_measure()
 			_ground_mesh())
-		while not WorkerThreadPool.is_task_completed(task):
+		while _task >= 0 and not WorkerThreadPool.is_task_completed(_task):
 			await get_tree().process_frame
-		WorkerThreadPool.wait_for_task_completion(task)
+			if not is_inside_tree():
+				await _never
+		_end_task()
 	else:
 		_ground_mesh()
 	var began := Time.get_ticks_msec()
@@ -262,6 +264,30 @@ func _tell_time(what: String, began: int) -> void:
 		print("at a long step of %d ms: %s of %s" % [Time.get_ticks_msec() - began, what, site_id])
 
 
+signal _never ## A world that is closed while it is still being made waits for this, and ends when it is freed.
+
+var _task := -1 ## The work on the shape of the ground, on another thread. The world must not be freed before it ends.
+
+
+func _end_task() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+## Frees a world that has been taken out of the game, as soon as nothing works on it any more.
+func let_go() -> void:
+	while _task >= 0 and not WorkerThreadPool.is_task_completed(_task):
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	_end_task()
+	queue_free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE: # the whole game world goes, for example when a player leaves
+		_end_task()
+
+
 ## Lets a frame go by when an uncharted world has worked long enough in this one.
 func breathe() -> void:
 	if not Galaxy.is_wild(site_id):
@@ -270,6 +296,8 @@ func breathe() -> void:
 		if OS.has_environment("WILD_TIMES") and Time.get_ticks_msec() - _slice > 40:
 			print("at a long step of %d ms, after %s" % [Time.get_ticks_msec() - _slice, get_node("Places").get_children().back() if has_node("Places") else "the ground"])
 		await get_tree().process_frame
+		if not is_inside_tree():
+			await _never
 		_slice = Time.get_ticks_msec()
 
 
@@ -339,6 +367,8 @@ func _add_squares() -> void:
 		body.add_child(shape)
 		_tell_time("a square of ground", began)
 		await get_tree().physics_frame
+		if not is_inside_tree():
+			await _never
 	_squares.clear()
 
 
