@@ -42,6 +42,10 @@ static func is_open(piece: Node) -> bool:
 
 func may_arrive(cid: String, piece: Node) -> bool:
 	var owner_id := str(piece.owner_character_id)
+	# In a house, whoever may not come in by the door does not come in by a pad either.
+	var building: int = fleet.structures.index_at(piece.global_position)
+	if building >= 0 and fleet.structures.level(building, cid) < fleet.Structures.GUEST:
+		return false
 	if cid == owner_id:
 		return true
 	if not is_open(piece):
@@ -63,6 +67,10 @@ func place_name(at: Vector3) -> PackedStringArray:
 		var record: Dictionary = fleet.homes.homes[home]
 		return PackedStringArray(["%s's %s" % [record.owner_name, fleet.homes.spec(record).name], str(Galaxy.SITES[str(record.site)].name)])
 	var site := Galaxy.site_at(at)
+	var building: int = fleet.structures.index_at(at)
+	if building >= 0:
+		var found: Dictionary = fleet.structures.structures[building]
+		return PackedStringArray([str(found.get("name", fleet.structures.spec(found).name)), str(Galaxy.SITES[str(found.site)].name)])
 	return PackedStringArray(["A building", str(Galaxy.SITES[site].name) if Galaxy.SITES.has(site) else "Unknown place"])
 
 

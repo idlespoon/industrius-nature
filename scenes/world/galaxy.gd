@@ -58,6 +58,7 @@ func _ready() -> void:
 	Fleet.ships_changed.connect(_refresh_ships)
 	Fleet.homes.changed.connect(_refresh_homes)
 	super()
+	load("res://scenes/world/colony.gd").solidify(self)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
 		load("res://scenes/world/colony.gd").dress(self)
 		_view = load("res://scenes/space/space_view.gd").new()
@@ -268,7 +269,7 @@ func home_rooms(index: int) -> Node3D:
 
 func open_service(action: String, state: Dictionary) -> void:
 	if _view != null:
-		_view.services.open(action, state)
+		(_view.land if action in _view.StructurePanel.PANELS else _view.services).open(action, state)
 
 
 func open_star_map(slot: int) -> void:

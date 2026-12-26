@@ -6,6 +6,7 @@ jobs=${1:-4}; shift
 names=("$@"); [ ${#names[@]} -eq 0 ] && names=($(ls tests/run_*_tests.gd tests/run_tests.gd | xargs -n1 basename | sed 's/\.gd$//'))
 mkdir -p tests/results/logs
 one() {
+  case "$1" in run_sight_tests) export ALL_ART=1;; esac
   timeout "${TEST_TIMEOUT:-100}" "$G" --headless --path . -s "res://tests/$1.gd" > "tests/results/logs/$1.log" 2>&1
   code=$?
   errs=$(grep -c "SCRIPT ERROR" "tests/results/logs/$1.log")

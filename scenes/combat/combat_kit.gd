@@ -9,6 +9,9 @@ const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const BladeLight = preload("res://scenes/combat/blade_light.gd")
+## How long an energy blade stays lit after the last swing, guard or hit.
+const LIT_SEC := 15.0
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
 const Deployable = preload("res://scenes/combat/deployable.gd")
@@ -48,6 +51,8 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
 var mastery := {}
 var power_ranks := {}
+var _lit_left := 0.0
+var _lit_uid := ""
 var bonus_points := 0
 ## True on the owner's side once the server has sent the first state.
 var synced := false
@@ -81,6 +86,10 @@ var _next_lunge := 0
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
 	refresh_totals()
+	if Fx.shown():
+		var light := BladeLight.new()
+		light.player = player
+		add_child(light)
 
 
 # --- Numbers -------------------------------------------------------------------------------------
@@ -139,6 +148,8 @@ func _buff_sum(key: String) -> float:
 func refresh_totals() -> void:
 	_totals = Arsenal.armor_totals(worn)
 	_bonus = Talents.bonuses(player.skill_ranks) if player else {}
+	if player != null and Journal.counters != null:
+		_add_bonus(_bonus, {"bonus": Journal.counters.bonus_for(player)})
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
@@ -181,6 +192,8 @@ func _refresh_speed() -> void:
 	var flags := 0
 	for id: String in buffs:
 		flags |= int(Abilities.BUFFS[id].flag)
+	if _lit_left > 0.0:
+		flags |= BladeLight.LIT
 	player.combat_flags = flags
 	var scale := 1.0 + float(_totals.get("speed", 0.0)) + mod("speed") + _buff_sum("speed")
 	if has_buff("guard"):
@@ -264,6 +277,10 @@ func _physics_process(delta: float) -> void:
 	if living and regen > 0.0 and player._health.current < player._health.max_health:
 		player._health.current = minf(player._health.max_health, player._health.current + regen * delta)
 	_run_trigger(delta)
+	if _lit_left > 0.0:
+		_lit_left -= delta
+		if _lit_left <= 0.0 or not living or str(player.equipped_uid) != _lit_uid:
+			light_blade(false)
 	_boost_contacts()
 	_flush_hits()
 	_state_left -= delta
@@ -381,7 +398,24 @@ func set_aiming(on: bool) -> void:
 	_set_guard(on and bool(held().get("guard", false)) and flux > 10.0)
 
 
+func blade_lit() -> bool:
+	return _lit_left > 0.0
+
+
+## Energy blades are only a hilt until they are used. Fighting keeps them lit.
+func light_blade(on: bool) -> void:
+	var def: ItemDef = player._equipped_def()
+	on = on and def != null and BladeLight.is_light(def.id)
+	var was := (int(player.combat_flags) & BladeLight.LIT) != 0
+	_lit_left = LIT_SEC if on else 0.0
+	_lit_uid = str(player.equipped_uid) if on else ""
+	if on != was:
+		_refresh_speed()
+
+
 func _set_guard(on: bool) -> void:
+	if on:
+		light_blade(true)
 	if on == has_buff("guard"):
 		return
 	if on:
@@ -458,6 +492,12 @@ func _use_supply(w: Dictionary) -> void:
 
 func reload() -> bool:
 	var def: ItemDef = player._equipped_def()
+	if def != null and BladeLight.is_light(def.id):
+		# A blade has nothing to load, so the same key lights it or puts it out.
+		if has_buff("guard"):
+			_set_guard(false)
+		light_blade(not blade_lit())
+		return true
 	if not handles(def) or not player._autoload_magazine():
 		return false
 	player._attack_cd = RELOAD_SECONDS / (1.0 + _buff_sum("rate") + mod("reload"))
@@ -576,6 +616,7 @@ func _scatter(dir: Vector3, degrees: float) -> Vector3:
 
 func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 	var crit := has_buff("cloak")
+	light_blade(true)
 	_drop_cloak()
 	_swing = (_swing + 1) % 3
 	player._play_action(["attack", "attack_b", "attack_c"][_swing])
@@ -770,6 +811,8 @@ func absorb(amount: float) -> float:
 	if left <= 0.0:
 		return left
 	_shield_wait = maxf(1.0, SHIELD_DELAY - mod("shield_delay"))
+	if blade_lit():
+		light_blade(true)
 	if has_buff("bulwark"):
 		left *= 0.25
 	elif has_buff("juggernaut"):

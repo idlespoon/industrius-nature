@@ -11,6 +11,7 @@ const PlanetSite = preload("res://scenes/space/planet_site.gd")
 const PilotHud = preload("res://scenes/space/pilot_hud.gd")
 const StarMap = preload("res://scenes/space/star_map.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
+const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
 ## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
 const NEAR_SHELL := 2200.0
@@ -23,6 +24,7 @@ var slot := -1
 var hud: Control
 var map: Control
 var services: Control
+var land: Control
 var pos := Vector3.ZERO
 var rot := Quaternion.IDENTITY
 var chase := false
@@ -41,6 +43,7 @@ var _drawn_system := ""
 var _camera: Camera3D
 var _own_hull: Node3D
 var _own_hull_id := ""
+var _boosting := false
 var _warp := 0.0
 var _shake := 0.0
 var _fade: ColorRect
@@ -92,6 +95,10 @@ func setup(galaxy_world: Node3D) -> void:
 	services.view = self
 	services.visible = false
 	top.add_child(services)
+	land = StructurePanel.new()
+	land.view = self
+	land.visible = false
+	top.add_child(land)
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -139,12 +146,15 @@ func piloting() -> bool:
 
 
 func blocks_input() -> bool:
-	return map != null and (map.visible or services.visible)
+	return map != null and (map.visible or services.visible or land.visible)
 
 
 func handle_cancel() -> bool:
 	if services.visible:
 		services.close()
+		return true
+	if land.visible:
+		land.close()
 		return true
 	if map.visible:
 		map.close()
@@ -263,11 +273,11 @@ func _process(delta: float) -> void:
 		if rooms != null:
 			rooms.set_art_visible(index == home)
 			rooms.visible = index == home
-	# High up in a home the air is clear, so the window shows the land below instead of mist.
+	# High up in a home the air is clear, so the window shows the land below instead of mist. No mist gets into the rooms of a building.
 	var air := _environment.environment
 	if not _haze.has(air):
 		_haze[air] = air.fog_density
-	air.fog_density = float(_haze[air]) * (0.12 if home >= 0 else 1.0)
+	air.fog_density = float(_haze[air]) * (0.12 if home >= 0 else (0.0 if place != "ship" and me.global_position.y > 300.0 else 1.0))
 	var data := ship()
 	if place == "ship" and not data.is_empty():
 		_follow(data, delta)
@@ -393,6 +403,7 @@ func _glide(node: Node3D, data: Dictionary) -> void:
 	turn = turn.slerp(data.rot, 1.0 - exp(-8.0 * delta)).normalized()
 	node.set_meta("at", at)
 	node.set_meta("turn", turn)
+	_burn(node, _power(data))
 	_set_out(node, at, 1.0, turn)
 
 
@@ -523,6 +534,33 @@ func _derelict(key: String, entry: Dictionary) -> Node3D:
 	return _keep(key, holder)
 
 
+## How hard a ship's engines burn: 0 at rest, 1 at full throttle, more with boost or while the jump drive runs.
+func _power(data: Dictionary) -> float:
+	match str(data.get("mode", Fleet.FLYING)):
+		Fleet.DOCKED:
+			return 0.0
+		Fleet.LAUNCHING, Fleet.WARPING:
+			return 1.5
+		Fleet.LANDING:
+			return 0.4
+	if int(data.get("slot", -1)) == slot and piloting():
+		return _throttle * (1.6 if _boosting else 1.0)
+	if data.has("throttle"):
+		return float(data.throttle) * (1.6 if bool(data.get("boost", false)) else 1.0)
+	return clampf(float(data.get("speed", 0.0)) / 110.0, 0.0, 1.2)
+
+
+## Flames grow and shrink with the engines and are gone when those are off.
+func _burn(holder: Node3D, power: float) -> void:
+	var now := lerpf(float(holder.get_meta("burn", 0.0)), power, 1.0 - exp(-7.0 * get_process_delta_time()))
+	holder.set_meta("burn", now)
+	for flame: Node3D in holder.get_meta("flames", []):
+		flame.visible = now > 0.03
+		var long := maxf(0.02, now * randf_range(0.93, 1.07))
+		flame.scale = Vector3(0.45 + 0.55 * minf(now, 1.3), long, 0.45 + 0.55 * minf(now, 1.3))
+		flame.position.z = float(flame.get_meta("root")) + float(flame.get_meta("long")) * 0.5 * long
+
+
 func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 	for x in [-0.075, 0.075]:
 		var flame := MeshInstance3D.new()
@@ -536,7 +574,11 @@ func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		flame.material_override = material
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.set_meta("long", size * 0.3)
+		flame.set_meta("root", size * 0.33)
+		flame.visible = false
 		holder.add_child(flame)
+		holder.set_meta("flames", holder.get_meta("flames", []) + [flame])
 
 
 ## While parked, the windows look out on the landing site's own colours.
@@ -628,6 +670,10 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			Fleet.request_leave_seat.rpc_id(1)
 	if not str(data.course).is_empty():
 		_throttle = 0.5
+	if str(data.mode) == Fleet.DOCKED:
+		_stick = Vector2.ZERO
+		_throttle = 0.0
+	_boosting = boost
 	_stick = _stick.move_toward(Vector2.ZERO, delta * 0.35)
 	_send_left -= delta
 	if _send_left <= 0.0:
@@ -666,6 +712,7 @@ func _place_camera(data: Dictionary) -> void:
 			add_child(_own_hull)
 			ShipHull.model(_own_hull, hull_id, SHIP_SIZE, Vector3(0, -2, 0))
 			_add_thrusters(_own_hull, SHIP_SIZE, Color(0.4, 0.75, 1.0))
+		_burn(_own_hull, _power(data))
 		_own_hull.global_transform = Transform3D(Basis.from_euler(Vector3(-_stick.y * 0.18, -_stick.x * 0.18, -_stick.x * 0.4)), at)
 		_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -0.13), at + Vector3(_stick.x * 1.5, 9.0, 34.0) + jitter * 8.0)
 		_camera.fov = 68.0 + 10.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
@@ -771,11 +818,9 @@ func _sounds(data: Dictionary, delta: float) -> void:
 	var goal := -60.0
 	var pitch := 0.7
 	if place == "ship" and not data.is_empty() and Fleet.in_space(data):
-		var power := clampf(float(data.speed) / 600.0, 0.0, 1.0)
-		goal = -26.0 + 12.0 * sqrt(power)
+		var power := clampf(_power(data) / 1.6, 0.0, 1.0)
+		goal = lerpf(-42.0, -14.0, sqrt(power))
 		pitch = 0.75 + power * 0.7
-	elif place == "ship":
-		goal = -34.0
 	_engine.volume_db = move_toward(_engine.volume_db, goal + _loudness(), delta * 40.0)
 	_engine.pitch_scale = lerpf(_engine.pitch_scale, pitch, 1.0 - exp(-3.0 * delta))
 	if _engine.stream != null and not _engine.playing and goal > -55.0:

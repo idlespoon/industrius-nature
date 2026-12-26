@@ -115,11 +115,30 @@ func _station() -> void:
 
 # --- along the back wall -----------------------------------------------------------------------
 
+## A pot that never goes cold, bowls, the menu, and stools to sit on while asking what is in them.
+func _noodles(at: Vector3) -> void:
+	var steel_pot := paint(Color(0.55, 0.57, 0.6), 0.0, 0.8, 0.35)
+	var broth := paint(Color(0.85, 0.5, 0.18), 0.35)
+	var bowl := paint(Color(0.86, 0.84, 0.78), 0.0, 0.0, 0.5)
+	tube(at + Vector3(0.0, 1.07, 0.6), 0.27, 0.3, steel_pot, 1.0, false, 20)
+	tube(at + Vector3(0.0, 1.34, 0.6), 0.245, 0.035, broth, 1.0, false, 20)
+	motes(at + Vector3(0.0, 1.6, 0.6), Vector3(0.3, 0.2, 0.3), 12, Color(0.95, 0.95, 0.95, 0.12), 0.35, 0.45, 0.12, 0.6, 2.2)
+	for x in [-0.75, 0.62, 0.92]:
+		tube(at + Vector3(x, 1.07, 0.92), 0.07, 0.09, bowl, 1.7, false, 14)
+		tube(at + Vector3(x, 1.145, 0.92), 0.105, 0.012, broth, 1.0, false, 14)
+	for x in [-1.25, 1.25]:
+		tube(at + Vector3(x, 0, 1.75), 0.045, 0.6, steel_pot, 1.0, false, 8)
+		tube(at + Vector3(x, 0.6, 1.75), 0.2, 0.07, paint(Color(0.16, 0.5, 0.55), 0.0, 0.0, 0.6), 1.0, false, 16)
+		tube(at + Vector3(x, 0, 1.75), 0.18, 0.03, steel_pot, 1.0, false, 16)
+	sign_text("NOODLES", at + Vector3(0, 0.55, 1.12), 0, 0.42, AMBER)
+
+
 func _row() -> void:
 	zone("Row", Vector3(34, 2, 0), 110.0)
 	sign_text("FREEHOLDERS' ROW", Vector3(36, 6.1, -3.2), 0, 0.95, CYAN)
 	block(Vector3(36, 6.1, -3.5), Vector3(15.0, 1.7, 0.3), dark, 0, false)
 	stall(22.0, 0.4, 0, Color(0.16, 0.5, 0.55), Color(0.85, 0.82, 0.72), [["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.4, 0.24]])
+	_noodles(Vector3(22.0, 0, 0.4))
 	stall(28.6, 0.4, 0, Color(0.62, 0.22, 0.28), Color(0.9, 0.75, 0.45), [["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Grenade", 1.6, 0.0], ["Prop_Mine", 0.45, 0.0], ["Prop_Ammo_Closed", 0.8, 0.0]])
 	stall(35.2, 0.4, 0, Color(0.42, 0.28, 0.6), Color(0.8, 0.78, 0.85), [["Plant_1", 0.25, 0.0], ["Pickup_Jar", 0.5, 0.3], ["Plant_2", 0.25, 0.0], ["Bush_3", 0.2, 0.0]])
 	stall(48.6, 0.4, 0, Color(0.75, 0.48, 0.16), Color(0.25, 0.25, 0.3), [["Prop_HealthPack_Tube", 1.4, 0.1], ["Prop_Screen", 0.7, 0.0], ["Prop_Fan_Small", 0.35, 0.0], ["Prop_Clamp", 0.8, 0.0]])
@@ -144,7 +163,7 @@ func _row() -> void:
 		"Noodles. Hot. Do not ask what they are made of; ask what they were made of last week, and be grateful.",
 		"The station has two rules. Pay your berth, and do not ask Sable Vance how she knows your name.",
 		"Six years those crates have been there. I dust them. You would be surprised who thanks me."]}, "Idle_Neutral")
-	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Living things", {"lines": [
+	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Raises singing plants", {"lines": [
 		"Seeds from Glowmire. Keep them in the dark or they will start singing. Not loudly. Just enough.",
 		"That one is not for sale. That one is my business partner."]}, "Idle")
 
@@ -268,7 +287,7 @@ func _berth() -> void:
 		tween.tween_interval(6.0))
 	anchor("terminal_1", BERTH + Vector3(17.6, 0, 13.6), 200)
 	anchor("landmark_1", BERTH + Vector3(10, 0, 3.0), 0)
-	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Keeps the bar", {"lines": [
+	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Bar: tea and spirits", {"lines": [
 		"This was a freighter once. Docked for one night, forty years ago. The captain said wait for the all clear. So.",
 		"House rule. If your ship is on the wall, your drink is free. Do not hope for a free drink.",
 		"There is a hatch behind the pipes. I do not know about it, and it sticks, so push."]}, "Idle")
@@ -401,7 +420,7 @@ func _view() -> void:
 
 
 func _hall() -> void:
-	zone("Hall", Vector3(0, 2, -12), 60.0)
+	zone("Hall", Vector3(0, 2, -12), 95.0)
 	# The arrivals board. It was built for two hundred lines.
 	block(Vector3(0, 4.05, -11.4), Vector3(9.6, 1.5, 0.22), dark, 0, false)
 	block(Vector3(0, 3.27, -11.4), Vector3(9.6, 0.06, 0.26), paint(AMBER, 3.0), 0, false)
