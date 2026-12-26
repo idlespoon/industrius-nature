@@ -5,24 +5,44 @@ extends CanvasLayer
 ## without doing a step is not held back by it, an experienced character sees none of this, and H hides it.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const ClassHomes = preload("res://game/class_homes.gd")
 const CONFIG_SECTION := "first_steps"
 ## A step that the player has gone past stays this long.
 const PATIENCE := 40.0
 const EXPERIENCED := 5
 
+## What "done" may say in game/class_homes.gd.
+var _checks := {
+	"walked": func() -> bool: return _walked > 6.0,
+	"bag": func() -> bool: return _bag_seen,
+	"build": func() -> bool: return _build_seen,
+	"outside": func() -> bool: return _outside,
+	"talked": func() -> bool: return _talked,
+	"journal": func() -> bool: return _quests_seen,
+	"power": func() -> bool: return _power_used,
+	"fought": func() -> bool: return int(_player.get("xp")) > 0 or int(_player.get("level")) > 1,
+	"seated": func() -> bool: return _in_seat() or _flew,
+	"flown": func() -> bool: return _flew,
+	"map": func() -> bool: return _map_seen,
+	"landed": func() -> bool: return _has_landed(),
+}
 ## key: what to press. done: checked every half second.
-var _steps: Array[Dictionary] = [
+var _usual: Array[Dictionary] = [
 	{"id": "move", "key": "{move_forward} {move_left} {move_back} {move_right}", "text": "Walk around your ship. Hold {sprint} to run.", "done": func() -> bool: return _walked > 6.0},
 	{"id": "bag", "key": "{inventory}", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
 	{"id": "build", "key": "{build}", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
 	{"id": "outside", "key": "{interact}", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
 	{"id": "talk", "key": "{interact}", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
-	{"id": "quests", "key": "{quests}", "text": "Open your journal. {skills} shows your skills and {class_menu} your class.", "done": func() -> bool: return _quests_seen},
+	{"id": "quests", "key": "{quests}", "text": "Open your journal. {skills} shows your talents and {class_menu} your class.", "done": func() -> bool: return _quests_seen},
 	{"id": "seat", "key": "{interact}", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
 	{"id": "launch", "key": "{jump}", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
 	{"id": "map", "key": "{star_map}", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
 	{"id": "land", "key": "{build_lock}", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
 ]
+var _steps: Array[Dictionary] = _usual.duplicate()
+## The class whose home world the guide is about, empty for the usual start.
+var _home := ""
+var _power_used := false
 var _player: Node3D
 var _panel: PanelContainer
 var _key: Label
@@ -50,8 +70,8 @@ func setup(player: Node3D) -> void:
 func _ready() -> void:
 	layer = 17
 	_panel = PanelContainer.new()
-	# Under the health display. The top middle is for messages and the right side for quests.
-	_panel.position = Vector2(12, 122)
+	# Under the level. The top middle is for messages and the right side for quests.
+	_panel.position = Vector2(12, 44)
 	_panel.custom_minimum_size.x = 226
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.74))
@@ -78,21 +98,54 @@ func _ready() -> void:
 	hide.text = "{hide_guide}  hide this guide"
 	UiTheme.apply_label(hide, 11, UiTheme.MUTED)
 	box.add_child(hide)
+	_recall()
+	_show_step()
+
+
+func _recall() -> void:
 	var cfg := ConfigFile.new()
+	_at = 0
 	if cfg.load(Session.settings_path()) == OK:
 		_at = clampi(int(cfg.get_value(CONFIG_SECTION, _who(), 0)), 0, _steps.size())
+
+
+## A class with a world of its own gets the steps written for that world, then the usual ones it asks for.
+func _follow_class() -> void:
+	var kit: Node = _player.get("_kit")
+	var chosen := str(_player.get("class_id")) if kit != null and not (kit.granted as Array).is_empty() else ""
+	var home := ClassHomes.home(chosen)
+	# Changing class later on does not start the guide again.
+	if home.is_empty() or chosen == _home or not _home.is_empty():
+		return
+	_home = chosen
+	_steps = []
+	for step: Dictionary in home.get("steps", []):
+		_steps.append({"id": step.id, "key": step.key, "text": step.text, "done": _check(str(step.done))})
+	for id: String in home.get("then", ["bag", "quests", "seat", "launch", "map", "land"]):
+		_steps.append_array(_usual.filter(func(step: Dictionary) -> bool: return str(step.id) == id))
+	_recall()
 	_show_step()
+
+
+func _check(name: String) -> Callable:
+	if name.begins_with("quest:"):
+		var quest := name.trim_prefix("quest:")
+		return func() -> bool: return (Journal.mine.get("done", {}) as Dictionary).has(quest)
+	return _checks.get(name, func() -> bool: return false)
 
 
 ## A new character starts the guide again.
 func _who() -> String:
-	return "step_%s" % str(Session.character_id).md5_text().left(12)
+	return "step_%s%s" % [str(Session.character_id).md5_text().left(12), "" if _home.is_empty() else "_" + _home]
 
 
 func _process(delta: float) -> void:
+	if _player != null:
+		_follow_class()
 	if _player == null or _at >= _steps.size():
 		visible = false
-		set_process(false)
+		# Whoever hides the guide before choosing a class has said enough.
+		set_process(_player != null and _home.is_empty() and (_player._kit.granted as Array).is_empty())
 		return
 	_watch()
 	UiTheme.shrink(_panel)
@@ -166,6 +219,8 @@ func _watch() -> void:
 	var build: Node = _player.get("_build")
 	_build_seen = _build_seen or (build != null and bool(build.get("active")))
 	_quests_seen = _quests_seen or Input.is_action_just_pressed("quests")
+	for i in range(1, 5):
+		_power_used = _power_used or Input.is_action_just_pressed("power_%d" % i)
 	var dialogue: Node = _player.get("_dialogue")
 	_talked = _talked or (dialogue != null and bool(dialogue.get("visible")))
 	var fleet := get_node_or_null("/root/Fleet")
