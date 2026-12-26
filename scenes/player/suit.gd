@@ -100,7 +100,7 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float) -> Array
 		var at := verts[i]
 		var x := absf(at.x)
 		var gap := 0.011
-		if x < absf(b.upperarm_l.x) + 0.02:
+		if x < absf(b.upperarm_l.x) + 0.02 or at.y < float(b.spine_03.y) - 0.12:
 			var belt := float(b.pelvis.y) + 0.035
 			gap = lerpf(0.013, 0.019, clampf((absf(at.y - belt) - 0.04) / 0.1, 0.0, 1.0))
 			if at.y < belt:
@@ -111,7 +111,7 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float) -> Array
 		else:
 			gap = lerpf(0.012, 0.004, smoothstep(absf(b.hand_l.x) - 0.035, absf(b.hand_l.x) - 0.015, x))
 		# Spanned over the hips and the chest, close to the arms.
-		soft[g] = 0.7 if x < absf(b.upperarm_l.x) - 0.02 and at.y > float(b.calf_l.y) + 0.15 else 0.3
+		soft[g] = 0.7 if (x < absf(b.upperarm_l.x) - 0.02 or at.y < float(b.spine_03.y) - 0.12) and at.y > float(b.calf_l.y) + 0.15 else 0.3
 		room[g] = lerpf(gap, NEAR, smoothstep(0.2, 0.7, bare))
 	var beside: Array[PackedInt32Array] = []
 	beside.resize(many)

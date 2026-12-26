@@ -88,8 +88,14 @@ static func _leave_head(body: MeshInstance3D, data: Dictionary, model_id: String
 			if seen[index[t]] + seen[index[t + 1]] + seen[index[t + 2]] > 0:
 				kept.append_array(index.slice(t, t + 3))
 		arrays[Mesh.ARRAY_INDEX] = kept
+		for extra in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			arrays[extra] = null
 		var head := ArrayMesh.new()
 		head.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+		if head.get_surface_count() == 0:
+			head = body.mesh # better all of the body than none of it
+			_cache[key] = head
+			return
 		head.surface_set_material(0, body.mesh.surface_get_material(0))
 		_cache[key] = head
 	var tone := body.get_surface_override_material(0)

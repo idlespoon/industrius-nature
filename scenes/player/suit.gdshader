@@ -39,7 +39,8 @@ void fragment() {
 	float x = abs(at.x);
 	float side = sign(at.x);
 	float glove = smoothstep(wide.z - 0.012, wide.z - 0.008, x);
-	float arm = smoothstep(wide.x + 0.02, wide.x + 0.05, x);
+	float up = step(tall.z - 0.12, at.y); // hips can be as wide as shoulders
+	float arm = smoothstep(wide.x + 0.02, wide.x + 0.05, x) * up;
 	float belt_y = tall.x + 0.035;
 	float leg = (1.0 - arm) * step(at.y, belt_y);
 	// Folds gather where the body bends. They run around the limb, never quite straight.
@@ -51,7 +52,7 @@ void fragment() {
 	float elbow = exp(-pow((x - wide.y) / 0.07, 2.0)) * arm;
 	float wrist = exp(-pow((x - wide.z + 0.07) / 0.04, 2.0)) * arm;
 	float waist = exp(-pow((at.y - belt_y - 0.055) / 0.045, 2.0)) * (1.0 - arm);
-	float pit = exp(-pow((x - wide.x) / 0.05, 2.0)) * (1.0 - glove) * 0.7;
+	float pit = exp(-pow((x - wide.x) / 0.05, 2.0)) * (1.0 - glove) * 0.7 * up;
 	float much = clamp(knee + shin * 0.75 + hip * 0.7 + elbow + wrist * 0.8 + waist * 0.9 + pit, 0.0, 1.0);
 	float wave = sin(way * 118.0 + round_it * 21.0) * 0.5 + 0.5;
 	much *= smoothstep(0.32, 0.62, noise(at * vec3(8.0, 13.0, 8.0) + 11.0));
@@ -73,7 +74,7 @@ void fragment() {
 	float placket = inside(x - 0.014) * step(0.0, at.z) * step(belt_y, at.y);
 	height += placket * 0.0016;
 	float yoke = seam(at.y - tall.z - 0.085, 0.0011) * (1.0 - arm);
-	float sleeve = seam(x - wide.x - 0.015, 0.0012);
+	float sleeve = seam(x - wide.x - 0.015, 0.0012) * up;
 	float outer = seam(at.z + 0.012, 0.0011) * max(leg, 0.0) * step(wide.w, x);
 	float lines = max(max(yoke, sleeve), outer);
 	height -= lines * 0.0012;
