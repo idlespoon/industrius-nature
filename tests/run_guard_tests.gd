@@ -130,7 +130,7 @@ func _test_guard(id: String) -> void:
 			_guards.step(0.3)
 			_check(_foes(id).size() == before, id + ": the next wave waits")
 			for foe: Node in _foes(id):
-				_hurt(foe, 0.7)
+				_hurt(foe, 0.75)
 			_guards.step(0.3)
 		_check(woken or int(state.active[goal[0]].have[0]) == 0, id + " is not won yet")
 	# One of them falls into a hole: it comes back instead of leaving the fight without an end.
