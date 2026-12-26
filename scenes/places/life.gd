@@ -1,0 +1,451 @@
+extends Node3D
+
+## What moves on a site without being part of the game: people crossing the street, small animals, flocks, weather
+## and the sound of the air. It exists only on clients and touches nothing that the server knows about.
+## A place fills in the lists below in its _build(); see walker(), critters(), flock() and weather() in place.gd.
+
+const SoundBox = preload("res://scenes/places/sound_box.gd")
+const NEAR := 85.0 ## People and animals further from the camera than this do not move and are not drawn.
+const WALK := 1.35
+const RUN := 3.3
+
+var place: Node3D
+var storm := 0.0 ## 0 is calm, 1 the worst of it.
+var _people: Array[Dictionary] = []
+var _animals: Array[Dictionary] = []
+var _birds: Array[Dictionary] = []
+var _grit: GPUParticles3D
+var _bed: AudioStreamPlayer
+var _gale: AudioStreamPlayer
+var _bed_wanted := {}
+var _sheltered := 0.0
+var _shelter_check := 0.0
+var _call_wait := 6.0
+var _air: Environment
+var _air_color := Color.WHITE
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	process_priority = 50 # after the space view, which sets the haze of the site every frame
+	for spec: Dictionary in place.walkers:
+		var node := Node3D.new()
+		node.visible = false
+		add_child(node)
+		_people.append({"node": node, "spec": spec, "leg": 0, "wait": _rng.randf_range(0.0, 4.0), "body": null, "doing": "", "wanted": {place.WORLDS + "people/" + spec.look + ".gltf": false}})
+		var points: Array = spec.points
+		var start: int = _rng.randi() % points.size()
+		_people[-1].leg = (start + 1) % points.size()
+		node.position = _ground(points[start][0], points[start][1])
+	for spec: Dictionary in place.herds:
+		for i in int(spec.count):
+			var node := _animal(spec)
+			node.visible = false
+			add_child(node)
+			var way := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * float(spec.roam)
+			node.position = _ground(spec.at.x + way.x, spec.at.y + way.y)
+			node.rotation.y = _rng.randf() * TAU
+			_animals.append({"node": node, "spec": spec, "goal": node.position, "wait": _rng.randf_range(0.5, 7.0), "speed": 0.0, "step": _rng.randf() * 9.0})
+	for spec: Dictionary in place.flocks:
+		_birds.append({"spec": spec, "many": _flock_mesh(spec)})
+
+
+func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var here := camera != null and is_visible_in_tree()
+	_sound(here, delta)
+	if not here:
+		return
+	var eye := to_local(camera.global_position)
+	_weather(camera, eye, delta)
+	if eye.y < -20.0: # in one of the rooms below the ground
+		return
+	for one in _people:
+		_walk(one, eye, delta)
+	for one in _animals:
+		_wander(one, eye, delta)
+	var now := Time.get_ticks_msec() * 0.001
+	for one in _birds:
+		_fly(one, now)
+
+
+## The ground, or a floor laid on it.
+func _ground(x: float, z: float, from := 1000.0) -> Vector3:
+	var base: float = place.site.height(x, z)
+	var top := base + 1.4 if from > 900.0 else from + 1.0
+	if not is_inside_tree() or get_world_3d() == null or from > 900.0:
+		return Vector3(x, base, z)
+	var ask := PhysicsRayQueryParameters3D.create(to_global(Vector3(x, top, z)), to_global(Vector3(x, minf(base, top - 1.0) - 1.0, z)), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ask)
+	return Vector3(x, base if hit.is_empty() else to_local(hit.position).y, z)
+
+
+# --- people ------------------------------------------------------------------------------------
+
+func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
+	var node: Node3D = one.node
+	node.visible = node.position.distance_to(eye) < NEAR
+	if not node.visible:
+		return
+	if one.body == null:
+		load("res://scenes/places/place.gd")._fetch(one.wanted)
+		if not one.wanted.is_empty():
+			return
+		one.body = place.Art.place(node, place.WORLDS + "people/" + one.spec.look + ".gltf", Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+		one.player = one.body.find_children("*", "AnimationPlayer", true, false).front()
+	var goal: Array = one.spec.points[one.leg]
+	if one.wait > 0.0:
+		one.wait -= delta
+		return
+	var away := Vector3(goal[0], node.position.y, goal[1]) - node.position
+	var to_eye := eye - node.position
+	to_eye.y = 0.0
+	if to_eye.length() < 1.5 and to_eye.normalized().dot(away.normalized()) > 0.3:
+		_do(one, "Idle_Neutral") # somebody is in the way
+		return
+	if away.length() < 0.15:
+		one.leg = (int(one.leg) + 1) % one.spec.points.size()
+		if goal.size() > 2 and storm < 0.4:
+			one.wait = float(goal[2]) * _rng.randf_range(0.7, 1.4)
+			_do(one, str(goal[3]) if goal.size() > 3 else "Idle_Neutral")
+			if goal.size() > 4:
+				node.rotation.y = deg_to_rad(float(goal[4]))
+		return
+	var hurry := storm > 0.4
+	_do(one, "Run" if hurry else "Walk")
+	node.rotation.y = lerp_angle(node.rotation.y, atan2(-away.x, -away.z), 1.0 - exp(-7.0 * delta))
+	var next := node.position + away.normalized() * minf(away.length(), (RUN if hurry else WALK * float(one.spec.pace)) * delta)
+	var floor_at := _ground(next.x, next.z, node.position.y)
+	node.position = Vector3(next.x, lerpf(node.position.y, floor_at.y, 1.0 - exp(-14.0 * delta)), next.z)
+
+
+func _do(one: Dictionary, what: String) -> void:
+	if one.doing == what or one.player == null:
+		return
+	one.doing = what
+	for label: String in one.player.get_animation_list():
+		if label == what or label.ends_with("|" + what) or label.ends_with("/" + what):
+			one.player.get_animation(label).loop_mode = Animation.LOOP_LINEAR
+			one.player.play(label, 0.25, float(one.spec.pace) if what == "Walk" else 1.0)
+			return
+
+
+# --- animals -----------------------------------------------------------------------------------
+
+func _wander(one: Dictionary, eye: Vector3, delta: float) -> void:
+	var node: Node3D = one.node
+	var far := node.position.distance_to(eye)
+	node.visible = far < NEAR * 0.7
+	if not node.visible:
+		return
+	var spec: Dictionary = one.spec
+	var scared: bool = far < 6.5 and float(spec.shy) > 0.0
+	if scared and one.speed < float(spec.shy):
+		var off := node.position - eye
+		off.y = 0.0
+		for i in 6:
+			var goal := node.position + off.normalized().rotated(Vector3.UP, [0.0, 0.6, -0.6, 1.2, -1.2, 2.0][i] + _rng.randf_range(-0.2, 0.2)) * 11.0
+			if _open_way(node.position, goal):
+				one.goal = _ground(goal.x, goal.z)
+				one.speed = spec.shy
+				one.wait = 0.0
+				break
+	one.wait -= delta
+	if one.wait > 0.0:
+		_pose(one, false, delta)
+		return
+	var away: Vector3 = one.goal - node.position
+	away.y = 0.0
+	if one.speed == 0.0 or away.length() < 0.2:
+		one.speed = 0.0
+		one.wait = _rng.randf_range(1.5, 8.0)
+		var way := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * float(spec.roam)
+		var goal := _ground(spec.at.x + way.x, spec.at.y + way.y)
+		if _open_way(node.position, goal):
+			one.goal = goal
+			one.speed = spec.pace
+		return
+	node.rotation.y = lerp_angle(node.rotation.y, atan2(-away.x, -away.z), 1.0 - exp(-8.0 * delta))
+	var next := node.position + away.normalized() * minf(away.length(), float(one.speed) * delta)
+	node.position = Vector3(next.x, _ground(next.x, next.z, node.position.y + 0.6).y, next.z)
+	_pose(one, true, delta)
+
+
+func _open_way(from: Vector3, to: Vector3) -> bool:
+	if absf(to.x) > 138.0 or absf(to.z) > 138.0 or absf(place.site.height(to.x, to.z) - from.y) > 6.0:
+		return false
+	var end := Vector3(to.x, place.site.height(to.x, to.z) + 0.5, to.z)
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from + Vector3.UP * 0.5), to_global(end), 1)).is_empty()
+
+
+## Hops, scurries or creeps, by moving the parts that _animal() named.
+func _pose(one: Dictionary, moving: bool, delta: float) -> void:
+	var body: Node3D = one.node.get_node("Body")
+	one.step += delta * (float(one.speed) * float(one.spec.steps) if moving else 1.3)
+	var beat: float = one.step
+	match str(one.spec.kind):
+		"puff":
+			body.position.y = absf(sin(beat)) * (0.32 if moving else 0.03)
+			body.scale = Vector3(1.0, 0.86 + 0.2 * absf(sin(beat)), 1.0)
+		"snail":
+			body.scale = Vector3(1.0, 1.0, 1.0 + 0.08 * sin(beat * 2.0))
+			body.get_node("Bulb").rotation.z = 0.12 * sin(beat)
+		_:
+			body.position.y = absf(sin(beat * 2.0)) * (0.05 if moving else 0.0)
+			for leg in body.get_children():
+				if leg.has_meta("leg"):
+					leg.rotation.x = sin(beat * 2.0 + float(leg.get_meta("leg")) * 2.1) * (0.55 if moving else 0.03)
+
+
+func _piece(to: Node3D, mesh: Mesh, material: Material, at: Vector3, size := Vector3.ONE) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.position = at
+	node.scale = size
+	to.add_child(node)
+	return node
+
+
+func _animal(spec: Dictionary) -> Node3D:
+	var node := Node3D.new()
+	var body := Node3D.new()
+	body.name = "Body"
+	node.add_child(body)
+	var big := _rng.randf_range(0.75, 1.25) * float(spec.size)
+	node.scale = Vector3.ONE * big
+	var skin: Material = place.paint(spec.color, 0.0, 0.0, 0.9)
+	var second: Material = place.paint(spec.second, float(spec.glow), 0.0, 0.5)
+	var black: Material = place.paint(Color(0.02, 0.02, 0.03), 0.0, 0.0, 0.15)
+	var round_one := SphereMesh.new()
+	round_one.radius = 0.5
+	round_one.height = 1.0
+	round_one.radial_segments = 14
+	round_one.rings = 8
+	var leg := CylinderMesh.new()
+	leg.top_radius = 0.035
+	leg.bottom_radius = 0.018
+	leg.height = 0.34
+	leg.radial_segments = 6
+	match str(spec.kind):
+		"puff": # a ball of down with ears and two feet
+			_piece(body, round_one, skin, Vector3(0, 0.3, 0), Vector3(0.56, 0.52, 0.56))
+			for side in [-1.0, 1.0]:
+				_piece(body, round_one, second, Vector3(side * 0.12, 0.58, -0.05), Vector3(0.08, 0.26, 0.05)).rotation.z = -side * 0.35
+				_piece(body, round_one, black, Vector3(side * 0.11, 0.36, -0.25), Vector3(0.055, 0.07, 0.04))
+				_piece(body, round_one, second, Vector3(side * 0.12, 0.04, -0.08), Vector3(0.13, 0.08, 0.22))
+		"snail": # a slow foot under a lantern
+			_piece(body, round_one, skin, Vector3(0, 0.1, 0.05), Vector3(0.36, 0.24, 1.05))
+			var bulb := Node3D.new()
+			bulb.name = "Bulb"
+			body.add_child(bulb)
+			_piece(bulb, round_one, second, Vector3(0, 0.42, 0.12), Vector3(0.55, 0.6, 0.55))
+			_piece(bulb, round_one, skin, Vector3(0, 0.66, 0.12), Vector3(0.36, 0.2, 0.36))
+			for side in [-1.0, 1.0]:
+				_piece(body, leg, skin, Vector3(side * 0.08, 0.3, -0.42)).rotation = Vector3(-0.4, 0, -side * 0.3)
+				_piece(body, round_one, second, Vector3(side * 0.13, 0.47, -0.5), Vector3.ONE * 0.09)
+		"bot": # a sweeper that nobody has told to stop
+			var hull := CylinderMesh.new()
+			hull.top_radius = 0.3
+			hull.bottom_radius = 0.36
+			hull.height = 0.16
+			_piece(body, hull, skin, Vector3(0, 0.13, 0))
+			_piece(body, round_one, skin, Vector3(0, 0.21, 0), Vector3(0.44, 0.22, 0.44))
+			_piece(body, round_one, second, Vector3(0, 0.27, -0.17), Vector3(0.2, 0.09, 0.1))
+			_piece(body, leg, black, Vector3(0.12, 0.42, 0.1), Vector3(0.6, 0.9, 0.6))
+			_piece(body, round_one, second, Vector3(0.12, 0.58, 0.1), Vector3.ONE * 0.06)
+		_: # a shell on six legs
+			_piece(body, round_one, skin, Vector3(0, 0.3, 0.05), Vector3(0.56, 0.34, 0.74))
+			_piece(body, round_one, second, Vector3(0, 0.4, 0.1), Vector3(0.3, 0.2, 0.62))
+			_piece(body, round_one, skin, Vector3(0, 0.24, -0.38), Vector3(0.26, 0.2, 0.26))
+			for side in [-1.0, 1.0]:
+				_piece(body, round_one, black, Vector3(side * 0.08, 0.3, -0.47), Vector3.ONE * 0.06)
+				for i in 3:
+					var one := _piece(body, leg, second, Vector3(side * 0.28, 0.16, -0.2 + i * 0.24))
+					one.rotation.z = side * 0.5
+					one.set_meta("leg", i + (1.5 if side > 0.0 else 0.0))
+	return node
+
+
+# --- flocks ------------------------------------------------------------------------------------
+
+func _flock_mesh(spec: Dictionary) -> MultiMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wide: float = spec.wide
+	for side in [-1.0, 1.0]: # an inner and an outer half for each wing
+		for corner: Vector3 in [Vector3(0, 0, -0.16), Vector3(side * 0.5, 0, -0.2), Vector3(0, 0, 0.18), Vector3(side * 0.5, 0, -0.2), Vector3(side * 0.42, 0, 0.12), Vector3(0, 0, 0.18),
+				Vector3(side * 0.5, 0, -0.2), Vector3(side, 0, 0.02), Vector3(side * 0.42, 0, 0.12)]:
+			tool.set_color(spec.color)
+			tool.add_vertex(corner * wide)
+	for corner: Vector3 in [Vector3(-0.07, 0.01, 0), Vector3(0, 0.02, -0.42), Vector3(0.07, 0.01, 0), Vector3(-0.07, 0.01, 0), Vector3(0.07, 0.01, 0), Vector3(0, 0.0, 0.5)]:
+		tool.set_color(spec.color)
+		tool.add_vertex(corner * wide)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	many.mesh = tool.commit()
+	many.instance_count = spec.count
+	for i in int(spec.count):
+		many.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), 0, 0))
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nrender_mode cull_disabled, unshaded, shadows_disabled;\nuniform float beat = 7.0; uniform float glow = 1.0; uniform float wide = 1.0;\nvoid vertex() { float far = abs(VERTEX.x) / wide; float phase = TIME * beat * (0.85 + 0.3 * INSTANCE_CUSTOM.y) + INSTANCE_CUSTOM.x * 6.28; float rest = smoothstep(-0.3, 0.5, sin(TIME * 0.37 + INSTANCE_CUSTOM.x * 17.0)); VERTEX.y += (sin(phase - far * 1.2) * 0.6 * rest + 0.12) * far * wide; }\nvoid fragment() { ALBEDO = COLOR.rgb * glow; }"
+	var look := ShaderMaterial.new()
+	look.shader = shader
+	look.set_shader_parameter("beat", spec.beat)
+	look.set_shader_parameter("wide", wide)
+	look.set_shader_parameter("glow", spec.glow)
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = look
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.custom_aabb = AABB(spec.at - Vector3.ONE * (float(spec.reach) + 30.0), Vector3.ONE * (float(spec.reach) + 30.0) * 2.0)
+	add_child(node)
+	return many
+
+
+func _spot(spec: Dictionary, i: int, now: float) -> Vector3:
+	var way := now * float(spec.speed) / float(spec.reach) + i * 0.13
+	var out: float = spec.reach * (0.72 + 0.28 * sin(way * 0.61 + 1.0)) + 2.6 * sin(i * 4.7 + now * 0.31)
+	return spec.at + Vector3(cos(way) * out, 3.5 * sin(way * 1.7) + 2.2 * sin(i * 2.9 + now * 0.43), sin(way) * out * 0.8 + 3.0 * cos(i * 3.3 + now * 0.27))
+
+
+func _fly(one: Dictionary, now: float) -> void:
+	var spec: Dictionary = one.spec
+	for i in int(spec.count):
+		var at := _spot(spec, i, now)
+		var ahead := _spot(spec, i, now + 0.25) - at
+		var turn := _spot(spec, i, now + 0.5) - at - ahead * 2.0
+		var up := (Vector3.UP * 0.6 + turn).normalized()
+		one.many.set_instance_transform(i, Transform3D(Basis.looking_at(ahead, up), at))
+
+
+# --- weather -----------------------------------------------------------------------------------
+
+## The worst of it follows the clock, so that everybody on a world has the same storm.
+func _strength() -> float:
+	var spec: Dictionary = place.sky
+	if spec.is_empty() or not spec.has("every"):
+		return 0.0
+	if OS.has_environment("LIFE_STORM"):
+		return float(OS.get_environment("LIFE_STORM"))
+	var into := fmod(Time.get_unix_time_from_system() + float(spec.get("offset", 0.0)), float(spec.every))
+	return smoothstep(0.0, 25.0, into) * (1.0 - smoothstep(float(spec.lasts) - 25.0, float(spec.lasts), into))
+
+
+func _weather(camera: Camera3D, eye: Vector3, delta: float) -> void:
+	var spec: Dictionary = place.sky
+	if spec.is_empty() or not spec.has("every"):
+		return
+	storm = _strength()
+	_shelter_check -= delta
+	if _shelter_check <= 0.0:
+		_shelter_check = 0.3
+		var ask := PhysicsRayQueryParameters3D.create(camera.global_position, camera.global_position + Vector3.UP * 14.0, 1)
+		_sheltered = 1.0 if eye.y < -20.0 or not get_world_3d().direct_space_state.intersect_ray(ask).is_empty() else 0.0
+	var outside := 1.0 - _sheltered
+	if _grit == null:
+		_grit = _make_grit(spec)
+	var force := storm + float(spec.get("always", 0.0)) * (1.0 - storm)
+	_grit.emitting = force * outside > 0.02
+	_grit.amount_ratio = clampf(force, 0.02, 1.0)
+	_grit.position = eye - (spec.wind as Vector3) * 0.5 + Vector3(0, 2, 0)
+	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if air != null and air.fog_enabled and eye.y > -20.0:
+		air.fog_density *= 1.0 + float(spec.thick) * storm * (0.45 if _sheltered > 0.5 else 1.0)
+		air.fog_sky_affect = storm * 0.9
+		if _air != air:
+			_air = air
+			_air_color = air.fog_light_color
+		air.fog_light_color = _air_color.lerp(spec.get("haze", _air_color), storm)
+	elif _air != null:
+		_air.fog_sky_affect = 0.0
+		_air.fog_light_color = _air_color
+		_air = null
+
+
+func _make_grit(spec: Dictionary) -> GPUParticles3D:
+	var node := GPUParticles3D.new()
+	node.amount = spec.grains
+	node.lifetime = 2.0
+	node.preprocess = 1.0
+	node.local_coords = false
+	node.visibility_aabb = AABB(Vector3(-40, -20, -40), Vector3(80, 40, 80))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var how := ParticleProcessMaterial.new()
+	how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	how.emission_box_extents = Vector3(18, 8, 18)
+	var wind: Vector3 = spec.wind
+	how.direction = wind.normalized()
+	how.spread = 7.0
+	how.initial_velocity_min = wind.length() * 0.75
+	how.initial_velocity_max = wind.length() * 1.2
+	how.gravity = Vector3.ZERO
+	how.turbulence_enabled = true
+	how.turbulence_noise_strength = 1.2
+	how.turbulence_noise_scale = 4.0
+	how.scale_min = 0.5
+	how.scale_max = 1.5
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
+	fade.colors = PackedColorArray([Color(spec.color, 0), spec.color, spec.color, Color(spec.color, 0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	how.color_ramp = ramp
+	node.process_material = how
+	var quad := QuadMesh.new()
+	quad.size = spec.grain
+	var look: StandardMaterial3D = load("res://scenes/places/place.gd")._mote_material(float(spec.get("glow", 0.0))).duplicate()
+	if spec.grain.y > spec.grain.x * 2.0: # streaks lie along the wind
+		look.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+		look.cull_mode = BaseMaterial3D.CULL_DISABLED
+		node.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	quad.material = look
+	node.draw_pass_1 = quad
+	add_child(node)
+	return node
+
+
+# --- sound -------------------------------------------------------------------------------------
+
+func _sound(here: bool, delta: float) -> void:
+	if not place.sky.has("sound"):
+		return
+	if _bed == null:
+		if not here:
+			return
+		_bed = AudioStreamPlayer.new()
+		_gale = AudioStreamPlayer.new()
+		for one in [_bed, _gale]:
+			one.volume_db = -60.0
+			add_child(one)
+	var loud: float = AudioManager.ambience_volume_db + 6.0
+	var below: bool = here and to_local(get_viewport().get_camera_3d().global_position).y < -20.0
+	for pair in [[_bed, str(place.sky.sound), 0.0 if not below else -9.0], [_gale, "gale", lerpf(-40.0, 3.0, sqrt(storm)) - 14.0 * _sheltered if storm > 0.01 and not below and (place.sky.wind as Vector3).length() > 5.0 else -60.0]]:
+		var player: AudioStreamPlayer = pair[0]
+		if player.stream == null:
+			player.stream = SoundBox.fetch(pair[1])
+			if player.stream == null:
+				continue
+		var goal: float = loud + float(pair[2]) if here else -60.0
+		player.volume_db = move_toward(player.volume_db, goal, delta * 30.0)
+		if player.volume_db > -55.0 and not player.playing:
+			player.play()
+		elif player.volume_db <= -58.0 and player.playing:
+			player.stop()
+	_call_wait -= delta
+	if here and not below and _call_wait < 0.0 and not _birds.is_empty():
+		_call_wait = _rng.randf_range(7.0, 20.0)
+		var spec: Dictionary = _birds[_rng.randi() % _birds.size()].spec
+		var stream := SoundBox.fetch(str(spec.call))
+		if stream != null and storm < 0.5:
+			var voice := AudioStreamPlayer3D.new()
+			voice.stream = stream
+			voice.pitch_scale = _rng.randf_range(0.85, 1.2)
+			voice.unit_size = 14.0
+			voice.max_distance = 140.0
+			voice.volume_db = loud + 10.0
+			voice.position = _spot(spec, 0, Time.get_ticks_msec() * 0.001)
+			voice.finished.connect(voice.queue_free)
+			add_child(voice)
+			voice.play()
