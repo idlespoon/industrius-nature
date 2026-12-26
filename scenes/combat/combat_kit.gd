@@ -478,6 +478,7 @@ func _discharge(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
 		_launch_shot({
 			"kind": "orb", "item": def.id, "from": from + straight * 0.8, "velocity": straight * float(w.speed), "color": w.color,
 			"splash": float(w.splash), "damage": _gun_damage(w), "knock": float(w.get("knock", 0.0)), "life": 5.0,
+			"slow": float(w.get("slow", 0.0)), "stun": float(w.get("stun", 0.0)), "burn": float(w.get("burn", 0.0)),
 		})
 		fx_shot.rpc(def.id, PackedVector3Array(), PackedByteArray())
 		return
@@ -514,7 +515,7 @@ func _weapon_strength(kind: String) -> float:
 
 func _effects(w: Dictionary, dir: Vector3) -> Dictionary:
 	var out := {"dir": dir}
-	for key: String in ["burn", "slow", "stun", "knock"]:
+	for key: String in ["burn", "slow", "stun", "knock", "drain"]:
 		if w.has(key):
 			out[key] = w[key]
 	if mod("burn_hit") > 0.0:
@@ -526,13 +527,16 @@ func _effects(w: Dictionary, dir: Vector3) -> Dictionary:
 func _extra_hits(w: Dictionary, enemy: Node3D, at: Vector3) -> void:
 	if w.has("splash"):
 		blast(at, float(w.splash), float(w.damage) * 0.5, {"burn": w.get("burn", 0.0)}, w.color, enemy)
+	var taken: Array = [enemy]
 	for i in int(w.get("chain", 0)):
-		var next := _nearest_enemy(at, 7.0, [enemy])
+		var next := _nearest_enemy(at, 7.0, taken)
 		if next == null:
 			return
+		taken.append(next)
 		var spot := _middle(next)
 		deal(next, float(w.damage) * 0.6, {"stun": 0.4})
 		fx_power.rpc("arc", at, Vector3.ZERO, PackedVector3Array([spot]), w.color)
+		at = spot
 
 
 func _scatter(dir: Vector3, degrees: float) -> Vector3:
@@ -1174,6 +1178,28 @@ func request_dev_class(id: String) -> void:
 	_ranks_changed()
 
 
+## For trying one weapon on a test server: empties the bag and puts the weapon in hand, loaded.
+@rpc("any_peer", "reliable", "call_remote")
+func request_dev_weapon(id: String) -> void:
+	if not _from_owner() or not Session.dev_cheats or not Items.catalog().has_def(id):
+		return
+	for uid: String in player.inventory.items.keys():
+		player.inventory.remove(uid)
+	var made: ItemInstance = Items.catalog().make_instance(id, 1)
+	player.inventory.add_or_stack(made)
+	var ammo := str(Arsenal.weapon(id).get("ammo", ""))
+	if not ammo.is_empty():
+		player.inventory.add_or_stack(Items.catalog().make_instance(ammo, int(Items.catalog().get_def(ammo).max_stack)))
+	var bar: Array[String] = [made.uid, "", "", "", ""]
+	player.hotbar = bar
+	player.equipped_uid = made.uid
+	player.magazine = 0
+	player._autoload_magazine()
+	player._push_inventory()
+	player.sync_equipment.rpc(made.uid)
+	player._push_stats()
+
+
 func _grant_loadout(id: String) -> void:
 	var def := Abilities.class_def(id)
 	var weapons: Array[String] = []
@@ -1401,8 +1427,14 @@ func grant(reward: Dictionary) -> void:
 func _held_muzzle(def_id: String) -> Vector3:
 	var hold := player.find_child("HeldItem", true, false) as Node3D
 	var w := Arsenal.weapon(def_id)
+	# The body's own direction: other players' aim is not known here.
+	var ahead := CombatRays.forward((player.get_node("Visual") as Node3D).rotation.y)
 	if hold == null or not w.has("muzzle") or str(hold.get_meta("held_id", "")) != def_id:
-		return player._muzzle() + player._aim_forward() * 0.6
+		return player._muzzle() + ahead * 0.6
+	# The first shot can leave before the arms are up. It must not start at the knees.
+	var barrel := hold.global_basis.x.normalized() * signf((w.muzzle as Vector3).x)
+	if barrel.dot(ahead) < 0.8:
+		return player._muzzle() + ahead * 0.6
 	return hold.global_transform * (w.muzzle as Vector3)
 
 

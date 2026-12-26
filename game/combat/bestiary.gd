@@ -25,7 +25,7 @@ const KINDS := {
 	"raider_gunner": {"name": "Raider Gunner", "model": PEOPLE + "w_Punk.gltf", "height": 1.75, "radius": 0.38, "hp": 105.0, "damage": 5.0, "speed": 4.2, "range": 18.0, "aggro": 22.0, "cooldown": 1.7, "style": "burst", "color": Color(1.0, 0.5, 0.2), "xp": 28, "loot": "raider", "knock": 1.0, "gun": "plasma_smg"},
 	"enforcer": {"name": "Syndicate Enforcer", "model": PEOPLE + "m_Swat.gltf", "height": 1.85, "radius": 0.4, "hp": 180.0, "damage": 7.0, "speed": 4.4, "range": 20.0, "aggro": 24.0, "cooldown": 1.5, "style": "burst", "color": Color(0.3, 0.8, 1.0), "xp": 46, "loot": "syndicate", "knock": 0.8, "gun": "pulse_rifle"},
 	"syndicate_trooper": {"name": "Syndicate Trooper", "model": PEOPLE + "w_Soldier.gltf", "height": 1.75, "radius": 0.38, "hp": 150.0, "damage": 16.0, "speed": 4.4, "range": 22.0, "aggro": 26.0, "cooldown": 2.0, "style": "shoot", "color": Color(0.3, 0.8, 1.0), "xp": 42, "loot": "syndicate", "knock": 0.9, "gun": "burst_rifle"},
-	"void_adept": {"name": "Void Adept", "model": PEOPLE + "w_SciFi.gltf", "height": 1.75, "radius": 0.38, "hp": 260.0, "damage": 26.0, "speed": 5.6, "range": 2.5, "aggro": 24.0, "cooldown": 1.0, "style": "melee", "color": Color(1.0, 0.1, 0.1), "xp": 85, "loot": "adept", "knock": 0.5, "gun": "arc_blade_crimson"},
+	"void_adept": {"name": "Void Adept", "model": PEOPLE + "w_SciFi.gltf", "height": 1.75, "radius": 0.38, "hp": 260.0, "damage": 18.0, "speed": 5.6, "range": 2.5, "aggro": 24.0, "cooldown": 1.0, "style": "melee", "color": Color(1.0, 0.1, 0.1), "xp": 85, "loot": "adept", "knock": 0.5, "gun": "arc_blade_crimson"},
 }
 
 ## Ranks make the same model a harder fight with better loot.
@@ -82,6 +82,11 @@ static func roll_gear(kind_id: String, rank_id: String, level: int, luck: float)
 			quality = maxi(quality, 2)
 		out.append(Quality.make(pool.pick_random(), quality, level))
 	return out
+
+
+## Health grows faster than damage: higher camps should take longer, not kill in a blink.
+static func damage_scale(level: int) -> float:
+	return 1.0 + 0.09 * float(maxi(1, level) - 1)
 
 
 static func level_scale(level: int) -> float:

@@ -6,6 +6,7 @@ const CharacterCatalog = preload("res://game/character_catalog.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
+const FrontGrip = preload("res://scenes/player/front_grip.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -82,7 +83,7 @@ const HOLD_OFFSETS := {
 	"iron_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
 	"steel_pickaxe": {"bone": BONE_RIGHT_HAND, "position": Vector3.ZERO, "rotation_degrees": Vector3.ZERO, "scale": 1.0},
 }
-const FIREARMS := ["basic_firearm", "hunting_rifle", "pump_shotgun"]
+const FIREARMS := ["basic_firearm", "hunting_rifle", "pump_shotgun", "hunting_bow"]
 const COMBAT_ACTIONS := {
 	"attack_b": "Sword_Regular_B", "attack_c": "Sword_Regular_C", "throw": "OverhandThrow", "slam": "Sword_GroundPound",
 	"power_push": "Spell_Double_Shoot", "power_cast": "Spell_Simple_Shoot", "dash": "Sword_Dash", "leap": "NinjaJump_Start",
@@ -403,8 +404,11 @@ static func arm_axis(skeleton: Skeleton3D) -> Vector3:
 
 ## Seats the handle in the closed fist once. The result is a constant transform under hand_r.
 static func _place_held(hold: Node3D, def_id: String) -> void:
-	if Arsenal.WEAPONS.has(def_id):
+	var look := Arsenal.look(def_id)
+	if not look.is_empty():
 		hold.transform = Arsenal.hold_transform(def_id, FIST, FIST_AXIS, KNUCKLES, BARREL, BARREL_UP)
+		if look.has("fore"):
+			_use_front_grip(hold, Vector3.ZERO, look.fore)
 		hold.set_meta("placed", true)
 		return
 	hold.transform = Transform3D.IDENTITY
@@ -437,6 +441,15 @@ static func _place_held(hold: Node3D, def_id: String) -> void:
 	var seat: Vector3 = FIST + (profile.get("position", Vector3.ZERO) as Vector3)
 	hold.transform = Transform3D(basis, seat - basis * grip)
 	hold.set_meta("placed", true)
+
+
+## Marks where the left hand belongs, in the model's own space.
+static func _use_front_grip(hold: Node3D, grip: Vector3, fore: Vector3) -> void:
+	hold.set_meta("grip", grip)
+	hold.set_meta("fore", fore)
+	var skeleton := hold.get_parent().get_parent() as Skeleton3D
+	if skeleton != null:
+		FrontGrip.ensure(skeleton)
 
 
 static func _frame(forward: Vector3, up_hint: Vector3) -> Basis:
@@ -991,7 +1004,7 @@ static func _holding_firearm(anim: AnimationPlayer) -> bool:
 	if host == null:
 		return false
 	var held := str(host.get("held_def"))
-	return held in FIREARMS
+	return held in FIREARMS or Arsenal.is_gun(held)
 
 
 static func _find_player(node: Node) -> AnimationPlayer:
