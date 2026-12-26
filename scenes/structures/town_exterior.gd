@@ -9,6 +9,8 @@ const Metal = preload("res://scenes/structures/works_exterior.gd")
 const PEOPLE := "res://assets/scifi_runtime/worlds/people/"
 const CLOTH := Color(0.16, 0.45, 0.42)
 const SEEN := 90.0
+const RAMP := Vector3(4.6, 0.9, 2.2) # wide, down and long
+const SHELF := [0.24, 0.82, 1.4] # heights of the boards in the stall
 const BORDER := 20 # lights around the settlement
 
 var town := {}
@@ -37,6 +39,12 @@ func setup(structure_index: int, structure_type: String, slot: int, _ground: flo
 		_solid(body, Vector3(side * 2.7, 0.55, -0.6), Vector3(0.8, 1.1, 3.0)) # counters
 	if steps > 0.0:
 		_add_stairs(body)
+	else:
+		var slope := CollisionShape3D.new()
+		slope.shape = BoxShape3D.new()
+		slope.shape.size = Vector3(RAMP.x, 0.3, Vector2(RAMP.y, RAMP.z).length())
+		slope.transform = _ramp()
+		body.add_child(slope)
 	add_child(Console.make("Door", slot, "town_panel", "Settlement", Vector3(1.6, 2.2, 0.8), Vector3(0, 1.2, -1.6)))
 	add_child(Console.make("Stall", slot, "town_stall", "Stall", Vector3(1.0, 1.8, 3.0), Vector3(-2.7, 1.1, -0.6)))
 	add_child(Console.make("Bank", slot, "town_bank", "Bank", Vector3(1.0, 1.8, 3.0), Vector3(2.7, 1.1, -0.6)))
@@ -45,12 +53,32 @@ func setup(structure_index: int, structure_type: String, slot: int, _ground: flo
 	set_process(DisplayServer.get_name() != "headless")
 
 
+## The ramp in front: from the floor down into the ground, wherever that is.
+func _ramp() -> Transform3D:
+	var tilt := Basis(Vector3.RIGHT, atan(RAMP.y / RAMP.z))
+	return Transform3D(tilt, Vector3(0, -RAMP.y * 0.5, Catalog.half(type).y + RAMP.z * 0.5) - tilt.y * 0.15)
+
+
 func dress(paint: int, title: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if _art == null:
 		_art = make_art(self, type)
 		show_stairs(self, type, steps)
+		if steps <= 0.0:
+			var plate := MeshInstance3D.new()
+			plate.mesh = BoxMesh.new()
+			plate.mesh.size = Vector3(RAMP.x, 0.3, Vector2(RAMP.y, RAMP.z).length())
+			plate.material_override = Metal.stained(Color(0.36, 0.38, 0.41), 0.4, 0.7)
+			plate.transform = _ramp()
+			_art.add_child(plate)
+			for side: float in [-1.0, 1.0]: # yellow edges, so that it is seen from far
+				var edge := MeshInstance3D.new()
+				edge.mesh = BoxMesh.new()
+				edge.mesh.size = Vector3(0.14, 0.31, plate.mesh.size.z)
+				edge.material_override = Metal.stained(Color(0.85, 0.6, 0.15), 0.2, 0.7)
+				edge.transform = _ramp().translated_local(Vector3(side * (RAMP.x * 0.5 - 0.07), 0.003, 0))
+				_art.add_child(edge)
 		_name = Label3D.new()
 		_name.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		_name.pixel_size = 0.012
@@ -98,6 +126,8 @@ func _person(role: String, who: Dictionary) -> Node3D:
 	if ResourceLoader.exists(look):
 		Art.place(holder, look, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
 		_pose(holder, ["Idle_Gun", "Idle_Neutral", "Idle"] if role.begins_with("guard") else ["Idle_Neutral", "Idle"])
+	if role.begins_with("guard"):
+		_arm(holder)
 	var plate := Label3D.new()
 	plate.text = "%s\n%s" % [who.name, Towns.STAFF[role].title]
 	plate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -109,6 +139,23 @@ func _person(role: String, who: Dictionary) -> Node3D:
 	plate.visibility_range_end = 18.0
 	holder.add_child(plate)
 	return holder
+
+
+## A rifle that follows the right hand, see _process.
+func _arm(holder: Node3D) -> void:
+	for bones: Skeleton3D in holder.find_children("*", "Skeleton3D", true, false):
+		for i in bones.get_bone_count():
+			var label := bones.get_bone_name(i)
+			if label.begins_with("Wrist") and label.ends_with("R"):
+				var hand := BoneAttachment3D.new()
+				hand.name = "Hand"
+				bones.add_child(hand)
+				hand.bone_name = label
+				var gun: Node3D = Art.place_sized(hand, Art.ESSENTIALS + "Gun_Rifle.gltf", 0.95)
+				gun.name = "Gun"
+				gun.top_level = true
+				holder.set_meta("gun", gun)
+				return
 
 
 func _pose(holder: Node3D, names: Array) -> void:
@@ -147,6 +194,12 @@ func guard_state(role: String, down: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	for role: String in _people:
+		if _people[role].has_meta("gun"):
+			var gun: Node3D = _people[role].get_meta("gun")
+			var facing: Basis = (_people[role] as Node3D).global_basis.orthonormalized()
+			gun.visible = not bool(_down.get(role, false))
+			gun.global_transform = Transform3D(facing * Basis(Vector3.UP, -PI * 0.5), (gun.get_parent() as Node3D).global_position + facing * Vector3(0, -0.04, -0.16))
 	for role: String in _turning.keys():
 		var turn: Array = _turning[role]
 		turn[1] = float(turn[1]) - delta
@@ -204,7 +257,7 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 	var deep := (half.y * 2.0 - 0.8) / 4.0
 	for x in 3:
 		for z in 4:
-			Metal._kit(root, "Platform_Simple" if (x + z) % 2 == 0 else "Platform_Squares", Vector3((x - 1) * cell, 0.06, (z - 1.5) * deep), Vector3.ZERO, Vector3(cell / 4.0, 0.3, deep / 4.0))
+			Metal._kit(root, "Platform_Squares", Vector3((x - 1) * cell, 0.06, (z - 1.5) * deep), Vector3.ZERO, Vector3(cell / 4.0, 0.3, deep / 4.0))
 	# The mast: a round foot to sit on, a tall pole and a banner on both sides.
 	var foot := Vector3(0, 0.05, -2.6)
 	Metal._tube(root, foot, foot + Vector3(0, 0.45, 0), 1.25, Color(0.55, 0.53, 0.5), 0.0)
@@ -244,18 +297,53 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = 40.0
 		root.add_child(light)
-	_model(root, Art.ESSENTIALS + "Prop_Crate.gltf", 0.8, Vector3(-4.4, 0.05, 0.6))
-	_model(root, Art.ESSENTIALS + "Prop_Crate_Tarp.gltf", 1.0, Vector3(-4.3, 0.05, -2.1))
+	_model(root, Art.ESSENTIALS + "Prop_Crate.gltf", 0.8, Vector3(-3.4, 0.05, 1.5))
+	_model(root, Art.ESSENTIALS + "Prop_Crate_Tarp.gltf", 1.0, Vector3(-3.5, 0.05, -2.9))
 	Metal._kit(root, "Prop_Barrel_Small", Vector3(-2.75, 1.12, 0.55), Vector3.ZERO, Vector3.ONE * 0.45)
 	Metal._kit(root, "Prop_Crate3", Vector3(-2.7, 1.3, -1.7), Vector3(0, 15, 0), Vector3.ONE * 0.36)
 	_model(root, Art.ESSENTIALS + "Prop_Screen.gltf", 0.5, Vector3(2.75, 1.12, 0.3))
-	_model(root, Art.ESSENTIALS + "Prop_Locker.gltf", 1.9, Vector3(4.5, 0.05, -1.9))
-	_model(root, Art.ESSENTIALS + "Prop_Chest.gltf", 0.9, Vector3(4.4, 0.05, 0.7))
+	_model(root, Art.ESSENTIALS + "Prop_Chest.gltf", 0.8, Vector3(4.3, 0.05, -0.75))
+	# Shelves behind the shopkeeper, goods on the counter, a safe behind the banker.
+	for z: float in [-1.7, 0.3]:
+		_turned(root, "Prop_Shelves_WideTall.gltf", 2.1, Vector3(-4.75, 0.05, z), 90.0)
+		for i in 6: # what the shelves hold
+			var file: String = ["Prop_Crate", "Prop_Ammo_Closed", "Prop_Barrel1", "Prop_Ammo", "Prop_HealthPack_Tube", "Prop_Crate_Tarp"][(i + int(z > 0.0) * 2) % 6]
+			_model(root, Art.ESSENTIALS + file + ".gltf", 0.4, Vector3(-4.75, 0.05 + SHELF[i / 2], z + (i % 2 - 0.5) * 0.85))
+		_turned(root, "Prop_Locker.gltf", 1.9, Vector3(4.75, 0.05, z), -90.0)
+	_model(root, Art.ESSENTIALS + "Prop_Ammo_Small.gltf", 0.3, Vector3(-2.65, 1.12, -0.7))
+	_model(root, Art.ESSENTIALS + "Prop_HealthPack.gltf", 0.36, Vector3(-2.6, 1.12, -1.15))
+	_model(root, Art.ESSENTIALS + "Prop_Mug.gltf", 0.14, Vector3(-2.8, 1.12, 0.1))
+	_model(root, Art.ESSENTIALS + "Prop_KeyCard.gltf", 0.18, Vector3(2.5, 1.12, -1.2))
+	# Benches to sit on, and warm lamps over them.
+	for side: float in [-1.0, 1.0]:
+		var bench := Vector3(side * 3.1, 0.05, 2.9)
+		for i in 3:
+			Metal._part(root, bench + Vector3(side * (i - 1) * 0.17, 0.46, 0), Vector3(0.14, 0.06, 1.9), Color(0.5, 0.34, 0.2), 0.0)
+		for z: float in [-0.7, 0.7]:
+			Metal._part(root, bench + Vector3(0, 0.21, z), Vector3(0.44, 0.42, 0.1), Color(0.3, 0.32, 0.35))
+		var foot_of := Vector3(side * 4.6, 0.05, 2.9)
+		Metal._tube(root, foot_of, foot_of + Vector3(0, 0.25, 0), 0.16, Color(0.3, 0.32, 0.35))
+		Metal._tube(root, foot_of, foot_of + Vector3(0, 3.6, 0), 0.06, Color(0.3, 0.32, 0.35))
+		Metal._tube(root, foot_of + Vector3(0, 3.55, 0), foot_of + Vector3(-side * 1.2, 3.75, 0), 0.045, Color(0.3, 0.32, 0.35))
+		_lamp(root, foot_of + Vector3(-side * 1.2, 3.68, 0), Vector3(0.5, 0.07, 0.22), Color(1.0, 0.82, 0.55), 3.0)
+		var warm := OmniLight3D.new()
+		warm.position = foot_of + Vector3(-side * 1.2, 3.3, 0)
+		warm.light_color = Color(1.0, 0.82, 0.58)
+		warm.light_energy = 2.6
+		warm.omni_range = 7.5
+		warm.distance_fade_enabled = true
+		warm.distance_fade_begin = 45.0
+		root.add_child(warm)
 	# A low wall with a lamp shows each guard's post.
 	for side: float in [-1.0, 1.0]:
 		Metal._part(root, Vector3(side * 4.1, 0.5, half.y - 0.45), Vector3(1.5, 0.9, 0.3), Color(0.33, 0.37, 0.4))
 		_lamp(root, Vector3(side * 4.1, 0.99, half.y - 0.45), Vector3(1.3, 0.06, 0.12), teal)
 	return root
+
+
+static func _turned(root: Node3D, file: String, longest: float, at: Vector3, yaw: float) -> void:
+	if ResourceLoader.exists(Art.ESSENTIALS + file):
+		Art.place_sized(root, Art.ESSENTIALS + file, longest, at, yaw)
 
 
 static var _banner: ShaderMaterial

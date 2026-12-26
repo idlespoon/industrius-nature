@@ -37,6 +37,7 @@ func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("quest_spot")
 	prompt_text = "%s %s" % [PROMPTS.get(kind, "Use"), TITLES.get(kind, str(spec.title).to_lower() if kind in ["pylon", "crystal", "shard", "bell", "stone"] else str(spec.title))]
+	prompt_text = str(spec.get("prompt", prompt_text))
 	var body := StaticBody3D.new()
 	body.name = "Body"
 	# Solid things also stop people, small ones do not.
@@ -146,6 +147,8 @@ func show_art() -> void:
 	match str(spec.kind):
 		"terminal", "room":
 			match str(spec.get("look", "screen")):
+				"cart":
+					_cart()
 				"wreck":
 					_wreck()
 				"marker":
@@ -213,6 +216,16 @@ func show_art() -> void:
 			cube.material_override = Art.tint(Color(0.85, 0.95, 1.0), 2.5)
 			_spin.add_child(cube)
 			_glow(Vector3(0, 0.5, 0), Color(0.7, 0.9, 1.0), 3.0)
+
+
+## An ore cart that lost a wheel: a covered load that leans, and what fell off it.
+func _cart() -> void:
+	var load_up := Art.place_sized(_art, Art.ESSENTIALS + "Prop_Crate_Tarp_Large.gltf", 1.5, Vector3(0, 0.12, -0.3), 12.0)
+	load_up.rotation_degrees.z = 9.0
+	Art.place_sized(_art, Art.ESSENTIALS + "Prop_Crate.gltf", 0.7, Vector3(1.55, 0, 0.5), 38.0)
+	var barrel := Art.place_sized(_art, Art.ESSENTIALS + "Prop_Barrel2_Open.gltf", 0.9, Vector3(-1.5, 0.3, 0.6), 20.0)
+	barrel.rotation_degrees.x = 90.0
+	_glow(Vector3(0, 1.7, 0.4), Color(1.0, 0.72, 0.35), 5.0)
 
 
 func _wreck() -> void:

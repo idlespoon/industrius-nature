@@ -1,15 +1,11 @@
 extends Node
 
-## Food, drink and small trade over a counter, and the meal somebody still feels. A child of the Journal, which
-## keeps the meal with the rest of the character: state.meal = {"id": dish, "until": unix time}.
+## Food, drink and small trade over a counter. A child of the Journal. What a dish does is up to net/homestead.gd,
+## like every meal.
 
 const Data = preload("res://game/quests/counters.gd")
 const Story = preload("res://game/quests/story.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
-const Clock = preload("res://game/clock.gd")
-
-var _wait := 0.0
-var _fed := {} # character id -> the dish that is counted in their bonuses
 
 
 func serves(who: String) -> bool:
@@ -38,6 +34,9 @@ func _page(player: Node, who: String, page: int) -> void:
 	if npc == null:
 		return
 	var lines: PackedStringArray = npc._lines()
+	if npc.get_script() == load("res://scenes/quests/quest_npc.gd"):
+		Journal.talk(player, who)
+		return
 	page = clampi(page, 0, lines.size() - 1)
 	var out := [Journal._choice(who, "counter", "menu", str(Data.COUNTERS[who].ask))]
 	if page < lines.size() - 1:
@@ -79,7 +78,7 @@ func _show_menu(player: Node, who: String) -> void:
 	var out := []
 	for id: String in spec.get("menu", []):
 		var dish: Dictionary = Data.DISHES[id]
-		out.append(Journal._choice(who, "counter", "eat:" + id, "%s  (%s)  %s" % [dish.name, "free" if int(dish.price) == 0 else "%d credits" % int(dish.price), Data.dish_text(id)]))
+		out.append(Journal._choice(who, "counter", "eat:" + id, "%s  (%s)  %s" % [dish.name, "free" if int(dish.price) == 0 else "%d credits" % int(dish.price), Journal.homestead.Data.meal_text(id)]))
 	for row: Array in spec.get("goods", []):
 		out.append(Journal._choice(who, "counter", "buy:" + str(row[0]), "%s  (%d credits)" % [Story.item_name(str(row[0])), int(row[1])]))
 	if bool(spec.get("buys", false)):
@@ -130,55 +129,7 @@ func _sell(player: Node, id: String) -> void:
 
 
 func eat(player: Node, id: String) -> bool:
-	var dish: Dictionary = Data.DISHES[id]
-	if player.has_method("is_alive") and not player.is_alive() or not _pay(player, int(dish.price)):
+	if player.has_method("is_alive") and not player.is_alive() or not _pay(player, int(Data.DISHES[id].price)):
 		return false
-	var cid := str(player.character_id)
-	Journal.state_of(cid)["meal"] = {"id": id, "until": Clock.now() + int(dish.get("minutes", Data.MINUTES)) * 60}
-	_fed.erase(cid)
-	step()
-	var health: Node = player.get("_health")
-	if health != null:
-		health.current = minf(health.max_health, health.current + health.max_health * float(dish.heal))
-		player._push_stats()
-	Journal._tell(cid, "info", str(dish.name), "You feel better: %s." % Data.dish_text(id))
-	Journal._touch(cid)
+	Journal.homestead.feel(player, id)
 	return true
-
-
-func meal_in(state: Dictionary) -> String:
-	var meal: Dictionary = state.get("meal", {})
-	return str(meal.get("id", "")) if Data.DISHES.has(str(meal.get("id", ""))) and int(meal.get("until", 0)) > Clock.now() else ""
-
-
-## Asked by the combat kit whenever it counts bonuses, on the server and on the player's own computer.
-func bonus_for(player: Node) -> Dictionary:
-	var state: Dictionary = Journal.states.get(str(player.character_id), {}) if Journal._is_server() else (Journal.mine if player.has_method("is_local_owner") and player.is_local_owner() else {})
-	var meal := meal_in(state)
-	return Data.DISHES[meal].bonus if not meal.is_empty() else {}
-
-
-func _process(delta: float) -> void:
-	_wait -= delta
-	if _wait <= 0.0 and Journal.active:
-		_wait = 1.0
-		step()
-
-
-## Counts bonuses again when a meal begins or ends, also after a player comes back.
-func step() -> void:
-	var server: bool = Journal._is_server()
-	for player: Node in get_tree().get_nodes_in_group("player"):
-		var cid := str(player.character_id)
-		if server and not Journal.states.has(cid) or not server and not player.is_local_owner():
-			continue
-		var meal := meal_in(Journal.states[cid] if server else Journal.mine)
-		var kit: Node = player.get_node_or_null("Kit")
-		if meal == str(_fed.get(cid, "")) or kit == null:
-			continue
-		if server and meal.is_empty():
-			Journal._tell(cid, "info", "The meal wears off", "Something warm would be nice.")
-		_fed[cid] = meal
-		kit.refresh_totals()
-		if server:
-			player._push_stats()

@@ -27,13 +27,13 @@ func _capture() -> void:
 		_player._systems.open_page("craft")
 		await get_tree().process_frame
 		await _save(dir.path_join("craft_1280x720.png"))
-		_player._systems.open_page("skills")
+		_player._systems.open_page("settlement")
 		await get_tree().process_frame
 		await _save(dir.path_join("skills_1280x720.png"))
-		_player._systems.open_page("class")
+		_player._systems.open_page("quests")
 		await get_tree().process_frame
 		await _save(dir.path_join("class_1280x720.png"))
-		_player._systems.open_page("bank")
+		_player._systems.open_page("craft")
 		await get_tree().process_frame
 		await _save(dir.path_join("bank_1280x720.png"))
 		_player._systems.close_panel()

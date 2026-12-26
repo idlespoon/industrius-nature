@@ -8,6 +8,7 @@ var Story: GDScript
 var Crafting: GDScript
 var Contracts: GDScript
 const Galaxy = preload("res://game/galaxy.gd")
+const Guards = preload("res://game/quests/guards.gd")
 
 var _failures := 0
 var _journal: Node
@@ -30,6 +31,7 @@ func _run() -> void:
 	_test_contracts()
 	await _enter_world()
 	_test_places()
+	_test_paths()
 	_test_story()
 	_test_side_stories()
 	_test_secrets()
@@ -110,6 +112,8 @@ func _test_data() -> void:
 						_check(Story.STOPS.has(target) and str(Story.STOPS[target].get("domain", "")) == str(do.domain), qid + " drives to a real place")
 					"ride":
 						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
+					"guard":
+						_check(Guards.GUARDS.has(target), qid + " guard exists")
 					"solve":
 						_check(Story.PUZZLES.has(target) and Story.SPOTS.has(do.spot), qid + " puzzle exists")
 	var icons := root.get_node("IconRegistry")
@@ -207,6 +211,9 @@ func _test_places() -> void:
 			if space.intersect_shape(room, 1).is_empty():
 				free += 1
 		_check(free >= 3, "%s can be reached (%d of 8 sides free) at %s" % [id, free, at])
+	for who: String in Story.NPCS:
+		var same := get_nodes_in_group("town_npc").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion() and n.display_name == Story.NPCS[who].name)
+		_check(same.size() == 1 and Galaxy.site_at(same[0].global_position) == str(Story.NPCS[who].site), "%s is there once" % who)
 	for site: String in Story.DEPOSITS:
 		var count := get_nodes_in_group("resource_node").filter(func(n: Node) -> bool: return Story.DEPOSITS[site].has(str(n.resource_id))).size()
 		_check(count >= 6, "%s has %d rare deposits" % [site, count])
@@ -237,7 +244,7 @@ func _speak(who: String) -> void:
 ## Presses the first button that starts with these words.
 func _press(words: String) -> bool:
 	for choice: Dictionary in _journal.last_shown.get("choices", []):
-		if str(choice.label).begins_with(words):
+		if str(choice.label).begins_with(words) or str(choice.get("tag", "")).begins_with(words):
 			_journal.pick(_player, choice.id)
 			return true
 	return false
@@ -268,6 +275,17 @@ func _solve(puzzle: String) -> void:
 			_press("Heron")
 			_press("Anvil")
 			_press("Thorn")
+		"minute":
+			_speak("noc_signal")
+			_press("Set the lamps")
+			_press("Noon Park")
+			_press("The market court")
+			_press("The Stacks")
+			_check(not _state().found.has("minute"), "the wrong order keeps the line closed")
+			_press("Try again")
+			_press("Noon Park")
+			_press("The Stacks")
+			_press("The market court")
 		"crystals":
 			for i in 5:
 				_speak("fro_cry_%d" % (i + 1))
@@ -304,6 +322,8 @@ func _play(qid: String, option := "") -> void:
 	for stage: Dictionary in def.stages:
 		for do: Dictionary in stage.do:
 			var target := str(do.target)
+			if bool(do.get("again", false)):
+				_check(_state().active[qid].stage == def.stages.find(stage), "%s still asks to go back to %s" % [qid, target])
 			match str(do.type):
 				"talk":
 					_speak(target)
@@ -313,6 +333,8 @@ func _play(qid: String, option := "") -> void:
 							_speak(id)
 					else:
 						_speak(target)
+				"guard":
+					_journal.event(_player, "guard", target)
 				"solve":
 					_solve(target)
 				"land":
@@ -329,11 +351,13 @@ func _play(qid: String, option := "") -> void:
 							_journal.note_craft(_cid, recipe)
 					if target == "resonance_core":
 						_journal.give(_player, target, 1)
+				"plant", "water", "eat", "cook", "dig":
+					_journal.event(_player, str(do.type), target, int(do.need))
 				"build":
 					_journal.event(_player, "build", "", int(do.need))
 				"kill":
 					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
-					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+					_journal.event(_player, "kill", "watcher" if str(do.target).is_empty() or str(do.target).begins_with("rank:") else str(do.target), int(do.need), {"rank": "boss"})
 				"anomaly":
 					_calm_anomalies(int(do.need))
 				"rift", "vault":
@@ -381,6 +405,13 @@ func _play(qid: String, option := "") -> void:
 	_check(_journal.ready_to_finish(_state(), qid), "%s is ready to finish: %s" % [qid, _state().active.get(qid)])
 	_speak(def.finish)
 	_check(_press("Finish: "), "%s can be handed in to %s" % [qid, def.finish])
+	if Guards.CHOICES.has(qid):
+		var arms: Array = Guards.choices(qid, str(_player.class_id))
+		_check(not _state().done.has(qid), qid + " waits for the choice of a weapon")
+		_journal.pick(_player, "jn|%s|pick|%s:nova_launcher" % [def.finish, qid])
+		_check(not _state().done.has(qid), "only what is offered can be picked")
+		_check(_press(Story.item_name(arms[1])), "%s offers %s" % [qid, arms[1]])
+		_check(_player.inventory.count_def(arms[1]) == 1 or not _player.has_node("Kit"), "and hands it over")
 	if not option.is_empty():
 		_check(not _state().done.has(qid), qid + " waits for the choice")
 		for entry: Dictionary in def.options:
@@ -487,7 +518,7 @@ func _test_counters() -> void:
 		economy.add_credits(4, 500 - economy.credits_of(4))
 		npc._open_for(4)
 		_check(str(_journal.last_shown.name) == str(npc.display_name) and str(_journal.last_shown.role) == str(npc.role), "%s has a name on the page: %s" % [who, _journal.last_shown.name])
-		_check(_press("Go on") == (npc._lines().size() > 1), who + " tells the rest too")
+		_check(Story.NPCS.has(who) or _press("Go on") == (npc._lines().size() > 1), who + " tells the rest too")
 		_check(_press(str(spec.ask)), who + " can be asked")
 		for id: String in spec.get("menu", []):
 			var dish: Dictionary = Counters.DISHES[id]
@@ -496,7 +527,7 @@ func _test_counters() -> void:
 			_check(_press(str(dish.name)), "%s serves %s" % [who, dish.name])
 			_check(economy.credits_of(4) == before - int(dish.price) and _player._health.current > _player._health.max_health * 0.15, "%s is paid and helps" % dish.name)
 			for key: String in dish.bonus:
-				_check(is_equal_approx(float(_journal.counters.bonus_for(_player).get(key, 0.0)), float(dish.bonus[key])) and float(kit._bonus.get(key, 0.0)) >= float(dish.bonus[key]), "%s gives %s" % [dish.name, key])
+				_check(is_equal_approx(float(_journal.homestead.bonus_for(_player).get(key, 0.0)), float(dish.bonus[key])) and float(kit._bonus.get(key, 0.0)) >= float(dish.bonus[key]), "%s gives %s" % [dish.name, key])
 		for row: Array in spec.get("goods", []):
 			var before: int = economy.credits_of(4)
 			_check(_press(str(Story.item_name(row[0]))) and _player.inventory.count_def(row[0]) == 1 and economy.credits_of(4) == before - int(row[1]), "%s sells %s" % [who, row[0]])
@@ -504,21 +535,21 @@ func _test_counters() -> void:
 			_player.inventory.add_or_stack(Items.catalog().make_instance("iron_ore", 5))
 			var before: int = economy.credits_of(4)
 			_check(_press("I have materials") and _press(str(Story.item_name("iron_ore"))) and economy.credits_of(4) == before + 10 and _player.inventory.count_def("iron_ore") == 0, who + " buys ore")
-	_check(_journal.counters.meal_in(_state()) != "", "a meal is still felt")
+	_check(_journal.homestead.meal_in(_state()) != "", "a meal is still felt")
 	var blob: Dictionary = JSON.parse_string(JSON.stringify(_state()))
 	_journal.load_blob("eater", blob)
-	_check(_journal.counters.meal_in(_journal.state_of("eater")) == _journal.counters.meal_in(_state()), "and it is kept in the save")
+	_check(_journal.homestead.meal_in(_journal.state_of("eater")) == _journal.homestead.meal_in(_state()), "and it is kept in the save")
 	_journal.states.erase("eater")
 	_state().meal.until = 5
-	_journal.counters.step()
-	_check(_journal.counters.bonus_for(_player).is_empty() and _state().meal.id != "", "a meal wears off")
+	_journal.homestead.step()
+	_check(_journal.homestead.bonus_for(_player).is_empty() and _state().meal.id != "", "a meal wears off")
 	economy.add_credits(4, 1 - economy.credits_of(4))
 	var yara: Node = _journal.counters._npc("meridian_yarafinch")
 	_player.global_position = yara.global_position + Vector3(0, 0, 1.5)
 	yara._open_for(4)
 	_press("What is hot")
 	_press("House Noodles")
-	_check(economy.credits_of(4) == 1 and _journal.counters.meal_in(_state()).is_empty(), "nobody eats for nothing")
+	_check(economy.credits_of(4) == 1 and _journal.homestead.meal_in(_state()).is_empty(), "nobody eats for nothing")
 	_player.global_position += Vector3(0, 0, 30)
 	economy.add_credits(4, 100)
 	_press("House Noodles")
@@ -536,6 +567,17 @@ func _recipes_for(def_id: String) -> Array:
 				return [recipe]
 	_check(false, "something makes " + def_id)
 	return []
+
+
+func _test_paths() -> void:
+	var state: Dictionary = _journal.fresh_state()
+	_check(not _journal.offered(state, "dead_station"), "The Dead Station waits for A Cold Start")
+	state.active["wake_up"] = {"stage": 0, "have": [0]}
+	_journal.skip(state, ["wake_up", "honest_work"])
+	_check(state.active.is_empty() and _journal.offered(state, "dead_station") and _journal.offered(state, "first_kit"), "a class mission can stand in for the first two quests")
+	_check(not _journal.offered(state, "honest_work"), "and they are not offered again")
+	_check(not _journal.start_path("nobody_yet", "no_such_class") and _journal.states["nobody_yet"].active.has("wake_up"), "a class without its own world starts with A Cold Start")
+	_journal.states.erase("nobody_yet")
 
 
 func _test_story() -> void:
@@ -709,7 +751,7 @@ func _test_gear() -> void:
 			_check(_item(id), id + " exists")
 	_empty_bag()
 	var kit: Node = _player.get_node("Kit")
-	_journal._gear(_cid, "red_ledger", 100)
+	_journal._gear(_cid, "red_ledger", "", 100)
 	var found: Array = _player.inventory.items.values().map(func(slot: Dictionary) -> ItemInstance: return slot.item).filter(func(i: ItemInstance) -> bool: return i.def_id == "arc_revolver")
 	_check(found.size() == 1 and quality.of(found[0].traits) == 2, "a quest gives a refined revolver")
 	_check(_player.inventory.count_def("energy_cell") == 60, "with cells for it")
