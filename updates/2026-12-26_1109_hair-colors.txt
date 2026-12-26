@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: All hair colors of the character page are in one line.

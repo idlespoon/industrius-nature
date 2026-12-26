@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: The coverall has a real belt with a buckle and two pouches instead of a painted stripe.

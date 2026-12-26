@@ -180,9 +180,11 @@ func _gui_input(event: InputEvent) -> void:
 ## Returns what shows a choice that was made in code.
 static func add_swatches(parent: Control, skin: OptionButton, caption: Label, what := "Skin tone", color_of := Callable()) -> Callable:
 	skin.visible = false
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 1)
-	row.add_theme_constant_override("v_separation", 1)
+	# Many colors share one line and get narrower, so that none is left alone in a second one.
+	var many := skin.item_count > 7
+	var row: Container = HBoxContainer.new() if many else HFlowContainer.new()
+	for gap: String in ["separation", "h_separation", "v_separation"]:
+		row.add_theme_constant_override(gap, 1)
 	parent.add_child(row)
 	var rings: Array[StyleBoxFlat] = []
 	var show_choice := func() -> void:
@@ -191,7 +193,9 @@ static func add_swatches(parent: Control, skin: OptionButton, caption: Label, wh
 		caption.text = "%s: %s" % [what, skin.get_item_text(skin.selected)] if skin.selected >= 0 else what
 	for i in skin.item_count:
 		var swatch := Button.new()
-		swatch.custom_minimum_size = Vector2(SWATCH, SWATCH)
+		swatch.custom_minimum_size = Vector2(14 if many else SWATCH, SWATCH)
+		if many:
+			swatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		swatch.tooltip_text = skin.get_item_text(i)
 		var ring := _plate(Color(UiTheme.CYAN, 0.0), Color(UiTheme.CYAN, 0.0), 2)
 		rings.append(ring)

@@ -93,6 +93,11 @@ var ladder: Node3D
 var _no_ladder := 0.0
 var _rolled_at := -100000
 var _seen_at := 0
+var _seen_share := 0.0
+## Somebody else's movement is shown when their place gets there, not when the message comes: [time, code] still to be shown.
+var _coming: Array[Array] = []
+var _code := 0
+var _newest_code := -1
 var _air := 0.0
 var _eager := 0.0
 ## When the last vault was seen, on every computer.
@@ -461,8 +466,24 @@ func climbed() -> float:
 		return -1.0
 	if not player.is_local_owner() and not player.multiplayer.is_server():
 		var share := float(Time.get_ticks_msec() - _seen_at) * 0.001 / act_time + float(plan.skip)
-		return share if share < 1.0 else -1.0
+		if share > 1.3:
+			return -1.0
+		_seen_share = maxf(_seen_share, _share_there(share))
+		return _seen_share if _seen_share < 0.99 else -1.0
 	return clampf(act_age / act_time, 0.0, 1.0) if act in [VAULT, MANTLE] else -1.0
+
+
+## How far a climb is that brings the feet to the place shown now. The time only decides where the place stands still.
+func _share_there(by_time: float) -> float:
+	var best := by_time
+	var least := INF
+	for step in 41:
+		var share := step / 40.0
+		var off := Climbing.place(plan, share).distance_squared_to(player.global_position) + 0.05 * (share - by_time) * (share - by_time)
+		if off < least:
+			least = off
+			best = share
+	return best
 
 
 ## For the body on every computer: the share of a roll that is over, or -1.
@@ -480,7 +501,13 @@ func watch(kind: int, way: Vector3) -> void:
 		_rolled_at = Time.get_ticks_msec()
 	if kind in [VAULT, MANTLE]:
 		_seen_at = Time.get_ticks_msec()
-		plan = Climbing.find(player, way)
+		# Nobody knows here whether somebody else stands on the ground, but the server has already allowed the climb.
+		plan = Climbing.find(player, way, 0.5, true, kind == VAULT)
+		if kind == MANTLE and not plan.is_empty():
+			plan.kind = "mantle"
+			# As in find(): out of a run or in the air there is no crouch before it.
+			plan.skip = 0.2 if float(plan.high) >= 1.0 and player._playback.pace() > Climbing.VAULT_PACE else 0.0
+		_seen_share = 0.0
 		act_time = Climbing.seconds(plan) if not plan.is_empty() else 0.8
 
 
@@ -498,10 +525,25 @@ func _begin(kind: int, way: Vector3, seconds: float) -> void:
 
 
 ## What others see: the kind, a number that changes with each new one, and the way.
+## The place has been changing since the message before the one that says why.
+const BEFORE := 0.1
+
+
+func follow(newest: float, clock: float) -> void:
+	var code := int(player.motion_act)
+	if _newest_code < 0:
+		_code = code
+	elif code != _newest_code:
+		_coming.append([newest - BEFORE, code])
+	_newest_code = code
+	while not _coming.is_empty() and (_coming[0][0] <= clock or _coming[0][0] > clock + 1.0):
+		_code = _coming.pop_front()[1]
+
+
 func shown() -> Array:
 	if player.is_local_owner() or player.multiplayer.is_server():
 		return [act, _act_count, act_way]
-	var code := int(player.motion_act)
+	var code := _code if _newest_code >= 0 else int(player.motion_act)
 	var turn := float(code >> 9) / 32.0 * TAU
 	return [code & 7, (code >> 3) & 63, Vector3(sin(turn), 0.0, cos(turn))]
 

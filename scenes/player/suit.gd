@@ -5,6 +5,7 @@ extends RefCounted
 ## again wherever it came too close to the skin.
 
 const SHADER := preload("res://scenes/player/suit.gdshader")
+const Belt := preload("res://scenes/player/belt.gd")
 const NEAR := 0.004
 const ROUNDS := 36
 ## The cloth ends this far above the joint of the neck. Lower down the line would run out over the shoulders of the men.
@@ -157,6 +158,7 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float, chest: b
 				at += out[g] * (least - clear)
 			off = (at - skin[g]).limit_length(0.06)
 			hang[g] = skin[g] + off
+	Belt.pull_in(hang, data)
 	var kept := PackedInt32Array()
 	for t in range(0, index.size(), 3):
 		var high := maxf(verts[index[t]].y, maxf(verts[index[t + 1]].y, verts[index[t + 2]].y))

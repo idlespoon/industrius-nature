@@ -52,15 +52,19 @@ func _process(_delta: float) -> bool:
 
 
 ## Tests can ask for things only a server can do, through a file named in ORDERS: "lift 9" puts every player that many
-## metres up, "shift 1 0 0" moves them, "place 1 0 0" puts them there, "hurt 80" takes health, "enemy" puts something hostile in front of them.
+## metres up, "shift 1 0 0" moves them, "place 1 0 0" puts them there, "hurt 80" takes health, "calm" stops all enemies, "enemy" puts something hostile in front of them.
 func _obey() -> void:
 	var path := OS.get_environment("ORDERS")
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return
 	var words := FileAccess.get_file_as_string(path).strip_edges().split(" ")
-	if not words[0] in ["lift", "shift", "enemy", "spent", "place"]:
+	if not words[0] in ["lift", "shift", "enemy", "spent", "place", "calm"]:
 		return
 	DirAccess.remove_absolute(path)
+	# Hits would count as movements, so between "calm" and "enemy" they all stand still.
+	if words[0] in ["calm", "enemy"]:
+		for node in get_nodes_in_group("encounter") + get_nodes_in_group("enemy"):
+			node.process_mode = Node.PROCESS_MODE_DISABLED if words[0] == "calm" else Node.PROCESS_MODE_INHERIT
 	for p in get_nodes_in_group("player"):
 		# Somebody who only watches stays where they are.
 		if "beta" in str(p.character_id):

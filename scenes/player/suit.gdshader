@@ -70,8 +70,7 @@ void fragment() {
 	float patch_d = box(vec2(x - wide.y, at.y - tall.w + 0.05), vec2(0.06, 0.09), 0.03) + step(deep.x - 0.004, at.z) + (1.0 - arm);
 	float raised = max(max(inside(chest), inside(cargo)), inside(pad) * 0.8);
 	float lids = max(inside(flap), inside(lid));
-	float belt = (1.0 - arm) * inside(abs(at.y - belt_y) - 0.021);
-	height += raised * 0.002 + lids * 0.0024 + belt * 0.004;
+	height += raised * 0.002 + lids * 0.0024;
 	// Ribs across the pads.
 	height += inside(pad) * 0.0008 * smoothstep(0.2, 0.6, abs(fract(at.y * 62.0) - 0.5) * 2.0);
 	float zip = seam(at.x, 0.0035) * step(0.0, at.z) * step(belt_y, at.y);
@@ -102,13 +101,6 @@ void fragment() {
 	metal = mix(metal, 0.8, zip);
 	rough = mix(rough, 0.4, zip);
 	vec3 strap = vec3(0.07, 0.055, 0.045) * (0.8 + 0.5 * dirt);
-	color = mix(color, strap, belt);
-	rough = mix(rough, 0.55, belt);
-	float plate = box(vec2(at.x, at.y - belt_y), vec2(0.026, 0.018), 0.005) + step(at.z, 0.0);
-	float buckle = inside(plate) * (1.0 - 0.8 * inside(plate + 0.007));
-	color = mix(color, vec3(0.45, 0.43, 0.38), buckle);
-	metal = mix(metal, 0.85, buckle);
-	rough = mix(rough, 0.35, buckle);
 	color = mix(color, strap * 1.25, glove);
 	rough = mix(rough, 0.68, glove);
 	float hem = seam(x - wide.z + 0.022, 0.012) * arm;
