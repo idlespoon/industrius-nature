@@ -27,7 +27,7 @@ func _ready() -> void:
 	player = get_parent() as CharacterBody3D
 	for i in Abilities.KEYS.size():
 		_bind("power_%d" % (i + 1), OS.find_keycode_from_string(Abilities.KEYS[i]))
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" and not OS.has_environment("HEADLESS_PLAY"):
 		set_process(false)
 		return
 	_hud = CombatHud.new()

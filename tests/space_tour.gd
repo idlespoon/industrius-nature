@@ -52,9 +52,9 @@ func shot(label: String) -> void:
 
 func look(yaw: float, pitch := -0.15) -> void:
 	var rig := me.get_node("CameraRig")
-	rig.set("_yaw", yaw)
-	rig.set("_pitch", pitch)
 	rig.rotation.y = yaw
+	rig.pitch = clampf(pitch, rig.min_pitch, rig.max_pitch)
+	rig._arm.rotation.x = rig.pitch
 
 
 func ship() -> Dictionary:
@@ -87,7 +87,16 @@ func _run() -> void:
 		me.request_select_class.rpc_id(1, "trooper")
 		await wait(1.0)
 		me.get_node("LoadoutPanel").close_panel()
+	if DisplayServer.get_name() == "headless":
+		me.set_meta("live_check", true)
+		me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+		var hands: Node = load("res://tests/hands.gd").new()
+		hands.slot = int(ship().slot)
+		hands.name = "Hands"
+		root.add_child(hands)
 	view = current_scene.get_node_or_null("SpaceView")
+	if view == null:
+		view = root.get_node_or_null("Hands")
 	print("at ", me.global_position, " ship ", ship())
 	var parts := OS.get_environment("TOUR")
 	for part in (parts if not parts.is_empty() else "inside,flight,land,jump").split(","):
