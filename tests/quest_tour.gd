@@ -371,7 +371,7 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 				return false
 			note(false, "died at %s on the way to %s" % [me.global_position, goal])
 			return false
-		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and not bool(e.get("calm")) and int(tried.get(e, [0])[0]) < 8 and _sees(e))
+		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and e.get("calm") != true and int(tried.get(e, [0])[0]) < 8 and _sees(e))
 		if not foes.is_empty():
 			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 			Input.action_release("move_forward")
@@ -703,8 +703,13 @@ func _go_site(site: String) -> bool:
 		await wait(0.6)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await _walk([fleet.origin(ship()) + fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
-	use("Airlock")
-	var out_there := await until(func() -> bool: return me.global_position.y < 1000.0, 8.0)
+	var out_there := false
+	for attempt in 3:
+		use("Airlock")
+		out_there = await until(func() -> bool: return me.global_position.y < 1000.0, 6.0)
+		if out_there:
+			break
+		print("at airlock again, ship ", ship().mode, " ", ship().site, " me ", me.global_position, " ", _clock())
 	note(out_there and str(ship().site) == site, "stepped out on %s %s" % [site, _clock()])
 	await wait(1.0)
 	await shot("on_" + site)
@@ -954,3 +959,27 @@ func part_craft() -> void:
 	await wait(0.3)
 	await shot("journal_fabrication_3")
 	me._systems.close_panel()
+
+
+## Calls up an anomaly from the depth in TUNE and fights for it, on the world in TOUR_SITE. From a save past level 10.
+func part_deep() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	if int(OS.get_environment("TUNE")) < 2:
+		await part_journal()
+	var site := OS.get_environment("TOUR_SITE") if OS.has_environment("TOUR_SITE") else "cinder"
+	var deep := int(OS.get_environment("TUNE"))
+	journal.request_tune.rpc_id(1, deep)
+	note(await until(func() -> bool: return int(journal.mine.get("tune", 0)) == deep, 3.0), "depth %d is set" % deep)
+	if not await _go_site(site):
+		return
+	if not journal.anomalies.here.get(site, {}).has("at"):
+		note(false, "no anomaly on %s" % site)
+		return
+	if not await _reach(site, func() -> Vector3: return journal.anomalies.here[site].at, 9.0):
+		note(false, "could not reach the anomaly %s" % _clock())
+		return
+	await _fight(site)
+	print("at depth ", journal.mine.get("depth"), " goals ", journal.mine.get("goals"), " ", _clock())
+	print("at bag ", me.inventory.items.values().map(func(p: Object) -> String: return "%s x%d q%d" % [p.item.def_id, p.item.quantity, int(p.item.traits.get("q", 0))]))

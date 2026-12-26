@@ -202,6 +202,9 @@ func offered(state: Dictionary, qid: String) -> bool:
 	for need: String in Story.QUESTS[qid].get("after", []):
 		if not state.done.has(need):
 			return false
+	var trust: Array = Story.QUESTS[qid].get("trust", [])
+	if not trust.is_empty() and rep_of(state, str(trust[0])) < int(trust[1]):
+		return false
 	return true
 
 
@@ -344,8 +347,8 @@ func _reward(cid: String, reward: Dictionary, contract: bool) -> PackedStringArr
 		return said
 	var credits := int(reward.get("credits", 0))
 	if credits > 0:
-		if contract and str(state.ending) == "wake":
-			credits = ceili(credits * 1.25)
+		if contract:
+			credits = ceili(credits * contract_pay(state, (reward.get("rep", {}) as Dictionary).keys()))
 		Economy.add_credits(int(player.owner_peer_id), credits)
 		player._push_credits()
 		said.append("+%d credits" % credits)
@@ -364,6 +367,14 @@ func _reward(cid: String, reward: Dictionary, contract: bool) -> PackedStringArr
 	for id: String in reward.get("codex", []):
 		_learn(cid, id)
 	return said
+
+
+## What a finished contract pays, as a share of what the board says.
+func contract_pay(state: Dictionary, factions: Array) -> float:
+	var out := 1.25 if str(state.ending) == "wake" else 1.0
+	if factions.any(func(id: String) -> bool: return rep_of(state, id) >= 3):
+		out += 0.1
+	return out + (0.1 if gifted(state, "freehold") else 0.0)
 
 
 func give(player: Node, def_id: String, qty: int) -> void:
@@ -564,7 +575,7 @@ func note_harvest(player: Node, def_id: String, qty: int) -> void:
 	var now := mastery_rank(state, skill)
 	if now > before:
 		_tell(cid, "rank", "%s rank %d" % [Professions.MASTERIES[skill].title, now], "%d%% chance of one more each time." % roundi(Professions.extra(now) * 100.0))
-	if randf() < Professions.prism_chance(now):
+	if randf() < Professions.prism_chance(now) * (1.5 if gifted(state, "wayfinders") else 1.0):
 		give(player, Professions.PRISM, 1)
 		_tell(cid, "found", "Echo Prism", "It hums in your hand. Weapons and armor made with it come out Refined or better.")
 	_touch(cid)
@@ -589,7 +600,7 @@ func note_craft(cid: String, recipe: Dictionary, station: Node = null) -> void:
 	if not made.has(str(recipe.id)):
 		made.append(str(recipe.id))
 		learned *= Crafting.FIRST_TIME
-	state.craft_xp = int(state.craft_xp) + learned
+	state.craft_xp = int(state.craft_xp) + roundi(learned * (1.25 if gifted(state, "compact") else 1.0))
 	var now := Crafting.rank(int(state.craft_xp))
 	if now > before:
 		var perk := str(Crafting.PERKS.get(now, ""))
@@ -1263,8 +1274,19 @@ func _sign(player: Node, who: String, id: String) -> void:
 
 # --- trade ---------------------------------------------------------------------------------------
 
-func price(state: Dictionary, base: int) -> int:
-	return maxi(1, ceili(base * (0.8 if str(state.ending) == "rest" else 1.0)))
+## Rank with a faction, 0 to 4.
+func rep_of(state: Dictionary, faction: String) -> int:
+	return Story.rep_rank(int((state.get("rep", {}) as Dictionary).get(faction, 0)))
+
+
+func gifted(state: Dictionary, faction: String) -> bool:
+	return rep_of(state, faction) >= 4
+
+
+## Discounts add up, but a fifth is the most for materials. Below that, assembling bought parts would print money.
+func price(state: Dictionary, base: int, faction: String, def_id := "") -> int:
+	var share: float = (0.8 if str(state.ending) == "rest" else 1.0) - float(Story.REP_OFF[rep_of(state, faction)])
+	return maxi(1, ceili(base * (maxf(0.8, share) if Crafting.VALUES.has(def_id) else share)))
 
 
 func _show_shop(player: Node, who: String, back: Dictionary) -> void:
@@ -1280,11 +1302,13 @@ func _show_shop(player: Node, who: String, back: Dictionary) -> void:
 		if int(row[2]) > rank:
 			held_back += 1
 			continue
-		var label := "%s  (%d credits)" % [Story.item_name(id), price(state, int(row[1]))]
+		var label := "%s  (%d credits)" % [Story.item_name(id), price(state, int(row[1]), faction, id)]
 		if id.begins_with("bp:"):
 			if state.blueprints.has(id.substr(3)):
 				continue
-			label = "Blueprint: %s  (%d credits)" % [str(Crafting.BLUEPRINTS[id.substr(3)].title), price(state, int(row[1]))]
+			label = "Blueprint: %s  (%d credits)" % [str(Crafting.BLUEPRINTS[id.substr(3)].title), price(state, int(row[1]), faction, id)]
+		elif id.begins_with("gear:"):
+			label = "%s %s  (%d credits)" % [Quality.NAMES[int(id.get_slice(":", 2))], Story.item_name(id.get_slice(":", 1)), price(state, int(row[1]), faction, id)]
 		out.append(_choice(who, "buy", id, label))
 	var line := "You have %d credits." % Economy.credits_of(int(player.owner_peer_id))
 	if held_back > 0:
@@ -1302,7 +1326,7 @@ func _buy(player: Node, who: String, id: String) -> void:
 	for row: Array in Crafting.SHOPS[faction]:
 		if str(row[0]) != id or int(row[2]) > Story.rep_rank(int(state.rep.get(faction, 0))):
 			continue
-		var cost := price(state, int(row[1]))
+		var cost := price(state, int(row[1]), faction, id)
 		if not Economy.can_afford(peer_id, cost):
 			_tell(cid, "info", "Not enough credits", "That costs %d." % cost)
 			return
@@ -1311,7 +1335,7 @@ func _buy(player: Node, who: String, id: String) -> void:
 				return
 			teach(cid, id.substr(3))
 		else:
-			var made: ItemInstance = Items.catalog().make_instance(id, 1)
+			var made: ItemInstance = Quality.make(id.get_slice(":", 1), int(id.get_slice(":", 2)), int(player.level)) if id.begins_with("gear:") else Items.catalog().make_instance(id, 1)
 			if player.inventory.add_or_stack(made) != null:
 				_tell(cid, "info", "Your bag is full", "Make room and try again.")
 				return
@@ -1514,7 +1538,7 @@ func scan_reach(state: Dictionary, inventory: InventoryGrid) -> float:
 		reach = 130.0
 	elif inventory.count_def("scanner_mk2") > 0:
 		reach = 80.0
-	return reach * (1.5 if str(state.get("ending", "")) == "free" else 1.0)
+	return reach * ((1.5 if str(state.get("ending", "")) == "free" else 1.0) + (0.25 if gifted(state, "wayfinders") else 0.0))
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -1578,7 +1602,7 @@ func _receive_scan(from: Vector3, reach: float, echoes: Array) -> void:
 
 ## Every maker carries a case for crafting materials, apart from the bag. Machines draw from both.
 func case_room(state: Dictionary) -> int:
-	return 100 + 50 * Crafting.rank(int(state.get("craft_xp", 0)))
+	return (100 + 50 * Crafting.rank(int(state.get("craft_xp", 0)))) * (2 if gifted(state, "compact") else 1)
 
 
 func _case_of(player: Node) -> Dictionary:
