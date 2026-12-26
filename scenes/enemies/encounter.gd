@@ -87,7 +87,8 @@ func _gone(id: int) -> void:
 		vanish.rpc_id(peer, id)
 
 
-## A player's game no longer has this camp: the world it stands on was taken down there.
+## A player's game no longer has this camp: the world or rift it stands in was taken down there. Whatever is still
+## sent about its enemies would only be errors, and a slow computer drowns in them until it loses the connection.
 func forget(peer: int) -> void:
 	_watchers.erase(peer)
 	for enemy: Variant in _alive.values():

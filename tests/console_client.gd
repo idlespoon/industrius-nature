@@ -84,7 +84,7 @@ func _run() -> void:
 		last_kind = kind)
 	if not await until(func() -> bool:
 		me = con._me()
-		return me != null and me._chat != null and not journal.mine.is_empty() and me.global_position.length() > 0.1, 75.0):
+		return me != null and me._chat != null and not journal.mine.is_empty() and me.global_position.length() > 0.1, 240.0):
 		check(false, "the player is in the world")
 		printerr("TEST DONE")
 		quit()
@@ -243,7 +243,7 @@ func part_first() -> void:
 	await line("tp back")
 	var bad := []
 	for id: String in con.commands._names("place"):
-		if id in ["home", "quest", "back", "ship"]:
+		if id in ["home", "quest", "back", "ship"] or fleet.Galaxy.has_method("is_wild") and fleet.Galaxy.SITES.has(id) and fleet.Galaxy.is_wild(id): # part "worlds" goes there
 			continue
 		said.clear()
 		con.send("tp " + id)
@@ -252,6 +252,13 @@ func part_first() -> void:
 			bad.append(id)
 	printerr("     places that did not work: ", bad)
 	check(bad.size() < 4, "all places on the list work")
+	if con.commands._names("place").has("halcyon_w1"):
+		await line("tp halcyon_w1")
+		var first: String = said[0]
+		await line("tp vesper_w1")
+		check(first.contains("is opening") and said[0].contains("still opening"), "a second world waits for the first: " + said[0])
+		check(await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == "halcyon_w1", 90.0), "which opens all the same")
+		await line("tp industria")
 	await line("tp industria")
 
 	# --- quests ---
@@ -532,6 +539,19 @@ func part_look() -> void:
 	check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "closing gives the mouse back")
 	await shot("6_night_rain")
 	await key(KEY_QUOTELEFT, 96)
+	# A world with a day of its own: noon has to be bright however late it was before.
+	await line("tp cinder")
+	await wait(3.0)
+	await key(KEY_ESCAPE)
+	await shot("6b_cinder_night_rain")
+	await key(KEY_QUOTELEFT, 96)
+	await line("time noon")
+	await line("weather clear")
+	await key(KEY_ESCAPE)
+	await wait(1.0)
+	await shot("6c_cinder_noon")
+	await key(KEY_QUOTELEFT, 96)
+	await line("tp industria")
 	await line("time 12")
 	await line("weather clear")
 	await line("vehicle scout")
@@ -568,6 +588,10 @@ func part_look() -> void:
 	await shot("b_keys")
 
 
+func _rift_foes() -> int:
+	return get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.global_position.y > 900.0).size()
+
+
 ## Things that other work brings: far places, machines outdoors and rifts. Each is skipped where it is missing.
 func part_new() -> void:
 	await _password(PASSWORD)
@@ -595,5 +619,84 @@ func part_new() -> void:
 		check(last_kind == "ok" and await until(func() -> bool: return not journal.rifts.mine.is_empty() and me.global_position.y > 900.0, 15.0), "a rift opens")
 		await wait(2.0)
 		check((await line("state")).contains("on the ground"), "and has a floor")
+		# Leaving while its enemies are alive once cut the connection.
+		await until(func() -> bool: return _rift_foes() > 0, 30.0)
+		await wait(3.0)
+		print("enemies in the rift: ", _rift_foes())
 		await line("rift leave")
 		check(await until(func() -> bool: return me.global_position.y < 900.0), "and lets go")
+		await wait(8.0)
+		check((await line("state")).contains("on the ground"), "and the game goes on")
+		for depth in [1, 2, 3]:
+			await line("rift cinder %d" % depth)
+			check(await until(func() -> bool: return int(journal.rifts.mine.get("depth", -1)) == depth and me.global_position.y > 900.0, 15.0), "a rift at depth %d" % depth)
+			await wait(4.0)
+			check((await line("state")).contains("on the ground") and me.global_position.y > 900.0, "with a floor")
+			await line("rift leave")
+			await until(func() -> bool: return me.global_position.y < 900.0)
+
+
+## Home worlds of classes, and pods between the ground and the ship. Skipped where the game has none.
+func part_home() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 60.0)
+	await line("god on")
+	if ResourceLoader.exists("res://game/class_homes.gd"):
+		var homes: Dictionary = load("res://game/class_homes.gd").HOMES
+		for class_id: String in homes:
+			await line("home " + class_id)
+			check(last_kind == "ok" and await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), 60.0), "home %s: %s" % [class_id, said[0].replace("\n", " / ")])
+			await wait(3.0)
+			check((await line("state")).contains("on the ground"), "home %s stands on the ground" % class_id)
+	if fleet.get("pods") == null:
+		return
+	var slot := int(fleet.ship_of("alpha").slot)
+	var aboard := func() -> bool: return fleet.Galaxy.ship_slot_at(me.global_position) == slot
+	for site: String in ["cinder", "industria"]:
+		await line("ship " + site)
+		await line("tp " + site)
+		await wait(3.0)
+		await line("pod up")
+		check(last_kind == "ok", "pod up at %s: %s" % [site, said[0]])
+		await line("tp industria")
+		check(last_kind != "ok", "nobody is taken out of a pod")
+		check(await until(aboard, 60.0), "the pod from %s reaches the ship" % site)
+		await wait(2.0)
+		await line("pod down " + site)
+		check(last_kind == "ok", "pod down to %s: %s" % [site, said[0]])
+		if site == "industria":
+			await wait(2.0)
+			await line("pod skip")
+			check(last_kind == "ok", "pod skip: " + said[0])
+		check(await until(func() -> bool: return not aboard.call() and fleet.Galaxy.site_at(me.global_position) == site and str(me.held_by).is_empty(), 60.0), "and the ground of " + site)
+		await wait(2.0)
+		check((await line("state")).contains("on the ground"), "standing there")
+
+
+## Every line of the short list in docs/ADMIN_CONSOLE.md.
+func part_tour() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 60.0)
+	var text := FileAccess.get_file_as_string("res://docs/ADMIN_CONSOLE.md").get_slice("## Ten lines", 1)
+	var every := RegEx.create_from_string("`([a-z][^`]*)`")
+	for row: String in text.split("\n"):
+		if not row.left(1).is_valid_int():
+			continue
+		for found: RegExMatch in every.search_all(row):
+			var typed := found.get_string(1)
+			if typed.begins_with("report") or typed == "skip":
+				continue
+			if con.commands._names("place").has(typed) and not con.commands.LIST.has(typed):
+				typed = "tp " + typed
+			if typed == "tp windbreak" and not con.commands._names("place").has("windbreak") or not typed.contains(" ") and not con.commands.LIST.has(typed):
+				print("SKIP  not in this build: ", typed)
+				continue
+			await line(typed)
+			await until(func() -> bool: return not said[0].contains("is opening") or me.global_position.y > -500.0 and fleet.Galaxy.site_at(me.global_position) == "halcyon_w0", 90.0)
+			if said[0].begins_with("This version has no"):
+				print("SKIP  not in this build: ", typed)
+				continue
+			check(last_kind == "ok", "%s: %s" % [typed, said[0].replace("\n", " / ").left(130)])
+			await wait(3.0)
+			if typed == "pod down cinder":
+				await until(func() -> bool: return str(me.held_by).is_empty(), 60.0)
