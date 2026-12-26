@@ -7,11 +7,12 @@ extends Node3D
 const Water = preload("res://game/water.gd")
 const Waves = preload("res://scenes/world/water_waves.gd")
 const REACH := 90.0 # nothing is drawn farther away than this
-const STAMPS := 192
+const STAMPS := 384
 const SPLASHES := 14
 const BUBBLES := 6
 const VOICES := 8
 const RATE := 22050
+const SWIMMERS := 8 # the sea knows this many, see water.gdshader
 
 static var one: Node3D
 ## A test without a window sets this.
@@ -30,6 +31,7 @@ var _next := {"splash": 0, "bubble": 0, "voice": 0}
 var _sounds := {}
 var _seen := {} # instance id -> what it was doing
 var _look := 0.0
+var _cleared := false
 var _under := false
 var _veil: MeshInstance3D
 var _motes: CPUParticles3D
@@ -319,7 +321,7 @@ func _process(delta: float) -> void:
 	Waves.clock = fmod(Waves.clock + delta, 6400.0)
 	for paint in _paints:
 		paint.set_shader_parameter("clock", Waves.clock)
-	for i in 6:
+	for i in 12:
 		_sweep = (_sweep + 1) % STAMPS
 		if _ends[_sweep] > 0.0 and _ends[_sweep] < Waves.clock:
 			_ends[_sweep] = 0.0
@@ -336,17 +338,32 @@ func _process(delta: float) -> void:
 	var step := 0.05 - _look
 	_look = 0.05
 	var here := {}
+	var bodies: Array[Vector4] = []
 	for group: String in ["player", "enemy", "vehicle"]:
 		for body in get_tree().get_nodes_in_group(group):
 			if body is Node3D and camera.global_position.distance_squared_to(body.global_position) < REACH * REACH:
 				here[body.get_instance_id()] = _watch(body, group, step)
+				if group != "vehicle" and bodies.size() < SWIMMERS and float(here[body.get_instance_id()].depth) > 0.4:
+					bodies.append(Vector4(body.global_position.x, body.global_position.y + 0.9, body.global_position.z, 1.7))
 	_seen = here
+	_clear(bodies)
+
+
+## Tells the sea who is in it.
+func _clear(bodies: Array[Vector4]) -> void:
+	if bodies.is_empty() and not _cleared:
+		return
+	_cleared = not bodies.is_empty()
+	while bodies.size() < SWIMMERS:
+		bodies.append(Vector4.ZERO)
+	for paint in _paints:
+		paint.set_shader_parameter("swimmers", PackedVector4Array(bodies))
 
 
 func _watch(body: Node3D, group: String, step: float) -> Dictionary:
 	var at := body.global_position
 	var was: Dictionary = _seen.get(body.get_instance_id(), {})
-	var now := {"at": at, "gone": float(was.get("gone", 0.0)), "wait": float(was.get("wait", 0.0)) - step, "depth": -INF}
+	var now := {"at": at, "gone": float(was.get("gone", 0.0)), "wait": float(was.get("wait", 0.0)) - step, "stroke": int(was.get("stroke", 0)), "depth": -INF}
 	var move: Vector3 = at - was.at if was.has("at") else Vector3.ZERO
 	if group == "player" and is_instance_valid(body.get("riding")):
 		return now
@@ -389,11 +406,13 @@ func _paddle(now: Dictionary, was: Dictionary, line: Vector3, speed: Vector3, se
 				splash(line, 0.18 + minf(depth, 0.6) * 0.45 + flat * 0.02, sea)
 	elif depth < 1.75:
 		# Arms and legs at the surface.
-		if float(now.gone) > 1.5:
+		if float(now.gone) > 0.5:
 			now.gone = 0.0
+			now.stroke = int(was.get("stroke", 0)) + 1
 			var ahead := Vector3(speed.x, 0, speed.z).normalized() * 0.6
-			splash(line + ahead, 0.4, sea)
-			stamp(line - ahead, 0.4, 1.3, 1.8, 0.6, true, sea)
+			stamp(line - ahead, 0.35, 1.1, 1.8, 0.3, true, sea)
+			if int(now.stroke) % 3 == 0:
+				splash(line + ahead, 0.4, sea)
 		elif float(now.wait) <= 0.0:
 			now.wait = 1.1
 			stamp(line, 0.35, 1.7, 1.9, 0.5, false, sea)
@@ -427,7 +446,7 @@ func _wake(vehicle: Node3D, now: Dictionary, was: Dictionary, line: Vector3, spe
 			now.wait = 1.6
 			stamp(line, size.z * 0.35, size.z * 0.8, 2.6, 0.35, false, sea)
 		return
-	if float(now.gone) < 1.2 + flat * 0.05:
+	if float(now.gone) < maxf(0.5, size.x * 0.22) + flat * 0.025:
 		return
 	now.gone = 0.0
 	var back := vehicle.global_basis.z.slide(Vector3.UP).normalized()
@@ -435,7 +454,7 @@ func _wake(vehicle: Node3D, now: Dictionary, was: Dictionary, line: Vector3, spe
 	var pace := clampf(flat / 18.0, 0.25, 1.0)
 	for way: float in [-1.0, 1.0]:
 		var foot := line + back * size.z * 0.45 + side * way * size.x * 0.4
-		stamp(foot, size.x * 0.35, size.x * (0.8 + pace), 2.2 + pace * 1.4, 0.4 + 0.5 * pace, true, sea)
+		stamp(foot, size.x * 0.35, size.x * (0.8 + pace), 2.0 + pace * 1.4, 0.16 + 0.26 * pace, true, sea)
 	if flat > 8.0 and float(now.wait) <= 0.0:
 		now.wait = 0.3
 		splash(line - back * size.z * 0.35 + side * (size.x * 0.45 if randf() < 0.5 else -size.x * 0.45), 0.5 + pace * 0.7, sea)
