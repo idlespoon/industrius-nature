@@ -61,7 +61,7 @@ func fight(quiet: float) -> void:
 		if not is_instance_valid(foe):
 			continue
 		_aimed.append(_miss(foe))
-		if me._health.current < me._health.max_health * 0.4 and me.inventory.count_def("med_gel") > 0:
+		if me._health.current < me._health.max_health * 0.4 and me.hotbar.any(func(uid: String) -> bool: return not uid.is_empty() and me.inventory.get_item(uid) != null and me.inventory.get_item(uid).def_id == "med_gel"):
 			await _heal()
 		if not blade and me.magazine <= 0:
 			await press("reload")

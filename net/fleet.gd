@@ -53,6 +53,8 @@ var homes: Node
 var wilds: Node
 var teleporters: Node
 var structures: Node
+## Stand-in until pods come with their own branch: the same two calls, without a ride.
+var pods: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _fall_check := 0.0
@@ -80,6 +82,10 @@ func _ready() -> void:
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
 	teleporters.setup(self)
+	pods = load("res://net/pods_stand_in.gd").new()
+	pods.name = "Pods"
+	add_child(pods)
+	pods.fleet = self
 	structures = Structures.new()
 	structures.setup(self)
 	add_child(structures)
@@ -140,6 +146,21 @@ func origin(data: Dictionary) -> Vector3:
 
 func in_space(data: Dictionary) -> bool:
 	return str(data.get("mode", DOCKED)) in [FLYING, WARPING, LAUNCHING, LANDING]
+
+
+## Moves a ship to a place at once. False when there is no room.
+func bring_to(data: Dictionary, site: String) -> bool:
+	if data.is_empty() or not Galaxy.SITES.has(site):
+		return false
+	var pad := _free_pad(site, int(data.slot))
+	if pad < 0:
+		return false
+	if int(data.pilot) > 0:
+		_leave_seat(data)
+	data.merge({"site": site, "last_site": site, "system": str(Galaxy.SITES[site].system), "pad": pad, "mode": DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
+	Persist.mark_world_dirty()
+	_broadcast()
+	return true
 
 
 func hull_spec(data: Dictionary) -> Dictionary:

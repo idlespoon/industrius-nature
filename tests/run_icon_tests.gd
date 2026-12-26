@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_item_icon_ids()
 	_test_icon_registry()
+	_test_borrowed_icons()
 	var results := ProjectSettings.globalize_path("res://").path_join("tests/results")
 	DirAccess.make_dir_recursive_absolute(results)
 	var line := "OK" if _failures == 0 else "FAIL %d" % _failures
@@ -18,6 +19,13 @@ func _run() -> void:
 		file.store_string(line)
 	print(line)
 	quit(0 if _failures == 0 else 1)
+
+
+## An item may use the picture of another one, and both must be found.
+func _test_borrowed_icons() -> void:
+	for data: Dictionary in load("res://game/combat/arsenal.gd").item_dicts():
+		var path := "res://" + str(_icons().get_entry(str(data.icon_id)).get("path", ""))
+		_check(ResourceLoader.exists(path) or not DirAccess.dir_exists_absolute("res://assets/scifi_runtime/icons/arms"), "%s has its picture" % data.id)
 
 
 func _catalog() -> Node:

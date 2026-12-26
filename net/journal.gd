@@ -56,6 +56,8 @@ var guardians: Node
 var counters: Node
 var prospecting: Node
 var last_paid := {} # server: what the latest job was made from, {item id: how many}
+## Home worlds of the classes and their training yards.
+var origins: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -84,6 +86,9 @@ func _ready() -> void:
 	prospecting = load("res://net/prospecting.gd").new()
 	prospecting.name = "Prospecting"
 	add_child(prospecting)
+	origins = load("res://net/origins.gd").new()
+	origins.name = "Origins"
+	add_child(origins)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -102,6 +107,8 @@ func _reset() -> void:
 		homestead.reset()
 	if guardians != null:
 		guardians.reset()
+	if origins != null:
+		origins.reset()
 
 
 ## Tests turn the system on without a world.
@@ -139,7 +146,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}, "path": "", "assays": []}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}, "path": "", "assays": [], "training": {"medals": {}, "best": {}, "day": 0, "earned": 0}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -999,8 +1006,12 @@ func use_spot(player: Node, id: String) -> void:
 			if not needs.is_empty() and not state.found.has(needs):
 				_show(player, id, str(spec.locked), [], "Sealed")
 				return
+			var cover := str(spec.get("buff", ""))
+			if not cover.is_empty() and not state.found.has(id) and not player.get_node("Kit").has_buff(cover):
+				_show(player, id, str(spec.seen), [], str(spec.title))
+				return
 			var errand := _errand(state, id)
-			var text := str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", ""))
+			var text := str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", spec.get("say", "")))
 			if _find(player, id) or errand.is_empty():
 				_show(player, id, text if errand.is_empty() else text + "\n\n" + str(errand.say), [], "Added to your codex ({quests})")
 			else:
@@ -1219,6 +1230,8 @@ func _menu(player: Node, who: String) -> Array:
 		for i in offers.size():
 			if not state.contracts.has(offers[i].id) and not state.contract_done.has(offers[i].id):
 				out.append(_choice(who, "job", str(i), "%s  (%d credits)" % [str(offers[i].title), int(offers[i].reward.credits)]))
+	for offer: Array in origins.offers(player, who):
+		out.append(_choice(who, "origin", offer[0], offer[1]))
 	if counters.serves(who):
 		out.append(_choice(who, "counter", "menu", str(counters.Data.COUNTERS[who].ask)))
 	var shop := str(Story.NPCS.get(who, {}).get("shop", ""))
@@ -1297,6 +1310,8 @@ func pick(player: Node, choice_id: String) -> void:
 	match parts[2]:
 		"back":
 			talk(player, who)
+		"origin":
+			origins.pick(player, who, arg, back)
 		"topic":
 			var topics: Array = Story.TOPICS.get(who, [])
 			if arg.is_valid_int() and int(arg) >= 0 and int(arg) < topics.size():
@@ -2054,7 +2069,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "guard": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "guard": "general.ui_crosshair", "train": "general.ui_crosshair", "course": "general.flag", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -2082,6 +2097,10 @@ func waypoints(inventory: InventoryGrid) -> Array:
 				var place: Vector3 = guardians.place_of(str(do.target))
 				if place != Vector3.INF:
 					out.append({"site": str(Guards.GUARDS[do.target].site), "at": place + Vector3(0, 2.0, 0), "label": str(do.title)})
+			"train":
+				out.append_array(origins.marks(str(do.target), str(do.title)))
+			"course":
+				out.append_array(origins.course_marks(str(do.target), str(do.title)))
 			"solve":
 				_add_waypoint(out, str(do.get("spot", "")), str(do.title))
 			"bring":

@@ -112,6 +112,8 @@ func _test_data() -> void:
 						_check(Story.STOPS.has(target) and str(Story.STOPS[target].get("domain", "")) == str(do.domain), qid + " drives to a real place")
 					"ride":
 						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
+					"train", "course":
+						_check(_journal.origins.Data.DRILLS.has(target) or _journal.origins.Data.COURSES.has(target), qid + " drill exists")
 					"guard":
 						_check(Guards.GUARDS.has(target), qid + " guard exists")
 					"solve":
@@ -333,6 +335,8 @@ func _play(qid: String, option := "") -> void:
 							_speak(id)
 					else:
 						_speak(target)
+				"train", "course":
+					_journal.event(_player, str(do.type), target, int(do.need))
 				"guard":
 					_journal.event(_player, "guard", target)
 				"solve":
