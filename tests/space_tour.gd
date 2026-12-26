@@ -90,7 +90,13 @@ func _run() -> void:
 	if DisplayServer.get_name() == "headless":
 		me.set_meta("live_check", true)
 		me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+		var hands: Node = load("res://tests/hands.gd").new()
+		hands.slot = int(ship().slot)
+		hands.name = "Hands"
+		root.add_child(hands)
 	view = current_scene.get_node_or_null("SpaceView")
+	if view == null:
+		view = root.get_node_or_null("Hands")
 	print("at ", me.global_position, " ship ", ship())
 	var parts := OS.get_environment("TOUR")
 	for part in (parts if not parts.is_empty() else "inside,flight,land,jump").split(","):

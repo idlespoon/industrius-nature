@@ -45,6 +45,7 @@ var _races := {} # character id -> {puzzle: {...}} progress that is not worth sa
 var _scan_at := {} # character id -> msec
 var _dirty := {}
 var company: Node
+var rifts: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -55,6 +56,9 @@ func _ready() -> void:
 	anomalies = Anomalies.new()
 	anomalies.name = "Anomalies"
 	add_child(anomalies)
+	rifts = load("res://net/rifts.gd").new()
+	rifts.name = "Rifts"
+	add_child(rifts)
 	company = load("res://net/company.gd").new()
 	company.name = "Company"
 	add_child(company)
@@ -70,6 +74,8 @@ func _reset() -> void:
 		anomalies.reset()
 	if company != null:
 		company.reset()
+	if rifts != null:
+		rifts.reset()
 
 
 ## Tests turn the system on without a world.
@@ -107,7 +113,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "honors": {}}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -189,6 +195,7 @@ func request_state() -> void:
 		_dirty[str(player.character_id)] = true
 		renew_goals(player)
 		anomalies.send_all(int(player.owner_peer_id))
+		rifts.send_to(player)
 
 
 # --- quests --------------------------------------------------------------------------------------
@@ -1607,8 +1614,8 @@ func scan(player: Node3D) -> Array:
 	var here := player.global_position
 	var site := Galaxy.site_at(here)
 	var reach := scan_reach(state, player.inventory)
-	var echoes := []
-	for id: String in spots:
+	var echoes: Array = rifts.echoes(player)
+	for id: String in spots if not rifts.up_here(here) else {}:
 		var spec: Dictionary = Story.SPOTS[id]
 		if str(spec.site) != site or state.found.has(id) or not is_instance_valid(spots[id]):
 			continue
@@ -1620,7 +1627,7 @@ func scan(player: Node3D) -> Array:
 		var close := gap < reach * 0.55
 		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
 	var loose: Dictionary = anomalies.here.get(site, {})
-	if loose.has("at") and not bool(loose.done):
+	if loose.has("at") and not bool(loose.done) and not rifts.up_here(here):
 		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly, level %d" % int(anomalies.SITES[site].level)})
 	if not site.is_empty():
 		var far := true

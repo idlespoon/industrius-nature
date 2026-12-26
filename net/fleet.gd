@@ -685,6 +685,8 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 		return {"base_y": deck.y - 0.25, "pads": pads}
 	if absf(aim.y - Homes.ALTITUDE) < 20.0:
 		return homes.build_zone(aim)
+	if Journal.rifts.up_here(aim):
+		return {"problem": "Nothing you build in a rift would stay."}
 	var site := Galaxy.site_at(aim)
 	if site.is_empty():
 		return {"problem": "There is nothing to build on here."}

@@ -562,6 +562,10 @@ func _do_job(do: Dictionary) -> void:
 			await _speak_to(str(do.to))
 			await press("Hand over")
 			_shut()
+		"salvage", "logs":
+			await _comb_space(str(do.type), int(do.need))
+		"raider":
+			await _chase_raiders(int(do.need))
 		"scan":
 			var site := str(do.site)
 			var base: Vector3 = Galaxy.SITES[site].at
@@ -1174,3 +1178,140 @@ func _blocked(foe: Node3D) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(from, _chest(foe), 0xFFFFFFFF, [me.get_rid()])
 		var hit := space.intersect_ray(ray)
 		print("at line of fire: ", "nothing" if hit.is_empty() else "%s at %.1f m, layer %d" % [(hit.collider as Node).get_path(), from.distance_to(hit.position), hit.collider.collision_layer], ", me ", me.global_position, " foe ", foe.global_position)
+
+
+## The quests that are flown: signals, the five lost ships, raiders.
+func part_space() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	for qid: String in (OS.get_environment("QUESTS") if OS.has_environment("QUESTS") else "salvage_rights,five_ships,polite_pirates").split(","):
+		if not journal.mine.done.has(qid) and not await _do_quest(qid):
+			return
+
+
+func _still(need: int) -> bool:
+	var run: Dictionary = journal.mine.active.get(_quest, {})
+	return not run.is_empty() and int(run.stage) == _stage and int(run.have[_do]) < need
+
+
+## Into the pilot's seat and off the ground, or on to another system.
+func _take_off(system := "") -> bool:
+	if me.global_position.y < 1000.0:
+		var here := Galaxy.site_at(me.global_position)
+		var pad: Vector3 = current_scene.pad_position(here, int(ship().pad))
+		var way: float = current_scene._hatch_side(here)
+		if not await _reach(here, func() -> Vector3: return pad + Vector3(0, 0, 17 * way), 2.0):
+			return false
+		await _road(pad + Vector3(0, 0, 4.6 * way), 0.7, true)
+		use("Hatch")
+		if not await until(func() -> bool: return me.global_position.y > 1000.0, 6.0):
+			note(false, "could not board at %s %s" % [here, _clock()])
+			return false
+		await wait(0.6)
+	if int(ship().pilot) != root.multiplayer.get_unique_id():
+		var middle: Vector3 = fleet.origin(ship())
+		await _walk([middle + Vector3(0, 0, me.global_position.z - middle.z), middle + Vector3(0, 0, -10.6)])
+		use("PilotSeat")
+		await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 3.0)
+	if ship().mode == "docked":
+		fleet.request_flight.rpc_id(1, "launch", "")
+		if not await until(func() -> bool: return ship().mode == "flying", 12.0):
+			note(false, "could not launch, fuel %d %s" % [int(ship().fuel), _clock()])
+			return false
+	if not system.is_empty() and str(ship().system) != system:
+		fleet.request_flight.rpc_id(1, "jump", system)
+		if not await until(func() -> bool: return ship().mode == "flying" and str(ship().system) == system, 25.0):
+			print("at no jump to ", system, ", fuel ", ship().fuel, " ", _clock())
+			return false
+	return true
+
+
+func _fly_to(at: Vector3, seconds := 80.0) -> bool:
+	var there := await until(func() -> bool:
+		var far: float = at.distance_to(ship().pos)
+		_aim_at(at, far, 0.0)
+		view._throttle = 1.0 if far > 900.0 else 0.25
+		return far < 230.0 or ship().mode != "flying", seconds)
+	view._throttle = 0.0
+	fleet.request_flight.rpc_id(1, "stop", "")
+	await until(func() -> bool: return float(ship().speed) < 60.0, 6.0)
+	return there and ship().mode == "flying"
+
+
+func _comb_space(what: String, need: int) -> void:
+	var order := [str(ship().system) if not str(ship().system).is_empty() else "halcyon"]
+	for system: String in fleet.Galaxy.SYSTEMS:
+		if not order.has(system):
+			order.append(system)
+	for system: String in order:
+		if not _still(need):
+			return
+		if what == "logs" and system in ship().get("logs", []):
+			continue
+		if not await _take_off(system):
+			continue
+		await wait(1.5)
+		for tries in 6:
+			var id := ""
+			var near := INF
+			for one: String in fleet.signals.open_to(ship()):
+				var kind := str(fleet.signals.found[one].kind)
+				var gap: float = (fleet.signals.found[one].pos as Vector3).distance_to(ship().pos)
+				if (kind == "lost") == (what == "logs") and kind != "distress" and gap < near:
+					near = gap
+					id = one
+			if id.is_empty() or not _still(need):
+				break
+			var kind := str(fleet.signals.found[id].kind)
+			if not await _fly_to(fleet.signals.found[id].pos):
+				print("at did not get to a ", kind, " in ", system, ", ship ", ship().mode, " hull ", ship().hp, " ", _clock())
+				break
+			view.order("salvage")
+			await until(func() -> bool: return not id in fleet.signals.open_to(ship()), 14.0)
+			await wait(0.6)
+			print("at worked ", kind, " in ", system, " ", journal.mine.active.get(_quest), " hull ", int(ship().hp), " ", _clock())
+		if fleet.combat.raiders.size() > 0:
+			await _dogfight(40.0)
+
+
+## Raiders come to ships that work in the belts.
+func _chase_raiders(need: int) -> void:
+	if not await _take_off():
+		return
+	for round_nr in 8:
+		if not _still(need) or ship().mode != "flying":
+			return
+		var belt := _belt(str(ship().system))
+		if not belt.is_empty():
+			fleet.request_flight.rpc_id(1, "course", belt)
+			await until(func() -> bool: return ship().mode != "flying" or (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[str(ship().system)].bodies[belt].at) < 1100.0, 50.0)
+			fleet.request_flight.rpc_id(1, "stop", "")
+		await _dogfight(75.0)
+		print("at raiders ", journal.mine.active.get(_quest), " hull ", int(ship().hp), " shield ", int(ship().shield), " mode ", ship().mode, " ", _clock())
+
+
+func _dogfight(seconds: float) -> void:
+	var system := str(ship().system)
+	var seen := [false]
+	var quiet := [0]
+	await until(func() -> bool:
+		var best := {}
+		var near := 1e9
+		for id: int in fleet.combat.raiders:
+			var raider: Dictionary = fleet.combat.raiders[id]
+			var gap: float = (raider.pos as Vector3).distance_to(ship().pos)
+			if str(raider.system) == system and gap < near:
+				near = gap
+				best = raider
+		if best.is_empty():
+			view._throttle = 0.1
+			Input.action_release("attack")
+			quiet[0] += 1
+			return seen[0] and quiet[0] > 120
+		seen[0] = true
+		quiet[0] = 0
+		_aim_at(best.pos, near, 900.0)
+		return ship().mode != "flying", seconds)
+	Input.action_release("attack")
+	view._throttle = 0.0
