@@ -445,7 +445,23 @@ func part_saga() -> void:
 			return
 
 
+## Puts on whatever armor is in the bag for a slot that has none, or has plain starter armor.
+var _had := {} # armor that was worn or tried before
+
+
+func _dress() -> void:
+	for slot: String in me._kit.worn:
+		_had[str(me._kit.worn[slot].uid)] = true
+	for uid: String in me.inventory.items.keys():
+		if not _had.has(uid) and me.inventory.items.has(uid) and str(me.inventory.items[uid].item.def_id).begins_with("armor_"):
+			_had[uid] = true
+			print("at wears ", me.inventory.items[uid].item.def_id)
+			me._kit.request_wear.rpc_id(1, uid)
+			await wait(0.5)
+
+
 func _do_quest(qid: String) -> bool:
+	await _dress()
 	var def: Dictionary = journal.quest_def(journal.mine, qid)
 	if not journal.mine.active.has(qid):
 		if not await _speak_to(str(def.giver)):
@@ -679,12 +695,15 @@ func _plan(goal: Vector3) -> Array:
 	body.shape.radius = 0.55
 	body.shape.height = 1.4
 	body.collision_mask = 1
-	body.exclude = [me.get_rid()]
+	var through: Array[RID] = [me.get_rid()]
+	for open: PhysicsBody3D in me.get_collision_exceptions():
+		through.append(open.get_rid())
+	body.exclude = through
 	for x in size.x:
 		for y in size.y:
 			var at := low + Vector2(x, y) * CELL
 			var ground: float = current_scene.ground_height(site, at.x, at.y)
-			var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(ground, goal.y) + 1.8, at.y), Vector3(at.x, ground - 2.0, at.y), 1, [me.get_rid()])
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(ground, goal.y) + 1.8, at.y), Vector3(at.x, ground - 2.0, at.y), 1, through)
 			var hit := space.intersect_ray(ray)
 			var floor_at: float = hit.position.y if not hit.is_empty() else ground
 			body.transform.origin = Vector3(at.x, floor_at + 1.3, at.y)
