@@ -522,7 +522,6 @@ func _use_input(input: Array) -> void:
 		_jump = true
 
 
-
 func _send_local_input(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or ui_capture_active:
 		return
@@ -548,6 +547,7 @@ func _send_local_input(delta: float) -> void:
 ## Without this the own screen keeps walking on with the last keys while something is being typed.
 func _let_go() -> void:
 	_wish = Vector2.ZERO
+	_jump_latch = 0.0
 	_jump = false
 	_jump_held = false
 	_sprint = false
