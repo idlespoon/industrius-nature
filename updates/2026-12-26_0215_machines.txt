@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Field Generator, Deep Well, Ore Mine and Factory, as deeds at every land office. They keep working while you are away.
+added: While you choose a spot for a well or a mine, the game shows what it will give there per hour.
+added: Water, a new ingredient from wells. A factory uses it for every piece it makes.

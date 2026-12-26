@@ -167,6 +167,10 @@ func _update_preview() -> void:
 	_snap_mark.visible = str(def.get("role", "")) != "structure"
 	var costs := _cost_text(def)
 	var status := "Valid" if last_valid else problem
+	if str(def.get("role", "")) == "structure":
+		var says: String = Fleet.structures.works.says(str(def.structure), last_position)
+		if not says.is_empty():
+			status += ". " + says
 	_set_icon(str(def.get("icon_id", "")))
 	var cats := categories()
 	var category := cats[clampi(category_index, 0, cats.size() - 1)]

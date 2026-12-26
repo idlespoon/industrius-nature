@@ -510,7 +510,8 @@ func leave(player: Node3D, data: Dictionary) -> void:
 	if world == null or not world.has_method("pad_exit"):
 		return
 	if not wilds.has_built(int(player.owner_peer_id), str(data.site)):
-		tell(int(player.owner_peer_id), "The airlock is still matching the air outside. One moment.")
+		tell(int(player.owner_peer_id), "Preparing the landing site. The airlock opens in a moment, try again.")
+		print("The airlock waits: peer %d has not built %s yet" % [int(player.owner_peer_id), data.site])
 		return
 	var way: Dictionary = world.pad_exit(str(data.site), int(data.pad))
 	move_player(player, way.position, float(way.yaw))
@@ -1098,6 +1099,12 @@ func _bring_back(player: Node3D, at: Vector3) -> void:
 	tell(peer_id, "You fell out of the world and were brought back.")
 
 
+## Free fuel for a ship that waits somewhere, up to what one long jump needs.
+func refuel(data: Dictionary, delta: float) -> void:
+	if float(data.fuel) < DOCKED_FUEL_FLOOR:
+		data.fuel = minf(DOCKED_FUEL_FLOOR, float(data.fuel) + delta * 2.0)
+
+
 func step_ship(data: Dictionary, delta: float) -> void:
 	var mends := Crew.adds(data, "repair")
 	if mends > 0.0 and float(data.hp) < max_hp(data):
@@ -1105,8 +1112,7 @@ func step_ship(data: Dictionary, delta: float) -> void:
 	match str(data.mode):
 		DOCKED:
 			data.speed = 0.0
-			if float(data.fuel) < DOCKED_FUEL_FLOOR:
-				data.fuel = minf(DOCKED_FUEL_FLOOR, float(data.fuel) + delta * 0.5)
+			refuel(data, delta)
 			data.shield = minf(max_shield(data), float(data.shield) + delta * 12.0)
 			return
 		LAUNCHING:
@@ -1326,14 +1332,22 @@ func _receive_ships(list: Array) -> void:
 	ships_changed.emit()
 
 
+var _docked_state := {} # slot -> what the players were last told about a ship that stands on its pad
+
+
 func _send_motion() -> void:
 	if not _online():
 		return
 	var packed := []
 	for slot: int in ships:
 		var data: Dictionary = ships[slot]
-		if str(data.mode) == DOCKED:
-			continue
+		if str(data.mode) == DOCKED: # only when its tank or its shield has filled a little
+			var state := Vector3i(int(data.fuel), int(data.shield), int(data.hp))
+			if _docked_state.get(slot) == state:
+				continue
+			_docked_state[slot] = state
+		else:
+			_docked_state.erase(slot)
 		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer, data.boost])
 	if not packed.is_empty():
 		_receive_motion.rpc(packed)
