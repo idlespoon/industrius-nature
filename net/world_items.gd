@@ -1,6 +1,8 @@
 extends Node
 
 const WORLD_ITEM_SCENE := preload("res://scenes/interact/world_item.tscn")
+## How much loot from enemies may lie around. Past this the oldest loot goes. What players drop never counts.
+const KEEP := 300
 
 ## Seconds that loot from a defeated enemy waits to be picked up.
 const LOOT_SEC := 600.0
@@ -51,8 +53,10 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 ## Loot from an enemy. It goes away after a while, so that long sessions do not fill the ground.
 ## Things players drop themselves stay.
 func spawn_loot(item: ItemInstance, at: Vector3) -> Node:
+	_make_room()
 	var node := spawn_instance(item, at)
 	if node != null:
+		node.add_to_group("enemy_loot")
 		var timer := Timer.new()
 		timer.wait_time = LOOT_SEC
 		timer.one_shot = true
@@ -60,6 +64,12 @@ func spawn_loot(item: ItemInstance, at: Vector3) -> Node:
 		timer.timeout.connect(node.queue_free)
 		node.add_child(timer)
 	return node
+
+
+func _make_room() -> void:
+	var lying := get_tree().get_nodes_in_group("enemy_loot").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	for i in lying.size() - KEEP + 1:
+		lying[i].queue_free()
 
 
 func _spawn_for_replicator(data: Variant) -> Node:

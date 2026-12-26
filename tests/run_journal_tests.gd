@@ -43,6 +43,10 @@ func _run() -> void:
 	_test_anomaly_waits()
 	_test_roads()
 	_test_levels()
+	_test_core_can_be_finished()
+	_test_ammo_market()
+	_test_bells()
+	await _test_many_drops()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -727,3 +731,125 @@ func _test_levels() -> void:
 	for qid: String in Story.QUESTS:
 		_check(int(Story.QUESTS[qid].get("level", 0)) <= 11, qid + " asks for a level that can be reached")
 	_check(_journal._level_hint(7, 4).contains("Suggested level 7") and _journal._level_hint(7, 7).is_empty(), "offers warn only those who are too weak")
+
+
+## Everything the resonance core needs, down to the ground it comes from: can it be had when the story asks for it?
+func _test_core_can_be_finished() -> void:
+	var known: Node = root.get_node("RecipeRegistry")
+	var makes := {}
+	for id: String in known.all_ids():
+		var recipe: Dictionary = known.get_recipe(id)
+		if not makes.has(str(recipe.outputs[0].def_id)):
+			makes[str(recipe.outputs[0].def_id)] = recipe
+	var need := {"resonance_core": 1}
+	var raw := {}
+	var stations := {}
+	var prints := {}
+	var seconds := 0.0
+	var spare := {}
+	while not need.is_empty():
+		var item: String = need.keys()[0]
+		var count: int = need[item]
+		need.erase(item)
+		var used := mini(count, int(spare.get(item, 0)))
+		spare[item] = int(spare.get(item, 0)) - used
+		count -= used
+		if count <= 0:
+			continue
+		if not makes.has(item):
+			raw[item] = int(raw.get(item, 0)) + count
+			continue
+		var recipe: Dictionary = makes[item]
+		var runs := ceili(float(count) / int(recipe.outputs[0].qty))
+		spare[item] = int(spare.get(item, 0)) + runs * int(recipe.outputs[0].qty) - count
+		seconds += runs * float(recipe.duration_sec)
+		stations[str(recipe.station_type)] = int(stations.get(str(recipe.station_type), 0)) + runs
+		if not str(Crafting.recipe_row(str(recipe.id)).get("blueprint", "")).is_empty():
+			prints[str(Crafting.recipe_row(str(recipe.id)).blueprint)] = true
+		for part: Dictionary in recipe.inputs:
+			need[str(part.def_id)] = int(need.get(str(part.def_id), 0)) + int(part.qty) * runs
+	print("the core needs %s, %d s of crafting at %s, blueprints %s" % [raw, int(seconds), stations, prints.keys()])
+	# Taught by a main quest that is over by then.
+	for id: String in prints:
+		var taught := false
+		for qid in ["dead_station", "cinder_song", "meridian_price", "red_ledger", "ice_remembers"]:
+			taught = taught or id in (Story.QUESTS[qid].reward.get("blueprints", []) as Array)
+		_check(taught, "the main story teaches %s before the core" % id)
+	var nodes := get_nodes_in_group("resource_node")
+	var where := {}
+	for node: Node in nodes:
+		var gives := str(root.get_node("GameData").get_resource(str(node.resource_id)).yield_def_id)
+		if not where.has(gives):
+			where[gives] = {}
+		var site := Galaxy.site_at((node as Node3D).global_position)
+		where[gives][site] = int(where[gives].get(site, 0)) + 1
+	for item: String in raw:
+		print("  %s x%d: %s" % [item, raw[item], where.get(item, {})])
+		_check(where.has(item), "%s grows somewhere" % item)
+	for type: String in stations:
+		var spots := []
+		for node: Node in get_nodes_in_group("interactable"):
+			if str(node.get("station_type")) == type:
+				spots.append("%s %s" % [Galaxy.site_at((node as Node3D).global_position), (node as Node3D).global_position.snapped(Vector3.ONE)])
+		print("  %s: %s" % [type, spots])
+		_check(not spots.is_empty() or type == "inventory", "there is a %s to use" % type)
+
+
+## A gun that runs dry can be filled again at any market.
+func _test_ammo_market() -> void:
+	var economy: Node = root.get_node("Economy")
+	var fleet: Node = root.get_node("Fleet")
+	var peer := int(_player.owner_peer_id)
+	var purse: int = economy.credits_of(peer)
+	economy.set_credits(peer, 30)
+	var before: int = _player.inventory.count_def("energy_cell")
+	var said: String = fleet._market_order(_player, {"cargo": {}, "hull_id": "wayfarer", "upgrades": {}}, "industria", "buy_ammo", "energy_cell", 5)
+	_check(_player.inventory.count_def("energy_cell") == before + 120 and economy.credits_of(peer) == 6, "two boxes for 30 credits: %s" % said)
+	fleet._market_order(_player, {"cargo": {}}, "industria", "sell_item", "energy_cell", 60)
+	_check(_player.inventory.count_def("energy_cell") == before + 120 and economy.credits_of(peer) == 6, "markets do not buy ammunition")
+	_player.inventory.consume_def("energy_cell", 120)
+	economy.set_credits(peer, purse)
+
+
+## A long fight leaves a lot behind, and the newest of it must still reach the players.
+func _test_many_drops() -> void:
+	var spawner: Node = get_first_node_in_group("world_item_spawner")
+	var host: Node = spawner.get_parent().get_node("WorldItems")
+	_check(spawner._spawner.spawn_limit == 0, "the spawner shows everything that lies around")
+	var mine: Node = spawner.spawn_item("scrap_metal", 1, Vector3(0.0, -50.0, 0.0))
+	var newest: Node
+	for i in spawner.KEEP + 20:
+		newest = spawner.spawn_loot(Items.catalog().make_instance("scrap_metal", 1), Vector3(0.0, -50.0, 0.0))
+	await process_frame
+	await process_frame
+	var loot := get_nodes_in_group("enemy_loot")
+	_check(loot.size() == spawner.KEEP and loot.has(newest), "old loot makes room for new loot: %d" % loot.size())
+	_check(is_instance_valid(mine) and mine.is_inside_tree(), "what a player dropped stays")
+	for item: Node in host.get_children():
+		item.queue_free()
+	await process_frame
+
+
+## Listen, then ring the same flowers: a wrong note asks for a new phrase, three right ones solve it.
+func _test_bells() -> void:
+	var cid := str(_player.character_id)
+	for i in range(1, 8):
+		_check(_journal.spots["glo_bell_%d" % i].global_position.distance_to(_journal.spots.glo_choir.global_position) < 14.0, "flower %d stands round the stone" % i)
+	_speak("glo_choir")
+	_check(_state().active.has("seven_bells"), "touching the stone starts the mystery")
+	var run: Dictionary = _journal._progress(cid, "bells")
+	_check(run.phrase.size() == 3, "the first phrase has three notes")
+	_speak("glo_bell_%d" % int(run.phrase[0]))
+	_check(run.keys.is_empty(), "the flowers do not listen while they sing")
+	run.until = 0
+	_speak("glo_bell_%d" % (int(run.phrase[0]) % 7 + 1))
+	_check(run.phrase.is_empty(), "a wrong note ends the phrase")
+	_speak("glo_choir")
+	for long in [3, 4, 5]:
+		_check(run.phrase.size() == long, "a phrase of %d" % long)
+		run.until = 0
+		for note: int in run.phrase.duplicate():
+			_speak("glo_bell_%d" % note)
+	_check(_state().found.has("bells") and _state().done.has("seven_bells"), "three phrases solve it and finish the mystery")
+	_speak("glo_choir")
+	_check(_state().codex.has("bell_word"), "the word is in the codex")
