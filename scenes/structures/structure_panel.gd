@@ -198,7 +198,7 @@ func _list_works(data: Dictionary) -> void:
 		_row("Power", "Gives %d. Your machines around it need %d." % [int(now.power[0]), int(now.power[1])])
 		return
 	var store: Dictionary = now.store
-	var passed_on := store.is_empty() and why.is_empty() and not type in Works.MAKERS
+	var passed_on := store.is_empty() and why in ["", "Low power"] and not type in Works.MAKERS
 	_button(_row("Ready: %s" % _count(store), "Your machines around it may be using what comes up." if passed_on else "Goes into your bag, as much as fits."), "Take it", ask.bind("take"), not store.is_empty())
 	_row("Power", "Needs %d. Around here %d is given and %d needed." % [int(Works.NEEDS[type]), int(now.power[0]), int(now.power[1])])
 	if not type in Works.MAKERS:

@@ -410,8 +410,29 @@ func _light_ground() -> void:
 
 func _ground(space: PhysicsDirectSpaceState3D, point: Vector3) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 70.0, point + Vector3.DOWN * 90.0, 1)
-	var hit := space.intersect_ray(ray)
-	return hit if not hit.is_empty() and (hit.normal as Vector3).y > 0.25 else {}
+	var first := {}
+	var past: Array[RID] = []
+	for i in 5: # through machines, trees and roofs down to the soil
+		ray.exclude = past
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		if first.is_empty():
+			first = hit
+		if not _is_thing(hit):
+			first = hit
+			break
+		past.append(hit.rid)
+	return first if not first.is_empty() and (first.normal as Vector3).y > 0.25 else {}
+
+
+## Boxes and cylinders are things that stand around; soil is a height map or a mesh.
+static func _is_thing(hit: Dictionary) -> bool:
+	var body := hit.collider as CollisionObject3D
+	if body == null:
+		return false
+	var shape := body.shape_owner_get_shape(body.shape_find_owner(int(hit.shape)), 0)
+	return not (shape is HeightMapShape3D or shape is ConcavePolygonShape3D)
 
 
 func _on_sampled(now: Dictionary) -> void:
