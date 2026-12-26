@@ -16,6 +16,8 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const StructureCatalog = preload("res://game/structure_catalog.gd")
+const Strata = preload("res://game/strata.gd")
+const Professions = preload("res://game/quests/professions.gd")
 const Day = preload("res://scenes/places/day.gd")
 const WIDE := "res://game/wide_worlds.gd"
 const HOMES := "res://game/class_homes.gd"
@@ -56,6 +58,7 @@ const LIST := {
 	"class": ["name", "Changes your class. A class you never had comes with its starting gear.", ["class"], "class vanguard"],
 	"talents": ["[count | reset]", "Gives talent points, or takes back all you spent.", [], "talents 5"],
 	"mastery": ["0-12", "Sets the mastery rank of your class.", [], "mastery 3"],
+	"prospect": ["material | rank 1-10", "Takes you to the best deposit of a material on this world, with the deeds and fuel for machines there. rank sets your Prospecting.", ["prospect"], "prospect crude oil"],
 	"heal": ["", "Full health, shield and flux.", [], "heal"],
 	"god": ["[on | off]", "Nothing hurts you.", ["switch"], "god on"],
 	"ammo": ["", "Loads the weapon in your hand and gives two stacks for it.", [], "ammo"],
@@ -179,6 +182,10 @@ func _names(kind: String) -> Dictionary:
 		"person":
 			for one: Node in get_tree().get_nodes_in_group("player"):
 				out[_plain(str(one.display_name))] = str(one.display_name)
+		"prospect":
+			out["rank"] = "rank"
+			for material: String in Strata.COLORS:
+				out[material] = Story.item_name(material)
 		"building_word":
 			for id: String in ["list", "go", "new", "finish", "clear", "menu"]:
 				out[id] = id
@@ -1305,6 +1312,59 @@ func _do_mastery(player: Node3D, words: Array) -> Dictionary:
 	player._kit.mastery[str(player.class_id)] = Talents.mastery_xp(rank)
 	player._kit._ranks_changed()
 	return yes("%s mastery %d." % [Abilities.CLASSES[str(player.class_id)].title, rank])
+
+
+## Straight to a deposit with everything that belongs over it.
+func _do_prospect(player: Node3D, words: Array) -> Dictionary:
+	if words.is_empty():
+		return no(help("prospect"))
+	if str(words[0]).to_lower() == "rank":
+		words.pop_front()
+		var rank: Variant = _number(words)
+		if rank == null or rank < 1 or rank > Professions.STEPS.size():
+			return no("prospect rank 1 to %d" % Professions.STEPS.size())
+		var cid := str(player.character_id)
+		Journal.state_of(cid).mastery[Professions.PROSPECTING] = int(Professions.STEPS[int(rank) - 1])
+		Journal._touch(cid)
+		return yes("Prospecting rank %d." % int(rank))
+	var site := Galaxy.site_at(player.global_position)
+	if site.is_empty() or Strata.materials(site).is_empty():
+		return no("Go to a world with open ground first, for example: tp industria")
+	var names := {}
+	for material: String in Strata.materials(site):
+		names[material] = Story.item_name(material)
+	var found := _pick(names, " ".join(words), "material of this world")
+	if found.has("problem"):
+		return no(found.problem)
+	var type := Strata.machine_for(found.id)
+	var spots := Strata.deposits(site, found.id).duplicate()
+	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.power > b.power)
+	for spot: Dictionary in spots:
+		var ground := _ground_over(type, site, spot.at)
+		if not ground.is_finite():
+			continue
+		_go(player, ground + Vector3.UP * 0.3, 0.0)
+		var short := false
+		for item: Array in [[StructureCatalog.DEED + type, 1], [StructureCatalog.DEED + "generator", 1], [StructureCatalog.DEED + "refinery", 1], ["refined_fuel", 40]]:
+			short = player.inventory.add_or_stack(Items_.catalog().make_instance(item[0], item[1])) != null or short
+		_changed(player)
+		return yes("The best %s here, %d%% rich. You got 40 fuel and three deeds: %s, generator and refinery.%s" % [names[found.id].to_lower(), roundi(float(spot.power) * 100.0), str(StructureCatalog.TYPES[type].name).to_lower(), " Your bag was too full for all of it." if short else ""])
+	return no("There is no deposit of that here with room for a machine.")
+
+
+## Where a machine fits over a point of a world, or Vector3.INF.
+func _ground_over(type: String, site: String, flat: Vector2) -> Vector3:
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var space: PhysicsDirectSpaceState3D = Fleet.world.get_world_3d().direct_space_state
+	for ring in 7:
+		for i in maxi(1, ring * 6):
+			var at := flat + Vector2.from_angle(i * TAU / maxi(1, ring * 6)) * ring * 2.0
+			var from := middle + Vector3(at.x, 250.0, at.y)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 500, 0), 1))
+			for yaw: int in [0, 90, 180, 270]:
+				if not hit.is_empty() and str(Fleet.structures.survey(type, hit.position, yaw).problem).is_empty():
+					return hit.position
+	return Vector3.INF
 
 
 func _do_heal(player: Node3D, _words: Array) -> Dictionary:

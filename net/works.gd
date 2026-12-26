@@ -181,6 +181,7 @@ func show(player: Node3D, data: Dictionary) -> Dictionary:
 	var out := {"state": work.state, "fuel": work.fuel, "store": work.store, "inputs": work.inputs, "recipe": work.recipe, "left": work.left, "rich": data.rich, "ore": data.ore, "bag": {}}
 	out.feed = work.feed
 	out.endless = work.endless
+	out.share = work.share
 	var ids := {}
 	for id: String in Works.FUEL:
 		ids[id] = true
@@ -239,6 +240,24 @@ func _needs(work: Dictionary) -> Array:
 	return Works._needs(wanted) if not wanted.is_empty() else []
 
 
+const SHARED := ["take", "supply", "fuel"] # what others may do at a shared machine
+
+
+## Whether somebody may use a machine of another player: its owner shares it, and they are in the same company
+## (recruits may not) or both belong to the settlement it stands in.
+func helps(cid: String, data: Dictionary) -> bool:
+	var owner := str(data.owner)
+	if not is_work(str(data.type)) or cid.is_empty() or cid == owner or not bool((data.get("work", {}) as Dictionary).get("share", false)):
+		return false
+	var company: Node = land._company()
+	if company != null:
+		var crew: String = company.crew_of(owner)
+		if not crew.is_empty() and company.is_in_crew(cid, crew) and int(company.rank_in(cid, crew)) <= int(company.MEMBER):
+			return true
+	var town: int = land.towns.at(land.at(data))
+	return town >= 0 and land.towns.belongs(town, cid) and land.towns.belongs(town, owner)
+
+
 ## Orders from the owner's panel. Returns what to tell them.
 func order(player: Node3D, data: Dictionary, kind: String, id: String, value: int) -> String:
 	turn(Clock.now())
@@ -268,7 +287,12 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 					work.store.erase(item)
 			if got == 0:
 				return "There is nothing to take." if Works.amount(work.store) == 0 else "Your bag is full."
+			if str(player.character_id) != str(data.owner):
+				land._tell_owner(data, "%s took %d pieces from your %s." % [str(player.display_name).get_slice("#", 0), got, str(Catalog.spec(str(data.type)).name).to_lower()])
 			return "%d pieces are in your bag." % got
+		"share":
+			work.share = value == 1
+			return "Your company and the members of this settlement may use it." if work.share else "Only you can use it."
 		"feed":
 			work.feed = value == 1
 			return "It takes what it needs from your machines around it." if work.feed else "It only gets what you bring."
