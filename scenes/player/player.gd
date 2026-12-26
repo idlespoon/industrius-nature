@@ -164,6 +164,7 @@ var _quest_next_msec := 0
 ## How far beside the crosshair something may be, in radians, and still answer to E.
 const NEAR_CROSSHAIR := 0.38
 var _near_found: Node3D
+var _talk_spot := Vector3.INF
 var _near_next_msec := 0
 var _build_seq := 0
 var _settlement_label: Label
@@ -664,6 +665,15 @@ func ui_blocks_driving() -> bool:
 
 
 func _update_focus() -> void:
+	# Walking off ends a conversation or puts a note away.
+	if _dialogue != null and bool(_dialogue.visible):
+		if _talk_spot == Vector3.INF:
+			_talk_spot = global_position
+		elif global_position.distance_to(_talk_spot) > 2.5:
+			_dialogue.close()
+			_talk_spot = Vector3.INF
+	else:
+		_talk_spot = Vector3.INF
 	if riding != null or not held_by.is_empty() or (_dialogue != null and bool(_dialogue.visible)):
 		_focus = null
 		if _stance_message_left <= 0.0:

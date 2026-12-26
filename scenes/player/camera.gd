@@ -90,4 +90,5 @@ func aim_point(muzzle: Vector3, player: CollisionObject3D) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(start, end, CombatRays.WORLD_MASK | CombatRays.BODY_MASK)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return end if hit.is_empty() else hit.position
+	# Where the ground has holes, the terrain can answer with a point that is not a number.
+	return end if hit.is_empty() or not (hit.position as Vector3).is_finite() else hit.position
