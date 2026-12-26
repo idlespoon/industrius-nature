@@ -617,11 +617,21 @@ func _test_camps() -> void:
 	await physics_frame
 	await physics_frame
 	var fallen_through := []
+	var calm_ones := 0
 	for camp: Node3D in camps:
 		if camp.members.is_empty():
 			continue
 		camp.fill()
 		_check(camp._alive.size() == camp.members.size(), "%s fills" % camp.name)
+		if camp.members[0].ends_with(":calm"):
+			calm_ones += 1
+			var keeper: Node3D = camp._alive.values()[0]
+			_player.global_position = keeper.global_position + Vector3(8, 1, 0)
+			keeper._update_ai(0.1)
+			_check(keeper._target == null, "%s leaves people alone" % camp.name)
+			keeper._last_source = int(_player.owner_peer_id)
+			keeper._update_ai(0.1)
+			_check(keeper._target == _player, "%s fights back" % camp.name)
 		for enemy: Node3D in camp._alive.values():
 			var ray := PhysicsRayQueryParameters3D.create(enemy.global_position + Vector3.UP * 2.0, enemy.global_position + Vector3.DOWN * 4.0, 1)
 			if root.world_3d.direct_space_state.intersect_ray(ray).is_empty():
@@ -629,6 +639,7 @@ func _test_camps() -> void:
 		for enemy: Node in camp._alive.values():
 			enemy.queue_free()
 		camp._alive.clear()
+	_check(calm_ones == 1, "the vault keeper on Rustfall is calm: %d" % calm_ones)
 	_check(fallen_through.is_empty(), "ground under every enemy: %s" % ", ".join(fallen_through))
 
 

@@ -9,6 +9,7 @@ const Robot = preload("res://scenes/enemies/robot.gd")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 
 ## Bestiary ids, optionally with a rank, such as ["watcher", "strider:elite", "mech_scout:boss"].
+## "mech_siege:boss:calm" leaves people alone until somebody shoots it.
 @export var members: Array[String] = ["watcher", "watcher"]
 @export var level := 1
 @export var radius := 6.0
@@ -82,7 +83,7 @@ func _add(entry: String, spot: Vector3) -> void:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * high, at + Vector3.DOWN * 30.0, 1))
 	if not hit.is_empty():
 		at = hit.position + Vector3.UP * 0.1
-	var enemy := _spawner.spawn({"id": _next, "kind": entry.get_slice(":", 0), "rank": entry.get_slice(":", 1) if entry.contains(":") else "normal", "level": level, "at": at})
+	var enemy := _spawner.spawn({"id": _next, "kind": entry.get_slice(":", 0), "rank": entry.get_slice(":", 1) if entry.contains(":") else "normal", "calm": entry.ends_with(":calm"), "level": level, "at": at})
 	_alive[_next] = enemy
 
 
@@ -91,6 +92,7 @@ func _make(data: Dictionary) -> Node:
 	enemy.name = "Foe%d" % int(data.id)
 	enemy.kind_id = str(data.kind)
 	enemy.rank_id = str(data.rank)
+	enemy.calm = bool(data.get("calm", false))
 	enemy.level = int(data.level)
 	enemy.position = global_transform.affine_inverse() * (data.at as Vector3)
 	return enemy

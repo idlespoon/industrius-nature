@@ -390,7 +390,7 @@ const QUESTS := {
 		"reward": {"xp": 400, "credits": 380, "items": [["fuel_cell", 2]], "rep": {"freehold": 90}}},
 	"bone_yard": {"title": "Bone Yard", "kind": "side", "level": 6, "giver": "juno", "finish": "juno", "after": ["red_ledger"],
 		"summary": "A siege mech has claimed the ground in front of the fleet vault.",
-		"offer": "Something big walks in front of that vault every night. Old war machine, too loyal to notice the war ended. Put it to rest, and bring friends or a very large gun.",
+		"offer": "Something big walks in front of that vault every night. Old war machine, too loyal to notice the war ended. It will not trouble you unless you trouble it. Put it to rest, and bring friends or a very large gun.",
 		"stages": [{"text": "The mech patrols by the vault on Rustfall.", "do": [{"type": "kill", "target": "rank:boss", "site": "rustfall", "need": 1, "title": "Defeat the siege mech", "camp": "rus_vault_boss"}]}],
 		"done": "I felt that one from here. I will bury what is left of it next to the ships. It kept them company, after all.",
 		"reward": {"xp": 900, "credits": 500, "items": [["power_cell", 2]], "rep": {"freehold": 80, "wayfinders": 40}}},

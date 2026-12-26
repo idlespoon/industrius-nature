@@ -371,7 +371,7 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 				return false
 			note(false, "died at %s on the way to %s" % [me.global_position, goal])
 			return false
-		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and int(tried.get(e, [0])[0]) < 8 and _sees(e))
+		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and not bool(e.get("calm")) and int(tried.get(e, [0])[0]) < 8 and _sees(e))
 		if not foes.is_empty():
 			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 			Input.action_release("move_forward")

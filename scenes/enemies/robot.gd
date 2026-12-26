@@ -11,6 +11,8 @@ const WINDUP := 0.45
 var kind_id := "watcher"
 var rank_id := "normal"
 var level := 1
+## Leaves everyone alone until it is hit, and again once the fight is over.
+var calm := false
 
 var _def := {}
 var _size := 1.0
@@ -189,7 +191,7 @@ func _process(delta: float) -> void:
 
 
 func _update_ai(delta: float) -> void:
-	_target = _nearest_player()
+	_target = null if calm and _last_source <= 1 else _nearest_player()
 	if _last_source > 1 and _target == null:
 		# Being shot from far away wakes it up.
 		var shooter := _killer() as Node3D
