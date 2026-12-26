@@ -263,7 +263,36 @@ func _life() -> void:
 	ok(workshop.stations[0].get_parent().can_use("bob"), "an open workshop shares its machines")
 	ann.inventory.add_or_stack(Items.catalog().make_instance("deed_house", 1))
 	ok(not land.owner_problem("ann").is_empty(), "there is a limit for each player")
+	_hall(ann, bob, economy)
 	land._drop(0)
+
+
+## A hall lent to a company: who may do what, and what is left when the company ends.
+func _hall(ann: Actor, bob: Actor, economy: Node) -> void:
+	var company: Node = land._company()
+	if company == null:
+		print("SKIP no companies in this build")
+		return
+	var index := 5
+	var data: Dictionary = land.structures[index]
+	ann.global_position = land.inside_point(index)
+	economy.set_credits(2, 1000)
+	land.order(2, index, "crew", "", 1)
+	ok(str(data.crew).is_empty(), "without a company the hall stays private")
+	company.act(ann, "crew_new", "Test Works")
+	land.order(2, index, "crew", "", 1)
+	ok(str(data.crew) == company.crew_of("ann") and not str(data.crew).is_empty(), "the captain lends the hall")
+	ok(land.level(index, "bob") == 0, "others stay outside")
+	company.act(ann, "crew_invite", "bob")
+	company.act(bob, "accept")
+	ok(land.level(index, "bob") == 1, "a recruit may come in")
+	company.act(ann, "crew_rank", "bob", 2)
+	ok(land.level(index, "bob") == 2, "a member may decorate")
+	company.act(bob, "crew_leave")
+	ok(land.level(index, "bob") == 0, "who leaves the company loses the hall")
+	var pieces: int = land.pieces_in(index).size()
+	company.act(ann, "crew_leave")
+	ok(str(data.crew).is_empty() and land.structures.has(index) and land.level(index, "ann") == 3 and land.pieces_in(index).size() == pieces, "when the company ends, the owner keeps the hall and everything in it")
 
 
 func _shop(ann: Actor, bob: Actor, economy: Node) -> void:

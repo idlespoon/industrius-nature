@@ -59,6 +59,10 @@ func start(world: Node3D) -> void:
 	_root.name = "Structures"
 	world.add_child(_root)
 	_add_offices(world)
+	var company := _company()
+	if company != null and company.has_signal("crew_ended") and not company.crew_ended.is_connected(_on_crew_ended):
+		company.crew_ended.connect(_on_crew_ended)
+		company.crew_changed.connect(_on_crew_changed)
 	set_process(DisplayServer.get_name() != "headless")
 
 
@@ -67,6 +71,26 @@ func stop() -> void:
 	_keep.clear()
 	_root = null
 	set_process(false)
+
+
+## A company that is gone gives its halls back. Everything in them stays, and stays with the hall's owner.
+func _on_crew_ended(crew_id: String) -> void:
+	if not fleet.active:
+		return
+	for index: int in structures:
+		var data: Dictionary = structures[index]
+		if str(data.crew) == crew_id:
+			data.crew = ""
+			var peer: int = Persist.peer_of_character(str(data.owner))
+			if peer > 1:
+				fleet.tell(peer, "Your company is no more, so %s is your own hall again. Everything in it is still there." % data.name)
+	Persist.mark_world_dirty()
+	broadcast()
+
+
+func _on_crew_changed(_crew_id: String) -> void:
+	if fleet._online() and multiplayer.is_server():
+		broadcast()
 
 
 # --- lookups -----------------------------------------------------------------------------------
@@ -922,8 +946,12 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
 			var found := find_spot(id, near)
+			for other: String in Galaxy.SITES:
+				# This world is full, so another one has to do.
+				if found.is_empty() and other != site and str(Galaxy.SITES[other].kind) != "station":
+					found = find_spot(id, fleet.world.pad_position(other, 0))
 			if found.is_empty():
-				said = "There is no free ground around here."
+				said = "There is no free ground anywhere."
 			else:
 				var index := raise(cid, str(player.display_name), id, found, 0)
 				if index < 0:
@@ -931,7 +959,7 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				else:
 					fleet.move_player(player, door_point(structures[index]), deg_to_rad(float(structures[index].yaw)))
 					Persist.commit_related([cid], true)
-					fleet.tell(peer_id, "%s is ready. Walk up to the door and press E." % structures[index].name)
+					fleet.tell(peer_id, "%s is ready on %s. Walk up to the door and press E." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
 					return "spawned"
 		"deed":
 			if not Catalog.TYPES.has(id):
@@ -939,6 +967,19 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			var leftover: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(Catalog.DEED + id, 1))
 			player._push_inventory()
 			said = "Your bag is full." if leftover != null else "The deed is in your bag. Press B and pick Structures."
+		"goto":
+			var index := int(id) if id.is_valid_int() else -1
+			if not structures.has(index):
+				return "unknown"
+			fleet.move_player(player, door_point(structures[index]), deg_to_rad(float(structures[index].yaw)))
+			return "moved"
+		"ship":
+			var home: Dictionary = fleet.ship_of(cid)
+			if home.is_empty():
+				said = "You have no ship here."
+			else:
+				fleet.board_at_airlock(player, home)
+				return "moved"
 		"credits":
 			Economy.add_credits(peer_id, 5000)
 			player._push_credits()

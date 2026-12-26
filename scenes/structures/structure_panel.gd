@@ -30,7 +30,7 @@ func open(what: String, now: Dictionary) -> void:
 func ask(kind: String, id := "", value := 0) -> void:
 	view.play("computerNoise_003", -18.0)
 	Fleet.structures.request_order.rpc_id(1, int(state.index), kind, id, value)
-	if kind == "test_spawn" or kind == "pack":
+	if kind in ["test_spawn", "test_goto", "test_ship", "pack"]:
 		close()
 
 
@@ -242,10 +242,14 @@ func _list_notice(_data: Dictionary) -> void:
 
 
 func _list_test(_data: Dictionary) -> void:
-	_text(_list, "For testing. Build one puts it on the nearest free ground and takes you to its door. Works from anywhere.", 13, SOFT)
+	_text(_list, "For testing. Build one puts it on the nearest free ground, on another world if this one is full, and takes you to its door.", 13, SOFT)
 	for type: String in Catalog.ORDER:
 		var row := _row(str(Catalog.TYPES[type].name), str(Catalog.TYPES[type].note))
 		_button(row, "Build one", ask.bind("test_spawn", type))
 		_button(row, "Give me the deed", ask.bind("test_deed", type))
 	_button(_row("Furnish the room I am in", "Puts a sample set of furniture into your own empty structure."), "Furnish", ask.bind("test_furnish"))
+	for index: int in Fleet.structures.structures:
+		var data: Dictionary = Fleet.structures.structures[index]
+		_button(_row(str(data.name), "%s on %s" % [Catalog.TYPES[data.type].name, Galaxy.SITES[data.site].name], SOFT), "Take me there", ask.bind("test_goto", str(index)))
+	_button(_row("Back to my ship", "From wherever you are."), "Go aboard", ask.bind("test_ship"))
 	_button(_row("Credits", "For finishes, deeds and shopping."), "Add 5000", ask.bind("test_credits"))
