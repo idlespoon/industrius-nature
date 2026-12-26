@@ -597,3 +597,10 @@ func part_new() -> void:
 		check((await line("state")).contains("on the ground"), "and has a floor")
 		await line("rift leave")
 		check(await until(func() -> bool: return me.global_position.y < 900.0), "and lets go")
+		for depth in [1, 2, 3]:
+			await line("rift cinder %d" % depth)
+			check(await until(func() -> bool: return int(journal.rifts.mine.get("depth", -1)) == depth and me.global_position.y > 900.0, 15.0), "a rift at depth %d" % depth)
+			await wait(4.0)
+			check((await line("state")).contains("on the ground") and me.global_position.y > 900.0, "with a floor")
+			await line("rift leave")
+			await until(func() -> bool: return me.global_position.y < 900.0)

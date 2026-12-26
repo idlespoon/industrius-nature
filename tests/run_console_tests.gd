@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_key()
 	_places()
 	_buildings()
+	_machines()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
@@ -119,6 +120,25 @@ func _buildings() -> void:
 	ok(get_nodes_in_group("building").is_empty(), "nothing of it stays behind")
 	var other: int = land.raise("bravo", "Bravo", "cabin", land.find_spot("cabin", fleet.world.pad_position("cinder", 0)), 0)
 	ok(not run("building clear %d all" % other).ok and land.structures.has(other), "nobody clears the building of somebody else")
+
+
+## A factory works through its order when time is moved on. Only where the game has machines outdoors.
+func _machines() -> void:
+	if land.get("works") == null:
+		return
+	var made := {}
+	for type: String in ["generator", "factory"]:
+		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, fleet.world.pad_position("cinder", 0)), 0)
+		ok(made[type] >= 0, "a %s stands" % type)
+	var work: Dictionary = land.structures[made.factory].work
+	work.recipe = "bench_iron_plate"
+	work.left = 20
+	work.inputs = {"iron_ingot": 30, "water": 40}
+	var said := run("building finish %d" % made.factory)
+	ok(said.ok and int(work.store.get("iron_plate", 0)) == 15 and int(work.left) == 5, "a factory works through what it has: %s, %s" % [said.text, work])
+	for type: String in made:
+		run("building clear %d all" % made[type])
+	ok(not land.structures.has(made.factory), "and is cleared with everything in it")
 
 
 ## Every quest can be left half way, set to any step, reset and played again.

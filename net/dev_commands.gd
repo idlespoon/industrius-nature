@@ -507,6 +507,10 @@ func _do_rift(player: Node3D, words: Array) -> Dictionary:
 	spot["calmed"] = true
 	spot["depth"] = depth
 	Journal.anomalies._share(site)
+	# The one they left before is used again, so it has to go first when another depth is asked for.
+	for run: Dictionary in rifts.runs.values():
+		if str(run.site) == site and run.members.has(str(player.character_id)) and rifts.inside(run).is_empty() and (int(run.depth) != depth or bool(run.done)):
+			rifts._close(run)
 	_back[str(player.character_id)] = player.global_position
 	var problem: String = rifts.enter(player, site)
 	return no(problem) if not problem.is_empty() else yes("You are in a rift of %s, depth %d. rift leave takes you out." % [Galaxy.SITES[site].name, depth])
