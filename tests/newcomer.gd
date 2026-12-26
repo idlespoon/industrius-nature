@@ -145,6 +145,12 @@ func _join(who: String) -> void:
 	await until(func() -> bool: return current_scene != null and current_scene.get("_host") != null, 20.0)
 	await wait(1.0)
 	await shot("menu")
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == "Credits":
+			button.pressed.emit()
+			await wait(0.4)
+			await shot("credits")
+			current_scene._credits.visible = false
 	var menu := current_scene
 	menu._name.text = who
 	menu._port.text = port
