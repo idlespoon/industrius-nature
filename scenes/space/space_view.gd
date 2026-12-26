@@ -500,7 +500,8 @@ func _body(id: String, spec: Dictionary) -> Node3D:
 	if str(spec.kind) == "station":
 		var holder := Node3D.new()
 		_space.add_child(holder)
-		_build_station(holder)
+		var wheel: Node3D = load("res://scenes/space/station_model.gd").new()
+		holder.add_child(wheel)
 		return _keep(key, holder)
 	var ball := MeshInstance3D.new()
 	ball.mesh = SphereMesh.new()
@@ -524,41 +525,6 @@ func _body(id: String, spec: Dictionary) -> Node3D:
 	if bool(spec.get("rings", false)) and ResourceLoader.exists(Art.ESSENTIALS + "Prop_PlanetRings.gltf"):
 		Art.place(ball, Art.ESSENTIALS + "Prop_PlanetRings.gltf", Transform3D(Basis(Vector3.RIGHT, 0.35).scaled(Vector3.ONE * 0.0125), Vector3.ZERO))
 	return _keep(key, ball)
-
-
-func _build_station(holder: Node3D) -> void:
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.5, 0.54, 0.6)
-	metal.metallic = 0.5
-	metal.roughness = 0.5
-	var glow := Art.tint(Color(0.5, 0.85, 1.0), 2.5)
-	for part: Array in [
-		[TorusMesh.new(), Vector3.ZERO, metal, [86.0, 104.0]], [TorusMesh.new(), Vector3.ZERO, glow, [103.4, 105.0]],
-		[TorusMesh.new(), Vector3(0, 34, 0), metal, [40.0, 50.0]], [CylinderMesh.new(), Vector3.ZERO, metal, [14.0, 150.0]],
-		[CylinderMesh.new(), Vector3(0, 34, 0), metal, [24.0, 16.0]], [CylinderMesh.new(), Vector3(0, -6, 0), glow, [14.6, 5.0]],
-	]:
-		var mesh := MeshInstance3D.new()
-		if part[0] is TorusMesh:
-			part[0].inner_radius = part[3][0]
-			part[0].outer_radius = part[3][1]
-		else:
-			part[0].top_radius = part[3][0]
-			part[0].bottom_radius = part[3][0]
-			part[0].height = part[3][1]
-		mesh.mesh = part[0]
-		mesh.position = part[1]
-		mesh.material_override = part[2]
-		holder.add_child(mesh)
-	for i in 6:
-		var arm := MeshInstance3D.new()
-		arm.mesh = BoxMesh.new()
-		arm.mesh.size = Vector3(180, 6, 8)
-		arm.material_override = metal
-		arm.rotation.y = i * PI / 6.0
-		if i % 2 == 0:
-			holder.add_child(arm)
-		else:
-			arm.free()
 
 
 func _rock(index: int, spec: Dictionary) -> Node3D:
@@ -817,7 +783,7 @@ func _place_camera(data: Dictionary) -> void:
 	if _own_hull != null:
 		_own_hull.visible = false
 	# Just behind the glass, so the frame of the window stays in view.
-	var seat := Transform3D(Basis.from_euler(Vector3(-0.02 - _stick.y * 0.05, -_stick.x * 0.06, 0)), Layout.SEAT + Vector3(0, 1.75, -0.35) + jitter)
+	var seat := Transform3D(Basis.from_euler(Vector3(-0.075 - _stick.y * 0.05, -_stick.x * 0.06, 0)), Layout.SEAT + Vector3(0, 1.75, -0.35) + jitter)
 	var wide := 76.0 + 6.0 * clampf(float(data.speed) / 700.0, 0.0, 1.0)
 	if _seat_blend < 1.0:
 		var way := smoothstep(0.0, 1.0, _seat_blend)

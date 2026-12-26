@@ -176,7 +176,8 @@ func _keys(list: Array) -> void:
 	var parts := PackedStringArray()
 	for pair: Array in list:
 		parts.append("[%s] %s" % pair)
-	draw_rect(Rect2(size.x * 0.5 - 330, size.y - 30, 660, 24), Color(0, 0.03, 0.06, 0.6))
+	var wide := _font.get_string_size(Keys.say("   ".join(parts)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 28.0
+	draw_rect(Rect2((size.x - wide) * 0.5, size.y - 30, wide, 24), Color(0, 0.03, 0.06, 0.78))
 	_center(Vector2(size.x * 0.5, size.y - 14), "   ".join(parts), Color(CYAN, 0.85), 12)
 
 
