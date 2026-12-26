@@ -46,6 +46,7 @@ func boot_server() -> Error:
 		else:
 			persist_dir = OS.get_user_data_dir().path_join("industrius_nature/persist")
 	_store = JsonPersistStoreScript.new()
+	_store.in_background = true
 	var err: Error = _store.open(persist_dir)
 	if err != OK:
 		push_error("Persist: failed to open store at %s (%s)" % [persist_dir, error_string(err)])
@@ -384,6 +385,7 @@ func load_world_into_scene(scene_root: Node) -> void:
 		return
 	# Ships first: their cargo holds and the decks people built on must exist before what is in them.
 	if Fleet and Fleet.active:
+		Fleet.wilds.restore(state.get("wilds"))
 		Fleet.restore(state.get("ships", []))
 		Fleet.homes.restore(state.get("homes", []))
 		Fleet.structures.restore(state.get("structures", []))
@@ -483,6 +485,7 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"buildings": buildings,
 		"settlement": settlement,
 		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
+		"wilds": Fleet.wilds.snapshot() if Fleet and Fleet.active else {},
 		"homes": Fleet.homes.snapshots() if Fleet and Fleet.active else [],
 		"structures": Fleet.structures.snapshots() if Fleet and Fleet.active else [],
 		"vehicles": Vehicles.capture(),

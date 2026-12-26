@@ -19,7 +19,7 @@ const JUMP_FUEL_PER_LY := 4.0
 const MAX_FUEL := 100.0
 
 ## Colours are the ones the sky, light and ground use at each landing site.
-const SITES := {
+static var SITES := {
 	"industria": {
 		"name": "Industria Valley", "system": "halcyon", "body": "industria", "kind": "valley",
 		"at": Vector3(0, 0, 0), "danger": "Low",
@@ -50,6 +50,16 @@ const SITES := {
 		"at": Vector3(7500, 0, 0), "seed": 433, "danger": "High",
 		"note": "Violet jungle that lights itself at dusk. Little of it has been catalogued.",
 	},
+	"nocturne": {
+		"name": "Nocturne City", "system": "veil", "body": "nocturne", "kind": "planet", "biome": "city",
+		"at": Vector3(9900, 0, 0), "seed": 909, "danger": "Medium",
+		"note": "A city on the side of its world that never sees the sun. It rains. Everything is for sale, memories too.",
+	},
+	"zephyr": {
+		"name": "Zephyr Isles", "system": "lumen", "body": "zephyr", "kind": "planet", "biome": "cloud", "glide": true,
+		"at": Vector3(11400, 0, 0), "seed": 626, "danger": "Medium",
+		"note": "Islands over a sea of clouds. The wind carries you up, and the air is thick enough to glide on. Hold jump.",
+	},
 	"meridian": {
 		"name": "Meridian Station", "system": "kestrel", "body": "meridian", "kind": "station",
 		"at": Vector3(8400, 0, 0), "danger": "None",
@@ -58,7 +68,7 @@ const SITES := {
 }
 
 ## star: map position in light years. Body positions are in space units around the star.
-const SYSTEMS := {
+static var SYSTEMS := {
 	"halcyon": {
 		"name": "Halcyon", "star": Vector2(0, 0), "star_color": Color(1.0, 0.9, 0.72), "nebula": Color(0.10, 0.16, 0.32),
 		"danger": "Patrolled", "pirates": 0,
@@ -95,6 +105,15 @@ const SYSTEMS := {
 			"ashmere_belt": {"name": "Smuggler's Reef", "kind": "belt", "at": Vector3(-2700, -100, -3100), "radius": 640.0, "ore": "scrap_metal", "rocks": 30},
 		},
 	},
+	"lumen": {
+		"name": "Lumen", "star": Vector2(3.4, 5.0), "star_color": Color(1.0, 0.86, 0.66), "nebula": Color(0.3, 0.2, 0.12),
+		"danger": "Contested", "pirates": 2,
+		"bodies": {
+			"zephyr": {"name": "Zephyr", "kind": "planet", "at": Vector3(-500, -180, -3200), "radius": 720.0, "colors": [Color(0.85, 0.7, 0.6), Color(0.96, 0.88, 0.8), Color(0.55, 0.62, 0.78)], "clouds": 0.85, "air": Color(1.0, 0.85, 0.65), "site": "zephyr"},
+			"candle": {"name": "Candle", "kind": "moon", "at": Vector3(2600, 700, -4600), "radius": 240.0, "colors": [Color(0.5, 0.42, 0.36), Color(0.72, 0.62, 0.5), Color(0.3, 0.25, 0.24)], "clouds": 0.0, "air": Color(0.6, 0.5, 0.4), "site": ""},
+			"lumen_belt": {"name": "Broken Crown", "kind": "belt", "at": Vector3(-3000, 260, -3600), "radius": 560.0, "ore": "iron_ore", "rocks": 28},
+		},
+	},
 	"tidewater": {
 		"name": "Pelagos", "star": Vector2(5.6, -6.4), "star_color": Color(1.0, 0.96, 0.9), "nebula": Color(0.05, 0.2, 0.3),
 		"danger": "Patrolled", "pirates": 1,
@@ -103,11 +122,48 @@ const SYSTEMS := {
 			"pelagos_belt": {"name": "Salt Line", "kind": "belt", "at": Vector3(2700, 250, -3400), "radius": 480.0, "ore": "iron_ore", "rocks": 22},
 		},
 	},
+	"veil": {
+		"name": "Veil", "star": Vector2(-7.4, 1.6), "star_color": Color(1.0, 0.45, 0.42), "nebula": Color(0.2, 0.05, 0.22),
+		"danger": "Contested", "pirates": 3,
+		"bodies": {
+			"nocturne": {"name": "Nocturne", "kind": "planet", "at": Vector3(400, -200, -3100), "radius": 640.0, "colors": [Color(0.05, 0.06, 0.12), Color(0.13, 0.12, 0.22), Color(0.95, 0.5, 0.75)], "clouds": 0.45, "air": Color(0.55, 0.4, 1.0), "site": "nocturne"},
+			"umbra": {"name": "Umbra", "kind": "gas", "at": Vector3(4300, 900, -8000), "radius": 1400.0, "colors": [Color(0.22, 0.08, 0.2), Color(0.45, 0.16, 0.3), Color(0.12, 0.05, 0.16)], "clouds": 0.0, "air": Color(1.0, 0.45, 0.7), "rings": true, "site": ""},
+			"veil_belt": {"name": "Lantern Drift", "kind": "belt", "at": Vector3(-2600, 150, -3300), "radius": 540.0, "ore": "copper_ore", "rocks": 26},
+		},
+	},
 }
 
-const SYSTEM_ORDER := ["halcyon", "kestrel", "vesper", "tidewater", "ashmere"]
+static var SYSTEM_ORDER: Array = ["halcyon", "kestrel", "vesper", "tidewater", "ashmere", "veil", "lumen"]
+
+const Frontier = preload("res://game/frontier.gd")
 
 const PADS_PER_SITE := 4
+
+
+## The uncharted worlds join the ones that were made by hand.
+static func _static_init() -> void:
+	for id: String in SITES:
+		placed[id] = SITES[id].at
+	Frontier.chart(SITES, SYSTEMS, SYSTEM_ORDER)
+
+
+## Every site that is somewhere now: site id -> its middle.
+static var placed := {}
+
+
+## Gives an uncharted world its place, or takes it away with Vector3.INF.
+static func put(site: String, at: Vector3) -> void:
+	if at == Vector3.INF:
+		placed.erase(site)
+		SITES[site].at = Frontier.NOWHERE
+	else:
+		placed[site] = at
+		SITES[site].at = at
+
+
+## An uncharted world. It lies nowhere until a ship lands on it; see net/wilds.gd.
+static func is_wild(site: String) -> bool:
+	return str(SITES.get(site, {}).get("kind", "")) == "wild"
 
 
 static func pads(site: String) -> int:
@@ -174,8 +230,8 @@ static func site_at(point: Vector3) -> String:
 		return ""
 	var best := ""
 	var best_d := 620.0
-	for id: String in SITES:
-		var at: Vector3 = SITES[id].at
+	for id: String in placed:
+		var at: Vector3 = placed[id]
 		var d := Vector2(point.x - at.x, point.z - at.z).length()
 		if d < best_d:
 			best_d = d

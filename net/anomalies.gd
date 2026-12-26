@@ -24,7 +24,9 @@ const ENEMY_WAVES := [0.05, 0.5]
 const SITES := {
 	"cinder": {"danger": 1.0, "level": 3, "wave": ["watcher", "watcher", "strider"], "goods": "lunite_ore"},
 	"rustfall": {"danger": 1.4, "level": 6, "wave": ["raptor", "raptor", "raider_gunner"], "goods": "cobalt_ore"},
+	"nocturne": {"danger": 1.6, "level": 7, "wave": ["syndicate_trooper", "syndicate_trooper", "watcher"], "goods": "cobalt_ore"},
 	"frosthollow": {"danger": 1.8, "level": 9, "wave": ["gnasher", "gnasher", "drifter_moth"], "goods": "cryo_crystal"},
+	"zephyr": {"danger": 1.9, "level": 10, "wave": ["drifter_moth", "raider_gunner", "drifter_moth"], "goods": "lunite_ore"},
 	"glowmire": {"danger": 2.3, "level": 13, "wave": ["void_adept", "gnasher", "gnasher:elite"], "goods": "lumen_resin"},
 }
 
@@ -226,6 +228,8 @@ func _twisted(spot: Dictionary, id: String) -> bool:
 func _calm(site: String, spot: Dictionary, close: Array) -> void:
 	spot.done = true
 	spot.charge = 1.0
+	# Where it was, a door to a rift stays open until the next one begins.
+	spot["calmed"] = true
 	_share(site)
 	var depth := int(spot.get("depth", 0))
 	var danger := float(SITES[site].danger) * Pursuits.pay(depth)

@@ -38,6 +38,22 @@ static func start(world: String, model_id: String, hair_id: String) -> void:
 	_total = _queue.size()
 
 
+## What a server needs each time somebody joins, builds or drops something. Godot throws a file away when its last user is
+## gone and reads it again for the next, and a hard disk that others read too takes a tenth of a second for each of them.
+static func keep_for_server() -> void:
+	for folder in ["res://art/props/survival/", "res://art/weapons/"]:
+		for file in ResourceLoader.list_directory(folder):
+			if file.get_extension() in ["glb", "gltf", "tscn"]:
+				_add(folder + file)
+	for path in ["res://scenes/player/player.tscn", "res://scenes/build/building_piece.tscn", "res://scenes/interact/storage_container.tscn"]:
+		_add(path)
+	for piece in PROPS:
+		_add(Art.ESSENTIALS + piece + ".gltf")
+	for path in _queue:
+		_kept[path] = load(path)
+	_queue.clear()
+
+
 ## Files a scene is made of come first, so that no single step takes long.
 static func _add_with_parts(path: String, depth: int) -> void:
 	if depth > 0:

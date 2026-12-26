@@ -29,6 +29,8 @@ var _check := 0.0
 func _ready() -> void:
 	world = get_parent()
 	for site: String in Galaxy.SITES:
+		if Galaxy.is_wild(site):
+			continue
 		var host := Node3D.new()
 		host.name = "At_" + site
 		host.position = Galaxy.SITES[site].at
@@ -50,6 +52,7 @@ func _ready() -> void:
 		for id: String in Story.CAMPS:
 			_add_camp(id)
 	Journal.anomalies.add_camps(_hosts)
+	Journal.rifts.add_places(_hosts, self)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
 		for site: String in Journal.anomalies.SITES:
 			var view := AnomalyView.new()

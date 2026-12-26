@@ -3,6 +3,7 @@ extends CharacterBody3D
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
+const Winds = preload("res://game/winds.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
@@ -82,8 +83,10 @@ var _predicted_yaw := 0.0
 var _settle_until_msec := 0
 var _strikes_played := 0
 var _have_prediction := false
+var _trail_speed := 0.0
 var _trail := PackedVector3Array() # where this player was in the last moments, and when
 var _trail_msec := PackedInt64Array()
+var _trail_until_msec := 0
 var _diag_corr_count := 0
 var _climb_until_msec := 0
 var _diag_corr_dist := 0.0
@@ -235,6 +238,10 @@ func _ready() -> void:
 		_moves.name = "MoveControl"
 		add_child(_moves)
 	_ensure_capsule()
+	var saved: Dictionary = Persist.load_character_blob(character_id) if multiplayer.is_server() and _persist_has_save else {}
+	if not saved.is_empty():
+		# The body is built once, with the look it was saved with.
+		_take_look(saved)
 	_build_body()
 	_build_animations()
 	$CameraRig.position.y = 1.2
@@ -242,8 +249,7 @@ func _ready() -> void:
 	_refresh_held_visual()
 	if multiplayer.is_server():
 		if _persist_has_save:
-			var blob: Dictionary = Persist.load_character_blob(character_id)
-			apply_persist_blob(blob)
+			apply_persist_blob(saved)
 		else:
 			_seed_starter_items()
 			Economy.ensure_wallet(owner_peer_id)
@@ -314,13 +320,15 @@ func _physics_process(delta: float) -> void:
 			var result: Dictionary = Movement.step(
 				velocity, _wish, _yaw, _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 			)
-			_swim(result)
+			_swim(result, _jump, delta)
 			velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
-			_stance = stance
-			_applied_stance = stance
+			# Diving is asked for with crouch, which must last until the next input arrives.
+			if int(result.locomotion) != Movement.LOCO_SWIM:
+				_stance = stance
+			_applied_stance = _stance
 			_apply_stance_shape()
 			var before := velocity
 			move_and_slide()
@@ -345,7 +353,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_local_owner() or Session.drive or Session.watch:
+	if not is_local_owner() or Session.drive or Session.watch or DevConsole.is_open():
 		return
 	if event.is_action_pressed("inventory") and not event.is_echo():
 		_toggle_inventory()
@@ -411,8 +419,6 @@ func _process(_delta: float) -> void:
 		if not ui_open and _chat != null and Input.is_action_just_pressed("chat"):
 			_chat.toggle()
 			ui_open = true
-		if Input.is_action_just_pressed("dev_cheat"):
-			request_dev_cheat.rpc_id(1)
 		if Input.is_action_just_pressed("debug_overlay"):
 			_debug_overlay = not _debug_overlay
 			_apply_debug_overlay()
@@ -447,7 +453,7 @@ func _process(_delta: float) -> void:
 			_try_interact()
 		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
-		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var mouse_captured := Session.steering()
 		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack") and not _kit.handles(_equipped_def()):
 			request_attack.rpc_id(1, _client_aim_point())
 		if not ui_open and not building and Input.is_action_just_pressed("reload"):
@@ -469,7 +475,7 @@ func _process(_delta: float) -> void:
 		elif _quest_tracker != null and _panel_open():
 			_quest_tracker.visible = false
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
-		_rebuild_visual()
+		_dress()
 	elif _shown_gear != gear_look:
 		_shown_gear = gear_look
 		GearVisual.apply(self, gear_look)
@@ -573,8 +579,10 @@ func _send_local_input(delta: float) -> void:
 
 
 ## While typing or in the menu no key moves the player, neither here nor on the server.
+## Without this the own screen keeps walking on with the last keys while something is being typed.
 func _let_go() -> void:
 	_wish = Vector2.ZERO
+	_jump_latch = 0.0
 	_jump = false
 	_jump_held = false
 	_sprint = false
@@ -912,8 +920,13 @@ func _apply_debug_overlay() -> void:
 		_settlement_label.visible = _debug_overlay
 
 
+## Servers and most tests have no panels. A test that plays like a person without a window sets PLAY_WITHOUT_WINDOW.
+func _no_screen() -> bool:
+	return DisplayServer.get_name() == "headless" and (Session.mode == "server" or not (OS.has_environment("PLAY_WITHOUT_WINDOW") or OS.has_environment("HEADLESS_PLAY")))
+
+
 func _add_hint() -> void:
-	if not is_local_owner() or DisplayServer.get_name() == "headless":
+	if not is_local_owner() or _no_screen():
 		return
 	var layer := CanvasLayer.new()
 	layer.layer = 16
@@ -944,7 +957,7 @@ func _add_hint() -> void:
 
 
 func _setup_inventory_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_inv_ui = InventoryPanelScript.new()
 	_inv_ui.name = "InventoryUI"
@@ -1031,7 +1044,7 @@ func _seed_starter_items() -> void:
 
 
 func _setup_production_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_prod_ui = ProductionPanelScript.new()
 	_prod_ui.name = "ProductionPanel"
@@ -1043,7 +1056,7 @@ func _setup_production_ui() -> void:
 
 
 func _setup_build_mode() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_build = BuildModeScript.new()
 	_build.name = "BuildMode"
@@ -1119,12 +1132,17 @@ func _build_watch_probe() -> void:
 
 
 func _setup_hud() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_hud = HudScript.new()
 	_hud.name = "HUD"
 	add_child(_hud)
 	_refresh_hud()
+
+
+## How much of a planet's "heat", "cold" or "toxic" air the suit keeps out, from 0 to 1.
+func hazard_guard(kind: String) -> float:
+	return _kit.Modules.guard(_kit.modules, _kit.modules_on, kind)
 
 
 func is_alive() -> bool:
@@ -1205,21 +1223,30 @@ func server_rest() -> String:
 
 
 func server_receive_damage(amount: float, source_id: int) -> void:
-	if not multiplayer.is_server() or not is_alive():
+	if not multiplayer.is_server() or not is_alive() or DevConsole.is_god(owner_peer_id):
 		return
 	if riding != null and riding.takes_hit(amount):
 		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_hurt_at = Time.get_ticks_msec()
 	_health.apply_damage(_kit.absorb(mitigated), source_id)
-	AudioHooks.play("player_hurt", global_position)
+	_kit.hear("player_hurt", global_position)
+	_push_stats()
+
+
+## Harm from within, such as heat or bad air: neither armour nor a shield keeps it out.
+func server_suffer(amount: float) -> void:
+	if not multiplayer.is_server() or not is_alive() or amount <= 0.0:
+		return
+	_hurt_at = Time.get_ticks_msec()
+	_health.apply_damage(amount, 0)
 	_push_stats()
 
 
 func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return
-	AudioHooks.play("player_die", global_position)
+	_kit.hear("player_die", global_position)
 	Vehicles.server_leave(owner_peer_id, true)
 	await get_tree().create_timer(2.0).timeout
 	global_position = _respawn_at
@@ -1242,16 +1269,16 @@ func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 	_attack_cd = def.attack_cooldown
 	if def.equip_slot != "tool" and def.equip_slot != "firearm":
 		_play_action("attack" if def.equip_slot == "melee" else "punch")
-		AudioHooks.play("weapon_melee", global_position)
+		_kit.hear("weapon_melee", global_position)
 	if def.equip_slot == "firearm":
 		if magazine <= 0:
 			# Empty click — cue reload instead of silently failing.
-			AudioHooks.play("dry_fire", _muzzle())
+			_kit.hear("dry_fire", _muzzle())
 			_push_stats()
 			return
 		magazine -= 1
 		_play_action("shoot")
-		AudioHooks.play(str(SHOT_EVENTS.get(def.id, "shot_pistol")), _muzzle())
+		_kit.hear(str(SHOT_EVENTS.get(def.id, "shot_pistol")), _muzzle())
 		_hitscan(def, aim_point)
 		_push_stats()
 		return
@@ -1270,7 +1297,7 @@ func request_reload() -> void:
 		return
 	if not _autoload_magazine():
 		return
-	AudioHooks.play("reload", global_position)
+	_kit.hear("reload", global_position)
 	_play_action("reload")
 	_push_inventory()
 	_push_stats()
@@ -1344,7 +1371,7 @@ func _melee_hit(def: ItemDef) -> void:
 		best = enemy
 	if best:
 		best.server_receive_damage(def.damage + float(strength), owner_peer_id)
-		AudioHooks.play("weapon_hit", best.global_position)
+		_kit.hear("weapon_hit", best.global_position)
 		return
 	for node2 in get_tree().get_nodes_in_group("resource_node"):
 		if node2.has_method("can_reach") and node2.can_reach(global_position):
@@ -1365,7 +1392,7 @@ func _try_tool_harvest(def: ItemDef) -> void:
 			best = node
 	if best == null:
 		_play_action("punch")
-		AudioHooks.play("weapon_melee", global_position)
+		_kit.hear("weapon_melee", global_position)
 		_melee_hit(def)
 		return
 	_begin_harvest(best)
@@ -1464,7 +1491,7 @@ func _hitscan(def: ItemDef, aim_point: Vector3) -> void:
 	if enemy == null:
 		return
 	enemy.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
-	AudioHooks.play("weapon_hit", enemy.global_position)
+	_kit.hear("weapon_hit", enemy.global_position)
 
 
 func _consume_ammo(def_id: String, amount: int) -> void:
@@ -1716,10 +1743,8 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
 	Economy.set_credits(owner_peer_id, credits)
 	_yaw = float(blob.get("yaw", _yaw))
-	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
-	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
-	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
-	_rebuild_visual()
+	_take_look(blob)
+	_dress()
 	if $Visual:
 		$Visual.rotation.y = _yaw
 
@@ -2716,6 +2741,21 @@ func _build_body() -> void:
 	add_child(_nameplate)
 
 
+func _take_look(blob: Dictionary) -> void:
+	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
+	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
+	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
+
+
+## Builds the body only if it does not look like this already.
+func _dress() -> void:
+	if _anim != null and _shown_model == model_id and (CharacterVisual.unseen or (_shown_skin == skin_id and _shown_hair == hair_id)):
+		_shown_skin = skin_id
+		_shown_hair = hair_id
+		return
+	_rebuild_visual()
+
+
 func _rebuild_visual() -> void:
 	_shown_model = model_id
 	_shown_skin = skin_id
@@ -2864,8 +2904,12 @@ func _keep_local_pose() -> void:
 	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
-		var speed := maxf(pace, 0.1)
-		limit = maxf(limit, speed * rtt_s + 0.12)
+		# Jumps and falls trail too, and a dash still trails for a round trip after it has ended.
+		var speed := maxf(maxf(velocity.length(), pace), 0.1)
+		if speed >= _trail_speed or now > _trail_until_msec:
+			_trail_speed = speed
+			_trail_until_msec = now + int(rtt_s * 1000.0) + 100
+		limit = maxf(limit, _trail_speed * rtt_s + 0.12)
 	# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
 	if err > IDLE_CORRECT_M:
 		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)
@@ -2976,7 +3020,7 @@ func _predict_local(delta: float) -> void:
 	var result: Dictionary = Movement.step(
 		velocity, _wish, _sample_yaw(), _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 	)
-	_swim(result)
+	_swim(result, _jump_latch > 0.0, delta)
 	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
 	var before := velocity
@@ -2997,11 +3041,17 @@ func _predict_local(delta: float) -> void:
 
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
-func _swim(result: Dictionary) -> void:
+func _swim(result: Dictionary, leap: bool, delta: float) -> void:
+	Winds.carry(get_tree(), global_position, velocity, _wish, result, _jump_held, get_physics_process_delta_time())
 	var depth := Water.depth(get_tree(), global_position)
-	if depth < Water.SWIM_DEPTH - 0.1:
+	if depth < Water.WADE_DEPTH:
 		return
-	result.velocity = Water.swim(result.velocity, depth, _jump_held)
+	if depth < (0.9 if locomotion == Movement.LOCO_SWIM else Water.SWIM_DEPTH - 0.1):
+		if is_on_floor():
+			result.velocity = Water.wade(result.velocity, depth)
+		return
+	var keys := {"up": _jump_held, "leap": leap, "dive": _stance != Movement.STANCE_STAND, "sprint": _sprint}
+	result.velocity = Water.swim(result.velocity, velocity, depth, keys, delta)
 	result.locomotion = Movement.LOCO_SWIM
 	result.stance = Movement.STANCE_STAND
 
@@ -3011,6 +3061,9 @@ func _refresh_held_visual() -> void:
 	if current.is_empty() and not equipped_uid.is_empty():
 		var equipped := _equipped_def()
 		current = equipped.id if equipped else ""
+	# Hands are needed for swimming. What is held comes back while it is used.
+	if locomotion == Movement.LOCO_SWIM and _action_clip.is_empty():
+		current = ""
 	if current == _shown_held:
 		return
 	_shown_held = current
@@ -3026,7 +3079,12 @@ func request_dev_cheat() -> void:
 		print("Development cheat rejected for peer %d" % owner_peer_id)
 		client_harvest_message.rpc_id(owner_peer_id, "This server has free build and craft disabled.")
 		return
-	dev_cheat = not dev_cheat
+	set_free_build(not dev_cheat)
+
+
+## Server only. Building and making things without materials, which was the F9 key once.
+func set_free_build(on: bool) -> void:
+	dev_cheat = on
 	print("Development cheat %s for peer %d character %s" % ["enabled" if dev_cheat else "disabled", owner_peer_id, character_id])
 	client_sync_cheat.rpc_id(owner_peer_id, dev_cheat)
 	client_harvest_message.rpc_id(owner_peer_id, "Free build and craft %s" % ("on" if dev_cheat else "off"))
@@ -3178,7 +3236,7 @@ func _can_fit_stance(stance_id: int) -> bool:
 
 
 func _setup_social_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_chat = ChatOverlayScript.new()
 	_chat.name = "ChatOverlay"
@@ -3239,7 +3297,7 @@ func request_appearance(next_model: String, next_skin: String, next_hair: String
 	model_id = CharacterCatalog.sanitize_model(next_model)
 	skin_id = CharacterCatalog.sanitize_skin(next_skin)
 	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
-	_rebuild_visual()
+	_dress()
 	_mark_persist_dirty()
 
 

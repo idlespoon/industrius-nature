@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Zephyr Isles in the Lumen system, islands in the sky with an orchard, windmills, a great harp and a wrecked airliner
+added: winds over Zephyr carry you up, and you can glide from island to island

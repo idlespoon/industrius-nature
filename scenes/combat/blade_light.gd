@@ -55,13 +55,38 @@ func _process(delta: float) -> void:
 	var lit := _lit()
 	if lit != _was:
 		_was = lit
-		Fx.sound("forceField_001" if lit else "forceField_003", _hold.global_position, -3.0 if lit else -7.0, 35.0)
+		Fx.cue("blade_on" if lit else "blade_off", _hold.global_position, -4.0 if lit else -7.0, 35.0)
 		if lit:
 			Fx.flash(player.get_parent(), _hold.global_position, Color.WHITE, 0.1)
 	var want := 1.0 if lit else 0.0
 	if _share != want:
 		_share = move_toward(_share, want, delta / (OUT_SEC if lit else IN_SEC))
 		extend(_hold, _share)
+	_run_hum()
+
+
+## A quiet hum while it is lit. It is part of the held model, so it moves and disappears with it.
+func _run_hum() -> void:
+	var hum := _hold.get_node_or_null("Hum") as AudioStreamPlayer3D
+	if hum == null:
+		if _share <= 0.0 or not Fx.shown() or Fx.takes("blade_hum") == 0:
+			return
+		hum = AudioStreamPlayer3D.new()
+		hum.name = "Hum"
+		var stream := load(Fx.SOUNDS + "arms/blade_hum_1.ogg") as AudioStreamOggVorbis
+		stream.loop = true
+		hum.stream = stream
+		hum.unit_size = 4.0
+		hum.max_distance = 16.0
+		# Every kind of blade has its own pitch.
+		hum.pitch_scale = 0.9 + float(str(_hold.get_meta("held_id", "")).hash() % 5) * 0.05
+		_hold.add_child(hum)
+		hum.play()
+	var audio := get_node_or_null("/root/AudioManager")
+	hum.volume_db = (audio.spatial_volume_db if audio else -6.0) - 15.0 + linear_to_db(maxf(_share, 0.001))
+	if _share <= 0.0:
+		hum.queue_free()
+		hum.name = "HumOut"
 
 
 func _lit() -> bool:

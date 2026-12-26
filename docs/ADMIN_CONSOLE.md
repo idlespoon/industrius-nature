@@ -1,0 +1,46 @@
+# Admin console
+
+For debugging and quick testing until the full release. Press the key left of 1 (`~` on an American keyboard) to open and close it. Esc closes it too. Another key can be chosen in Settings, Controls.
+
+## First use
+
+1. Start the game with `Play_Galaxy.bat`. Games started from the main menu have no test tools.
+2. Press `~`, type `admin` and press Enter.
+3. Choose a password of at least 6 characters and type it again. It is not shown.
+
+From then on, `admin` asks for that password once each time you join. Forgotten? Delete `admin_password.cfg`; the console says where it is after a wrong try. `password` changes it.
+
+## Typing
+
+- Tab completes commands and names, and pressing it again goes through all that fit. Up and Down bring back earlier lines.
+- Names can be shortened as long as only one thing fits: `tp oriel`, `give iron plate 20`.
+- `help` lists everything, `help tp` explains one command, `find relay` looks for a name everywhere.
+
+## Commands
+
+| For | Type |
+| --- | --- |
+| Items | `give item [count] [quality]`, `take item [count]`, `ammo` |
+| Credits | `credits 500`, `credits -200`, `credits set 1000` |
+| Places | `tp` with a site, person, spot, camp or player, or with `quest`, `ship`, `home`, `back` or three numbers; `where` |
+| Rifts | `rift` opens one and takes you in, `rift cinder 3` at a site and depth, `rift leave` |
+| Star systems | `systems` lists them with numbers, `systems 2` shows the worlds in one, `jump 2` or `jump kestrel` takes your ship there with you aboard |
+| Ship | `ship site` docks it there, `fuel` fills and repairs it |
+| Quests | `quest list`, `quest start name`, `quest step name 2`, `quest next`, `quest finish [name] [choice]`, `quest reset name`, `quest track name` |
+| Progress | `level`, `xp`, `class`, `talents`, `mastery`, `rep`, `blueprint`, `fabrication` |
+| Survival | `heal`, `god`, `free` (free building and crafting, the old F9) |
+| World | `spawn enemy [rank] [level] [count]`, `kill`, `vehicle name`, `despawn`, `time`, `weather` |
+| Buildings | `building list`, `building go 3`, `building new cabin`, `building finish`, `building clear 3`, `building menu` (F10) |
+| Looking closer | `state [person]`, `slow 0.3` (only while you are alone), `stamina` (once the game has it) |
+| Bugs | `report what is wrong` saves a picture, the place, the build and the last log lines on your computer. `report open` shows the folder. Nothing is sent. |
+| Other | `players`, `find`, `password`, `clear` |
+
+`time` and `weather` only change how the outside looks. The game has no real day or weather yet.
+
+Worlds beyond the map are built when somebody goes there, so `tp` and `ship` take a moment longer for them.
+
+Quest rewards are real: finishing a quest again after `quest reset` pays again.
+
+## For developers
+
+`net/dev_commands.gd` holds the list and one `_do_<name>` function for each command. `net/dev_console.gd` decides who may use it, on top of `Session.cheat_sender_allowed`, and `net/admin_password.gd` keeps the password. `tests/console.sh` types every command on a real server.

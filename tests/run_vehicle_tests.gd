@@ -91,6 +91,23 @@ func _try(vehicle: Node3D) -> void:
 	_check(wrapf(vehicle.yaw - yaw_before, -PI, PI) < -0.12, "%s turns right (%.2f)" % [kind, wrapf(vehicle.yaw - yaw_before, -PI, PI)])
 	_check(vehicle.global_basis.y.y > 0.55, "%s stays upright (%.2f)" % [kind, vehicle.global_basis.y.y])
 	_check(_player.global_position.distance_to(vehicle.seat_transform(0).origin) < 1.0, "%s carries its driver" % kind)
+	if str(def.drive) == "legs":
+		await _drive(vehicle, Vector3.ZERO, 60)
+		var floor_y: float = vehicle.global_position.y
+		var below: Node3D = load("res://tests/fake_target.gd").new()
+		_world.add_child(below)
+		below.global_position = vehicle.global_position + Vector3(3, 0, 0)
+		await _drive(vehicle, Vector3(0, 0, 1), 60)
+		_check(vehicle.global_position.y > floor_y + 5.0 and vehicle.fuel < 0.6, "%s jumps on its jets (%.1f m, %d%% left)" % [kind, vehicle.global_position.y - floor_y, roundi(vehicle.fuel * 100.0)])
+		_check(below.taken == 0.0, "%s hurts nobody by jumping" % kind)
+		await _drive(vehicle, Vector3(0, 0, 1), 400)
+		_check(vehicle.global_position.y < floor_y + 16.0, "%s cannot fly for good (%.1f m)" % [kind, vehicle.global_position.y - floor_y])
+		await _drive(vehicle, Vector3.ZERO, 200)
+		await _drive(vehicle, Vector3(0, 0, 1), 60)
+		await _drive(vehicle, Vector3(0, 0, -1), 60)
+		_check(below.taken > 30.0 and below.by == PEER, "%s stomps what it lands beside (%.0f)" % [kind, below.taken])
+		_check(is_equal_approx(vehicle.hull, float(def.hull)), "%s is not hurt by landing" % kind)
+		below.free()
 	if flyer:
 		_check(not _vehicles.server_leave(PEER).is_empty(), "%s keeps its pilot in the air" % kind)
 	if str(def.drive) == "sub":
