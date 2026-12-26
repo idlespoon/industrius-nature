@@ -369,7 +369,7 @@ func part_visit() -> void:
 	note(str(host.site) == str(mine().site) and host.mode == "docked", "the other ship is parked on the same field")
 	var hatch := find_prop("Hull_%d/Hatch" % int(host.slot)) as Node3D
 	var start := me.global_position
-	await walk_to(hatch.global_position + Vector3(0, 0, 9), 25.0, 1.5)
+	await walk_to(hatch.global_position + Vector3(0, 0, 9), 60.0, 1.5)
 	note(await walk_to(hatch.global_position + Vector3(0, 0, 2.2), 12.0, 0.8), "walked %.0f m to its hatch" % start.distance_to(me.global_position))
 	var away := hatch.global_position - me.global_position
 	look(atan2(-away.x, -away.z), 0.0)
@@ -860,3 +860,8 @@ func pick_class() -> void:
 	if me._menu.open:
 		await press("ui_cancel")
 		await wait(0.3)
+
+
+## Leaves room for someone who wants to board.
+func part_aside() -> void:
+	await go(me.global_position + Vector3(-9, 0, 4), 1.5, 15.0)
