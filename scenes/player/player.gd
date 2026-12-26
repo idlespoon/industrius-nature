@@ -102,6 +102,8 @@ var _diag_visual_disp := 0.0
 var _playback := Playback.new()
 var _remote_have := false
 var _shown_step := -1
+var _shown_usec := 0
+var _playback_running := false
 var _soles_stance := -99
 var _shown_model := ""
 var _shown_skin := ""
@@ -417,7 +419,7 @@ func _process(_delta: float) -> void:
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel != null and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -3004,6 +3006,7 @@ func _smooth_remote(delta: float) -> void:
 	if not _remote_have:
 		_remote_have = true
 		_shown_step = -1
+		_playback_running = false
 		_playback.clear()
 	# Between two messages the place is the one shown last, so only a new step says that there is news.
 	if net_step != _shown_step:
@@ -3015,6 +3018,13 @@ func _smooth_remote(delta: float) -> void:
 			_diag_snap_interval = interval
 		_diag_last_snap_msec = now
 		_playback.push(float(net_step) / Engine.physics_ticks_per_second, global_position, $Visual.rotation.y)
+	# In a long frame the engine counts less time than really went by; the server's clock does not wait.
+	_shown_usec += int(delta * 1000000.0)
+	var here := Time.get_ticks_usec()
+	if here - _shown_usec > 100000 or here < _shown_usec - 100000:
+		delta += maxf(0.0, (here - _shown_usec) / 1000000.0) if _playback_running else 0.0
+		_shown_usec = here
+	_playback_running = true
 	_playback.advance(maxf(delta, 0.0))
 	global_position = _playback.place
 	$Visual.rotation.y = _playback.turn
