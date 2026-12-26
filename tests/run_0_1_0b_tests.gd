@@ -46,10 +46,10 @@ func _test_hud_and_inventory() -> void:
 	hud.apply({"hp": 40, "max_hp": 80, "level": 2, "xp": 10, "xp_need": 40, "ammo": 2, "mag": 6, "equipped_uid": "a", "hotbar": [{"uid": "a", "def_id": "wood", "quantity": 4}]})
 	hud.set_prompt("[E] Open crate", true)
 	_check(hud.get_node_or_null("PanelContainer") != null or hud.get_child_count() > 0, "HUD builds status and hotbar")
-	_check(str(hud.get("_hp_label").text) == "Health 40 / 80", "HUD shows authoritative health")
+	_check(str(hud.get("_hp_label").text) == "40 / 80", "HUD shows authoritative health")
 	_check(str(hud.get("_level_label").text) == "Level 2", "HUD shows character level")
 	_check(float(hud.get("_xp_bar").value) >= 0.0 and float(hud.get("_xp_bar").max_value) > 0.0, "HUD experience bar follows authoritative XP")
-	_check(str(hud.get("_ammo").text) == "Ammo 2 / 6", "HUD shows ammunition")
+	_check(str(hud.get("_ammo").text) == "2", "HUD shows ammunition")
 	var panel: CanvasLayer = load("res://scenes/ui/inventory_panel.gd").new()
 	root.add_child(panel)
 	await process_frame

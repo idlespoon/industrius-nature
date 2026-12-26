@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: the bag, the journal and the crafting page open without a long pause the first time

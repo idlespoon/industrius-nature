@@ -126,6 +126,28 @@ static func apply_primary(button: Button) -> void:
 	button.add_theme_font_size_override("font_size", 16)
 
 
+## A line in a long menu: only text until the mouse is on it or its page is open.
+static func apply_plain(button: Button, selected := false) -> void:
+	apply_button(button)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", Color.WHITE if selected else Color(TEXT, 0.86))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	var rest := StyleBoxFlat.new()
+	rest.bg_color = Color(CYAN, 0.13 if selected else 0.0)
+	rest.border_color = CYAN if selected else Color(CYAN, 0.22)
+	rest.border_width_left = 3 if selected else 1
+	rest.set_content_margin_all(4)
+	rest.content_margin_left = 14
+	var hover := rest.duplicate()
+	hover.bg_color = Color(CYAN, 0.18)
+	hover.border_color = CYAN
+	hover.border_width_left = 3
+	hover.content_margin_left = 18
+	button.add_theme_stylebox_override("normal", rest)
+	button.add_theme_stylebox_override("hover", hover)
+
+
 ## Shows which of a row of tabs is open.
 static func mark_tab(button: Button, selected: bool) -> void:
 	button.add_theme_stylebox_override("normal", primary_style(false) if selected else button_style(false))
@@ -227,13 +249,51 @@ static func notification_style() -> StyleBoxFlat:
 	return style
 
 
+## A slim bar. The clear left border keeps it away from what it scrolls.
 static func scrollbar_style(grabbed: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.30, 0.36, 1) if grabbed else Color(0.05, 0.10, 0.13, 1)
-	style.border_color = CYAN if grabbed else BORDER
-	style.set_border_width_all(1)
-	style.set_content_margin_all(3)
+	style.bg_color = Color(CYAN, 0.75) if grabbed else Color(0.11, 0.20, 0.25, 0.9)
+	style.border_color = Color(0, 0, 0, 0)
+	style.border_width_left = 7
+	style.content_margin_left = 7
+	style.content_margin_right = 3
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	return style
+
+
+## A row of keys with what they do: [["{interact}", "open"], ["Wheel", "piece"]]. The one way to show a key.
+static func key_row(parent: Node, pairs: Array, gap := 5) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", gap)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+	for pair: Array in pairs:
+		for key: String in (pair[0] as String).split(" + "):
+			key_cap(row, key)
+		var word := Label.new()
+		word.text = pair[1]
+		apply_label(word, 12)
+		row.add_child(word)
+		word.custom_minimum_size.x = word.get_minimum_size().x + 8.0
+	return row
+
+
+static func key_cap(parent: Node, key: String, size := 11) -> Label:
+	var cap := Label.new()
+	cap.text = key
+	apply_label(cap, size, CYAN)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size.x = size * 1.7
+	var plate := button_style()
+	plate.set_border_width_all(1)
+	plate.set_corner_radius_all(3)
+	plate.set_content_margin_all(1)
+	plate.content_margin_left = 5
+	plate.content_margin_right = 5
+	cap.add_theme_stylebox_override("normal", plate)
+	parent.add_child(cap)
+	return cap
 
 
 static func _slider_style(color: Color) -> StyleBoxFlat:
@@ -242,6 +302,20 @@ static func _slider_style(color: Color) -> StyleBoxFlat:
 	style.content_margin_top = 3
 	style.content_margin_bottom = 3
 	return style
+
+
+## Drawn at twice the size of the interface, so that they stay round on a large screen.
+static func _svg(body: String, wide: int, tall: int) -> Texture2D:
+	var picture := DPITexture.create_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d'>%s</svg>" % [wide, tall, body])
+	return picture
+
+
+static func _switch(on: bool, strong: float) -> Texture2D:
+	return _svg("<g opacity='%.1f'><rect x='1' y='2' width='34' height='16' rx='8' fill='%s' stroke='%s'/><circle cx='%d' cy='10' r='5.5' fill='%s'/></g>" % [strong, "#2a8aa3" if on else "#1b2f38", "#5cdbf5" if on else "#4d6f7c", 27 if on else 9, "#ffffff" if on else "#8fa6b0"], 36, 20)
+
+
+static func _knob(lit: bool) -> Texture2D:
+	return _svg("<rect x='4' y='1' width='8' height='14' rx='2' fill='%s'/>" % ("#ffffff" if lit else "#5cdbf5"), 16, 16)
 
 
 static func _entry_style(focus: bool) -> StyleBoxFlat:
@@ -288,7 +362,20 @@ static func make_theme() -> Theme:
 	theme.set_stylebox("hover", "PopupMenu", pressed_style())
 	theme.set_color("font_color", "PopupMenu", TEXT)
 	theme.set_color("font_color", "CheckButton", TEXT)
-	theme.set_stylebox("slider", "HSlider", _slider_style(WELL))
+	for state: Array in [["checked", true, 1.0], ["unchecked", false, 1.0], ["checked_disabled", true, 0.4], ["unchecked_disabled", false, 0.4]]:
+		theme.set_icon(state[0], "CheckButton", _switch(state[1], state[2]))
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var room := StyleBoxEmpty.new()
+		room.content_margin_top = 4
+		room.content_margin_bottom = 4
+		theme.set_stylebox(state, "CheckButton", room)
+	theme.set_color("font_hover_color", "CheckButton", Color.WHITE)
+	theme.set_color("font_pressed_color", "CheckButton", TEXT)
+	theme.set_color("font_hover_pressed_color", "CheckButton", Color.WHITE)
+	theme.set_font_size("font_size", "CheckButton", 14)
+	for state: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		theme.set_icon(state, "HSlider", _knob(state == "grabber_highlight"))
+	theme.set_stylebox("slider", "HSlider", _slider_style(Color(0.14, 0.25, 0.30, 1)))
 	theme.set_stylebox("grabber_area", "HSlider", _slider_style(Color(0.16, 0.52, 0.62, 1)))
 	theme.set_stylebox("grabber_area_highlight", "HSlider", _slider_style(CYAN))
 	theme.set_stylebox("panel", "TooltipPanel", tooltip_style())

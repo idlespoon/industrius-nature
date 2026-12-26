@@ -15,7 +15,6 @@ const Works = preload("res://game/works.gd")
 const Machines = preload("res://net/works.gd")
 
 var _field: LineEdit
-var _price: SpinBox
 var _sure := false
 
 

@@ -5,11 +5,17 @@ const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
 const CONNECT_TIMEOUT_SEC := 10.0
-const HOST_START_TIMEOUT_SEC := 60.0
+const HOST_START_TIMEOUT_SEC := 120.0
 ## A server started from the menu closes this long after its last player leaves, or if nobody joins.
 ## Longer than it takes to load the world: somebody who comes back at once connects only after that.
 const EMPTY_GRACE_SEC := 90.0
 const EMPTY_START_SEC := 120.0
+## Medium is what Godot does by itself.
+const QUALITIES := {
+	"low": {"scale": 0.7, "edges": Viewport.MSAA_DISABLED, "shadow_size": 2048, "shadows": RenderingServer.SHADOW_QUALITY_HARD, "fine_glow": false},
+	"medium": {"scale": 1.0, "edges": Viewport.MSAA_DISABLED, "shadow_size": 4096, "shadows": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "fine_glow": true},
+	"high": {"scale": 1.0, "edges": Viewport.MSAA_4X, "shadow_size": 4096, "shadows": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "fine_glow": true},
+}
 
 signal client_connected
 signal client_failed(reason: String)
@@ -66,16 +72,30 @@ var persist_dir := ""
 var world_scene := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
+## Of the camera on foot, in degrees from top to bottom.
+var field_of_view := 75.0
+## Frames per second at most. 0 sets no limit.
+var frame_limit := 60
+## Share of the window's resolution at which the world is drawn. The interface always stays sharp.
+var render_scale := 1.0
 var fullscreen := false
 var vsync := true
+var master_volume := 1.0
 var sfx_volume := 0.5
 var music_volume := 0.2
 var ambience_volume := 0.13
 var mouse_sensitivity := 1.0
+## Times mouse_sensitivity, while the view is drawn closer for aiming.
+var aim_sensitivity := 1.0
+## Pushing the mouse away looks down, like the stick of a plane.
+var invert_look := false
+## One of QUALITIES: how much work goes into shadows, edges and glow.
+var quality := "medium"
 var quest_autohide := false
 var camera_motion := true
 ## A short tap on the sprint key is a dodge.
 var tap_dodge := true
+var _quality_shown := "medium"
 var _window_remembered := false
 var _window_mode := DisplayServer.WINDOW_MODE_WINDOWED
 var _window_size := Vector2i(1280, 720)
@@ -659,10 +679,19 @@ func load_client_settings() -> void:
 	ui_scale = clampf(float(cfg.get_value("client", "ui_scale", ui_scale)), 0.75, 1.5)
 	fullscreen = bool(cfg.get_value("client", "fullscreen", fullscreen))
 	vsync = bool(cfg.get_value("client", "vsync", vsync))
+	field_of_view = clampf(float(cfg.get_value("client", "field_of_view", field_of_view)), 60.0, 100.0)
+	frame_limit = clampi(int(cfg.get_value("client", "frame_limit", frame_limit)), 0, 240)
+	render_scale = clampf(float(cfg.get_value("client", "render_scale", render_scale)), 0.5, 1.0)
+	master_volume = clampf(float(cfg.get_value("client", "master_volume", master_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("client", "sfx_volume", sfx_volume)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("client", "music_volume", music_volume)), 0.0, 1.0)
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
+	aim_sensitivity = clampf(float(cfg.get_value("client", "aim_sensitivity", aim_sensitivity)), 0.3, 2.0)
+	invert_look = bool(cfg.get_value("client", "invert_look", invert_look))
+	quality = str(cfg.get_value("client", "quality", quality))
+	if not QUALITIES.has(quality):
+		quality = "medium"
 	quest_autohide = bool(cfg.get_value("client", "quest_autohide", quest_autohide))
 	camera_motion = bool(cfg.get_value("client", "camera_motion", camera_motion))
 	tap_dodge = bool(cfg.get_value("client", "tap_dodge", tap_dodge))
@@ -720,10 +749,17 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "ui_scale", ui_scale)
 	cfg.set_value("client", "fullscreen", fullscreen)
 	cfg.set_value("client", "vsync", vsync)
+	cfg.set_value("client", "field_of_view", field_of_view)
+	cfg.set_value("client", "frame_limit", frame_limit)
+	cfg.set_value("client", "render_scale", render_scale)
+	cfg.set_value("client", "master_volume", master_volume)
 	cfg.set_value("client", "sfx_volume", sfx_volume)
 	cfg.set_value("client", "music_volume", music_volume)
 	cfg.set_value("client", "ambience_volume", ambience_volume)
 	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("client", "aim_sensitivity", aim_sensitivity)
+	cfg.set_value("client", "invert_look", invert_look)
+	cfg.set_value("client", "quality", quality)
 	cfg.set_value("client", "quest_autohide", quest_autohide)
 	cfg.set_value("client", "camera_motion", camera_motion)
 	cfg.set_value("client", "tap_dodge", tap_dodge)
@@ -740,10 +776,32 @@ func apply_display_settings() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not fullscreen and is_fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	var wanted := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	# Setting it again rebuilds the picture, which stutters while a slider moves.
+	if DisplayServer.window_get_vsync_mode() != wanted:
+		DisplayServer.window_set_vsync_mode(wanted)
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree:
 		tree.root.content_scale_factor = ui_scale
+		tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+		tree.root.scaling_3d_scale = render_scale
+		_apply_quality(tree.root)
+	Engine.max_fps = frame_limit
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, master_volume)))
+
+
+## Shadows are drawn anew when their size is set, so this only does something after a change.
+func _apply_quality(window: Window) -> void:
+	if _quality_shown == quality:
+		return
+	_quality_shown = quality
+	var wanted: Dictionary = QUALITIES[quality]
+	window.msaa_3d = wanted.edges
+	window.positional_shadow_atlas_size = wanted.shadow_size
+	RenderingServer.directional_shadow_atlas_set_size(wanted.shadow_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(wanted.shadows)
+	RenderingServer.positional_soft_shadow_filter_set_quality(wanted.shadows)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(wanted.fine_glow)
 
 
 func remember_window() -> void:
