@@ -67,9 +67,10 @@ static func scan(player: Node3D, color: Color) -> void:
 	look.set_shader_parameter("color", color)
 	var screen := _add(root, picture, look, Vector3.ZERO)
 	screen.top_level = true # stays above the arm, whichever way that points
+	var visual := player.get_node("Visual") as Node3D
 	var follow := func(shown: float) -> void:
 		look.set_shader_parameter("shown", shown)
-		screen.global_position = root.global_position + Vector3.UP * 0.24
+		screen.global_position = root.global_position + Vector3.UP * 0.1 - visual.global_basis.x.normalized() * 0.36 # clear of the head
 	follow.call(0.0)
 	var tween := hold.create_tween()
 	tween.tween_method(follow, 0.0, 1.0, 0.25)
@@ -123,16 +124,16 @@ static func drill(player: Node3D, color: Color, seconds: float) -> Node3D:
 		fin.size = Vector3(0.13, 0.012, 0.035)
 		_add(bit, fin, _paint(DARK), Vector3(0, 0.06 + i * 0.1, 0)).rotation = Vector3(0.35, i * 1.1, 0)
 	var dust := CPUParticles3D.new()
-	dust.amount = 26
+	dust.amount = 40
 	dust.lifetime = 0.8
 	dust.direction = Vector3.UP
 	dust.spread = 48.0
 	dust.initial_velocity_min = 0.7
-	dust.initial_velocity_max = 1.7
+	dust.initial_velocity_max = 2.4
 	dust.gravity = Vector3(0, -4.0, 0)
 	dust.scale_amount_min = 0.5
 	var crumb := BoxMesh.new()
-	crumb.size = Vector3.ONE * 0.035
+	crumb.size = Vector3.ONE * 0.06
 	crumb.material = _paint(Color(0.36, 0.29, 0.22))
 	dust.mesh = crumb
 	root.add_child(dust)
