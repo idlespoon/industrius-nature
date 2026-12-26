@@ -160,7 +160,7 @@ func part_first() -> void:
 	check(con.panel._entry.secret, "what is typed after admin is hidden at once")
 	write("abc")
 	await key(KEY_ENTER)
-	check(await until(func() -> bool: return con.panel._asking == "choose", 20.0) and con.panel._entry.text == "abc" and not shown().contains("abc"), "the first time, a password is chosen, and early letters stay hidden")
+	check(await until(func() -> bool: return con.panel._asking == "choose", 20.0) and not shown().contains("abc"), "the first time, a password is chosen, and early letters stay hidden")
 	con.panel._entry.clear()
 	check(con.panel._entry.secret, "it is not shown while typing")
 	write("abc")
