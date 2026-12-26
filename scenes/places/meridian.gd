@@ -41,7 +41,7 @@ func _station() -> void:
 		arc(frame, 21.0, 27.5, 0, 180, 1.3, hull, 1.0, 18)
 		arc(frame, 19.9, 26.4, 8, 172, 0.16, paint(CYAN if absf(x) < 40.0 else AMBER, 3.0), 1.0, 18)
 		for z in [-5.6, 49.6]:
-			block(Vector3(x, 1.0, z), Vector3(3.0, 9.0, 2.2), steel, 0, false)
+			block(Vector3(x, 1.0, z), Vector3(3.0, 9.0, 2.2), steel, 0, true)
 			block(Vector3(x, 5.7, z), Vector3(3.5, 0.5, 2.7), pale, 0, false)
 	bar(Vector3(-62, 22.0, 22), Vector3(62, 22.0, 22), 1.0, hull)
 	for x in [-46.0, -15.0, 15.0, 46.0]:
@@ -153,7 +153,7 @@ func _row() -> void:
 	prop("Prop_Crate_Large", Vector3(40.6, 0, -1.0), 0, 1.2)
 	prop("Prop_Crate_Tarp_Large", Vector3(40.4, 0, 1.6), 90, 1.1)
 	prop("Prop_Crate", Vector3(43.0, 0, 2.3), 12)
-	block(Vector3(43.3, 1.1, -3.35), Vector3(1.7, 2.0, 0.24), dark, 0, false)
+	block(Vector3(43.3, 1.1, -3.35), Vector3(1.7, 2.0, 0.24), dark, 0, true)
 	for i in 5:
 		block(Vector3(43.3, 0.4 + i * 0.36, -3.2), Vector3(1.6, 0.07, 0.16), pale, 0, false, Vector3(30, 0, 0))
 	block(Vector3(42.35, 1.1, -3.1), Vector3(0.08, 2.0, 0.5), pale, 0, false)

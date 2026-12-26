@@ -31,7 +31,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if not scripted_fire:
 		var player := Vehicles.player_of(me)
-		if not Input.is_action_pressed("attack") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or (player and player.ui_blocks_driving()):
+		if not Input.is_action_pressed("attack") or not Session.steering() or (player and player.ui_blocks_driving()):
 			return
 	_wait = float(vehicle.def.gun.every)
 	fire.rpc_id(1, int(vehicle.vehicle_id), aim_point(vehicle))

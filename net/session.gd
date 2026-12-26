@@ -546,6 +546,11 @@ static func validate_port_text(value: String) -> String:
 	return ""
 
 
+## The mouse steers the view, so no panel or menu has it. Without a window there is no mouse to hold.
+func steering() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (DisplayServer.get_name() == "headless" and OS.has_environment("PLAY_WITHOUT_WINDOW"))
+
+
 func settings_path() -> String:
 	if client_profile.is_empty():
 		return SETTINGS_PATH

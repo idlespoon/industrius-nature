@@ -210,7 +210,7 @@ func part_aboard() -> void:
 	note(me._menu.open, "Esc opens the menu")
 	await press("ui_cancel")
 	await wait(0.3)
-	note(not me._menu.open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Esc closes it and the mouse steers again")
+	note(not me._menu.open and root.get_node("Session").steering(), "Esc closes it and the mouse steers again")
 	await press("free_cursor")
 	await wait(0.1)
 	note(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Alt frees the pointer")
@@ -627,7 +627,7 @@ func part_story() -> void:
 	note(quest_state("honest_work") == "active", "took Honest Work")
 	await leave_talk()
 	await wait(0.3)
-	note(not me._dialogue.visible and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Esc ends the conversation")
+	note(not me._dialogue.visible and root.get_node("Session").steering(), "Esc ends the conversation")
 	note(await gather("wood", "hotbar_3", 12), "chopped wood, have %d" % me.inventory.count_def("wood"))
 	await shot("after_wood")
 	note(await gather("stone", "hotbar_4", 6), "mined stone, have %d" % me.inventory.count_def("stone"))
@@ -704,6 +704,7 @@ func follow(points: Array, near: float) -> bool:
 func fend_off() -> void:
 	var stop := Time.get_ticks_msec() + 40000
 	var fought := false
+	var told := 0
 	while Time.get_ticks_msec() < stop and me.is_alive():
 		var foe: Node3D = null
 		for each: Node3D in get_nodes_in_group("enemy"):
@@ -726,6 +727,9 @@ func fend_off() -> void:
 		else:
 			Input.action_release("move_back")
 		await press("attack", 0.25)
+		if Time.get_ticks_msec() > told:
+			told = Time.get_ticks_msec() + 4000
+			say("  shooting: enemy health %.0f at %.1f m, in world %s, holding %s, rounds %d, shell reserve %d" % [foe.health.current if is_instance_valid(foe) else 0.0, way.length(), me.get_node("CombatControl").in_world(), me._equipped_def().id if me._equipped_def() != null else "nothing", me.magazine, me.inventory.count_def("scatter_shell")])
 		if me.magazine <= 0:
 			await press("reload")
 			await wait(1.0)

@@ -48,7 +48,8 @@ static func near_lane(at: Vector2, gap: float) -> bool:
 
 
 var _solid := StaticBody3D.new()
-var _shown := DisplayServer.get_name() != "headless"
+## ALL_ART: a test wants the models without a window.
+var _shown := DisplayServer.get_name() != "headless" or OS.has_environment("ALL_ART")
 var _beam: Node3D
 
 
@@ -184,13 +185,7 @@ func _array() -> void:
 func _wreck() -> void:
 	_title("The Long Tide", "Registry: none. Crew: none. Lights: still on", WRECK, 34.0)
 	var file: String = HULKS[0] if ResourceLoader.exists(HULKS[0]) else HULKS[1]
-	_model(file, Transform3D(Basis.from_euler(Vector3(0.16, 0.9, 0.3)), WRECK + Vector3(0, -1.5, 0)), 34.0, Color(0.42, 0.46, 0.5))
-	var part := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(11, 6, 26)
-	part.shape = box
-	part.transform = Transform3D(Basis.from_euler(Vector3(0.16, 0.9, 0.3)), WRECK + Vector3(0, 1.0, 0))
-	_solid.add_child(part)
+	_model(file, Transform3D(Basis.from_euler(Vector3(0.16, 0.9, 0.3)), WRECK + Vector3(0, -1.5, 0)), 34.0, Color(0.42, 0.46, 0.5), true)
 	_put("barrels", WRECK + Vector3(14, -0.5, 9), 20.0, 2.0)
 	_put("structure_detailed", WRECK + Vector3(-15, -1.2, 12), 47.0, 4.0)
 	_light(WRECK + Vector3(5, 7, 5), Color(1.0, 0.35, 0.2), 26.0, 3.5)
@@ -245,23 +240,43 @@ func _title(title: String, line: String, at: Vector3, radius: float) -> void:
 		add_child(place)
 
 
-## One open model, resized so that its longest side is `size` metres, with a box to walk into.
+## One model, resized so that its longest side is `size` metres. It is solid exactly where it is drawn, so an
+## open hangar can be entered and nobody bumps into the air beside a dish.
 func _put(piece: String, at: Vector3, degrees: float, size: float) -> void:
 	var tint := Color(0.5, 0.52, 0.95) if piece.begins_with("rock") else Color.WHITE
-	var box := _model(ART + piece + ".glb", Transform3D(Basis(Vector3.UP, deg_to_rad(degrees)), at), size, tint)
+	_model(ART + piece + ".glb", Transform3D(Basis(Vector3.UP, deg_to_rad(degrees)), at), size, tint, true)
+
+
+## The triangles of a model as a wall and floor to walk on.
+func _harden(art: Node3D, into: Transform3D) -> void:
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
+		var there := into
+		var chain: Array[Transform3D] = []
+		var node: Node3D = mesh
+		while node != art:
+			chain.push_front(node.transform)
+			node = node.get_parent() as Node3D
+		for step in chain:
+			there *= step
+		for corner in mesh.mesh.get_faces():
+			faces.append(there * corner)
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
 	var part := CollisionShape3D.new()
-	part.shape = BoxShape3D.new()
-	(part.shape as BoxShape3D).size = box.size * 0.92
-	part.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(degrees)), at) * Transform3D(Basis.IDENTITY, Vector3(0, box.size.y * 0.5, 0))
+	part.shape = shape
 	_solid.add_child(part)
 
 
 ## Places a model standing on `at` and returns its size. The server loads it too, for the size alone.
-func _model(file: String, at: Transform3D, size: float, tint: Color) -> AABB:
+func _model(file: String, at: Transform3D, size: float, tint: Color, hard := false) -> AABB:
 	var art := (load(file) as PackedScene).instantiate() as Node3D
 	var box := Look.bounds(art, art)
 	var by := size / maxf(0.01, maxf(box.size.x, maxf(box.size.y, box.size.z)))
 	var out := AABB(Vector3.ZERO, box.size * by)
+	if hard:
+		_harden(art, at * Transform3D(Basis.from_scale(art.scale * by), Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * by))
 	if not _shown:
 		art.free()
 		return out

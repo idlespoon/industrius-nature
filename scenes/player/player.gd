@@ -410,7 +410,7 @@ func _process(_delta: float) -> void:
 			_try_interact()
 		if not ui_open and Input.is_action_just_pressed("trade"):
 			_try_start_trade()
-		var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var mouse_captured := Session.steering()
 		if harvest_left <= 0.0 and not ui_open and not building and mouse_captured and Input.is_action_just_pressed("attack") and not _kit.handles(_equipped_def()):
 			request_attack.rpc_id(1, _client_aim_point())
 		if not ui_open and not building and Input.is_action_just_pressed("reload"):
@@ -825,8 +825,13 @@ func _apply_debug_overlay() -> void:
 		_settlement_label.visible = _debug_overlay
 
 
+## Servers and most tests have no panels. A test that plays like a person without a window sets PLAY_WITHOUT_WINDOW.
+func _no_screen() -> bool:
+	return DisplayServer.get_name() == "headless" and (Session.mode == "server" or not OS.has_environment("PLAY_WITHOUT_WINDOW"))
+
+
 func _add_hint() -> void:
-	if not is_local_owner() or DisplayServer.get_name() == "headless":
+	if not is_local_owner() or _no_screen():
 		return
 	var layer := CanvasLayer.new()
 	layer.layer = 16
@@ -857,7 +862,7 @@ func _add_hint() -> void:
 
 
 func _setup_inventory_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_inv_ui = InventoryPanelScript.new()
 	_inv_ui.name = "InventoryUI"
@@ -944,7 +949,7 @@ func _seed_starter_items() -> void:
 
 
 func _setup_production_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_prod_ui = ProductionPanelScript.new()
 	_prod_ui.name = "ProductionPanel"
@@ -956,7 +961,7 @@ func _setup_production_ui() -> void:
 
 
 func _setup_build_mode() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_build = BuildModeScript.new()
 	_build.name = "BuildMode"
@@ -1032,7 +1037,7 @@ func _build_watch_probe() -> void:
 
 
 func _setup_hud() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_hud = HudScript.new()
 	_hud.name = "HUD"
@@ -3035,7 +3040,7 @@ func _can_fit_stance(stance_id: int) -> bool:
 
 
 func _setup_social_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _no_screen():
 		return
 	_chat = ChatOverlayScript.new()
 	_chat.name = "ChatOverlay"
