@@ -32,6 +32,8 @@ var SHOTS := [
 	["stairs_up", Vector3(60, 0, 0), 95, 4, 21, [{"at": 0, "wish": Vector2(0, -0.7), "gait": 0}]],
 	["blade_stand", Vector3(0, 0, 0), 80, 14, 7, [{"at": 0, "guard": true, "held": "iron_blade"}]],
 	["blade_strafe", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(1, 0), "gait": 1}]],
+	["blade_strafe_front", Vector3(0, 0, 0), 20, 4, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(1, 0), "gait": 1}]],
+	["blade_slow", Vector3(0, 0, 0), 20, 5, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(0.5, 0), "gait": 0}]],
 	["rifle_back", Vector3(0, 0, 0), 90, 5, 14, [{"at": 0, "guard": true, "held": "hunting_rifle", "wish": Vector2(0, 1), "gait": 1}]],
 	["roll", Vector3(0, 0, 0), 60, 4, 21, [{"at": 0, "wish": Vector2(0, -1), "gait": 1}, {"at": 64, "act": 2, "wish": Vector2(0, -1), "gait": 1}]],
 	["step", Vector3(0, 0, 0), 60, 3, 14, [{"at": 0, "guard": true, "held": "iron_blade"}, {"at": 62, "act": 1, "guard": true, "held": "iron_blade"}]],
