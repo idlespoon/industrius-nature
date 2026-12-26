@@ -121,7 +121,10 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dx);
 	float det = dot(dx, r1);
 	vec3 slope = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
-	NORMAL = normalize(abs(det) * NORMAL - slope * (1.0 - 0.6 * far));
+	// At the border of a piece the neighbouring pixels are made up, and the slope would be far too steep.
+	slope /= max(abs(det), 1e-12);
+	slope *= min(1.0, 0.3 / max(length(slope), 1e-6));
+	NORMAL = normalize(NORMAL - slope * (1.0 - 0.6 * far));
 	ALBEDO = color;
 	METALLIC = metal;
 	ROUGHNESS = rough;

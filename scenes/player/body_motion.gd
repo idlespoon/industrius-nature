@@ -87,6 +87,8 @@ var _knees_speed := 0.0
 ## The edge that is being climbed (see climbing.gd), and how much of the climb is over.
 var climb := {}
 var climb_share := 0.0
+## 0 to 1: how tightly the legs are drawn in, in the middle of a roll.
+var tuck := 0.0
 var _arms := []
 var _query := PhysicsRayQueryParameters3D.new()
 var _slip := 0.0 # for tests: how far the planted feet slid in the last frame
@@ -157,6 +159,11 @@ func _process_modification_with_delta(delta: float) -> void:
 		ankles.append(world * skeleton.get_bone_global_pose(leg[2]))
 		balls.append(world * skeleton.get_bone_global_pose(leg[3]).origin)
 	_bend(skeleton, world, body)
+	if tuck > 0.001:
+		_tuck_in(skeleton, world, body.x)
+		for side in 2:
+			ankles[side] = world * skeleton.get_bone_global_pose(_bones[side][2])
+			balls[side] = world * skeleton.get_bone_global_pose(_bones[side][3]).origin
 	if not climb.is_empty():
 		_climb_body(skeleton, world, balls)
 	if _on <= 0.001:
@@ -459,6 +466,21 @@ func _ground(at: Vector3, floor_y: float) -> Dictionary:
 
 
 ## Bends the hip and the knee so that the ankle arrives at its goal. The knee keeps pointing the way it did.
+## Draws the heels towards the seat and the knees towards the chest.
+func _tuck_in(skeleton: Skeleton3D, world: Transform3D, right: Vector3) -> void:
+	if _spine.is_empty():
+		return
+	var into := world.affine_inverse()
+	var hips := (world * skeleton.get_bone_global_pose(_pelvis)).origin
+	var back := ((world * skeleton.get_bone_global_pose(_spine[-1])).origin - hips).normalized()
+	var front := back.cross(right).normalized()
+	for side in 2:
+		var foot := world * skeleton.get_bone_global_pose(_bones[side][2])
+		var spot := hips + front * 0.3 - back * 0.26 + right * (side * 0.22 - 0.11)
+		foot.origin = foot.origin.lerp(spot, tuck * 0.85)
+		_solve_leg(skeleton, _bones[side], into * foot, into.basis * (front + back * 0.6))
+
+
 ## Going over an edge, the lower foot rises from the ground to the top, and the hands hold on to the edge.
 func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]) -> void:
 	var vault: bool = climb.kind == "vault"

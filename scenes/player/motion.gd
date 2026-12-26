@@ -91,6 +91,7 @@ var _load := 0.0
 var plan := {}
 var ladder: Node3D
 var _no_ladder := 0.0
+var _rolled_at := -100000
 var _seen_at := 0
 var _air := 0.0
 var _eager := 0.0
@@ -460,9 +461,19 @@ func climbed() -> float:
 	return clampf(act_age / act_time, 0.0, 1.0) if act in [VAULT, MANTLE] else -1.0
 
 
+## For the body on every computer: the share of a roll that is over, or -1.
+func rolled() -> float:
+	if player.is_local_owner() or player.multiplayer.is_server():
+		return clampf(act_age / act_time, 0.0, 1.0) if act == ROLL else -1.0
+	var share := (Time.get_ticks_msec() - _rolled_at) * 0.001 / float(DODGES[ROLL].time)
+	return share if share < 1.0 and shown()[0] == ROLL else -1.0
+
+
 func watch(kind: int, way: Vector3) -> void:
 	if player.is_local_owner() or player.multiplayer.is_server():
 		return
+	if kind == ROLL:
+		_rolled_at = Time.get_ticks_msec()
 	if kind in [VAULT, MANTLE]:
 		_seen_at = Time.get_ticks_msec()
 		plan = Climbing.find(player, way)

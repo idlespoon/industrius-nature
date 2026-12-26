@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: In a roll the knees are drawn in, and whoever keeps running comes out of it straight into a stride.

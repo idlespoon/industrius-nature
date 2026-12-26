@@ -85,7 +85,7 @@ static func _leave_head(body: MeshInstance3D, data: Dictionary, model_id: String
 			for k in range(i * per, i * per + per):
 				if bare[ids[k]]:
 					share += weights[k]
-			seen[i] = 1 if share > 0.02 or Suit.at_neck(data.verts[i], data.bones.neck_01) else 0
+			seen[i] = 1 if share > 0.5 or Suit.at_neck(data.verts[i], data.bones.neck_01) else 0
 		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var kept := PackedInt32Array()
 		for t in range(0, index.size(), 3):
@@ -205,6 +205,8 @@ static func _build_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: S
 		inside[i] = 1 if share > 0.35 else 0
 		var edge := _plate_edge(slot, verts[i], data.bones) if thick > 0.0 and inside[i] == 1 else -0.05
 		var lift := CLOTH + thick * smoothstep(-0.006, 0.014, edge)
+		if slot == "chest" and Suit.at_neck(verts[i], data.bones.neck_01):
+			lift = maxf(lift, 0.009)
 		out_verts[i] = verts[i] + smooth[i] * lift
 		masks[i] = Color(clampf(0.5 + edge * 10.0, 0.0, 1.0), share, 0.0, 1.0)
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

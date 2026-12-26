@@ -8,7 +8,7 @@ const SHADER := preload("res://scenes/player/suit.gdshader")
 const NEAR := 0.004
 const ROUNDS := 36
 ## The cloth ends this far above the joint of the neck. Lower down the line would run out over the shoulders of the men.
-const NECK_LINE := 0.03
+const NECK_LINE := 0.05
 ## Work clothes: cloth, trim.
 const COLORS := [
 	[Color(0.2, 0.225, 0.26), Color(0.62, 0.36, 0.12)],
@@ -126,6 +126,8 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float, chest: b
 		# Spanned over the hips and the chest, close to the arms.
 		soft[g] = 0.7 if (x < absf(b.upperarm_l.x) - 0.02 or at.y < float(b.spine_03.y) - 0.12) and at.y > float(b.calf_l.y) + 0.15 else 0.3
 		room[g] = lerpf(gap, NEAR, smoothstep(0.2, 0.7, bare))
+		if at_neck(at, b.neck_01):
+			room[g] = maxf(room[g], 0.009)
 	var beside: Array[PackedInt32Array] = []
 	beside.resize(many)
 	for t in range(0, index.size(), 3):
@@ -161,7 +163,7 @@ static func _cut(data: Dictionary, slots: PackedByteArray, cuff: float, chest: b
 		if high < cuff - 0.03:
 			continue
 		var rim := chest and (at_neck(verts[index[t]], b.neck_01) or at_neck(verts[index[t + 1]], b.neck_01) or at_neck(verts[index[t + 2]], b.neck_01))
-		if not rim and maxf(ours[group[index[t]]], maxf(ours[group[index[t + 1]]], ours[group[index[t + 2]]])) <= 0.35:
+		if not rim and maxf(ours[group[index[t]]], maxf(ours[group[index[t + 1]]], ours[group[index[t + 2]]])) <= (0.12 if chest else 0.35): # where chest, arm and neck meet, no part has much
 			continue
 		for e in 3:
 			kept.append(index[t + e])
