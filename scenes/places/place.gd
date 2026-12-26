@@ -53,6 +53,8 @@ static var _paints := {}
 const AHEAD := 80.0
 static var _kept := {} # path -> model that has been loaded
 static var _paths := {} # piece -> path
+static var _fetch_frame := -1
+static var _fetch_until := 0 # shared by every place and person, in milliseconds
 
 
 func _ready() -> void:
@@ -123,23 +125,18 @@ func _tend(delta: float) -> void:
 				data.ready = true
 
 
-## Models come off the disk in the background, so that arriving somewhere does not stop the game.
-## needs holds paths: false until asked for. Loaded ones are kept, and leave the list.
+## Models come off the disk a few at a time, a little each frame, so that arriving somewhere does not stop the game
+## for long. Not in the background: the game once stopped for good while other code was loading models too.
+## needs holds the paths still wanted. Loaded ones are kept, and leave the list.
 static func _fetch(needs: Dictionary) -> void:
+	if _fetch_frame != Engine.get_process_frames():
+		_fetch_frame = Engine.get_process_frames()
+		_fetch_until = Time.get_ticks_msec() + BUDGET_MS
 	for path: String in needs.keys():
-		if _kept.has(path): # another zone got there first
-			needs.erase(path)
-			continue
-		if not needs[path]:
-			needs[path] = true
-			if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
-				needs.erase(path)
-			continue
-		var state := ResourceLoader.load_threaded_get_status(path)
-		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			continue
-		if state == ResourceLoader.THREAD_LOAD_LOADED:
-			_kept[path] = ResourceLoader.load_threaded_get(path)
+		if not _kept.has(path) and ResourceLoader.exists(path):
+			if Time.get_ticks_msec() >= _fetch_until:
+				return
+			_kept[path] = load(path)
 		needs.erase(path)
 
 
@@ -516,6 +513,12 @@ func track(points: Array, width: float, color: Color) -> void:
 		data.node.add_child(node))
 
 
+## Godot works a noise texture out in the first frame, a quarter of a second each. A server never shows one.
+static func _fill(texture: NoiseTexture2D, noise: FastNoiseLite) -> void:
+	if DisplayServer.get_name() != "headless":
+		texture.noise = noise
+
+
 static func _track_material() -> StandardMaterial3D:
 	if not _paints.has("track"):
 		var made := StandardMaterial3D.new()
@@ -532,7 +535,7 @@ static func _track_material() -> StandardMaterial3D:
 		texture.height = 256
 		texture.seamless = true
 		texture.generate_mipmaps = true
-		texture.noise = noise
+		_fill(texture, noise)
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(0.6, 0.6, 0.6))
 		ramp.set_color(1, Color(1.15, 1.15, 1.15))
@@ -902,7 +905,7 @@ static func rock(looks: Dictionary) -> ShaderMaterial:
 				texture.generate_mipmaps = true
 				texture.as_normal_map = bumps
 				texture.bump_strength = 7.0
-				texture.noise = noise
+				_fill(texture, noise)
 				_paints[texture_key] = texture
 			made.set_shader_parameter("detail_normal" if bumps else "noise_tex", _paints[texture_key])
 		_paints[key] = made
@@ -966,7 +969,7 @@ static func weathered(color: Color, worn: Color, metal := 0.0, rough := 0.85, si
 		texture.height = 512
 		texture.seamless = true
 		texture.generate_mipmaps = true
-		texture.noise = noise
+		_fill(texture, noise)
 		texture.color_ramp = ramp
 		made.albedo_texture = texture
 		made.uv1_triplanar = true

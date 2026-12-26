@@ -38,6 +38,8 @@ static func close(terrain: Object) -> int:
 
 ## Closes the edges now and again whenever the ground comes back into the world.
 static func keep_closed(terrain: Node) -> void:
+	if terrain == null:
+		return # Small test worlds have no ground of this kind.
 	var redo := func() -> void:
 		for i in 40:
 			await terrain.get_tree().physics_frame

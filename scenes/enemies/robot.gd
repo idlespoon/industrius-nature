@@ -35,7 +35,7 @@ func _ready() -> void:
 	health = Health.new()
 	health.name = "Health"
 	add_child(health)
-	health.setup(float(_def.hp) * float(rank.hp) * Bestiary.level_scale(level))
+	health.setup(float(_def.hp) * Bestiary.rank_health(kind_id, rank_id) * Bestiary.level_scale(level))
 	health.died.connect(_on_died)
 	move_speed = float(_def.speed)
 	attack_damage = float(_def.damage) * float(rank.damage) * Bestiary.damage_scale(level)
@@ -56,8 +56,6 @@ func _ready() -> void:
 	add_child(shape)
 	collision_layer = 2
 	collision_mask = 1
-	if _online() and not multiplayer.is_server():
-		i_have_this_enemy.rpc_id(1)
 
 
 func title() -> String:
@@ -219,7 +217,7 @@ func _update_ai(delta: float) -> void:
 		state = "attack"
 		_attack_cd = attack_cooldown * randf_range(0.85, 1.2)
 		_windup = WINDUP if style != "melee" else 0.28
-		show_windup.rpc()
+		_tell(show_windup)
 	elif style == "melee":
 		state = "chase"
 		velocity = flat.normalized() * move_speed if dist > attack_range * 0.7 else Vector3.ZERO
@@ -287,10 +285,10 @@ func _strike(style: String) -> void:
 			var to_target := _target.global_position - global_position
 			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0:
 				_hurt(_target, attack_damage)
-			show_shot.rpc(PackedVector3Array(), "melee")
+			_tell(show_shot.bind(PackedVector3Array(), "melee"))
 		"lob":
 			var at := _target.global_position + Vector3(_target.velocity.x, 0, _target.velocity.z) * 0.5
-			show_lob.rpc(_muzzle(), at)
+			_tell(show_lob.bind(_muzzle(), at))
 			_land_lob(at)
 		_:
 			for i in (3 if style == "burst" else 1):
@@ -309,7 +307,7 @@ func _shoot_at(target: Node3D) -> void:
 	var speed: float = Vector2(target.velocity.x, target.velocity.z).length() if target is CharacterBody3D else 0.0
 	var hits := randf() > clampf(0.12 + speed * 0.055, 0.1, 0.62) and _can_strike(target)
 	var end := chest if hits else chest + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)).normalized() * (miss + 0.5) + (chest - from).normalized() * 4.0
-	show_shot.rpc(PackedVector3Array([from, end]), "bolt")
+	_tell(show_shot.bind(PackedVector3Array([from, end]), "bolt"))
 	if hits:
 		await get_tree().create_timer(from.distance_to(chest) / 220.0).timeout
 		if is_instance_valid(target):
@@ -330,8 +328,8 @@ func _land_lob(at: Vector3) -> void:
 		return
 	for node in get_tree().get_nodes_in_group("player"):
 		var spot := node as Node3D
-		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < 3.4 * _size:
-			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / (3.4 * _size)))
+		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < _blast_size():
+			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / (_blast_size())))
 
 
 func _on_died() -> void:
@@ -340,17 +338,17 @@ func _on_died() -> void:
 	locomotion = 0
 	var rank := Bestiary.rank(rank_id)
 	var spawner := get_tree().get_first_node_in_group("world_item_spawner")
-	if spawner and spawner.has_method("spawn_item"):
+	if spawner and spawner.has_method("spawn_loot"):
 		var luck := 0.0
 		var hunter := _killer()
 		if hunter and hunter.has_node("Kit"):
 			luck = float(hunter.get_node("Kit").mod("luck"))
 			if randf() < float(hunter.get_node("Kit").mod("loot")):
-				spawner.spawn_item("energy_cell", 20, global_position)
+				spawner.spawn_loot(Items.catalog().make_instance("energy_cell", 20), global_position)
 		for item in Bestiary.roll_gear(kind_id, rank_id, level, luck):
-			spawner.spawn_instance(item, global_position + Vector3(randf_range(-0.7, 0.7), 0.2, randf_range(-0.7, 0.7)))
+			spawner.spawn_loot(item, global_position + Vector3(randf_range(-0.7, 0.7), 0.2, randf_range(-0.7, 0.7)))
 		for drop in Bestiary.roll_loot(str(_def.loot), int(rank.loot)):
-			spawner.spawn_item(str(drop.def_id), int(drop.quantity), global_position + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.9, 0.9)))
+			spawner.spawn_loot(Items.catalog().make_instance(str(drop.def_id), int(drop.quantity)), global_position + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.9, 0.9)))
 	var xp := int(float(_def.xp) * float(rank.xp) * (1.0 + 0.1 * (level - 1)))
 	# Everyone close to the fight learns from it. The killer always does.
 	var killer := _killer()
@@ -360,8 +358,9 @@ func _on_died() -> void:
 				node.server_add_xp(xp)
 	if killer and has_node("/root/Journal"):
 		get_node("/root/Journal").note_kill(self, killer)
-	sync_enemy_death.rpc(global_position)
-	show_death.rpc()
+	sync_enemy_death(global_position)
+	_tell(sync_enemy_death.bind(global_position))
+	_tell(show_death)
 	var camp := get_parent()
 	if camp != null and camp.has_method("member_died"):
 		camp.member_died(self)
@@ -391,13 +390,13 @@ func show_shot(path: PackedVector3Array, style: String) -> void:
 @rpc("authority", "unreliable", "call_remote")
 func show_lob(from: Vector3, at: Vector3) -> void:
 	Fx.sound("laserLarge_002", from, 0.0)
-	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), 3.4 * _size, 1.1)
+	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), _blast_size(), 1.1)
 	var ball := Fx._place(self, Fx._unit_ball(), Fx.glow(_def.color, 3.0))
 	ball.scale = Vector3.ONE * 0.22
 	var tween := ball.create_tween()
 	tween.tween_method(func(t: float) -> void: ball.global_position = from.lerp(at, t) + Vector3.UP * sin(t * PI) * 5.0, 0.0, 1.0, 1.1)
 	tween.tween_callback(func() -> void:
-		Fx.burst(self, at, _def.color, 3.4 * _size)
+		Fx.burst(self, at, _def.color, _blast_size())
 		Fx.sound("explosionCrunch_001", at, 2.0, 120.0)
 		ball.queue_free())
 
@@ -414,7 +413,7 @@ func show_death() -> void:
 		_visual.create_tween().tween_property(_visual, "position:y", -_hover, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
-@rpc("authority", "reliable", "call_local")
+@rpc("authority", "reliable", "call_remote")
 func sync_enemy_death(pos: Vector3) -> void:
 	state = "dead"
 	locomotion = 0
@@ -463,3 +462,9 @@ func _animate() -> void:
 		_play(["Walk", "Flying_Idle", "Run", "Idle"], true)
 	else:
 		_play(["Idle_Gun_Pointing", "Idle_Gun", "Idle"] if gun else ["Idle", "Flying_Idle"], true)
+
+
+## How far a lobbed shell reaches. Bigger machines throw bigger shells, but a player who runs from the
+## ring on the ground must be able to get out of it in time.
+func _blast_size() -> float:
+	return 3.4 * lerpf(1.0, _size, 0.4)

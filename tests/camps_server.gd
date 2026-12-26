@@ -3,6 +3,8 @@ extends SceneTree
 ## The server for tests/camps_walk.sh. Puts the one player beside every camp in turn and checks that its
 ## enemies stand on the ground, reach the player, hurt them, die and pay out experience.
 
+const Rays = preload("res://game/combat_rays.gd")
+
 var _bad := 0
 var _finished := 0
 
@@ -27,11 +29,102 @@ func _run() -> void:
 	var wanted := 0
 	_check(camps.size() >= 12, "the galaxy has its camps, %d" % camps.size())
 	for camp: Node3D in camps:
-		if only.is_empty() or str(camp.name).to_lower().contains(only.to_lower()):
+		if only.is_empty() or _wanted(camp, only):
 			wanted += 1
 			await _visit(player, camp)
+	if OS.get_environment("LATE") != "":
+		for camp: Node3D in camps:
+			if _wanted(camp, only):
+				await _late(player, camp)
+				break
+	if OS.get_environment("GUNS") != "":
+		for camp: Node3D in camps:
+			if _wanted(camp, OS.get_environment("GUNS")):
+				await _shoot_from_vehicle(player, camp, "scout_rover")
+				await _shoot_from_vehicle(player, camp, "hauler")
+				break
 	_check(_finished == wanted, "every visit ran to its end, %d of %d" % [_finished, wanted])
 	print("CAMPS OK" if _bad == 0 else "CAMPS FAIL %d" % _bad)
+
+
+## Clears a camp with a vehicle's gun and reports how long that takes and what it pays.
+func _shoot_from_vehicle(player: Node3D, camp: Node3D, kind: String) -> void:
+	var garage: Node = root.get_node("Vehicles")
+	var spot := camp.global_position + Vector3(float(camp.radius) + 5.0, 3.0, 0)
+	root.get_node("Fleet").move_player(player, spot, 0.0)
+	camp._wait = 0.0
+	await create_timer(2.6).timeout
+	var car: Node3D = garage.spawn_vehicle(kind, spot, PI * 0.5)
+	await create_timer(1.0).timeout
+	_check(garage.server_enter(car, int(player.owner_peer_id)), "the player gets into the %s" % kind)
+	var foes: Array = camp._alive.values()
+	var count := foes.size()
+	var pool := 0.0
+	for foe: Node in foes:
+		pool += foe.health.current
+	var before := int(player.xp) + int(player.level) * 100000
+	var clock := 0.0
+	var shots := 0
+	while clock < 40.0 and not camp._alive.is_empty():
+		var best: Node3D = null
+		for foe: Node3D in camp._alive.values():
+			if best != null and not Rays.clear_line(car.get_world_3d().direct_space_state, car.global_position + Vector3.UP * 2.6, foe.combat_body().high):
+				continue
+			if best == null or foe.global_position.distance_to(car.global_position) < best.global_position.distance_to(car.global_position):
+				best = foe
+		if garage.guns.server_fire(car, best.combat_body().high * 0.5 + best.combat_body().low * 0.5):
+			shots += 1
+		player._health.current = player._health.max_health
+		await create_timer(0.05).timeout
+		clock += 0.05
+	_check(camp._alive.size() < count, "the %s defeats enemies at %s, %d of %d" % [kind, camp.name, count - camp._alive.size(), count])
+	_check(int(player.xp) + int(player.level) * 100000 > before, "its driver gets the experience")
+	_check(foes.all(func(foe: Variant) -> bool: return not is_instance_valid(foe) or foe.health.current == foe.health.max_health or foe._last_source == int(player.owner_peer_id)), "its driver gets the credit")
+	print("NOTE %s at level %d: %d enemies, %.0f health, %d shots, %.1f s, hull %.0f" % [kind, player.level, count, pool, shots, clock, float(car.health.current) if car.get("health") is Object else float(car.get("hull"))])
+	garage.server_leave(int(player.owner_peer_id), true)
+	garage.remove_vehicle(car)
+	await create_timer(1.0).timeout
+
+
+func _wanted(camp: Node3D, only: String) -> bool:
+	for part in only.to_lower().split(","):
+		if str(camp.name).to_lower().contains(part):
+			return true
+	return false
+
+
+## A second player joins while the camp is awake, then the camp is cleared and comes back for both.
+func _late(player: Node3D, camp: Node3D) -> void:
+	root.get_node("Fleet").move_player(player, camp.global_position + Vector3(float(camp.radius) + 6.0, 1.5, 0), 0.0)
+	camp._wait = 0.0
+	await create_timer(2.5).timeout
+	var foes: Array = camp._alive.values()
+	_check(foes.size() == camp.members.size(), "%s comes back, %d of %d" % [camp.name, foes.size(), camp.members.size()])
+	print("READY FOR SECOND PLAYER")
+	var clock := 0.0
+	while get_nodes_in_group("player").size() < 2 and clock < 50.0:
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+		clock += 0.2
+	# The world takes a while to load for someone who has just joined.
+	var loading := 0.0
+	while loading < 25.0 and not camp._alive.values().all(func(foe: Node) -> bool: return foe.known_by.size() == 2):
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+		loading += 0.2
+	print("NOTE the second player had the camp after %.1f s, peers %s, watchers %s, known %s" % [loading, camp.multiplayer.get_peers(), camp._watchers.keys(), camp._alive.values().map(func(foe: Node) -> Array: return foe.known_by.keys())])
+	_check(get_nodes_in_group("player").size() == 2, "a second player joined during the fight")
+	foes = camp._alive.values()
+	_check(not foes.is_empty() and foes.all(func(foe: Node) -> bool: return foe.known_by.size() == 2), "both players have every enemy")
+	for foe: Node in foes:
+		foe.server_receive_damage(99999.0, int(player.owner_peer_id))
+	await create_timer(3.0).timeout
+	camp._wait = 0.0
+	for i in 15:
+		player._health.current = player._health.max_health
+		await create_timer(0.2).timeout
+	foes = camp._alive.values()
+	_check(foes.size() == camp.members.size() and foes.all(func(foe: Node) -> bool: return foe.known_by.size() == 2), "the camp comes back for both players")
 
 
 func _visit(player: Node3D, camp: Node3D) -> void:
@@ -53,6 +146,12 @@ func _visit(player: Node3D, camp: Node3D) -> void:
 	var start := {}
 	for foe in foes:
 		start[foe] = foe.global_position
+	for foe in foes:
+		if foe.calm:
+			# It has to be provoked first.
+			await create_timer(2.0).timeout
+			_check(foe._target == null, "%s %s leaves people alone" % [label, foe.kind_id])
+			foe.server_receive_damage(1.0, int(player.owner_peer_id))
 	var hurt := 0.0
 	var gone := 0.0
 	var clock := 0.0

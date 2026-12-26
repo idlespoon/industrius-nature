@@ -89,6 +89,11 @@ static func damage_scale(level: int) -> float:
 	return 1.0 + 0.09 * float(maxi(1, level) - 1)
 
 
+## Big machines are long fights already, so their bosses grow less than small ones do.
+static func rank_health(kind_id: String, rank_id: String) -> float:
+	return 4.5 if rank_id == "boss" and float(kind(kind_id).hp) >= 400.0 else float(rank(rank_id).hp)
+
+
 static func level_scale(level: int) -> float:
 	return 1.0 + 0.14 * float(maxi(1, level) - 1)
 
