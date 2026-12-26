@@ -28,9 +28,14 @@ From then on, `admin` asks for that password once each time you join. Forgotten?
 | Progress | `level`, `xp`, `class`, `talents`, `mastery`, `rep`, `blueprint`, `fabrication` |
 | Survival | `heal`, `god`, `free` (free building and crafting, the old F9) |
 | World | `spawn enemy [rank] [level] [count]`, `kill`, `vehicle name`, `despawn`, `time`, `weather` |
-| Other | `players`, `find`, `buildings` (the F10 menu, where the build has it), `password`, `clear` |
+| Buildings | `building list`, `building go 3`, `building new cabin`, `building finish`, `building clear 3`, `building menu` (F10) |
+| Looking closer | `state [person]`, `slow 0.3` (only while you are alone), `stamina` (once the game has it) |
+| Bugs | `report what is wrong` saves a picture, the place, the build and the last log lines on your computer. `report open` shows the folder. Nothing is sent. |
+| Other | `players`, `find`, `password`, `clear` |
 
 `time` and `weather` only change how the outside looks. The game has no real day or weather yet.
+
+Worlds beyond the map are built when somebody goes there, so `tp` and `ship` take a moment longer for them.
 
 Quest rewards are real: finishing a quest again after `quest reset` pays again.
 

@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Type report and what is wrong in the console to save a picture, the place and the last log lines on your PC. Nothing is sent.
+added: The console can list your buildings, take you to them, make new ones, finish waiting work and clear them away.
+added: The console can show everything about your character, and play in slow motion while you are alone in a game.

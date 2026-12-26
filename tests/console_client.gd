@@ -59,7 +59,7 @@ func write(text: String) -> void:
 
 
 ## Types a line and gives back the answer.
-func line(text: String, seconds := 6.0) -> String:
+func line(text: String, seconds := 25.0) -> String:
 	said.clear()
 	write(text)
 	await key(KEY_ENTER)
@@ -308,6 +308,7 @@ func part_first() -> void:
 	check(await until(func() -> bool: return foes.get_children().filter(func(one: Node) -> bool: return one.health.alive).is_empty(), 8.0), "kill")
 	await line("god off")
 	await line("heal")
+	await line("tp industria")
 	await line("vehicle scout")
 	await line("vehicle " + str(load("res://game/vehicle_catalog.gd").kinds()[0]))
 	check(last_kind == "ok", "a vehicle")
@@ -320,7 +321,21 @@ func part_first() -> void:
 	await line("weather off")
 	await line("players")
 	await line("find relay")
-	await line("buildings")
+	await line("state")
+	check(said[0].contains("Health") and said[0].contains("In hand"), "state")
+	await line("slow 0.5")
+	check(await until(func() -> bool: return is_equal_approx(Engine.time_scale, 0.5)), "slow motion reaches this computer")
+	await line("slow off")
+	check(await until(func() -> bool: return Engine.time_scale == 1.0), "and stops")
+	await line("stamina on")
+	await _buildings()
+	await _report()
+	if root.get_node("Session").has_signal("left_game"):
+		root.get_node("Session").emit_signal("left_game")
+		check(not con.is_open() and not con.admin, "leaving for the main menu closes it and forgets the admin")
+		con.admin = true
+		await key(KEY_QUOTELEFT, 96)
+	await line("building menu")
 	await wait(1.0)
 	check(not con.is_open(), "the buildings menu takes the place of the console")
 	await key(KEY_QUOTELEFT, 96)
@@ -359,3 +374,69 @@ func part_far() -> void:
 	con.request_login.rpc_id(1, true)
 	await wait(0.5)
 	check(con.panel._asking.is_empty(), "but the password can only be changed on the host's computer")
+
+
+func _buildings() -> void:
+	var land: Node = fleet.structures
+	await line("tp industria")
+	await line("building new workshop")
+	check(await until(func() -> bool: return land.structures.values().any(func(one: Dictionary) -> bool: return int(one.mine) == land.OWNER)), "a new workshop")
+	var number := ""
+	for index: int in land.structures:
+		if int(land.structures[index].mine) == land.OWNER:
+			number = str(index)
+	await line("tp ship")
+	await line("building go " + number)
+	check(me.global_position.distance_to(land.door_point(land.structures[int(number)])) < 2.0, "go to it")
+	check((await line("building list")).contains("Workshop"), "it is on the list")
+	await line("building finish")
+	check(last_kind == "error", "nothing is waiting in a new one")
+	await line("building clear " + number)
+	check(await until(func() -> bool: return not land.structures.has(int(number))), "and it can be cleared away")
+
+
+func _report() -> void:
+	write("report the desk sticks out")
+	await key(KEY_ENTER)
+	var folder := "user://reports"
+	check(await until(func() -> bool: return shown().contains("Saved in"), 6.0), "a report is saved")
+	var made := DirAccess.get_directories_at(folder)
+	var text := FileAccess.get_file_as_string(folder.path_join(made[-1]).path_join("report.txt")) if not made.is_empty() else ""
+	check(text.contains("the desk sticks out") and text.contains("Build: ") and text.contains("Health") and text.contains("server's last lines"), "with the text, the build, the place and the lines")
+	check(not text.contains(PASSWORD), "and no password")
+
+
+## Stands at every place on the list for a moment. Needs the password from part "first".
+func part_places() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin)
+	await line("god on")
+	var bad := []
+	for id: String in con.commands._names("place"):
+		if id in ["home", "quest", "back", "ship"] or id == me.character_id:
+			continue
+		said.clear()
+		con.send("tp " + id)
+		await until(func() -> bool: return not said.is_empty())
+		await wait(0.7)
+		said.clear()
+		con.send("state")
+		await until(func() -> bool: return not said.is_empty())
+		var text := "\n".join(said)
+		var speed := float(text.get_slice("Speed ", 1))
+		if speed > 1.0 and not text.contains("on the ground"):
+			bad.append("%s: %s, %s" % [id, text.get_slice("tp ", 1).get_slice("\n", 0), text.get_slice("\n", 2)])
+	check(bad.is_empty(), "the player stands still at every place:\n  " + "\n  ".join(bad))
+
+
+func part_wedge() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin)
+	await line("god on")
+	await line("quest step dead_station 1")
+	await line("tp quest")
+	var text := ""
+	for step: String in ["state", "spawn raider elite 9 2", "state", "kill 60", "state", "vehicle scout_rover", "state", "vehicle scout_rover", "state", "despawn", "state"]:
+		text = await line(step)
+		await wait(1.0)
+	check(text.contains("on the ground"), "vehicles and enemies made in a narrow place do not push the player into the floor")

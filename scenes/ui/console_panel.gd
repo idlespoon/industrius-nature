@@ -151,6 +151,13 @@ func _submit(line: String) -> void:
 			close()
 		"help", "?":
 			write(DevConsole.commands.help(line.substr(word.length()).strip_edges()))
+		"report":
+			var text := line.substr(word.length()).strip_edges()
+			if text == "open":
+				DirAccess.make_dir_recursive_absolute(DevConsole.reports.FOLDER)
+				OS.shell_open(ProjectSettings.globalize_path(DevConsole.reports.FOLDER))
+			else:
+				write(await DevConsole.reports.write(text, self))
 		_:
 			DevConsole.send(line)
 

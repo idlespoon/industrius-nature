@@ -1,0 +1,123 @@
+extends SceneTree
+
+## The admin console without a network: where every place on the tp list puts the player, player buildings,
+## and quests that must survive being skipped, stepped back and reset. tests/console.sh plays the rest.
+
+const Catalog = preload("res://game/structure_catalog.gd")
+const Water = preload("res://game/water.gd")
+
+# Loaded late: these need the autoloads, which this script comes before.
+var Story: GDScript
+var failed := 0
+var checks := 0
+var me: Node3D
+var commands: Node
+var fleet: Node
+var land: Node
+
+
+func ok(good: bool, text: String) -> void:
+	checks += 1
+	if not good:
+		failed += 1
+		print("FAIL ", text)
+
+
+func run(line: String) -> Dictionary:
+	return commands.run(me, line)
+
+
+func _initialize() -> void:
+	await process_frame
+	Story = load("res://game/quests/story.gd")
+	change_scene_to_file("res://scenes/world/galaxy.tscn")
+	for i in 60:
+		await physics_frame
+	fleet = root.get_node("Fleet")
+	land = fleet.structures
+	commands = root.get_node("DevConsole").commands
+	me = load("res://scenes/player/player.tscn").instantiate()
+	me.owner_peer_id = 4
+	me.character_id = "alpha"
+	me.display_name = "Alpha"
+	current_scene.add_child(me)
+	me.set_physics_process(false)
+	me.set_process(false)
+	root.get_node("Journal").set_process(false)
+	fleet.create_ship("alpha", "Test ship")
+	await physics_frame
+	_places()
+	_buildings()
+	_quests()
+	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
+	quit(1 if failed else 0)
+
+
+## Nobody may end up in a wall, in a rock or in the air.
+func _places() -> void:
+	me.global_position = Vector3(0, 900, 0) # out of the way
+	var space := me.get_world_3d().direct_space_state
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = CapsuleShape3D.new()
+	room.shape.radius = 0.35
+	room.shape.height = 1.7
+	room.collision_mask = 1
+	room.exclude = [me.get_rid()]
+	for id: String in commands._names("place"):
+		var at: Vector3 = commands._where_is(id)
+		if not at.is_finite() or id == "alpha":
+			continue
+		var to: Vector3 = commands._beside(me, at)
+		if Water.depth(self, to) > 0.0:
+			continue
+		room.transform.origin = to + Vector3.UP * 0.97
+		var inside := []
+		for hit: Dictionary in space.intersect_shape(room, 4):
+			inside.append(str(hit.collider.get_path()).right(60))
+		ok(inside.is_empty(), "tp %s ends inside %s" % [id, inside])
+		var under := PhysicsRayQueryParameters3D.create(to + Vector3.UP * 0.5, to + Vector3.DOWN * 1.0, 1, [me.get_rid()])
+		ok(not space.intersect_ray(under).is_empty(), "tp %s ends in the air: %s for %s" % [id, to, at])
+
+
+func _buildings() -> void:
+	var index: int = land.raise("alpha", "Alpha", "workshop", land.find_spot("workshop", fleet.world.pad_position("cinder", 0)), 0)
+	ok(index >= 0, "a workshop stands")
+	var rooms: Node3D = land.inside_of(index)
+	var station: Node = rooms.stations[0]
+	var recipes: Node = root.get_node("RecipeRegistry")
+	var recipe: Dictionary = recipes.recipes_for_station(str(station.station_type))[0]
+	for i in 3:
+		station.queue.append({"job_id": "t%d" % i, "recipe_id": str(recipe.id), "character_id": "alpha", "request_id": "r%d" % i, "status": "queued", "duration_sec": 600.0, "queued_unix": 1.0, "started_unix": 0.0, "completes_unix": 0.0, "output_created": false})
+	root.get_node("Production")._start_head_if_idle(station, root.get_node("Production").now())
+	var said := run("building finish %d" % index)
+	ok(said.ok and station.queue.is_empty(), "three waiting jobs are finished: %s, %d left" % [said.text, station.queue.size()])
+	ok(station.output_inventory.count_def(str(recipe.outputs[0].def_id)) >= 3 * int(recipe.outputs[0].qty), "and what they made is there")
+	for row: Array in Catalog.SAMPLES["workshop"]:
+		root.get_node("Construction").furnish("alpha", row[0], land.origin(index) + row[1], row[2], row[3])
+	said = run("building clear %d" % index)
+	ok(not said.ok and land.structures.has(index), "a furnished one is not cleared by accident: %s" % said.text)
+	said = run("building clear %d all" % index)
+	ok(said.ok and not land.structures.has(index), "unless all is said: %s" % said.text)
+	ok(get_nodes_in_group("building").is_empty(), "nothing of it stays behind")
+	var other: int = land.raise("bravo", "Bravo", "cabin", land.find_spot("cabin", fleet.world.pad_position("cinder", 0)), 0)
+	ok(not run("building clear %d all" % other).ok and land.structures.has(other), "nobody clears the building of somebody else")
+
+
+## Every quest can be left half way, set to any step, reset and played again.
+func _quests() -> void:
+	var journal: Node = root.get_node("Journal")
+	var state: Dictionary = journal.state_of("alpha")
+	for qid: String in Story.QUESTS:
+		var def: Dictionary = Story.QUESTS[qid]
+		var size: int = def.stages.size()
+		for step in range(1, size + 1):
+			ok(run("quest step %s %d" % [qid, step]).ok and state.active.has(qid) and int(state.active[qid].stage) == step - 1, "quest step %s %d" % [qid, step])
+			ok((state.active.get(qid, {"have": []}).have as Array).size() == (def.stages[step - 1].do as Array).size(), "%s keeps count of step %d" % [qid, step])
+		ok(run("quest reset " + qid).ok and not state.active.has(qid) and not state.done.has(qid), "quest reset " + qid)
+		run("quest start " + qid)
+		for i in size:
+			if state.active.has(qid) and not journal.ready_to_finish(state, qid):
+				run("quest next " + qid)
+		if not state.done.has(qid):
+			run("quest finish %s%s" % [qid, " " + str(def.options[0].id) if def.has("options") else ""])
+		ok(state.done.has(qid), "%s can be finished after a reset" % qid)

@@ -8,6 +8,7 @@ const Password = preload("res://net/admin_password.gd")
 const Commands = preload("res://net/dev_commands.gd")
 const ConsolePanel = preload("res://scenes/ui/console_panel.gd")
 const Foes = preload("res://net/dev_foes.gd")
+const BugReport = preload("res://net/bug_report.gd")
 const DevSky = preload("res://scenes/ui/dev_sky.gd")
 const LONGEST_LINE := 200
 const LINES_PER_SEC := 20
@@ -19,10 +20,12 @@ var password := Password.new()
 var commands: Node
 var foes: Node3D
 var sky: Node
+var reports: Node
 var panel: CanvasLayer
 var admin := false # this client, as far as the server told it
 var _admins := {} # server: peer id -> true
 var _gods := {} # server: peer id -> true
+var _tireless := {} # server: peer id -> true
 var _asked := {} # server: peer id -> the one-time question it was sent
 var _pace := {} # server: peer id -> [second, lines in it]
 var _scene: Node
@@ -35,9 +38,16 @@ func _ready() -> void:
 	sky = DevSky.new()
 	sky.name = "Sky"
 	add_child(sky)
+	reports = BugReport.new()
+	reports.name = "Reports"
+	add_child(reports)
 	multiplayer.peer_disconnected.connect(_forget)
 	multiplayer.server_disconnected.connect(_left)
+	# The main menu of a later build says when a player really leaves.
+	if Session.has_signal("left_game"):
+		Session.connect("left_game", _to_menu)
 	multiplayer.connected_to_server.connect(_left)
+	multiplayer.peer_connected.connect(_somebody_came)
 
 
 func _process(_delta: float) -> void:
@@ -59,10 +69,18 @@ func _process(_delta: float) -> void:
 ## The game opens a second connection once a world is loaded, and the server knows nobody on it yet.
 func _left() -> void:
 	admin = false
+	Engine.time_scale = 1.0
+
+
+## Nothing of the console may stay over the main menu, and the next game asks for the password again.
+func _to_menu() -> void:
+	close()
+	_left()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _forget(peer_id: int) -> void:
-	for table: Dictionary in [_admins, _gods, _asked, _pace]:
+	for table: Dictionary in [_admins, _gods, _tireless, _asked, _pace]:
 		table.erase(peer_id)
 
 
@@ -121,6 +139,12 @@ func _close_others(me: Node) -> void:
 			return
 
 
+## This player's character, or nothing.
+func my_id() -> String:
+	var me := _me()
+	return str(me.character_id) if me != null else ""
+
+
 func _me() -> Node3D:
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED or multiplayer.is_server():
@@ -149,6 +173,47 @@ func set_god(peer_id: int, on: bool) -> void:
 		_gods[peer_id] = true
 	else:
 		_gods.erase(peer_id)
+
+
+func is_tireless(peer_id: int) -> bool:
+	return _tireless.has(peer_id) and Session.dev_cheats
+
+
+func set_tireless(peer_id: int, on: bool) -> void:
+	if on:
+		_tireless[peer_id] = true
+	else:
+		_tireless.erase(peer_id)
+
+
+## Works with whatever keeps a player's stamina, as long as it is called stamina and max_stamina.
+func _physics_process(_delta: float) -> void:
+	for peer_id: int in _tireless:
+		var player: Node = Fleet.player_of(peer_id)
+		if player != null and player.get("stamina") != null and player.get("max_stamina") != null:
+			player.stamina = player.max_stamina
+
+
+## Slow motion is for somebody alone in a game: it slows the whole world.
+func set_pace(speed: float) -> void:
+	Engine.time_scale = speed
+	show_pace.rpc(speed)
+
+
+func _somebody_came(_peer_id: int) -> void:
+	if multiplayer.is_server() and Engine.time_scale != 1.0:
+		set_pace(1.0)
+
+
+@rpc("authority", "reliable", "call_remote")
+func show_pace(speed: float) -> void:
+	Engine.time_scale = clampf(speed, 0.05, 1.0)
+
+
+## A later word about a command that takes a while.
+func tell(player: Node3D, text: String, ok := true) -> void:
+	if is_instance_valid(player) and multiplayer.get_peers().has(int(player.owner_peer_id)):
+		answer.rpc_id(int(player.owner_peer_id), text, "ok" if ok else "error", {})
 
 
 func _address(peer_id: int) -> String:
