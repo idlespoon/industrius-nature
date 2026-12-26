@@ -115,7 +115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("scan"):
 		return
 	var player := _player()
-	if player == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
+	if player == null or not Session.steering() or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
 		return
 	_ready_at = Time.get_ticks_msec() + int(Journal.SCAN_SEC * 1000.0)
 	Journal.request_scan.rpc_id(1)

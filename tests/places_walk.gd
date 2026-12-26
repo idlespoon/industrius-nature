@@ -23,6 +23,13 @@ const ROUTES := {
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]],
 		["to the drill lift", 0.0, Vector2(-54, 44), [Vector2(-66, 50), Vector2(-74, 55)], 1.5]],
+	"nocturne": [["up Halflight Street", 0.0, Vector2(-15, 12), [Vector2(0, 6), Vector2(0, -20), Vector2(0, -56), Vector2(0, -90), Vector2(0, -95)]],
+		["behind the market", 0.0, Vector2(4, -39), [Vector2(27, -39), Vector2(27, -58), Vector2(27.6, -66), Vector2(34, -72)]],
+		["over the roofs", 0.0, Vector3(-19, 34, -51), [Vector2(-11, -54), Vector2(8, -54), Vector2(12, -54), Vector2(23.5, -54), Vector2(31, -54), Vector2(36, -53)]],
+		["up the Stacks", 0.0, Vector2(-14, 83), [Vector2(-17.9, 82.9), Vector2(-18, 75.2), Vector2(-20.7, 74.6), Vector2(-20.7, 73.4), Vector2(-11.5, 73.4), Vector2(-10, 76), Vector2(-10, 84.5), Vector2(-8, 86), Vector2(-16, 86), Vector2(-16, 88), Vector2(7.5, 88), Vector2(8, 86.2), Vector2(16, 86), Vector2(18.5, 86)], 0.7],
+		["into Noon Park", 0.0, Vector2(50, 0), [Vector2(56, 14), Vector2(63, 19), Vector2(76, 25), Vector2(80, 32)]],
+		["to the Drowned Blocks", 0.0, Vector2(-44, -39), [Vector2(-60, -39), Vector2(-74, -39)]],
+		["into the yard", 0.0, Vector2(52, 60), [Vector2(62, 78), Vector2(72, 80)], 1.5]],
 	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
 	"glowmire": [["up into the trees and down the back", 0.0, Vector2(-15, 12), [Vector2(0, 10), Vector2(0, -8), Vector2(0, -24), Vector2(5, -26.5), Vector2(14, -18), Vector2(5.6, -26.8), Vector2(5.4, -37), Vector2(0, -41), Vector2(0, -58)], 1.0],
 		["up the root to the high stone", 0.0, Vector2(52, 12), [Vector2(63.7, 9.4), Vector2(65.7, 5.5), Vector2(69.0, 2.7), Vector2(73.2, 1.4), Vector2(77.5, 2.0), Vector2(81.2, 4.2), Vector2(83.7, 7.8), Vector2(84.6, 12.1), Vector2(83.7, 16.3), Vector2(81.1, 19.9), Vector2(77.4, 22.1), Vector2(73.0, 22.6), Vector2(68.9, 21.3), Vector2(65.6, 18.4), Vector2(63.7, 14.5), Vector2(63.9, 10.2), Vector2(68.1, 8.0), Vector2(71.3, 7.8), Vector2(73, 13)], 1.2],
@@ -132,13 +139,17 @@ func part_places() -> void:
 	var places: Node3D = current_scene.sites[site].get_node("Places")
 	await _stroll_to(_spot(0, 12))
 	await wait(2.0)
+	if part == "day":
+		await _watch_day(places)
+		return
 	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
 		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
 			continue
+		mode_walked += 1
 		near_enough = route[4] if route.size() > 4 else 0.9
-		note(await _stroll_to(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
+		note(await _stroll_to(base + route[2] + Vector3(0, 0.3, 0) if route[2] is Vector3 else _spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
-	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage")) if part in ["", "doors"] else []:
+	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage") and (part != "doors" or str(n.name).begins_with(OS.get_environment("WALK_ROUTE")))) if part in ["", "doors"] else []:
 		var out_spot: Vector3 = places.to_global(door.to)
 		# The way to this door starts where its partner lets people out.
 		var near: Node3D = null
@@ -172,6 +183,12 @@ func part_places() -> void:
 			if panel.has_method("close_dialogue"):
 				panel.close_dialogue()
 	note(me.global_position.y > -70.0, "never fell out of the world")
+	if mode_walked == 0 and OS.has_environment("WALK_ROUTE"):
+		note(false, "a route is called " + OS.get_environment("WALK_ROUTE"))
+	var lamp: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
+	print("light at the end: hour %.1f, sun or moon %.2f, " % [load("res://scenes/places/day.gd").hour(), lamp.light_energy], Engine.get_frames_per_second(), " frames a second")
+	if OS.has_environment("WALK_PICTURE"):
+		root.get_texture().get_image().save_jpg(OS.get_environment("WALK_PICTURE"), 0.9)
 
 
 func _walk_near(node: Node3D) -> bool:
@@ -186,6 +203,7 @@ func _walk_near(node: Node3D) -> bool:
 
 
 var _last_frame := 0
+var mode_walked := 0
 var _gone_at := 0
 var _next_note := 0
 var _next_trace := 0
@@ -218,3 +236,43 @@ func _process(_delta: float) -> bool:
 
 func _finalize() -> void:
 	print("at the end: '%s'  %.1f s" % [(root.get_node("Session").last_fail_reason if root != null else ""), Time.get_ticks_msec() * 0.001])
+
+
+## Stands in one place while a whole day goes by at DAY_SPEED times its pace, and writes down what can be seen of it.
+## The clock is the game's own; only its speed is set from here. WALK_SPOT is "x,z,yaw".
+func _watch_day(places: Node3D) -> void:
+	var day: GDScript = load("res://scenes/places/day.gd")
+	var life: Node3D = null
+	for node in places.get_children():
+		if node.get_script() != null and node.get_script().resource_path.ends_with("life.gd"):
+			life = node
+	note(life != null, "the life of the site is there")
+	var spot := OS.get_environment("WALK_SPOT").split_floats(",")
+	await _stroll_to(_spot(spot[0], spot[1]))
+	var sun: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
+	var speed := float(OS.get_environment("DAY_SPEED"))
+	var began := Time.get_ticks_msec()
+	var next := 0.0
+	var dim := 1.0
+	var out := {}
+	while true:
+		look(deg_to_rad(spot[2]))
+		var gone := (Time.get_ticks_msec() - began) * 0.001 * speed
+		if gone > day.LENGTH * 1.25:
+			break
+		OS.set_environment("DAY_HOUR", str(day.hour_at(gone + day.LENGTH * 0.4)))
+		if gone >= next:
+			next += day.LENGTH / 32.0
+			var hour: float = day.hour()
+			var picture := root.get_texture().get_image()
+			picture.save_jpg("%s/day_%02d.jpg" % [OS.get_environment("WALK_OUT"), roundi(gone / (day.LENGTH / 32.0))], 0.85)
+			var small: Image = picture.get_region(Rect2i(250, 330, 400, 60)) # the ground ahead, between the panels
+			small.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+			var seen: int = life._people.filter(func(one: Dictionary) -> bool: return one.node.visible).size()
+			var late: int = life._people.filter(func(one: Dictionary) -> bool: return one.late and one.home).size()
+			dim = minf(dim, small.get_pixel(0, 0).get_luminance())
+			out[late] = true
+			print("day: hour %.1f sun or moon %.2f ground %.3f people drawn %d of %d, gone home %d, %d frames a second" % [hour, sun.light_energy, small.get_pixel(0, 0).get_luminance(), seen, life._people.size(), late, Engine.get_frames_per_second()])
+		await process_frame
+	note(dim > 0.03, "the ground can always be seen (darkest %.3f)" % dim)
+	note(out.size() > 1, "some people went home and came back (%s at home at different hours)" % [out.keys()])

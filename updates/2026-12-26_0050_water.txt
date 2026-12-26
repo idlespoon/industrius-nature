@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: You can swim, dive with crouch, rise with jump and leap out of the water. Your weapon is put away until you use it.
+added: Water now has waves, foam at the shore, moving light, rings, splashes, bubbles and muffled sound under the surface.
+added: Boats, the submarine and hover craft leave wakes and spray, and shots splash where they hit the water.
+changed: Walking through shallow water slows you down smoothly.
+fixed: Swimmers no longer hang far below the surface, so you can see them swim.

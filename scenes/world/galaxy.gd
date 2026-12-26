@@ -59,8 +59,10 @@ func _ready() -> void:
 	Fleet.homes.changed.connect(_refresh_homes)
 	super()
 	load("res://scenes/world/colony.gd").solidify(self)
-	if DisplayServer.get_name() != "headless" and Session.mode != "server":
+	var shown := DisplayServer.get_name() != "headless"
+	if shown and Session.mode != "server":
 		load("res://scenes/world/colony.gd").dress(self)
+	if (shown or OS.has_environment("PLAY_WITHOUT_WINDOW")) and Session.mode != "server":
 		_view = load("res://scenes/space/space_view.gd").new()
 		_view.name = "SpaceView"
 		add_child(_view)
@@ -77,7 +79,7 @@ func _exit_tree() -> void:
 
 ## Something to ride at every planet, next to the landing pads.
 func _add_vehicles(site: Node3D) -> void:
-	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire"] else "hauler"]
+	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire", "nocturne"] else "hauler"]
 	for i in kinds.size():
 		var pad := Node3D.new()
 		pad.set_script(VehiclePad)

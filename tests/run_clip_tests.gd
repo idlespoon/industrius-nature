@@ -7,7 +7,7 @@ extends SceneTree
 const Galaxy = preload("res://game/galaxy.gd")
 var Place: GDScript
 const FURNITURE := ["Prop_Shelves", "Prop_Desk", "Prop_Chair", "Prop_Computer", "Prop_Locker", "Prop_GunRack", "Prop_Crate", "Prop_Barrel", "Prop_Chest"]
-const SOFT := ["puff", "Prop_Hologram", "Grass", "Bush", "Plant_", "Platform", "Prop_Light"] ## Steam, light, and floors that everything stands on.
+const SOFT := ["puff", "Prop_Hologram", "Grass", "Bush", "Plant_", "Platform", "Prop_Light", "tube1.00_40"] ## Steam, light, floors that everything stands on, and water().
 
 var failed := 0
 var checks := 0
@@ -30,7 +30,7 @@ func _initialize() -> void:
 	for id: String in Galaxy.SITES:
 		if ResourceLoader.exists("res://scenes/places/%s.tscn" % id) and (wanted.is_empty() or wanted.has(id)):
 			await _check(id)
-	ok(checks > 60, "there was something to look at")
+	ok(checks > (60 if wanted.is_empty() else 12), "there was something to look at")
 	print("%s run_clip_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(0 if failed == 0 else 1)
 
@@ -93,7 +93,7 @@ func _hits(near: Array, from: Vector3, to: Vector3) -> Dictionary:
 
 
 func _check(id: String) -> void:
-	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) == "planet" else "station")).new()
+	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
 	site.setup(id)
 	root.add_child(site)
 	var places: Node3D = site.get_node("Places")

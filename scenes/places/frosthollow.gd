@@ -317,7 +317,7 @@ func _singing_field() -> void:
 		for j in 5:
 			var way: float = out.angle() + (j - 2) * 0.62
 			if i == 0: # three paths meet here: from town, to the second crystal and back from the last
-				way = deg_to_rad([50.0, 76.0, 101.0, 189.0, 204.0][j])
+				way = deg_to_rad([72.0, 92.0, 112.0, 189.0, 204.0][j])
 			var spot := here + Vector2.from_angle(way) * (4.6 + (j % 2) * 1.2)
 			crystals(on(spot.x, spot.y), 5, [5.0, 3.6, 7.6, 3.4, 4.8][j], [CYAN, Color(0.55, 0.75, 1.0)][j % 2], 0.75, i * 9 + j, j == 2)
 		ring(on(here.x, here.y, 0.06), 2.1, 0.08, paint(CYAN, 2.5))
@@ -744,6 +744,7 @@ func _aurora() -> void:
 			look.shader = load("res://scenes/places/shaders/aurora.gdshader")
 			look.set_shader_parameter("shift", spec[4])
 			look.set_shader_parameter("power", spec[5])
+			by_night.append([look, "shader_parameter/power", float(spec[5]) * 0.12, float(spec[5]) * 1.15])
 			node.material_override = look
 			node.position = spec[0]
 			node.rotation_degrees.y = spec[3]
