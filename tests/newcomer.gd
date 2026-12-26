@@ -871,3 +871,120 @@ func pick_class() -> void:
 ## Leaves room for someone who wants to board.
 func part_aside() -> void:
 	await go(me.global_position + Vector3(-9, 0, 4), 1.5, 15.0)
+
+
+## Back through the hatch, to the helm, up, over to another place and down again.
+func travel(system: String, goal: String) -> bool:
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var ahead := hatch.global_basis.z.normalized()
+	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
+	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
+	var way := hatch.global_position - me.global_position
+	look(atan2(-way.x, -way.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	if not await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
+		note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
+		await shot("no_hatch")
+		return false
+	await wait(1.0)
+	var origin: Vector3 = fleet.origin(mine())
+	await go(origin, 1.0)
+	note(await go(origin + Vector3(0, 0, -10.0), 0.7), "walked to the cockpit")
+	look(0.0, -0.1)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
+	await wait(0.6)
+	await press("jump")
+	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	await wait(1.0)
+	if str(mine().system) != system:
+		fleet.request_flight.rpc_id(1, "jump", system)
+		note(await until(func() -> bool: return str(mine().system) == system and mine().mode == "flying", 15.0), "jumped to " + system)
+	fleet.request_flight.rpc_id(1, "course", goal)
+	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 90.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
+	await tap(KEY_L)
+	note(await until(func() -> bool: return mine().mode == "docked", 15.0), "landed")
+	await wait(1.0)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == 0, 3.0), "left the seat")
+	await part_outside()
+	return str(mine().site) == goal
+
+
+## Oriel's next job: steel for Sable on Meridian Station.
+func part_meridian() -> void:
+	say("starts at %s, %s, ship %s" % [me.global_position, quest_state("meridian_price"), mine().site])
+	if str(mine().site) == "meridian":
+		if me.global_position.y > 1500.0 and me.global_position.distance_to(fleet.origin(mine())) < 60.0:
+			await part_outside()
+	else:
+		note(await talk_to("oriel"), "Oriel answers")
+		if quest_state("meridian_price") != "active":
+			await choose("Job: ")
+			await choose("I will do it")
+		note(quest_state("meridian_price") == "active", "took The Price of a Map")
+		await leave_talk()
+		if not await travel("kestrel", "meridian"):
+			return
+	note(await talk_to("sable"), "Sable answers")
+	await shot("sable")
+	await leave_talk()
+	say("carrying %d steel ingots, needs 4" % me.inventory.count_def("steel_ingot"))
+	await talk_to("sable")
+	say("answers: %s" % [me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return str(c.label))])
+	for i in 3:
+		if quest_state("meridian_price") == "done":
+			break
+		if not await choose("Hand over"):
+			await choose("Finish: ")
+	note(quest_state("meridian_price") == "done", "finished The Price of a Map, level %d, %d credits" % [me.level, me.credits])
+	await shot("sable_done")
+	await leave_talk()
+
+
+## Sable's next job: Juno, the three wrecks and the vault on Rustfall.
+func part_rustfall() -> void:
+	if str(mine().site) == "meridian":
+		note(await talk_to("sable"), "Sable has more work")
+		if quest_state("red_ledger") != "active":
+			await choose("Job: ")
+			await choose("I will do it")
+		note(quest_state("red_ledger") == "active", "took The Red Ledger")
+		await leave_talk()
+		if not await travel("kestrel", "rustfall"):
+			return
+	await shot("rustfall")
+	var base: Vector3 = current_scene.sites["rustfall"].global_position
+	var off := Vector2(base.x, base.z)
+	note(await follow([off + Vector2(0, 15), off + Vector2(0, -8)], 2.5), "walked through the gate of Sandgate")
+	note(await talk_to("juno"), "Juno answers")
+	await shot("juno")
+	await leave_talk()
+	await follow([off + Vector2(12, -28), off + Vector2(40, -29), off + Vector2(56, -36)], 3.0)
+	note(await at_spot("rus_vane"), "read the log of the Vane")
+	await shot("vane")
+	await leave_talk()
+	note(await at_spot("rus_iron"), "read the log of the Ironside")
+	await leave_talk()
+	await follow([off + Vector2(0, -78), off + Vector2(-34, -78)], 3.0)
+	note(await at_spot("rus_solace"), "read the log of the Solace")
+	await leave_talk()
+	await follow([off + Vector2(-60, -40), off + Vector2(-92, -20)], 3.0)
+	await at_spot("rus_lock")
+	await shot("vault")
+	for symbol in ["Turn the rings", "Heron", "Anvil", "Thorn"]:
+		await choose(symbol)
+	await shot("vault_open")
+	await leave_talk()
+	note(await at_spot("rus_shard"), "took the red shard")
+	await leave_talk()
+	await follow([off + Vector2(-92, -20), off + Vector2(-70, -26), off + Vector2(-36, -30), off + Vector2(-12, -28)], 3.0)
+	note(await talk_to("juno"), "back at Juno")
+	await choose("Finish: ")
+	await shot("ledger_choice")
+	await choose("Publish the ledger")
+	note(quest_state("red_ledger") == "done", "finished The Red Ledger, level %d, %d credits" % [me.level, me.credits])
+	speed("Rustfall")
+	await leave_talk()
