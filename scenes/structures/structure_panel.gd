@@ -79,6 +79,8 @@ func _list_deeds(_data: Dictionary) -> void:
 	for type: String in Catalog.ORDER:
 		var kind: Dictionary = Catalog.TYPES[type]
 		var row := _row(str(kind.name), "%s\nOutside %d x %d m, rooms %d x %d m, vault %d x %d" % [kind.note, kind.outer.x * 4, kind.outer.y * 4, kind.inner.x * 4, kind.inner.y * 4, kind.vault.x, kind.vault.y])
+		if type == "hall" and str(state.get("site", "")) == Galaxy.HOME_SITE:
+			_text(_list, Fleet.structures.HALL_AWAY, 13, GOLD)
 		_button(row, "Buy for %d" % int(kind.price), ask.bind("deed", type), int(state.credits) >= int(kind.price))
 
 

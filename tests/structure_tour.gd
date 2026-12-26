@@ -114,6 +114,7 @@ func part_build() -> void:
 	root.get_node("Construction").request_place.rpc_id(1, "hab_dome", at.x, at.y, at.z - 12.0, 0.0, "tour-dome", 0)
 	await wait(0.6)
 	note(land().pieces_in(index).size() == before + 1, "a dome does not fit inside")
+	await _walk([at + Vector3(1.4, 0, -2.0)])
 	use("In_%d/Panel" % index)
 	note(await panel("structure"), "the panel opened")
 	await shot("panel_general")
@@ -207,6 +208,59 @@ func _to_door(index: int) -> void:
 	land().request_order.rpc_id(1, -1, "test_goto", str(index), 0)
 	note(await until(func() -> bool: return me.global_position.distance_to(door) < 3.0, 5.0), "stands at the door of %s" % land().structures[index].name)
 	await wait(0.6)
+
+
+## A company hall for two. Needs a build with companies.
+func part_captain() -> void:
+	await with_view()
+	await order("test_credits")
+	await order("test_spawn", "hall")
+	view.land.close()
+	note(await until(func() -> bool: return mine_of("hall") >= 0, 6.0), "built a hall")
+	var hall := mine_of("hall")
+	await wait(0.8)
+	await go_in(hall)
+	var company: Node = root.get_node("Journal").company
+	company.request.rpc_id(1, "crew_new", "Test Works", 0)
+	note(await until(func() -> bool: return not (company.view.get("crew", {}) as Dictionary).is_empty(), 5.0), "founded a company")
+	await order("crew", "", 1, hall)
+	view.land.close()
+	note(not str(land().structures[hall].crew).is_empty(), "lent the hall to it")
+	var other := func() -> Node3D:
+		for player: Node3D in get_nodes_in_group("player"):
+			if player != me:
+				return player
+		return null
+	note(await until(func() -> bool: return other.call() != null, 30.0), "bravo is in the game")
+	await wait(8.0) # bravo tries the closed door first
+	company.request.rpc_id(1, "crew_invite", "bravo", 0)
+	note(await until(func() -> bool: return other.call() != null and land().index_at(other.call().global_position) == hall, 40.0), "bravo came in")
+	company.request.rpc_id(1, "crew_rank", "bravo", 2)
+	note(await until(func() -> bool: return land().pieces_in(hall).size() == 1, 20.0), "bravo put a stool down")
+	await pictures("hall_company", [0.0])
+	await wait(2.0)
+
+
+func part_member() -> void:
+	await with_view()
+	note(await until(func() -> bool: return land().structures.values().any(func(d: Dictionary) -> bool: return d.type == "hall" and not str(d.crew).is_empty()), 60.0), "alpha's company hall is known")
+	var hall: int = land().structures.keys()[0]
+	await _to_door(hall)
+	use("Out_%d/Door" % hall)
+	await wait(1.0)
+	note(land().index_at(me.global_position) < 0, "closed to somebody without a company")
+	var company: Node = root.get_node("Journal").company
+	note(await until(func() -> bool:
+		company.request.rpc_id(1, "accept", "", 0)
+		OS.delay_msec(200)
+		return not (company.view.get("crew", {}) as Dictionary).is_empty(), 30.0), "joined the company")
+	await go_in(hall)
+	me.request_dev_cheat.rpc_id(1)
+	var at: Vector3 = land().origin(hall)
+	note(await until(func() -> bool: return land().level(hall, me.character_id) == 2, 15.0), "a member may decorate")
+	root.get_node("Construction").request_place.rpc_id(1, "stool", at.x, at.y, at.z - 9.0, 0.0, "member-stool", 0)
+	note(await until(func() -> bool: return land().pieces_in(hall).size() == 1, 5.0), "placed a stool in the hall")
+	await wait(3.0)
 
 
 ## After the restart.

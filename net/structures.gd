@@ -39,6 +39,7 @@ const NOBODY := 0
 const GUEST := 1 # come in and use the machines
 const HELPER := 2 # furnish the rooms and open the vault
 const OWNER := 3
+const HALL_AWAY := "A company hall is too big for this valley. Every other world has room for one."
 const STEEP := "The ground is too steep here. Try turning the door uphill."
 const LEVEL_NAMES := ["Not allowed", "May come in", "May decorate and use the vault", "Owner"]
 
@@ -348,6 +349,9 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var local := flat - Vector2(middle.x, middle.z)
 	if str(Galaxy.SITES[site].kind) == "planet" and maxf(absf(local.x), absf(local.y)) + half.x > 138.0:
 		out.problem = "Too close to the edge of the map."
+		return out
+	if site == Galaxy.HOME_SITE and type == "hall":
+		out.problem = HALL_AWAY
 		return out
 	if site == Galaxy.HOME_SITE and spot.y > 10.0:
 		out.problem = "That is too far up the mountain."
@@ -973,7 +977,10 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				else:
 					fleet.move_player(player, door_point(structures[index]), deg_to_rad(float(structures[index].yaw)))
 					Persist.commit_related([cid], true)
-					fleet.tell(peer_id, "%s is ready on %s. Walk up to the door and press E." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
+					var why := ""
+					if str(structures[index].site) != site:
+						why = (HALL_AWAY if id == "hall" and site == Galaxy.HOME_SITE else "There is no free ground left on %s." % Galaxy.SITES[site].name) + " "
+					fleet.tell(peer_id, why + "%s is ready on %s. Walk up to the door and press E." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
 					return "spawned"
 		"deed":
 			if not Catalog.TYPES.has(id):

@@ -69,6 +69,7 @@ func _initialize() -> void:
 
 func _catalog() -> void:
 	var registry: Node = root.get_node("BuildingRegistry")
+	ok(str(land.survey("hall", world.pad_position(Galaxy.HOME_SITE, 0) + Vector3(-30, 0, -20), 0).problem) == land.HALL_AWAY, "the valley says why a hall is refused")
 	for type: String in Catalog.ORDER:
 		var spec: Dictionary = Catalog.TYPES[type]
 		ok(registry.has_def(Catalog.PREFIX + type) and Items.catalog().has_def(Catalog.DEED + type), "%s has a piece and a deed" % type)
@@ -109,7 +110,7 @@ func _ground() -> void:
 			var began := Time.get_ticks_msec()
 			var found: Dictionary = land.find_spot(type, pad)
 			# The home valley is small: houses and shops fit there, a hall goes to another world.
-			ok(not found.is_empty() or (site == Galaxy.HOME_SITE and type == "hall"), "%s has room for a %s" % [site, type])
+			ok(found.is_empty() == (site == Galaxy.HOME_SITE and type == "hall"), "%s has room for a %s" % [site, type])
 			if not found.is_empty():
 				print("SPOT %s %s %s, %d m from the pad, yaw %d, step %.2f, %d ms" % [site, type, found.position - Galaxy.SITES[site].at, found.position.distance_to(pad), found.yaw, found.ground, Time.get_ticks_msec() - began])
 		if OS.has_environment("MAP"):

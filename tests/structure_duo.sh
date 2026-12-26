@@ -1,5 +1,6 @@
 #!/bin/bash
 # Usage: tests/structure_duo.sh <port> [window]. Alpha builds structures, bravo visits, then the server restarts on the same save.
+# FIRST=captain SECOND=member tests a company hall instead, without the restart.
 # Without "window" both clients run headless and take no pictures.
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/structures"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; P="$R/$O/save_$(date +%s)"; PORT=$1
@@ -15,9 +16,10 @@ client() { # name parts tag
 if [ -n "$PARTS" ]; then
 	server 1; client alpha "$PARTS" solo; kill $S 2>/dev/null; wait $S 2>/dev/null; tags=solo
 else
-	server 1; client alpha build a1 & A=$!; client bravo visit b1 & B=$!; wait $A $B
+	server 1; client alpha "${FIRST:-build}" a1 & A=$!; client bravo "${SECOND:-visit}" b1 & B=$!; wait $A $B
 	kill $S 2>/dev/null; wait $S 2>/dev/null # the hard way
-	server 2; client alpha back a2; kill $S 2>/dev/null; wait $S 2>/dev/null; tags="a1 b1 a2"
+	tags="a1 b1"
+	[ -z "$FIRST" ] && { server 2; client alpha back a2; kill $S 2>/dev/null; wait $S 2>/dev/null; tags="a1 b1 a2"; }
 fi
 for f in $tags; do echo "== $f"; grep -E "^(PASS|FAIL|at )|SCRIPT ERROR" -A1 "$O/$f.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-240; done
 grep -hE "SCRIPT ERROR" -A3 "$O"/server?.log | sort | uniq -c | head -20
