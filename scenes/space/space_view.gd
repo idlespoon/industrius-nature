@@ -20,6 +20,7 @@ const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
 ## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
 const NEAR_SHELL := 2200.0
+const FAR_SHELL := 1650.0 ## Everything beyond is drawn within this much more, whatever its distance.
 const STAR_DIR := Vector3(0.45, 0.32, 0.6)
 const SHIP_SIZE := 26.0
 
@@ -485,7 +486,8 @@ func _set_out(node: Node3D, at: Vector3, size: float, turn: Quaternion) -> void:
 	var shrink := 1.0
 	if far > NEAR_SHELL:
 		# Keeps the order of distant things: further ones stay further.
-		shrink = (NEAR_SHELL + (far - NEAR_SHELL) * 0.25) / far
+		var past := far - NEAR_SHELL
+		shrink = (NEAR_SHELL + past * FAR_SHELL / (past + FAR_SHELL)) / far
 	node.transform = Transform3D(Basis(rot.inverse() * turn).scaled(Vector3.ONE * size * shrink), away * shrink)
 
 

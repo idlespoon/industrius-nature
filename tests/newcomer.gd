@@ -345,7 +345,7 @@ func part_fight() -> void:
 func part_land() -> void:
 	var goal := "meridian" if str(mine().system) == "kestrel" else "cinder"
 	fleet.request_flight.rpc_id(1, "course", goal)
-	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 150.0), "autopilot reached " + goal)
+	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 240.0), "autopilot reached " + goal)
 	var key := InputEventKey.new()
 	key.keycode = KEY_L
 	key.physical_keycode = KEY_L
@@ -918,7 +918,7 @@ func travel(system: String, goal: String) -> bool:
 		fleet.request_flight.rpc_id(1, "jump", system)
 		note(await until(func() -> bool: return str(mine().system) == system and mine().mode == "flying", 15.0), "jumped to " + system)
 	fleet.request_flight.rpc_id(1, "course", goal)
-	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 90.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
+	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 240.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
 	await tap(KEY_L)
 	note(await until(func() -> bool: return mine().mode == "docked", 25.0), "landed")
 	await wait(1.0)

@@ -36,6 +36,8 @@ const LAUNCH_SEC := FlightPath.LAUNCH_SEC
 const LAND_SEC := FlightPath.LAND_SEC
 const WARP_SEC := 6.0
 const LAND_RANGE := 750.0
+const LONG_CRUISE := 3600.0 ## Metres per second far from everything, for a ship of ordinary speed.
+const CRUISE_NEAR := 0.7 ## The cruise drive allows this much speed for every metre to the nearest body.
 const SYNC_SEC := 0.05
 const INPUT_TIMEOUT_MSEC := 700
 const DOCKED_FUEL_FLOOR := 45.0
@@ -213,15 +215,24 @@ func jump_cost(data: Dictionary, target: String) -> float:
 func landable(data: Dictionary) -> String:
 	var bodies: Dictionary = Galaxy.SYSTEMS[str(data.system)].bodies
 	var best := ""
-	var best_d := LAND_RANGE
+	var best_d := INF
 	for id: String in bodies:
 		if str(bodies[id].get("site", "")).is_empty():
 			continue
 		var gap: float = (data.pos as Vector3).distance_to(bodies[id].at) - float(bodies[id].radius)
-		if gap < best_d:
+		if gap < best_d and gap < maxf(LAND_RANGE, float(bodies[id].radius) * 0.6):
 			best_d = gap
 			best = id
 	return best
+
+
+## The fastest a ship may go here. Between the planets the cruise drive takes over; near a body or a raider it lets go.
+func speed_limit(data: Dictionary) -> float:
+	var top := top_speed(data) * BOOST
+	if combat != null and combat.raider_near(str(data.system), data.pos):
+		return top
+	var gap: float = Galaxy.nearest_body(str(data.system), data.pos)[1]
+	return clampf(gap * CRUISE_NEAR, top, maxf(top, LONG_CRUISE * top_speed(data) / CRUISE))
 
 
 func blocks_input() -> bool:
@@ -273,7 +284,7 @@ func snapshots() -> Array:
 		var flying := str(data.mode) in [FLYING, WARPING, ORBIT]
 		var rot: Quaternion = data.rot
 		out.append({
-			"slot": slot, "owner": data.owner, "name": data.name, "hull_id": data.hull_id, "system": data.system,
+			"slot": slot, "owner": data.owner, "name": data.name, "hull_id": data.hull_id, "system": data.system, "wide": Galaxy.WIDE,
 			"site": "" if flying else data.site, "above": data.site if str(data.mode) == ORBIT else "", "pad": data.pad,
 			"spot": [data.spot.x, data.spot.y, data.spot.z, data.turn] if data.has("spot") else [],
 			"last_site": data.last_site,
@@ -336,6 +347,10 @@ func restore(saved: Array) -> void:
 			pods.hold(data, above, true)
 		elif str(data.site).is_empty():
 			data.mode = FLYING
+			if not is_equal_approx(float(entry.get("wide", 1.0)), Galaxy.WIDE):
+				# Saved when space had another size. It waits above the body it was closest to.
+				var near := str(Galaxy.nearest_body(system, (data.pos as Vector3) * Galaxy.WIDE / maxf(0.1, float(entry.get("wide", 1.0))))[0])
+				data.pos = Galaxy.orbit_point(system, near, slot)
 		elif not wilds.open(str(data.site)):
 			_put_in_orbit(data)
 		ships[slot] = data
@@ -1276,17 +1291,19 @@ func _fly(data: Dictionary, delta: float) -> void:
 			var angle := rot.angle_to(wanted)
 			if angle > 0.001:
 				rot = rot.slerp(wanted, minf(1.0, 0.9 * delta / angle))
-			goal = clampf(way.length() * 0.7, 40.0, top_speed(data) * BOOST) if angle < 0.4 else top_speed(data) * 0.3
+			goal = clampf(way.length() * 0.7, 40.0, speed_limit(data)) if angle < 0.4 else top_speed(data) * 0.3
 			stick = Vector3.ZERO
 	elif bool(data.boost) and float(data.throttle) > 0.05:
-		goal = top_speed(data) * BOOST
+		goal = speed_limit(data)
 	data.spin = (data.spin as Vector3).lerp(stick * TURN, 1.0 - exp(-7.0 * delta))
 	var spin: Vector3 = data.spin
 	rot = (rot * Quaternion(Vector3.RIGHT, spin.x * delta) * Quaternion(Vector3.UP, spin.y * delta) * Quaternion(Vector3.BACK, spin.z * delta)).normalized()
 	data.rot = rot
-	data.speed = move_toward(float(data.speed), goal, delta * (260.0 if goal > float(data.speed) else 380.0))
+	data.speed = move_toward(float(data.speed), goal, delta * maxf(260.0 if goal > float(data.speed) else 380.0, float(data.speed) * 0.5))
 	var pos: Vector3 = (data.pos as Vector3) + rot * Vector3.FORWARD * float(data.speed) * delta
 	data.pos = _keep_clear(data, pos)
+	if float(data.speed) > top_speed(data) * BOOST * 1.05:
+		combat.cruising(data, delta)
 
 
 ## Where to steer so that the line to the target does not run through a planet.
@@ -1306,7 +1323,7 @@ func _way_around(system: String, from: Vector3, target: Vector3) -> Vector3:
 		if along <= 0.0 or along >= length or along > nearest:
 			continue
 		var off := from + ahead * along - at
-		if off.length() > radius + 90.0:
+		if off.length() > radius * 1.05 + 90.0:
 			continue
 		nearest = along
 		var side := off.normalized() if off.length() > 1.0 else ahead.cross(Vector3.RIGHT if absf(ahead.y) > 0.9 else Vector3.UP).normalized()
@@ -1321,12 +1338,12 @@ func _keep_clear(data: Dictionary, pos: Vector3) -> Vector3:
 		if str(bodies[id].kind) == "belt":
 			continue
 		var at: Vector3 = bodies[id].at
-		var floor_r := float(bodies[id].radius) + 40.0
+		var floor_r := float(bodies[id].radius) * 1.02 + 40.0
 		var gap := pos - at
 		if gap.length() < floor_r:
 			pos = at + (gap.normalized() if gap.length() > 0.01 else Vector3.UP) * floor_r
 			data.speed = minf(float(data.speed), 80.0)
-	return pos.limit_length(16000.0)
+	return pos.limit_length(12000.0 * Galaxy.WIDE)
 
 
 ## Damage from weapons and collisions. Ships are never lost: a wreck is towed back to its last port.
