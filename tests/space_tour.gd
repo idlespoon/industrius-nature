@@ -283,7 +283,8 @@ func _walk(goals: Array) -> bool:
 func _walk_out() -> void:
 	var origin: Vector3 = fleet.origin(ship())
 	var door: Vector3 = fleet.Layout.airlock_point(fleet.hull_spec(ship()))
-	if not await _walk([origin + Vector3(0, 0, -8), origin + door]):
+	# Along the middle first, because the walls beside the cabins stand in the way.
+	if not await _walk([Vector3(origin.x, 0, me.global_position.z), origin + Vector3(0, 0, 8), origin + door]):
 		return
 	use("Airlock")
 	note(await until(func() -> bool: return me.global_position.y < 1000.0, 4.0), "walked out onto " + str(ship().site))
