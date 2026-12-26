@@ -552,9 +552,9 @@ const QUESTS := {
 		"reward": {"xp": 550, "credits": 520, "rep": {"freehold": 110}}},
 	"sea_legs": {"title": "Sea Legs", "kind": "side", "giver": "naila", "finish": "naila", "after": ["wake_up"],
 		"summary": "Naila does not talk business with people who cannot handle a boat.",
-		"offer": "Before we talk about anything else, take a Wave Runner and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I'll know you won't sink my pier.",
+		"offer": "Before we talk about anything else, take a Skipjack and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I'll know you won't sink my pier.",
 		"stages": [
-			{"text": "Boats are moored at the pier, south of the harbour. {interact} gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Wave Runner"}]},
+			{"text": "Boats are moored at the pier, south of the harbour. {interact} gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Skipjack"}]},
 			{"text": "The markers show where the fishing boats lie, one east and one south-west of the harbour. Stay in the boat and come close.", "do": [{"type": "drive", "target": "tid_east", "domain": "water", "need": 1, "title": "Mail for the eastern boat"}, {"type": "drive", "target": "tid_south", "domain": "water", "need": 1, "title": "Mail for the southern boat"}]}],
 		"done": "You soaked half the letters and scared a fisherman. Perfect. You'll fit right in.",
 		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
