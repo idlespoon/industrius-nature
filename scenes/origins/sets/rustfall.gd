@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Rustfall, where Drifters begin: Bo Tarrant's yard, made of the nine ships he did not quite land, and the wrecks
-## west of it that he sends people to.
+## south-west of it that he sends people to.
 
 const Ground = preload("res://scenes/origins/ground.gd")
 
@@ -83,21 +83,21 @@ static func _workbench(g: RefCounted) -> void:
 
 static func _wrecks(g: RefCounted) -> void:
 	var place: Node3D = g.place
-	place.zone("Heaps", Vector3(-76, 0, 70), 190.0)
-	place.clear(-78, 70, 15.0)
-	place.clear_way([Vector2(-42, 54), Vector2(-72, 58)], 7.0)
-	place.track([Vector2(-44, 50), Vector2(-58, 54), Vector2(-74, 64)], 3.6, Color(0.5, 0.26, 0.15, 0.7))
-	for spot in [[-72, 56], [-90, 74], [-66, 84]]:
+	place.zone("Heaps", Vector3(-61, 0, 76), 190.0)
+	place.clear(-60, 78, 12.0)
+	place.clear_way([Vector2(-45, 56), Vector2(-58, 58), Vector2(-60, 70)], 6.0)
+	place.track([Vector2(-44, 53), Vector2(-53, 58), Vector2(-59, 70)], 3.6, Color(0.5, 0.26, 0.15, 0.7))
+	for spot in [[-58, 56], [-74, 80], [-56, 92]]:
 		place.clear(spot[0], spot[1], 7.0)
-	place.stand("Prop_Crate_Tarp", -87.4, 77.4, 30)
-	place.stand("Prop_Crate", -92.8, 71.0, 70)
-	place.stand("Prop_Barrel1", -69.4, 54.0, 10)
+	place.stand("Prop_Crate_Tarp", -71.4, 83.4, 30)
+	place.stand("Prop_Crate", -76.8, 77.0, 70)
+	place.stand("Prop_Barrel1", -55.4, 54.0, 10)
 	# The nest: burrows in the sand with rims of what they have dragged home.
 	var earth: Material = place.weathered(Color(0.42, 0.22, 0.13), Color(0.54, 0.32, 0.2), 0.0, 0.95, 0.3)
 	var hole: Material = place.paint(Color(0.01, 0.006, 0.004), 0.0, 0.0, 1.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
-	for hill in [[-83, 63, 1.5], [-73, 74.5, 1.2], [-85.5, 72, 1.0]]:
+	for hill in [[-65.5, 71, 1.5], [-54.5, 82.5, 1.2], [-66, 84, 1.0]]:
 		var foot: Vector3 = place.on(hill[0], hill[1])
 		place.tube(foot - Vector3(0, 0.6, 0), hill[2] * 1.9, 1.25, earth, 0.5, true, 18)
 		place.tube(foot + Vector3(0, 0.62, 0), hill[2] * 0.8, 0.05, hole, 1.0, false, 18)

@@ -147,17 +147,17 @@ const CODEX := {
 }
 
 const SPOTS := {
-	"van_shaft": {"site": "cinder", "kind": "landmark", "at": Vector2(-100, 30), "title": "Air Shaft Two"},
-	"van_lid": {"site": "cinder", "kind": "terminal", "anchor": "van_lid", "at": Vector2(-95, 27), "title": "Lid control, Air Shaft Two", "prompt": "Drop the lid", "codex": "van_shaft"},
-	"sur_heap_1": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-72, 56), "title": "Burnt-out lander", "prompt": "Search the lander", "say": "Under the seat: a copper coil, still wrapped. Somebody was saving it."},
-	"sur_heap_2": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-90, 74), "title": "Half a cargo sled", "prompt": "Search the sled", "say": "A tuning dial, in a sock, in a boot. You do not ask the boot any questions."},
-	"sur_heap_3": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-66, 84), "title": "Somebody's tent", "prompt": "Search the tent", "say": "A speaker horn. And tracks around it, small and many, going in and not out."},
-	"sur_nest": {"site": "rustfall", "kind": "landmark", "at": Vector2(-78, 70), "title": "The skitter nest", "hidden": true},
+	"van_shaft": {"site": "cinder", "kind": "landmark", "at": Vector2(-67, 47), "title": "Air Shaft Two"},
+	"van_lid": {"site": "cinder", "kind": "terminal", "anchor": "van_lid", "at": Vector2(-74, 51), "title": "Lid control, Air Shaft Two", "prompt": "Drop the lid", "codex": "van_shaft"},
+	"sur_heap_1": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-58, 56), "title": "Burnt-out lander", "prompt": "Search the lander", "say": "Under the seat: a copper coil, still wrapped. Somebody was saving it."},
+	"sur_heap_2": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-74, 80), "title": "Half a cargo sled", "prompt": "Search the sled", "say": "A tuning dial, in a sock, in a boot. You do not ask the boot any questions."},
+	"sur_heap_3": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-56, 92), "title": "Somebody's tent", "prompt": "Search the tent", "say": "A speaker horn. And tracks around it, small and many, going in and not out."},
+	"sur_nest": {"site": "rustfall", "kind": "landmark", "at": Vector2(-60, 78), "title": "The skitter nest", "hidden": true},
 	"sur_radio": {"site": "rustfall", "kind": "terminal", "look": "none", "anchor": "sur_radio", "at": Vector2(-26, 58), "title": "Bo's radio", "prompt": "Fit the parts", "codex": "sur_radio"},
 	"gho_wall": {"site": "nocturne", "kind": "terminal", "look": "none", "anchor": "gho_wall", "at": Vector2(-74, 66), "title": "Lender's strongbox", "prompt": "Open the box", "codex": "gho_file", "buff": "cloak", "seen": "The eye above the box turns to you, and the lock folds itself shut. It opens for nobody. So be nobody: use Cloak ({power_1}) and try again."},
 	"sco_glass": {"site": "zephyr", "kind": "terminal", "look": "none", "anchor": "sco_glass", "at": Vector2(-24, 54), "title": "Pell's long glass", "prompt": "Look through the glass", "codex": "sco_glass"},
-	"lum_field": {"site": "frosthollow", "kind": "landmark", "anchor": "lum_field", "at": Vector2(-88, 14), "title": "The duelling ice"},
-	"lum_bell": {"site": "frosthollow", "kind": "terminal", "look": "none", "anchor": "lum_bell", "at": Vector2(-96, 10), "title": "The bell on the ice", "prompt": "Strike the bell once", "codex": "lum_bell"},
+	"lum_field": {"site": "frosthollow", "kind": "landmark", "anchor": "lum_field", "at": Vector2(-48, -33), "title": "The duelling ice"},
+	"lum_bell": {"site": "frosthollow", "kind": "terminal", "look": "none", "anchor": "lum_bell", "at": Vector2(-60, -33), "title": "The bell on the ice", "prompt": "Strike the bell once", "codex": "lum_bell"},
 	"umb_post": {"site": "glowmire", "kind": "terminal", "look": "none", "anchor": "umb_post", "at": Vector2(-40, 74), "title": "Lantern keeper's post", "prompt": "Read the keeper's board", "codex": "umb_lantern"},
 	"med_shed": {"site": "tidewater", "kind": "landmark", "at": Vector2(-57, 22), "title": "The boat shed", "hidden": true},
 	"med_chart": {"site": "tidewater", "kind": "terminal", "look": "none", "anchor": "med_chart", "at": Vector2(-38, -14), "title": "The Ward's charts", "prompt": "Write up the charts", "codex": "med_chart"},
@@ -173,7 +173,7 @@ const QUESTS := {
 			{"text": "Ground Slam ({power_2}) throws back everything around you. Stand among the three in the middle and use it.", "do": [{"type": "train", "target": "van_slam", "need": 1, "title": "Catch three with one Ground Slam"}]},
 			{"text": "The drone will shoot at you now. Let it. Raise Bulwark ({power_1}) and hold your ground.", "do": [{"type": "train", "target": "van_bulwark", "need": 4, "title": "Take shots behind Bulwark"}]},
 			{"text": "Charge ({power_3}) carries you straight through whatever you look at.", "do": [{"type": "train", "target": "van_charge", "need": 2, "title": "Charge through a hologram"}]},
-			{"text": "An alarm. Something is climbing out of Air Shaft Two, west of the landing place, and there is nobody else to send.", "do": [{"type": "visit", "target": "van_shaft", "need": 1, "title": "Run to Air Shaft Two"}]},
+			{"text": "An alarm. Something is climbing out of Air Shaft Two, west of the yard, and there is nobody else to send.", "do": [{"type": "visit", "target": "van_shaft", "need": 1, "title": "Run to Air Shaft Two"}]},
 			{"text": "Stand between the shaft and the camp. Let them come to you, slam when three are close, and raise Bulwark when it hurts.", "do": [{"type": "guard", "target": "van_shaft", "need": 1, "title": "Hold Air Shaft Two"}]},
 			{"text": "The lid still works. Drop it before the next ones find the way up.", "do": [{"type": "use", "target": "van_lid", "need": 1, "title": "Drop the lid"}]}],
 		"done": "I had the scope on you the whole time. If you'd run I'd have come, and I'd have been too late, and we'd both have known it. You didn't run. That's the whole job. There, on the collar. That's the Watch's pin. Two of us now.",
@@ -192,7 +192,7 @@ const QUESTS := {
 			{"text": "Frag Toss ({power_2}) is for when there are too many. Aim at the ground between them.", "do": [{"type": "train", "target": "sur_frag", "need": 1, "title": "Catch three with one Frag Toss"}]},
 			{"text": "Adrenaline ({power_3}) makes you quicker for eight seconds. Use it, then shoot as fast as you can.", "do": [{"type": "train", "target": "sur_haste", "need": 6, "title": "Hit holograms on Adrenaline"}]},
 			{"text": "Now the drone shoots at you. Everybody gets hit. A Drifter gets up again: use Second Wind ({power_1}) once you are hurt.", "do": [{"type": "train", "target": "sur_wind", "need": 1, "title": "Get hurt, then use Second Wind"}]},
-			{"text": "Bo's radio needs a coil, a dial and a horn. There is no shop for that. There are wrecks, west of the yard.", "do": [
+			{"text": "Bo's radio needs a coil, a dial and a horn. There is no shop for that. There are wrecks, south-west of the yard.", "do": [
 				{"type": "use", "target": "sur_heap_1", "need": 1, "title": "Search the burnt-out lander"},
 				{"type": "use", "target": "sur_heap_2", "need": 1, "title": "Search the cargo sled"},
 				{"type": "use", "target": "sur_heap_3", "need": 1, "title": "Search the tent"}]},
@@ -250,7 +250,7 @@ const QUESTS := {
 			{"text": "Hold {aim} to guard. A blade that is held still turns shots aside. Face the drone and let it come.", "do": [{"type": "train", "target": "lum_guard", "need": 4, "title": "Turn shots aside"}]},
 			{"text": "Resonant Push ({power_2}) moves everything in front of you away, and gives you room to breathe.", "do": [{"type": "train", "target": "lum_push", "need": 1, "title": "Push three at once"}]},
 			{"text": "Blade Throw ({power_1}) flies out and comes home. Line two of them up.", "do": [{"type": "train", "target": "lum_throw", "need": 1, "title": "Cut two with one Blade Throw"}]},
-			{"text": "West of the circle lies the duelling ice, with a bell at its far side. The bell should be rung at dawn, and nobody has dared for a while. Resonant Leap ({power_3}) makes the way short.", "do": [{"type": "visit", "target": "lum_field", "need": 1, "title": "Go to the duelling ice"}]},
+			{"text": "Behind the circle, to the north, lies the duelling ice, and beside it hangs a bell. The bell should be rung at dawn, and nobody has dared for a while. Resonant Leap ({power_3}) makes the way short.", "do": [{"type": "visit", "target": "lum_field", "need": 1, "title": "Go to the duelling ice"}]},
 			{"text": "Outlaws have made themselves at home on the ice. Turn their shots aside, close in, and push them off you when they crowd you.", "do": [{"type": "guard", "target": "lum_field", "need": 1, "title": "Clear the duelling ice"}]},
 			{"text": "It is quiet now. Strike the bell, once, and wait for the answer.", "do": [{"type": "use", "target": "lum_bell", "need": 1, "title": "Strike the bell"}]}],
 		"done": "You heard it as well. From above. For nineteen years I have struck that bell, and it was only ever a bell. Forgive me, I find I need to sit down. No. No, it is not a bad feeling. It is like hearing your name in a house that you thought was empty.",
@@ -326,7 +326,7 @@ const QUESTS := {
 }
 
 const GUARDS := {
-	"van_shaft": {"site": "cinder", "spot": "van_shaft", "at": Vector2(-104.5, 30), "level": 1, "reach": 15.0, "delay": 3.0, "title": "Air Shaft Two", "text": "The grate bends upward. They are coming out.",
+	"van_shaft": {"site": "cinder", "spot": "van_shaft", "at": Vector2(-72, 47), "level": 1, "reach": 15.0, "delay": 3.0, "title": "Air Shaft Two", "text": "The grate bends upward. They are coming out.",
 		"waves": [[1.0, ["gnasher", "gnasher"], 4.0], [0.4, ["skitter", "gnasher", "skitter"], 4.5], [0.3, ["gnasher:elite"], 4.0]]},
 	"sur_nest": {"site": "rustfall", "spot": "sur_nest", "level": 1, "reach": 26.0, "delay": 2.0, "title": "The skitter nest", "text": "The sand is moving. All of it.",
 		"waves": [[1.0, ["skitter", "skitter", "skitter"], 6.0], [0.4, ["skitter", "skitter", "skitter", "skitter"], 6.5], [0.3, ["gnasher", "skitter", "skitter"], 6.0]]},

@@ -91,4 +91,4 @@ static func _lanterns(g: RefCounted) -> void:
 	place.block(foot + Vector3(0, 1.2, 0), Vector3(1.7, 1.1, 0.12), wood, 170.0)
 	for side in [-0.7, 0.7]:
 		place.block(foot + Basis(Vector3.UP, deg_to_rad(170.0)) * Vector3(side, 0.6, 0), Vector3(0.12, 1.8, 0.12), wood, 170.0)
-	place.anchor("umb_post", foot + Vector3(0, 0, -0.45), 0.0)
+	place.anchor("umb_post", place.on(POST.x + 0.2, POST.y - 1.1), 0.0)

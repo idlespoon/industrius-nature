@@ -43,6 +43,7 @@ func _build(on_place: Node3D, id: String) -> void:
 	var look: Object = load(SETS % str(yard.site))
 	var deck: Material = look.deck(place)
 	top = place.terrace(at.x, at.y, radius, deck, 0.28)
+	_skirt(radius, deck)
 	_entrance(radius, deck)
 	_floor_marks(radius)
 	place.anchor("yard_" + id, Vector3(at.x, top, at.y))
@@ -67,6 +68,17 @@ func box(x: float, ahead: float, up: float, size: Vector3, material: Material, t
 
 func prop(piece: String, x: float, ahead: float, turn := 0.0, scale := 1.0, tone := Color.WHITE, up := 0.0) -> void:
 	place.prop(piece, spot(x, ahead, up), yaw + turn, scale, tone)
+
+
+## Earth banked up against the deck, so that one can walk onto it from any side.
+func _skirt(radius: float, material: Material) -> void:
+	var low := top
+	for i in 24:
+		var way := Vector2.from_angle(TAU * i / 24.0) * (radius + 1.5)
+		low = minf(low, place.on(yard.at.x + way.x, yard.at.y + way.y).y)
+	var rise := top - low + 0.3
+	var out := radius + rise * 2.2
+	place.bank(Vector3(yard.at.x, low - 0.32, yard.at.y), out, radius, rise, material)
 
 
 ## A ramp wide enough for four people, with a lit strip on both sides so that it is found at night.

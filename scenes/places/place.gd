@@ -432,6 +432,21 @@ func tube(foot: Vector3, radius: float, tall: float, material: Material, top := 
 		_shape(data, "tube%.2f_%d" % [top, sides], material, Transform3D(Basis.from_scale(Vector3(radius, tall, radius)), foot + Vector3(0, tall * 0.5, 0))))
 
 
+## A round bank with sloping sides, wide at the foot.
+func bank(foot: Vector3, radius: float, top_radius: float, tall: float, material: Material) -> void:
+	var points := PackedVector3Array()
+	for i in 32:
+		var way := Vector2.from_angle(TAU * i / 32.0)
+		points.append(Vector3(way.x * radius, 0, way.y * radius))
+		points.append(Vector3(way.x * top_radius, tall, way.y * top_radius))
+	var shape := CollisionShape3D.new()
+	shape.shape = ConvexPolygonShape3D.new()
+	shape.shape.points = points
+	shape.position = foot
+	_solids.add_child(shape)
+	tube(foot, radius, tall, material, top_radius / radius, false, 32)
+
+
 func ring(middle: Vector3, radius: float, thick: float, material: Material, tilt := Vector3.ZERO, yaw := 0.0) -> void:
 	job(func(data: Dictionary) -> void:
 		_shape(data, "ring%.3f" % (thick / radius), material, pose(middle, yaw, radius, tilt)))
