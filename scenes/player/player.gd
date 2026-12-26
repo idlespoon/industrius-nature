@@ -48,6 +48,7 @@ const SNAP_CORRECT_M := 3.0
 const CORRECT_BLEND := 0.2
 ## How far beside the way just travelled the server may place a moving player before anything is corrected.
 const TRAIL_AGREE_M := 0.35
+const MELT_BLEND := 0.1
 ## Inputs the server keeps waiting at most, in steps.
 const INPUT_QUEUE := 12
 const REMOTE_INTERP := 16.0
@@ -73,10 +74,8 @@ var _predicted_yaw := 0.0
 var _settle_until_msec := 0
 var _strikes_played := 0
 var _have_prediction := false
-var _trail_speed := 0.0
 var _trail := PackedVector3Array() # where this player was in the last moments, and when
 var _trail_msec := PackedInt64Array()
-var _trail_until_msec := 0
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
@@ -469,7 +468,8 @@ func _process(_delta: float) -> void:
 		_hud.set_harvest_progress(progress, harvest_left > 0.0)
 	_refresh_held_visual()
 	CharacterVisual.align_held(self)
-	if is_local_owner() and locomotion in [1, 3, 4]:
+	# Keys also steer ships and vehicles, so only real walking on the ground is heard.
+	if is_local_owner() and locomotion in [1, 3, 4] and held_by.is_empty() and riding == null and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.6:
 		AudioHooks.play_footstep(locomotion == 3, global_position)
 
 
@@ -2822,31 +2822,40 @@ func _keep_local_pose() -> void:
 	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
-		# Jumps and falls trail too, and a dash still trails for a round trip after it has ended.
-		var speed := maxf(velocity.length(), 0.1)
-		if speed >= _trail_speed or now > _trail_until_msec:
-			_trail_speed = speed
-			_trail_until_msec = now + int(rtt_s * 1000.0) + 100
-		limit = maxf(limit, _trail_speed * rtt_s + 0.12)
-	if err <= limit:
-		global_position = _predicted
-	else:
-		# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
+		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
+		limit = maxf(limit, speed * rtt_s + 0.12)
+	# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
+	if err > IDLE_CORRECT_M:
 		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)
-		if not settling or gap.length() > TRAIL_AGREE_M:
+		var off := gap.length()
+		if off > SNAP_CORRECT_M:
 			_diag_corr_count += 1
-			_diag_corr_dist = gap.length()
-			if _diag_corr_dist > SNAP_CORRECT_M:
+			_diag_corr_dist = off
+			_predicted = incoming
+			_trail.clear()
+			_trail_msec.clear()
+		elif err > limit or _trail.size() > 1:
+			# Small differences melt away a little at a time, too little to see. Only the real difference is taken out,
+			# not the way travelled since.
+			var plain := err > limit and (not settling or off > TRAIL_AGREE_M)
+			if plain:
+				_diag_corr_count += 1
+				_diag_corr_dist = off
+			var shift := gap * (CORRECT_BLEND if plain else MELT_BLEND)
+			global_position = _predicted
+			var wall := move_and_collide(shift, true)
+			if wall != null and plain:
+				# Something solid is in between. The server's own spot is always a free one.
 				_predicted = incoming
 				_trail.clear()
 				_trail_msec.clear()
 			else:
-				# Only the real difference is taken out, not the way travelled since.
-				var shift := gap * CORRECT_BLEND
+				if wall != null:
+					shift = shift.slide(wall.get_normal())
 				_predicted += shift
 				for i in _trail.size():
 					_trail[i] += shift
-		global_position = _predicted
+	global_position = _predicted
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return

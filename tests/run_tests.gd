@@ -281,10 +281,12 @@ func _test_inventory() -> void:
 	_check(vault != null and vault.is_in_group("bank_vault"), "bank vault exists")
 	var missing := 0
 	for def in catalog.all_defs():
-		if shipping.inventory.count_def(def.id) < 1:
+		# Deeds for structures are only sold at the land office.
+		if shipping.inventory.count_def(def.id) < 1 and not str(def.id).begins_with("deed_"):
 			missing += 1
+		_check(not str(def.id).begins_with("deed_") or shipping.inventory.count_def(def.id) == 0, "%s is not free" % def.id)
 		_check(def.width <= 5 and def.height <= 5, "%s fits the 5x5 size limit" % def.id)
-	_check(missing == 0, "shipping container holds every item")
+	_check(missing == 0, "shipping container holds every item except deeds")
 	var player: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
 	player.owner_peer_id = 4
 	world.add_child(player)

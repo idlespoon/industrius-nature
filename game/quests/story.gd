@@ -3,7 +3,7 @@ extends RefCounted
 ## Every quest, character, place and record of the story. Data only: net/journal.gd runs it on the server.
 ##
 ## Objective types: harvest, craft, build, kill, talk, use (a spot), visit (get near a spot), land (at a site),
-## warp (to a system), anomaly (calm one), salvage (a signal in space), logs (of the lost ships), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
+## warp (to a system), anomaly (calm one), salvage (a signal in space), logs (of the lost ships), ride (a vehicle), drive (a vehicle to one of the STOPS), raider, mine, scan, bring (items handed to the character named in "to").
 ## "target" may be empty for anything, and "site" limits where it counts.
 
 const FACTIONS := {
@@ -79,7 +79,7 @@ const TOPICS := {
 	"quill": [["What do your records say about the Quiet?", "Three accounts. The Compact says sabotage. The Freeholds say overload. The third is a single line in an engineer's hand: 'We asked it to stop and it was kind enough to agree.'"]],
 	"juno": [["What killed the fleet?", "Nothing shot at them. They were flying by Lattice when the Lattice went dark. Eleven good crews, blind, at landing speed."]],
 	"maren": [["What are the crystals?", "Storage. The relay grew them on purpose. Strike one and it plays back forty-year-old weather. Strike the right five and it plays back a voice."]],
-	"naila": [["Who built the harbour?", "Whoever was here before us left the piers. We added the lights and the arguments."], ["How do the races work?", "Drive through the first ring in the right craft and the clock starts. Gold, silver or bronze by time. Every run pays something, and a better medal pays more."]],
+	"naila": [["Who built the harbour?", "Whoever was here before us left the piers. We added the lights and the arguments."], ["How do people get around?", "By boat on the water, by hover bike on the beach, and by jet when they are late. Take what stands around. Just do not leave it in the sea."]],
 	"perrin": [["What is down there?", "Freighters, mostly. They were coming in to land on the night of the Quiet and the sea was closer than the port. And lights, some nights. I do not dive on those nights."], ["How do I dive?", "Take the Deep Diver from the pier. Ctrl goes down, Space comes up. Hold close to anything interesting and the grabber does the rest."]],
 	"tamsin": [["Is the relay here really awake?", "It never slept. It has been sitting in the dark, being polite."]],
 }
@@ -267,6 +267,25 @@ const CAMPS := {
 	"glo_warden": {"site": "glowmire", "at": Vector2(40, 96), "members": ["trilobite:boss"], "level": 14, "radius": 4.0, "respawn": 600.0},
 }
 
+## Places to reach with a vehicle: site, position, and how high the marker hangs when it is not just above the ground.
+const STOPS := {
+	"tid_east": {"site": "tidewater", "at": Vector2(195, 70), "y": 3.0, "domain": "water", "title": "the eastern boat"},
+	"tid_south": {"site": "tidewater", "at": Vector2(-80, 205), "y": 3.0, "domain": "water", "title": "the southern boat"},
+	"tid_array_top": {"site": "tidewater", "at": Vector2(-255, -165), "y": 42.0, "domain": "sky", "title": "the Quiet Array"},
+	"tid_summit": {"site": "tidewater", "at": Vector2(24, -90), "y": 58.0, "domain": "sky", "title": "the summit"},
+	"tid_west_beach": {"site": "tidewater", "at": Vector2(-82, 24), "domain": "ground", "title": "the west beach"},
+	"tid_east_beach": {"site": "tidewater", "at": Vector2(74, -22), "domain": "ground", "title": "the east beach"},
+	"cin_west": {"site": "cinder", "at": Vector2(-55, -44), "title": "the western survey post"},
+	"cin_north": {"site": "cinder", "at": Vector2(8, -61), "title": "the northern survey post"},
+	"rus_north": {"site": "rustfall", "at": Vector2(0, -70), "title": "the salvage line"},
+	"rus_east": {"site": "rustfall", "at": Vector2(57, -13), "title": "the eastern dunes"},
+	"fro_west": {"site": "frosthollow", "at": Vector2(-70, 23), "title": "the western shelf"},
+	"fro_north": {"site": "frosthollow", "at": Vector2(53, -49), "title": "the ice field"},
+	"glo_north": {"site": "glowmire", "at": Vector2(0, -70), "title": "the northern clearing"},
+	"glo_east": {"site": "glowmire", "at": Vector2(45, -36), "title": "the eastern clearing"},
+}
+const STOP_RANGE := 16.0
+
 ## Special deposits by site: how many of each are scattered in the hills.
 const DEPOSITS := {
 	"cinder": {"lunite_deposit": 9},
@@ -451,16 +470,16 @@ const QUESTS := {
 		"reward": {"xp": 550, "credits": 520, "rep": {"freehold": 110}}},
 	"sea_legs": {"title": "Sea Legs", "kind": "side", "giver": "naila", "finish": "naila", "after": ["wake_up"],
 		"summary": "Naila does not talk business with people who cannot handle a boat.",
-		"offer": "Before we talk about anything else, take a Wave Runner round the harbour course. The rings show the way. Finish in time for any medal and I will know you will not sink my pier.",
+		"offer": "Before we talk about anything else, take a Wave Runner and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I will know you will not sink my pier.",
 		"stages": [
 			{"text": "Boats are moored at the pier, south of the harbour. E gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Wave Runner"}]},
-			{"text": "Drive through the first ring to start the clock.", "do": [{"type": "race", "target": "tidewater_harbor_run", "medal": 1, "need": 1, "title": "Win a medal in the Harbor Run"}]}],
-		"done": "You clipped two gates and frightened a fisherman. Perfect. You will fit right in.",
+			{"text": "The markers show where the fishing boats lie, one east and one south-west of the harbour. Stay in the boat and come close.", "do": [{"type": "drive", "target": "tid_east", "domain": "water", "need": 1, "title": "Mail for the eastern boat"}, {"type": "drive", "target": "tid_south", "domain": "water", "need": 1, "title": "Mail for the southern boat"}]}],
+		"done": "You soaked half the letters and frightened a fisherman. Perfect. You will fit right in.",
 		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
 	"above_it_all": {"title": "Above It All", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"],
-		"summary": "Two more courses circle the island, one in the air and one along the shore.",
-		"offer": "You can float. Can you fly? The jet stands west of the landing pads, the hover bike down by the harbour. Bring me a medal from each and I will put your name on the board.",
-		"stages": [{"text": "Hover Jet: Space climbs, Ctrl sinks. The Shoreline Dash is for anything that drives on land.", "do": [{"type": "race", "target": "tidewater_high_circuit", "medal": 1, "need": 1, "title": "Win a medal on the High Circuit"}, {"type": "race", "target": "tidewater_shoreline", "medal": 1, "need": 1, "title": "Win a medal on the Shoreline Dash"}]}],
+		"summary": "Naila has two more deliveries, one by air and one along the shore.",
+		"offer": "You can float. Can you fly? The jet stands west of the landing pads, the hover bike down by the harbour. The Quiet Array needs a new lamp, and nobody walks there. And the keeper on the west beach has been out of tea since Tuesday.",
+		"stages": [{"text": "Hover Jet: Space climbs, Ctrl sinks. Anything that drives on land will do for the beach.", "do": [{"type": "drive", "target": "tid_array_top", "domain": "sky", "need": 1, "title": "Fly the lamp to the Quiet Array"}, {"type": "drive", "target": "tid_west_beach", "domain": "ground", "need": 1, "title": "Drive the tea to the west beach"}]}],
 		"done": "Air, land and sea. There are pilots who were born here and never managed that.",
 		"reward": {"xp": 600, "credits": 480, "items": [["power_cell", 1]], "rep": {"freehold": 110}}},
 	"cove_cleaning": {"title": "Uninvited Guests", "kind": "side", "level": 5, "giver": "naila", "finish": "naila", "after": ["sea_legs"], "camp": "tid_smugglers",

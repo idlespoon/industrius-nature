@@ -9,28 +9,38 @@ extends Node3D
 
 const CombatRays = preload("res://game/combat_rays.gd")
 const AIM_DISTANCE := 100.0
-const WALL_MARGIN := 0.15
+## The camera stays this far from everything solid.
+const BALL := 0.2
+const SIDE_FRAME := 2.9
+const EASE_OUT := 7.0
 
 var pitch := -0.2
 var _side_frame := false
 ## Slows the view while a scope is up.
 var look_scale := 1.0
+## True while the camera is so close that the player's own body must not be drawn.
+var too_close := false
+var _ball := SphereShape3D.new()
+var _side := 0.0
+var _rise := 0.0
+var _back := 0.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 
 
 func _ready() -> void:
 	_arm.rotation.x = pitch
+	# The arm only tells the length that is wanted; place_view does the rest.
+	_arm.set_physics_process_internal(false)
 	var player := get_parent()
 	if not player.is_local_owner():
+		set_process(false)
 		set_process_unhandled_input(false)
 		return
-	_arm.add_excluded_object(player.get_rid())
 	if DisplayServer.get_name() == "headless":
 		set_process_unhandled_input(false)
 		return
 	$SpringArm3D/Camera3D.current = true
-	$SpringArm3D/Camera3D.v_offset = shoulder_rise
 	if Session.ui_capture_dir.is_empty():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -59,24 +69,62 @@ func set_side_frame(enabled: bool) -> void:
 	_side_frame = enabled
 
 
-func _physics_process(_delta: float) -> void:
-	var camera := get_node_or_null("SpringArm3D/Camera3D") as Camera3D
-	if camera == null or not camera.current:
-		return
-	camera.h_offset = 2.9 if _side_frame else _clear_shoulder(camera)
+func _process(delta: float) -> void:
+	place_view(delta)
 
 
-## The spring arm only protects the centre line, so shorten the offset beside a wall.
-func _clear_shoulder(camera: Camera3D) -> float:
-	var from := camera.global_position
-	var side := camera.global_basis.x
-	var query := PhysicsRayQueryParameters3D.create(
-		from, from + side * (shoulder_offset + WALL_MARGIN), CombatRays.WORLD_MASK
-	)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return shoulder_offset
-	return maxf(0.0, from.distance_to(hit.position) - WALL_MARGIN)
+## Puts the camera where nothing solid is between it and the player, and a little away from everything. A ball
+## goes from the player to the shoulder, up, and then back, so what is shown can never be inside the ground.
+func place_view(delta: float) -> void:
+	var camera := $SpringArm3D/Camera3D as Camera3D
+	var turn := _arm.global_basis.orthonormalized()
+	var from := global_position
+	var ease_out := 1.0 - exp(-EASE_OUT * delta)
+	var room := _reach(from, turn.x * (SIDE_FRAME if _side_frame else shoulder_offset))
+	_side = minf(room, lerpf(_side, room, ease_out))
+	var at := from + turn.x * _side
+	_rise = _reach(at, turn.y * shoulder_rise)
+	at += turn.y * _rise
+	room = _reach(at, turn.z * _arm.spring_length)
+	_back = minf(room, lerpf(_back, room, ease_out))
+	camera.position = Vector3(0, 0, _back)
+	camera.h_offset = _side
+	camera.v_offset = _rise
+	# Right behind the head there is nothing to see but the head.
+	at += turn.z * _back
+	var body := (get_parent() as Node3D).global_position
+	var axis := Vector3(body.x, clampf(at.y, body.y + 0.3, body.y + 1.7), body.z)
+	too_close = at.distance_to(axis) < (0.75 if too_close else 0.65)
+
+
+## How far a ball gets along a line before it touches something.
+func _reach(from: Vector3, along: Vector3) -> float:
+	var length := along.length()
+	if length < 0.001:
+		return 0.0
+	var player := get_parent() as CollisionObject3D
+	var skip: Array[RID] = [player.get_rid()]
+	var ride: Variant = player.get("riding")
+	if is_instance_valid(ride) and ride is CollisionObject3D:
+		skip.append(ride.get_rid())
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(from, from + along * (1.0 + BALL / length), CombatRays.WORLD_MASK, skip)
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty() and (hit.position as Vector3).is_finite():
+		length = clampf(from.distance_to(hit.position) - BALL, 0.0, length)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = CombatRays.WORLD_MASK
+	query.exclude = skip
+	query.shape = _ball
+	query.motion = along
+	# Low against a slope there may be no room for the whole ball.
+	for size: float in [BALL, BALL * 0.5]:
+		_ball.radius = size
+		query.transform = Transform3D(Basis.IDENTITY, from)
+		var safe := space.cast_motion(query)
+		if safe.is_empty() or safe[0] > 0.0 or size < BALL:
+			return minf(length, along.length() * (safe[0] if not safe.is_empty() else 1.0))
+	return 0.0
 
 
 ## First thing under the screen centre that lies beyond the muzzle.
