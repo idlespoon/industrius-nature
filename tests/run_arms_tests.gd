@@ -194,6 +194,11 @@ func _test_blades() -> void:
 		var behind := _foe(Vector3(0, 0, 1.8))
 		await _ticks(1)
 		_kit.use(_player._equipped_def(), Vector3.INF)
+		_check(foe.health.current >= 5000.0 and _kit.fight.busy(), "%s winds up first" % id)
+		for i in 60:
+			if not _kit.fight.busy():
+				break
+			await _ticks(1)
 		_check(foe.health.current < 5000.0, "%s cuts in front" % id)
 		_check((behind.health.current < 5000.0) == w.has("sweep"), "%s %s behind" % [id, "reaches" if w.has("sweep") else "does not reach"])
 
@@ -236,7 +241,7 @@ func _test_defence() -> void:
 	_kit._next_lunge = 0
 	_kit._boost_left = 0.0
 	var from := _player.global_position
-	_kit._swing_blade(Items.catalog().get_def("arc_blade_azure"), Arsenal.weapon("arc_blade_azure"))
+	_kit._use_blade(Items.catalog().get_def("arc_blade_azure"), Arsenal.weapon("arc_blade_azure"))
 	_check(_kit._boost_left > 0.0 and _kit._boost.z < -4.0, "a swing that falls short lunges at the enemy")
 	await _ticks(20)
 	_check(_player.global_position.distance_to(foe.global_position) < from.distance_to(foe.global_position) - 1.5, "the lunge closes the distance, %.1f m" % from.distance_to(_player.global_position))
@@ -513,6 +518,8 @@ func _test_blade_light() -> void:
 	_kit.use(_player._equipped_def(), _player.global_position + Vector3(0, 1, -5))
 	_check(_player.combat_flags & LIT == 0, "other weapons do not light")
 	_player.equipped_uid = blade.uid
+	# Changing weapons ends the swing, and only then can the new one guard.
+	await _ticks(2)
 	_kit._set_guard(true)
 	_check(_player.combat_flags & LIT != 0 and _kit.has_buff("guard"), "guarding lights it")
 	_kit.reload()

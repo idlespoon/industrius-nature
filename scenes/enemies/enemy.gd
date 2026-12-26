@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const Tempo = preload("res://game/combat/tempo.gd")
+const Poise = preload("res://game/combat/poise.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 
 const CombatRays = preload("res://game/combat_rays.gd")
@@ -41,6 +43,7 @@ var _net_uneven := 0.0
 var _net_glide := SYNC_INTERVAL # how long one glide takes
 var _status := {}
 var _knock := Vector3.ZERO
+var _poise: Poise
 var _last_source := 0
 var reacts_at := 0 # when two effects may meet on it again
 
@@ -221,6 +224,30 @@ func server_apply_status(effects: Dictionary, source_peer: int) -> void:
 		var dir: Vector3 = effects.dir
 		_knock = Vector3(dir.x, 0.0, dir.z).normalized() * push * knock_share()
 		velocity.y = absf(push) * 0.35 * knock_share()
+
+
+## Hits wear an enemy down until it staggers. Heavy ones stand longer.
+func server_wear(amount: float) -> void:
+	if not multiplayer.is_server() or not health.alive:
+		return
+	if _poise == null:
+		_poise = Poise.new(poise_size())
+	if _poise.wear(amount, Time.get_ticks_msec()):
+		server_stagger(Tempo.STAGGER_SEC)
+
+
+func poise_size() -> float:
+	return Tempo.enemy_poise(health.max_health, "normal")
+
+
+func server_stagger(sec: float) -> void:
+	if not multiplayer.is_server() or not health.alive:
+		return
+	if _poise == null:
+		_poise = Poise.new(poise_size())
+	_poise.steady(Time.get_ticks_msec(), sec)
+	_status["stun"] = maxf(float(_status.get("stun", 0.0)), sec)
+	_attack_cd = maxf(_attack_cd, sec)
 
 
 ## Heavy enemies move less when something throws them.

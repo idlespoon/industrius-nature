@@ -21,6 +21,8 @@ const LIT_SEC := 15.0
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Companion = preload("res://scenes/combat/companion.gd")
 const CompanionView = preload("res://scenes/combat/companion_view.gd")
+const Tempo = preload("res://game/combat/tempo.gd")
+const BladeFight = preload("res://scenes/combat/blade_fight.gd")
 const RigMotion = preload("res://scenes/combat/rig_motion.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
@@ -107,13 +109,14 @@ var _state_left := 0.0
 var _last_state := []
 var _next_shot := 0
 var _shots := {}
-var _swing := 0
+var fight := BladeFight.new() # close combat: chains, heavy attacks, guard, parry
 var _swung_msec := -10000 # the last swing of an arc blade
 var _next_lunge := 0
 
 
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
+	fight.kit = self
 	refresh_totals()
 	if Fx.shown():
 		var light := BladeLight.new()
@@ -315,7 +318,7 @@ func _physics_process(delta: float) -> void:
 		changed = true
 	if changed:
 		_refresh_speed()
-	if has_buff("guard"):
+	if has_buff("guard") and held().has("guard"):
 		flux = maxf(0.0, flux - 6.0 * (1.0 - minf(0.8, mod("guard"))) * delta)
 		if flux <= 0.0:
 			_set_guard(false)
@@ -333,6 +336,9 @@ func _physics_process(delta: float) -> void:
 		regen += player._health.max_health * mod("wander")
 	if living and regen > 0.0 and player._health.current < player._health.max_health:
 		player._health.current = minf(player._health.max_health, player._health.current + regen * delta)
+	fight.tick(delta)
+	if aiming and living and not has_buff("guard") and str(held().get("kind", "")) == "blade" and (flux > 10.0 or not held().has("guard")):
+		fight.resume_guard()
 	_run_trigger(delta)
 	if _lit_left > 0.0:
 		_lit_left -= delta
@@ -554,7 +560,9 @@ func set_aiming(on: bool) -> void:
 	if not _from_owner():
 		return
 	aiming = on
-	_set_guard(on and bool(held().get("guard", false)) and flux > 10.0)
+	var w := held()
+	# Every blade can block. Only energy blades turn shots, and those need flux.
+	_set_guard(on and str(w.get("kind", "")) == "blade" and (flux > 10.0 or not w.has("guard")))
 
 
 func blade_lit() -> bool:
@@ -575,8 +583,10 @@ func light_blade(on: bool) -> void:
 func _set_guard(on: bool) -> void:
 	if on:
 		light_blade(true)
+	on = on and fight.may_guard()
 	if on == has_buff("guard"):
 		return
+	fight.guard_changed(on)
 	if on:
 		buffs["guard"] = 1.0
 	else:
@@ -603,12 +613,12 @@ func use(def: ItemDef, aim: Vector3) -> bool:
 		return false
 	var w := Arsenal.weapon(def.id)
 	refresh_weapon()
-	player._attack_cd = float(w.cooldown) / (1.0 + _buff_sum("rate") + mod("rate"))
+	if str(w.kind) == "blade":
+		return _use_blade(def, w)
+	player._attack_cd = float(w.cooldown) / attack_rate()
 	match str(w.kind):
 		"gun":
 			_shoot(def, w, aim)
-		"blade":
-			_swing_blade(def, w)
 		"throw":
 			if not _spend_one():
 				return true
@@ -918,15 +928,46 @@ func _scatter(dir: Vector3, degrees: float) -> Vector3:
 	return (dir + side * cos(turn) * amount + lift * sin(turn) * amount).normalized()
 
 
-func _swing_blade(def: ItemDef, w: Dictionary) -> void:
-	var crit := has_buff("cloak")
+func attack_rate() -> float:
+	return 1.0 + _buff_sum("rate") + mod("rate")
+
+
+func trigger_held() -> bool:
+	return _trigger
+
+
+## Seconds an order from this player takes to be answered.
+func player_delay() -> float:
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null or not _owner_online():
+		return 0.0
+	var link := peer.get_peer(int(player.owner_peer_id))
+	return 0.0 if link == null else link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
+
+
+func _use_blade(def: ItemDef, w: Dictionary) -> bool:
+	if _in_reach(w, LUNGE_M).is_empty():
+		for node in get_tree().get_nodes_in_group("resource_node"):
+			if node.has_method("can_reach") and node.can_reach(player.global_position):
+				player._attack_cd = float(w.cooldown)
+				player._begin_harvest(node)
+				return true
+	if not fight.press(def, w):
+		return false
 	light_blade(true)
+	_set_guard(false)
 	_drop_cloak()
-	_swing = (_swing + 1) % 3
-	player._play_action(["attack", "attack_b", "attack_c"][_swing])
 	fx_swing.rpc(def.id)
+	if w.has("guard"):
+		_swung_msec = Time.get_ticks_msec()
+	return true
+
+
+## Everyone a blade touches now, nearest first. Fast enemies get the way they came while the order was under way.
+func _in_reach(w: Dictionary, extra: float = 0.0) -> Array[Node3D]:
 	var forward: Vector3 = player._aim_forward()
 	var struck: Array[Node3D] = []
+	var late := minf(player_delay() * 0.5, Tempo.LAG_MAX)
 	for node in get_tree().get_nodes_in_group("enemy"):
 		var enemy := node as Node3D
 		if enemy == null or not CombatRays.is_living(enemy):
@@ -935,30 +976,56 @@ func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 		if absf(to_enemy.y) > 2.6:
 			continue
 		to_enemy.y = 0.0
-		var reach := float(w.range) + float(CombatRays.body_of(enemy).radius) - 0.35
+		var pace: Vector3 = enemy.get("velocity") if enemy is CharacterBody3D else Vector3.ZERO
+		var reach := float(w.range) + float(CombatRays.body_of(enemy).radius) - 0.35 + extra + Vector2(pace.x, pace.z).length() * late
 		if to_enemy.length() > reach or not _sees(enemy):
 			continue
 		if not w.has("sweep") and to_enemy.length() > 0.4 and forward.dot(to_enemy.normalized()) < 0.2:
 			continue
 		struck.append(enemy)
-	if w.has("guard"):
-		_swung_msec = Time.get_ticks_msec()
-	if struck.is_empty():
-		for node in get_tree().get_nodes_in_group("resource_node"):
-			if node.has_method("can_reach") and node.can_reach(player.global_position):
-				player._begin_harvest(node)
-				return
-		_lunge(forward, float(w.range))
-		return
 	struck.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
+	return struck
+
+
+## The moment an attack lands. move says how hard: damage, poise, knock, reach and crit.
+func blade_hits(def: ItemDef, w: Dictionary, move: Dictionary) -> void:
+	var struck := _in_reach(w, float(move.reach))
+	if struck.is_empty():
+		return
 	fx_cue.rpc(Arsenal.landing(def.id), _middle(struck[0]), -3.0, 45.0)
 	var most := struck.size() if w.has("sweep") else 2
 	for i in mini(most, struck.size()):
 		var opts := _effects(w, (struck[i].global_position - player.global_position).normalized())
-		opts.crit = crit
+		opts.crit = move.crit
 		opts.at = _middle(struck[i])
-		deal(struck[i], (float(w.damage) + float(player.strength)) * _weapon_strength("melee"), opts)
+		opts.poise = move.poise
+		opts.knock = maxf(float(opts.get("knock", 0.0)), float(move.knock))
+		deal(struck[i], (float(w.damage) + float(player.strength)) * _weapon_strength("melee") * float(move.damage), opts)
+
+
+## Starts a lunge when nobody is in reach but somebody is close. True if it did.
+func lunge_at(w: Dictionary) -> bool:
+	if not _in_reach(w).is_empty():
+		return false
+	var before := _next_lunge
+	_lunge(player._aim_forward(), float(w.range))
+	return _next_lunge != before
+
+
+func show_guard(what: String, attacker: Node3D) -> void:
+	fx_guard.rpc(what, player._muzzle() + player._aim_forward() * 0.5)
+	if what == "parry" and is_instance_valid(attacker):
+		fx_line.rpc(player._muzzle() + player._aim_forward() * 0.5, _middle(attacker), Color(1.0, 0.95, 0.7))
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_guard(what: String, at: Vector3) -> void:
+	var color := Color(1.0, 0.95, 0.7) if what == "parry" else Color(1.0, 0.3, 0.15)
+	Fx.flash(self, at, color, 0.35)
+	Fx.sparks(self, at, color, 18, 1.4)
+	Fx.word(self, at + Vector3.UP * 0.5, "Parry" if what == "parry" else "Guard broken", color)
+	Fx.cue("blade_turn" if what == "parry" else "shield_break", at, 2.0)
 
 
 ## A swing that falls just short carries the player to the enemy they face.
@@ -984,8 +1051,6 @@ func _lunge(forward: Vector3, reach: float) -> void:
 	if best == null or best_gap <= 0.0:
 		return
 	_next_lunge = Time.get_ticks_msec() + LUNGE_WAIT_MSEC
-	# The swing that follows comes quickly, so that the lunge ends in a hit.
-	player._attack_cd = minf(player._attack_cd, 0.26)
 	var push := way * clampf(best_gap / 0.2, 5.0, 24.0)
 	launch(push)
 	_boost_hit = {}
@@ -1070,6 +1135,7 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 			opts = opts.duplicate()
 			total *= _react(enemy, reaction, total, opts)
 		enemy.server_apply_status(opts, int(player.owner_peer_id))
+		enemy.server_wear(float(opts.get("poise", total * Tempo.SHOT_POISE)))
 	var before := float(enemy.health.current) if enemy.get("health") != null else 0.0
 	enemy.server_receive_damage(total, int(player.owner_peer_id))
 	var after := float(enemy.health.current) if enemy.get("health") != null else 0.0
@@ -1187,8 +1253,9 @@ func absorb(amount: float) -> float:
 	elif has_buff("juggernaut"):
 		left *= 0.4
 	if has_buff("guard"):
-		left *= 0.25
-		flux = maxf(0.0, flux - amount * 0.4)
+		left *= 0.25 if held().has("guard") else 0.45
+		if held().has("guard"):
+			flux = maxf(0.0, flux - amount * 0.4)
 		fx_power.rpc("guard", player._muzzle() + player._aim_forward() * 0.5, Vector3.ZERO, PackedVector3Array(), held().get("color", Color.WHITE))
 	for dome in get_tree().get_nodes_in_group("shield_dome"):
 		if (dome as Node3D).global_position.distance_to(player.global_position) < Deployable.DOME_RADIUS:
@@ -1211,7 +1278,7 @@ func absorb(amount: float) -> float:
 
 ## An arc blade held on guard sends a shot back where it came from.
 func turn_shot(shooter: Node3D, amount: float) -> bool:
-	var guarded := has_buff("guard")
+	var guarded := has_buff("guard") and held().has("guard")
 	var lucky := Time.get_ticks_msec() - _swung_msec < 600 and randf() < SWING_TURNS and held().has("guard")
 	if shooter == null or not (guarded or lucky):
 		return false

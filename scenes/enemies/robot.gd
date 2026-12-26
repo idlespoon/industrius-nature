@@ -42,6 +42,7 @@ var _leap_way := Vector3.ZERO
 var _size := 1.0
 var _hover := 0.0
 var _windup := -1.0
+var _blow_way := Vector3.FORWARD
 var _strafe := 1.0
 var _strafe_left := 0.0
 var _clip_left := 0.0
@@ -99,6 +100,25 @@ func combat_body() -> Dictionary:
 
 func knock_share() -> float:
 	return float(_def.get("knock", 1.0)) * float(_trait.get("knock", 1.0)) / _size
+
+
+func poise_size() -> float:
+	return Tempo.enemy_poise(float(_def.hp), rank_id)
+
+
+## A stagger breaks off whatever it was about to do.
+func server_stagger(sec: float) -> void:
+	super(sec * float(Tempo.RANK_STAGGER.get(rank_id, 1.0)))
+	_windup = -1.0
+	_striking = false
+	_leap_left = 0.0
+	_tell(show_stagger)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func show_stagger() -> void:
+	_play(["HitRecieve", "HitReact", "Hit", "HitRecieve_2", "RecieveHit"], false)
+	Fx.sparks(self, _muzzle(), Color(1.0, 0.95, 0.7), 14, 1.2)
 
 
 ## A warding elite protects everyone around it but not itself, so it should fall first.
@@ -277,7 +297,10 @@ func _update_ai(delta: float) -> void:
 		velocity = _leap_way if _leap_left < float(_jump.sec) * 0.6 else Vector3(0, velocity.y, 0)
 		_fall(delta)
 		return
-	_face(flat)
+	# Just before a blow it stops turning, so that a step aside works.
+	if _windup < 0.0 or style != "melee" or _windup > Tempo.ENEMY_AIM_LOCK:
+		_face(flat)
+		_blow_way = flat.normalized()
 	if style == "melee" and not _jump.is_empty() and _leap_rest <= 0.0 and _windup < 0.0 and sees and dist > float(_jump.near) and dist < float(_jump.far) and absf(to_target.y) < 3.0:
 		_leap()
 		return
@@ -298,8 +321,8 @@ func _update_ai(delta: float) -> void:
 	elif dist <= attack_range and sees and _attack_cd <= 0.0:
 		state = "attack"
 		_attack_cd = attack_cooldown * randf_range(0.85, 1.2)
-		_windup = WINDUP if style != "melee" else (0.42 if float(_def.hp) >= 150.0 else 0.28)
-		_tell(show_windup)
+		_windup = WINDUP if style != "melee" else Tempo.enemy_wind(float(_def.hp) * (2.0 if rank_id == "boss" else 1.0))
+		_tell(show_windup.bind(_windup))
 	elif style == "melee":
 		state = "chase"
 		velocity = flat.normalized() * move_speed if dist > attack_range * 0.7 else Vector3.ZERO
@@ -528,7 +551,7 @@ func _strike(style: String) -> void:
 	match style:
 		"melee":
 			var to_target := _target.global_position - global_position
-			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0:
+			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0 and _blow_way.dot(Vector3(to_target.x, 0.0, to_target.z).normalized()) > Tempo.ENEMY_FACING:
 				_hurt(_target, attack_damage)
 			_tell(show_shot.bind(PackedVector3Array(), "melee"))
 		"lob":
@@ -575,6 +598,13 @@ func _hurt(target: Node3D, amount: float) -> void:
 	var kit := target.get_node_or_null("Kit")
 	if kit and str(_def.style) != "melee" and kit.turn_shot(self, amount):
 		return
+	var body := target.get_node_or_null("Motion")
+	if body != null and body.invulnerable():
+		return
+	if kit and str(_def.style) == "melee" and target.get("riding") == null:
+		amount = kit.fight.meet(self, amount)
+		if amount <= 0.0:
+			return
 	if target.has_method("server_receive_damage"):
 		target.server_receive_damage(amount, 0)
 		if trait_id == "leeching" and health.alive:
@@ -656,10 +686,18 @@ func _on_died() -> void:
 
 
 @rpc("authority", "unreliable", "call_remote")
-func show_windup() -> void:
+func show_windup(sec: float = 0.4) -> void:
 	_play(["Attack", "Bite_Front", "Headbutt", "Punch", "Shoot", "Gun_Shoot", "Sword_Slash", "Idle_Gun_Shoot", "Punch_Right"], false)
 	if str(_def.style) != "melee":
 		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius), _def.color, 0.16)
+		return
+	# The swing is stretched so that it lands with the blow, and a glint warns when it is about to.
+	if _anim != null and _anim.is_playing():
+		_anim.speed_scale = clampf(_anim.current_animation_length * 0.5 / maxf(sec, 0.1), 0.4, 1.6)
+		_clip_left = sec + 0.3
+	await get_tree().create_timer(maxf(0.05, sec - Tempo.ENEMY_AIM_LOCK - 0.12)).timeout
+	if is_inside_tree() and state != "dead":
+		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius) * _size, Color(1.0, 0.85, 0.5), 0.2)
 
 
 @rpc("authority", "unreliable", "call_remote")
@@ -784,6 +822,7 @@ func _play(names: Array, loop: bool, force: bool = false) -> void:
 		return
 	var animation := _anim.get_animation(clip)
 	animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	_anim.speed_scale = 1.0
 	if not loop:
 		_anim.stop(true)
 		_clip_left = minf(animation.length, 1.2)
