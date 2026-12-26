@@ -39,6 +39,7 @@ var _tasks: Array[int] = []
 var _tick := 0
 var _drawn := DisplayServer.get_name() != "headless"
 var _meadow: RefCounted
+var _flora_script: Script
 var _rough: Array[Vector3i] = []
 var _seen_msec := 0
 var _undressed: Array = [] # rocks and plants whose models are still to be made
@@ -567,12 +568,34 @@ func _dress() -> void:
 			continue
 		var node: Node3D = next[0]
 		var item: Dictionary = next[1]
+		if not item.rock and _flora(node, item):
+			continue
 		var model := Art.place(node, Art.NATURE + str(item.piece) + ".gltf", Art.at(Vector3(0, -0.3 if item.rock else -0.05, 0), item.turn, item.scale))
 		if item.rock:
 			_tinted(model, biome.rock_tint)
 		for mesh: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
 			mesh.visibility_range_end = LOOSE_REACH
 			mesh.visibility_range_end_margin = 20.0
+
+
+## The trees and bushes the other planets have, where this copy of the game has them. Returns false when not.
+func _flora(node: Node3D, item: Dictionary) -> bool:
+	if _flora_script == null and ResourceLoader.exists("res://scenes/look/flora.gd"):
+		_flora_script = load("res://scenes/look/flora.gd")
+	var kind := str(spec.biome)
+	if _flora_script == null or not _flora_script.has(kind) or str(item.piece).begins_with("Grass"):
+		return false
+	var tree := str(item.piece).begins_with("Tree")
+	for one: Array in _flora_script.grow(kind, absi(hash(item.piece)), item.at, float(item.scale) * (0.7 if tree else 1.2), deg_to_rad(float(item.turn)), Color(0.2, 0.3, 0.1), Color(0.3, 0.4, 0.12), tree):
+		var plant := MeshInstance3D.new()
+		plant.mesh = one[0]
+		plant.transform = one[1]
+		plant.position.y = height(plant.position.x, plant.position.z) - 0.05
+		plant.position -= node.position
+		plant.visibility_range_end = LOOSE_REACH
+		plant.visibility_range_end_margin = 20.0
+		node.add_child(plant)
+	return true
 
 
 # --- the picture -----------------------------------------------------------------------------------
