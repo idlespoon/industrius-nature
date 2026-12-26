@@ -1241,7 +1241,7 @@ func wear_starter() -> void:
 ## For trying a class from scratch on a test server: empties the bag and armor first.
 @rpc("any_peer", "reliable", "call_remote")
 func request_dev_class(id: String) -> void:
-	if not _from_owner() or not Session.dev_cheats or not Abilities.CLASSES.has(id):
+	if not _from_owner() or not Session.cheat_sender_allowed(int(player.owner_peer_id)) or not Abilities.CLASSES.has(id):
 		return
 	for uid: String in player.inventory.items.keys():
 		player.inventory.remove(uid)
@@ -1256,7 +1256,7 @@ func request_dev_class(id: String) -> void:
 ## For trying one weapon on a test server: empties the bag and puts the weapon in hand, loaded.
 @rpc("any_peer", "reliable", "call_remote")
 func request_dev_weapon(id: String) -> void:
-	if not _from_owner() or not Session.dev_cheats or not Items.catalog().has_def(id):
+	if not _from_owner() or not Session.cheat_sender_allowed(int(player.owner_peer_id)) or not Items.catalog().has_def(id):
 		return
 	for uid: String in player.inventory.items.keys():
 		player.inventory.remove(uid)

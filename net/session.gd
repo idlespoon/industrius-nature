@@ -43,6 +43,8 @@ var connect_deadline := 0.0
 var _connected_msec := 0
 var allow_dev_auth := false
 var dev_cheats := false
+## Only players on the server's own computer may use them, not friends who join.
+var cheats_here_only := false
 var last_fail_reason := ""
 var client_profile := ""
 var protocol := BuildInfo.PROTOCOL
@@ -118,6 +120,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"profile": "",
 		"allow_dev_auth": false,
 		"dev_cheats": false,
+		"cheats_here_only": false,
 		"no_dev_cheats": false,
 		"protocol": BuildInfo.PROTOCOL,
 		"stay": false,
@@ -133,6 +136,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.allow_dev_auth = true
 			"--dev-cheats":
 				parsed.dev_cheats = true
+			"--cheats-here-only":
+				parsed.cheats_here_only = true
 			"--no-dev-cheats":
 				parsed.no_dev_cheats = true
 			"--stay":
@@ -243,6 +248,7 @@ func apply(parsed: Dictionary) -> void:
 	ui_capture_dir = str(parsed.get("ui_capture", ""))
 	client_profile = _clean_profile(str(parsed.get("profile", "")))
 	allow_dev_auth = bool(parsed.get("allow_dev_auth", false)) or not OS.has_feature("template")
+	cheats_here_only = bool(parsed.cheats_here_only)
 	dev_cheats = playtest_cheats_enabled(parsed, allow_dev_auth, OS.has_feature("template"), OS.has_feature("dedicated_server"))
 	protocol = int(parsed.get("protocol", BuildInfo.PROTOCOL))
 	stay_connected = bool(parsed.get("stay", false))
@@ -263,6 +269,7 @@ func apply(parsed: Dictionary) -> void:
 
 func _ready() -> void:
 	set_process(false)
+	multiplayer.peer_connected.connect(_keep_positions)
 	_bind_key("move_forward", KEY_W)
 	_bind_key("move_back", KEY_S)
 	_bind_key("move_left", KEY_A)
@@ -438,9 +445,24 @@ static func playtest_cheats_enabled(parsed: Dictionary, allow_auth: bool, templa
 
 
 func cheat_sender_allowed(peer_id: int) -> bool:
-	if not dev_cheats:
+	if not dev_cheats or peer_id <= 1:
 		return false
-	return peer_id > 1
+	if not cheats_here_only:
+		return true
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	return net == null or (net.get_peer(peer_id) != null and is_loopback(net.get_peer(peer_id).get_remote_address()))
+
+
+static func is_loopback(address_text: String) -> bool:
+	return address_text.begins_with("127.") or address_text in ["::1", "0:0:0:0:0:0:0:1"] or address_text.to_lower().begins_with("::ffff:127.")
+
+
+## After a hitch the network library takes the connection for a crowded one and drops positions on purpose,
+## which looks like jerky movement. The game sends little, so it never has to.
+func _keep_positions(peer_id: int) -> void:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if net != null and net.get_peer(peer_id) != null:
+		net.get_peer(peer_id).throttle_configure(5000, 2, 0)
 
 
 static func validate_display_name(value: String) -> String:

@@ -101,7 +101,7 @@ func _is_this_computer(peer_id: int) -> bool:
 
 
 static func is_loopback(address: String) -> bool:
-	return address.begins_with("127.") or address in ["::1", "0:0:0:0:0:0:0:1"] or address.to_lower().begins_with("::ffff:127.")
+	return Session.is_loopback(address)
 
 
 @rpc("any_peer", "reliable", "call_remote")
