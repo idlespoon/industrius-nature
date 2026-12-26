@@ -286,7 +286,9 @@ static func covered(player: Node, talking := true) -> bool:
 		var keeper := player.get_node_or_null(place)
 		if keeper != null and bool(keeper.blocks_input()):
 			return true
-	return false
+	var scanner := player.get_tree().get_first_node_in_group("scanner_hud") if player.is_inside_tree() else null
+	var list: Variant = scanner.get("_list") if scanner != null else null
+	return list != null and bool(list.visible)
 
 
 ## Long tools lie across the slot and may stick out of it, so that their head can be made out.
