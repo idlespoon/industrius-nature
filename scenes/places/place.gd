@@ -6,6 +6,7 @@ extends Node3D
 ## every client. Art is only recorded, and is made on clients when the camera first comes near.
 ## Pieces that never move are drawn together in batches, one batch per model and zone.
 
+const Solids = preload("res://scenes/places/solids.gd")
 const Art = preload("res://game/art.gd")
 const Passage = preload("res://scenes/places/passage.gd")
 const Resident = preload("res://scenes/places/resident.gd")
@@ -23,6 +24,8 @@ const OUT := {"W": Vector3(-1, 0, 0), "N": Vector3(0, 0, -1), "E": Vector3(1, 0,
 const BUDGET_MS := 7
 
 ## Box sizes of models that get in the way: size, and the height of the middle.
+## Pieces that block the way. Their true outlines are in piece_solids.gd, made from this list by
+## tools/world/bake_piece_solids.gd. The size here counts only for a piece that has no outline there.
 const SOLID := {
 	"Prop_Crate": Vector3(1.6, 1.5, 1.5), "Prop_Crate_Large": Vector3(3.5, 1.5, 1.5), "Prop_Crate_Tarp": Vector3(1.7, 1.6, 1.7),
 	"Prop_Crate_Tarp_Large": Vector3(3.2, 1.6, 1.7), "Prop_Desk_L": Vector3(2.2, 0.9, 2.2), "Prop_Desk_Large": Vector3(4.0, 1.0, 2.0),
@@ -38,11 +41,14 @@ const SOLID := {
 	"SolarPanel_Structure": Vector3(4.0, 2.0, 4.0), "Rover_1": Vector3(3.6, 3.4, 5.0), "Rover_2": Vector3(3.6, 3.4, 6.4), "Rover_Round": Vector3(4.0, 4.0, 3.6),
 }
 
+const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
+
 var site: Node3D
 var headless := true
 var _zones := {} # name -> {node, at, reach, jobs, batches}
 var _zone := ""
 var shells := [] ## Every building that can be walked into: {box, zone}.
+var stalls := [] ## Where the market stalls stand: {at, yaw}. Nothing big may stand in one.
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
@@ -68,7 +74,7 @@ static var _fetch_until := 0 # shared by every place and person, in milliseconds
 
 func _ready() -> void:
 	site = get_parent() as Node3D
-	headless = DisplayServer.get_name() == "headless" and not OS.has_environment("ALL_ART") # tests/run_sight_tests.gd wants the art without a window
+	headless = DisplayServer.get_name() == "headless" and not OS.has_environment("ALL_ART") and not has_meta("draw") # tests/run_sight_tests.gd wants the art without a window
 	_solids = StaticBody3D.new()
 	_solids.name = "Solids"
 	_solids.collision_layer = 1
@@ -269,8 +275,10 @@ static func _painted(material: Material, tone: Color, glow: float) -> Material:
 	return _paints[key]
 
 
-## Draws a model that never moves.
+## Draws a model that never moves. Rocks also block the way.
 func art(piece: String, at: Transform3D, tone := Color.WHITE, glow := 0.0, shadow := true) -> void:
+	if piece.begins_with("Rock_"):
+		Solids.add_rock(_solids, piece, at)
 	_need(piece)
 	job(func(data: Dictionary) -> void:
 		var parts := _template(piece, tone, glow)
@@ -291,7 +299,11 @@ static func pose(at: Vector3, yaw := 0.0, scale := 1.0, tilt := Vector3.ZERO) ->
 ## A model standing on a point. Things listed in SOLID also block the way.
 func prop(piece: String, at: Vector3, yaw := 0.0, scale := 1.0, tone := Color.WHITE, glow := 0.0) -> void:
 	art(piece, pose(at, yaw, scale), tone, glow)
-	if SOLID.has(piece):
+	if piece.begins_with("Rock_"):
+		return # art() has made it solid
+	if Solids.PARTS.has(piece):
+		Solids.add(_solids, Solids.PARTS[piece], pose(at, yaw), scale)
+	elif SOLID.has(piece):
 		var size: Vector3 = SOLID[piece] * scale
 		solid(at + Vector3(0, size.y * 0.5, 0), size, yaw)
 
@@ -1080,6 +1092,7 @@ func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: A
 	var foot := on(x, z)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var wood := paint(Color(0.26, 0.16, 0.1), 0.0, 0.0, 0.9)
+	stalls.append({"at": foot, "yaw": yaw})
 	for sx in [-1.7, 1.7]:
 		bar(foot + turn * Vector3(sx, 0, 1.2), foot + turn * Vector3(sx, 2.5, 1.2), 0.1, wood)
 		bar(foot + turn * Vector3(sx, 0, -1.2), foot + turn * Vector3(sx, 3.1, -1.2), 0.1, wood)
