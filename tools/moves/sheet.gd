@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path . -s tools/moves/sheet.gd -- <picture.png> <clip> <clip> ...
 
 const Catalog = preload("res://game/character_catalog.gd")
+const Registry = preload("res://game/animation_registry.gd")
 const STEPS := 7
 const CELL := Vector2i(150, 170)
 const SCALE := 78.0
@@ -26,7 +27,7 @@ func _go() -> void:
 	var picture := Image.create(CELL.x * STEPS * 2, CELL.y * (args.size() - 1), false, Image.FORMAT_RGB8)
 	picture.fill(Color(0.1, 0.11, 0.13))
 	for row in args.size() - 1:
-		var clip := (load("res://assets/scifi_runtime/moves/%s.res" % args[row + 1]) as Animation).duplicate()
+		var clip := _clip(args[row + 1])
 		for track in clip.get_track_count():
 			clip.track_set_path(track, NodePath("%s:%s" % [body.get_path_to(skeleton), str(clip.track_get_path(track)).get_slice(":", 1)]))
 		library.add_animation("c%d" % row, clip)
@@ -47,9 +48,31 @@ func _go() -> void:
 					var flat := ends.map(func(p: Vector3) -> Vector2: return corner + Vector2(p.z if view == 0 else -p.x, -p.y) * SCALE)
 					var color := Color(0.4, 0.75, 1.0) if title.ends_with("_l") else (Color(1.0, 0.6, 0.3) if title.ends_with("_r") else Color.WHITE)
 					_line(picture, flat[0], flat[1], color)
+		if "Ladder" in args[row + 1]:
+			for share in [0.0, 0.999]:
+				player.seek(clip.length * share, true)
+				var out := ""
+				for bone in ["pelvis", "hand_l", "hand_r", "middle_01_l", "middle_01_r", "ball_l", "ball_r"]:
+					var at := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+					out += "%s %.2f %.2f  " % [bone, at.y, at.z]
+				print("   ", out)
 		print("%d %s %.2f s, lowest point %.2f" % [row, args[row + 1], clip.length, lowest])
 	picture.save_png(args[0])
 	quit()
+
+
+## A baked clip, or one of the older ones.
+func _clip(title: String) -> Animation:
+	var at := "res://assets/scifi_runtime/moves/%s.res" % title
+	if ResourceLoader.exists(at):
+		return load(at).duplicate()
+	for id in Registry.ENTRIES:
+		if Registry.ENTRIES[id].clip == title:
+			var from: Node = load(Registry.PATHS[Registry.ENTRIES[id].source]).instantiate()
+			var found: Animation = (from.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation(title).duplicate()
+			from.free()
+			return found
+	return null
 
 
 func _line(picture: Image, from: Vector2, to: Vector2, color: Color) -> void:

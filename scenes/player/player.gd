@@ -85,6 +85,7 @@ var _have_prediction := false
 var _trail := PackedVector3Array() # where this player was in the last moments, and when
 var _trail_msec := PackedInt64Array()
 var _diag_corr_count := 0
+var _climb_until_msec := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
 var _diag_snap_interval := 0.0
@@ -325,7 +326,7 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 			_try_step_up(before)
 			_motion.turn(delta)
-			locomotion = int(result.locomotion)
+			locomotion = _motion.gait(int(result.locomotion))
 		return
 	if is_local_owner():
 		_send_local_input(delta)
@@ -567,6 +568,7 @@ func _send_local_input(delta: float) -> void:
 	_jump = sample.z > 0.5
 	if _moves != null:
 		_moves.step(delta)
+	_motion.reach(_sample_yaw())
 	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait | (_motion.wish_code() << 4), _stance, _jump_held)
 
 
@@ -2812,6 +2814,8 @@ func _detect_climb() -> bool:
 
 ## A step in the way is climbed without losing the speed that the walk had before it.
 func _try_step_up(before: Vector3 = Vector3.ZERO) -> void:
+	if _motion.act in Motion.CLIMBS:
+		return
 	if not is_on_floor() or not is_on_wall():
 		return
 	if _stance == Movement.STANCE_PRONE:
@@ -2850,7 +2854,8 @@ func _keep_local_pose() -> void:
 	var incoming := global_position
 	var err := incoming.distance_to(_predicted)
 	_diag_pred_err = err
-	var moving := _wish.length() > 0.05 or Vector3(velocity.x, 0.0, velocity.z).length() > 0.25
+	var pace := velocity.length() if _motion.act in Motion.CLIMBS else Vector2(velocity.x, velocity.z).length()
+	var moving := _wish.length() > 0.05 or pace > 0.25
 	var rtt_s := _rtt_seconds()
 	# Snapshots still show the old motion for about one round trip after stopping.
 	var now := Time.get_ticks_msec()
@@ -2860,13 +2865,18 @@ func _keep_local_pose() -> void:
 	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
-		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
+		var speed := maxf(pace, 0.1)
 		limit = maxf(limit, speed * rtt_s + 0.12)
 	# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
 	if err > IDLE_CORRECT_M:
 		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)
 		var off := gap.length()
-		if off > SNAP_CORRECT_M:
+		if _motion.act == Motion.VAULT or _motion.act == Motion.MANTLE:
+			_climb_until_msec = now + int(rtt_s * 1000.0) + 450
+		if now < _climb_until_msec and off < SNAP_CORRECT_M:
+			# Both climb the same edge and end on the same spot, but the server may have begun from a little lower or later.
+			pass
+		elif off > SNAP_CORRECT_M:
 			_diag_corr_count += 1
 			_diag_corr_dist = off
 			_predicted = incoming
@@ -2974,7 +2984,7 @@ func _predict_local(delta: float) -> void:
 	move_and_slide()
 	_try_step_up(before)
 	_motion.turn(delta)
-	locomotion = int(result.locomotion)
+	locomotion = _motion.gait(int(result.locomotion))
 	_applied_stance = _stance
 	_apply_stance_shape()
 	_predicted = global_position

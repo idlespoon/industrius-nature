@@ -12,6 +12,7 @@ Audio
 Public audio shipped with the game is CC0 1.0 unless a file notice says otherwise.
 Kenney UI Audio, Fantozzi's Footsteps, RPG Sound Effect Pack, Factory and Automation SFX, and Post-Apocalyptic Morning, Afternoon and Night are included under CC0.
 See the source repository audio license register for pack-level notes.
+Footsteps, breath and effort voices come from the Essentials Series by NOX SOUND under CC0 1.0.
 Chopping, mining and weapon sounds were generated for this project.
 Private or unverified audio libraries are not included.
 
@@ -24,6 +25,7 @@ Models and other art
 Runtime models and scenes included in the game data are part of this playtest build.
 Source asset archives are not included.
 Character bodies come from Quaternius Universal Base Characters. Locomotion, stance, combat, and interaction clips come from Quaternius Universal Animation Library and Universal Animation Library 2. The pack notices are CC0 1.0. The raw packs are not included.
+Further walking, fighting and climbing movements are adapted from Human Basic Motions and Human Melee Animations by Kevin Iglesias under the Unity Asset Store EULA. They are part of the finished game and may not be extracted or redistributed.
 Wildlife uses the Kenney Prototype Kit animal dog model and colormap under CC0 1.0. The raw Kenney archive is not included.
 Buildings, props, vehicles and nature models use Kenney kits (kenney.nl) under CC0 1.0. Some were recolored.
 

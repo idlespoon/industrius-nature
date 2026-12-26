@@ -12,6 +12,7 @@ const WORLD_MASK := 1
 const NEAR := 26.0
 const HEARD := 20.0
 const LEGS := [["thigh_l", "calf_l", "foot_l", "ball_l"], ["thigh_r", "calf_r", "foot_r", "ball_r"]]
+const ARMS := [["upperarm_l", "lowerarm_l", "hand_l"], ["upperarm_r", "lowerarm_r", "hand_r"]]
 const SPINE := ["spine_01", "spine_02", "spine_03"]
 ## A sole this close to the ground carries weight, and one this far up no longer does.
 const TOUCH := 0.03
@@ -74,6 +75,12 @@ var _tired := 0.0
 var _loaded := 0.0
 var _hurt := 0.0
 var _breath := 0.0
+var _knees := 0.0 # how far a landing bends them, in metres
+var _knees_speed := 0.0
+## The edge that is being climbed (see climbing.gd), and how much of the climb is over.
+var climb := {}
+var climb_share := 0.0
+var _arms := []
 var _query := PhysicsRayQueryParameters3D.new()
 var _slip := 0.0 # for tests: how far the planted feet slid in the last frame
 
@@ -106,6 +113,8 @@ func _setup(skeleton: Skeleton3D) -> bool:
 			active = false
 			return false
 		_bones.append(leg)
+	for names: Array in ARMS:
+		_arms.append(names.map(func(bone: String) -> int: return skeleton.find_bone(bone)))
 	for bone: String in SPINE:
 		if skeleton.find_bone(bone) >= 0:
 			_spine.append(skeleton.find_bone(bone))
@@ -141,6 +150,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		ankles.append(world * skeleton.get_bone_global_pose(leg[2]))
 		balls.append(world * skeleton.get_bone_global_pose(leg[3]).origin)
 	_bend(skeleton, world, body)
+	if not climb.is_empty():
+		_climb_body(skeleton, world, balls)
 	if _on <= 0.001:
 		_feet[0].erase("lock")
 		_feet[1].erase("lock")
@@ -156,7 +167,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# In a run both feet leave the ground, and the hips keep their own line.
 	var share := lerpf(1.0, 0.55, clampf((speed - 3.0) / 4.0, 0.0, 1.0))
 	_drop = lerpf(_drop, clampf(low * share, -MOST_DROP, 0.12), 1.0 - exp(-12.0 * delta))
-	var sink := (_drop + _ride) * _on - _stand * 0.055 * _on
+	var sink := (_drop + _ride) * _on - (_stand * 0.055 + _knees) * _on
 	var into := world.affine_inverse()
 	var pelvis := skeleton.get_bone_global_pose(_pelvis)
 	pelvis.origin += into.basis * Vector3(0.0, sink, 0.0)
@@ -195,7 +206,7 @@ func _feel(delta: float) -> void:
 	var wanted := Vector2.ZERO
 	if grounded:
 		var ahead := velocity.dot(-body.z)
-		wanted.x = push.dot(-body.z) * 0.011 + maxf(ahead - 5.0, 0.0) * 0.022
+		wanted.x = push.dot(-body.z) * 0.011 + maxf(ahead - 5.0, 0.0) * 0.008
 		wanted.y = push.dot(body.x) * 0.008 - turning * clampf(ahead, 0.0, 8.0) * 0.007
 		var normal := Vector3.UP
 		if host is CharacterBody3D and (host as CharacterBody3D).is_on_floor():
@@ -214,6 +225,11 @@ func _feel(delta: float) -> void:
 	_hurt = move_toward(_hurt, 1.0 if (flags & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
 	_breath = fmod(_breath + delta * lerpf(1.6, 5.5, _tired), TAU)
 	_quiet = maxf(0.0, _quiet - delta)
+	# A spring that gives way quickly and comes back slower, without swinging over.
+	var part := delta * 0.5
+	for i in 2:
+		_knees_speed += (-150.0 * _knees - (12.0 if _knees_speed > 0.0 else 21.0) * _knees_speed) * part
+		_knees = clampf(_knees + _knees_speed * part, 0.0, 0.34)
 	_wind -= delta * _tired
 	if _wind <= 0.0 and _tired > 0.5:
 		_wind = 2.6
@@ -241,6 +257,8 @@ func _land() -> void:
 			var at := host.global_position + visual.global_basis.orthonormalized().x * (side * 0.24 - 0.12)
 			foot.ground = _ground(at, at.y).get("collider")
 			stepped.emit(side, at, foot.ground, clampf(_fell / 12.0, 0.3, 1.0), true)
+		if not busy:
+			_knees_speed = minf(_fell * 0.3, 3.2)
 		if _fell > 9.0:
 			speak("land")
 	_fell = -1.0
@@ -249,7 +267,7 @@ func _land() -> void:
 ## Leans and bends the back and the hips.
 func _bend(skeleton: Skeleton3D, world: Transform3D, body: Basis) -> void:
 	var share := 0.0 if busy or not grounded else 1.0
-	var forward := (_lean.x + _stand * 0.07 + _loaded * 0.15 + _tired * (0.13 + 0.035 * sin(_breath)) + _hurt * 0.11) * share
+	var forward := (_lean.x + _knees * 0.9 + _stand * 0.07 + _loaded * 0.15 + _tired * (0.13 + 0.035 * sin(_breath)) + _hurt * 0.11) * share
 	var side := _lean.y * share
 	# With a bad leg the body falls towards it each time it carries the weight.
 	var limp := _hurt * share * clampf(speed, 0.0, 1.0) * maxf(0.0, sin(phase * TAU))
@@ -393,6 +411,41 @@ func _ground(at: Vector3, floor_y: float) -> Dictionary:
 
 
 ## Bends the hip and the knee so that the ankle arrives at its goal. The knee keeps pointing the way it did.
+## Going over an edge, the lower foot rises from the ground to the top, and the hands hold on to the edge.
+func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]) -> void:
+	var vault: bool = climb.kind == "vault"
+	var share := climb_share
+	var ease := smoothstep(0.0, 0.12, share) * (1.0 - smoothstep(0.86, 1.0, share))
+	var low := minf(balls[0].y, balls[1].y) - _ball_rest
+	var up := smoothstep(0.02, 0.34, share) if vault else smoothstep(0.14, 0.72, share)
+	var wanted := lerpf((climb.from as Vector3).y, float(climb.top) + (0.08 if vault else 0.02), up)
+	# A high edge takes both hands. On a low one only the left hand leans, and in a vault the right one.
+	var hands := [1] if vault else ([0, 1] if float(climb.high) > 1.45 else [0])
+	var hold := smoothstep(0.08, 0.22, share) * (1.0 - smoothstep(0.55, 0.75, share)) if vault else smoothstep(0.2, 0.32, share) * (1.0 - smoothstep(0.6, 0.76, share))
+	var shift := wanted - low
+	if not vault and hold > 0.0:
+		# While the arms carry the body, the hands of the movement lie on the edge, and everything hangs from them.
+		var grips := 0.0
+		for side: int in hands:
+			grips += (world * skeleton.get_bone_global_pose(_arms[side][2])).origin.y / hands.size()
+		shift = lerpf(shift, float(climb.top) + 0.05 - grips, hold)
+	var into := world.affine_inverse()
+	var pelvis := skeleton.get_bone_global_pose(_pelvis)
+	pelvis.origin += into.basis * Vector3(0.0, clampf(shift, -1.6, 1.6) * ease, 0.0)
+	skeleton.set_bone_global_pose(_pelvis, pelvis)
+	var inward: Vector3 = climb.inward
+	var right := inward.cross(Vector3.UP)
+	for side in 2:
+		if hold <= 0.001 or -1 in _arms[side] or not side in hands:
+			continue
+		var hand := world * skeleton.get_bone_global_pose(_arms[side][2])
+		var spot := (climb.edge as Vector3) + right * (side * 0.46 - 0.23) + inward * 0.02 + Vector3.UP * 0.03
+		if (hand.origin - spot).length() > 1.2:
+			continue
+		hand.origin = hand.origin.lerp(spot, hold)
+		_solve_leg(skeleton, _arms[side], into * hand, into.basis * (Vector3.DOWN - inward * 0.5))
+
+
 func _solve_leg(skeleton: Skeleton3D, leg: Array, goal: Transform3D, ahead: Vector3) -> void:
 	var hip_pose := skeleton.get_bone_global_pose(leg[0])
 	var knee := skeleton.get_bone_global_pose(leg[1])

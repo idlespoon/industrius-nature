@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Jump at a wall to climb it. Running at a low wall vaults over it, and an edge within reach can be caught in the air while the jump key is held.
+added: Ladders. Walk into one to take hold of it, walk ahead or back to go up or down, and jump to let go.

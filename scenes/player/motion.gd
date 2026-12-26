@@ -7,6 +7,7 @@ extends Node
 const Movement = preload("res://net/movement.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
+const Climbing = preload("res://scenes/player/climbing.gd")
 
 ## Bits of player.motion_flags.
 const STEADY := 1
@@ -28,6 +29,15 @@ const STEP := 1 ## a quick step aside, eyes on the enemy
 const ROLL := 2
 const HARD_LAND := 3
 const STAGGER := 4
+const VAULT := 5 ## over a low wall in a run
+const MANTLE := 6 ## up onto an edge
+const LADDER := 7
+const CLIMBS := [VAULT, MANTLE, LADDER]
+const VAULT_COST := 8.0
+const EAGER_SEC := 0.45
+const LADDER_PACE := 1.7
+const LADDER_FAST := 2.7
+const LADDER_SLIDE := 5.5
 ## Seconds, metres per second at the start, stamina, and the part of the time in which nothing hits.
 const DODGES := {
 	STEP: {"time": 0.44, "speed": 9.6, "cost": 18.0, "safe": Vector2(0.02, 0.24), "free": 0.3},
@@ -77,6 +87,14 @@ var _target: Node3D
 var _sense := 0.0
 var _ready_left := 0.0
 var _load := 0.0
+## What is being climbed right now. See climbing.gd.
+var plan := {}
+var ladder: Node3D
+var _no_ladder := 0.0
+var _seen_at := 0
+var _air := 0.0
+var _eager := 0.0
+var _owed_climb := [] # kind, way, seconds left
 
 
 func _ready() -> void:
@@ -144,6 +162,8 @@ func sense(delta: float) -> void:
 ## Whether the body is free for "attack", "shoot", "block", "power", "dodge", "jump" or "climb".
 func can_act(kind: String) -> bool:
 	if not player.is_alive() or not str(player.held_by).is_empty() or player.riding != null:
+		return false
+	if act in CLIMBS:
 		return false
 	if act == STAGGER or act == HARD_LAND:
 		return act_age > act_time * 0.75 and kind == "dodge"
@@ -287,19 +307,162 @@ func wish_code() -> int:
 
 
 func take_wish(code: int) -> void:
-	# Nothing is sent while a menu is open or something is being gathered. The last order must not count again afterwards.
+	# A menu or an open chat sends 0, and afterwards the last wish again. That is not a new one.
 	if code == 0 or code == taken:
 		return
 	taken = code
 	if not can_act("dodge") or player.harvest_left > 0.0:
 		return
 	var kind := (code >> 3) & 7
+	if kind in CLIMBS:
+		var angle := float((code >> 6) & 31) / 32.0 * TAU
+		_follow_climb(kind, Vector3(sin(angle), 0.0, cos(angle)))
+		return
 	if not DODGES.has(kind) or not spend(float(DODGES[kind].cost)):
 		return
 	var turn := float((code >> 6) & 31) / 32.0 * TAU
 	_committed = 0.0
 	_last_dodge = 0.0
 	_begin(kind, Vector3(sin(turn), 0.0, cos(turn)), float(DODGES[kind].time))
+
+
+func _end() -> void:
+	act = NONE
+	ladder = null
+	if player.multiplayer.is_server():
+		player.motion_act = _act_count << 3
+
+
+# --- Climbing ----------------------------------------------------------------------------------------
+
+## Jumping at a wall climbs it, if it has an edge within reach. In the air it is enough to hold the key.
+## Walking into a ladder takes hold of it. The player's own computer decides this and tells the server with the input, so
+## that both begin at the same step. The server looks for the edge itself.
+func reach(yaw: float) -> void:
+	var wish: Vector2 = player._wish
+	if not Movement.weighty or act != NONE or wish.length() < 0.1 or int(player._stance) != Movement.STANCE_STAND or player.harvest_left > 0.0 or not can_act("climb"):
+		return
+	var way := (Basis(Vector3.UP, yaw) * Vector3(wish.x, 0.0, wish.y)).normalized()
+	if _no_ladder <= 0.0:
+		ladder = Climbing.ladder_for(player, way)
+		if ladder != null:
+			_tell_climb(LADDER, way)
+			_begin(LADDER, Climbing.inward(ladder), INF)
+			return
+	# A jump pressed a step too early still means the wall.
+	if player._jump:
+		_eager = EAGER_SEC
+	if _eager <= 0.0 and not (player._jump_held and not player.is_on_floor() and player.velocity.y < 3.0):
+		return
+	var found := Climbing.find(player, way)
+	if not found.is_empty() and spend(_climb_cost(found)):
+		_tell_climb(VAULT if found.kind == "vault" else MANTLE, way)
+		_climb(found)
+
+
+func _climb_cost(found: Dictionary) -> float:
+	return VAULT_COST * (1.0 if found.kind == "vault" else maxf(1.0, found.high))
+
+
+func _tell_climb(kind: int, way: Vector3) -> void:
+	_wish_count = _wish_count % 7 + 1
+	_wish_code = _wish_count | (kind << 3) | (roundi(fposmod(atan2(way.x, way.z), TAU) / TAU * 32.0) % 32 << 6)
+	taken = _wish_code
+
+
+## Server: the player's computer began to climb. A step behind, the wall may still be a little further away, or the
+## last movement not quite over, so it tries again for a moment.
+func _follow_climb(kind: int, way: Vector3) -> void:
+	if _tried_climb(kind, way):
+		_owed_climb = []
+	elif _owed_climb.is_empty():
+		_owed_climb = [kind, way, 0.35]
+
+
+func _tried_climb(kind: int, way: Vector3) -> bool:
+	if not can_act("climb"):
+		return false
+	if kind == LADDER:
+		ladder = Climbing.ladder_for(player, way, 0.5)
+		if ladder != null:
+			_begin(LADDER, Climbing.inward(ladder), INF)
+		return ladder != null
+	var found := Climbing.find(player, way, 0.5, _air < 0.4, kind == VAULT)
+	if found.is_empty() or not spend(_climb_cost(found)):
+		return false
+	if kind == MANTLE:
+		found.kind = "mantle"
+	_climb(found)
+	return true
+
+
+func _climb(found: Dictionary) -> void:
+	plan = found
+	_begin(VAULT if found.kind == "vault" else MANTLE, found.inward, Climbing.seconds(found))
+	act_age = float(found.skip) * act_time
+
+
+func _on_ladder(delta: float) -> Vector3:
+	if not is_instance_valid(ladder):
+		_end()
+		return Vector3.ZERO
+	var frame := ladder.global_transform.orthonormalized()
+	var at := frame.affine_inverse() * player.global_position
+	var high := float(ladder.get_meta("high"))
+	var wish: float = -player._wish.y
+	if player._jump and act_age > 0.25:
+		_no_ladder = 0.6
+		_end()
+		return frame.basis.z * 3.2 + Vector3.UP * 3.0
+	var aside := Vector2(at.x, at.z - Climbing.LADDER_GAP)
+	var pace := 0.0
+	if wish > 0.1:
+		pace = LADDER_FAST if player._sprint and not has(TIRED) else LADDER_PACE
+		if at.y >= high - 1.0:
+			var found := Climbing.find(player, act_way)
+			pace = 0.0
+			if not found.is_empty():
+				found.kind = "mantle"
+				found.skip = 0.0
+				_climb(found)
+				return Vector3.ZERO
+	elif wish < -0.1:
+		pace = -(LADDER_SLIDE if player._sprint else LADDER_PACE)
+		if at.y < 0.12 or (player.is_on_floor() and at.y < high - 0.5):
+			_no_ladder = 0.3
+			_end()
+			return Vector3.ZERO
+	# From the top it goes out over the edge first, and then down.
+	if aside.length() > 0.2 and at.y > high - 1.1:
+		pace = 0.0
+	var pull := (-aside / delta).limit_length(3.0)
+	return frame.basis * Vector3(pull.x, 0.0, pull.y) + Vector3.UP * pace
+
+
+## How the rest of the body sees it: hanging on a ladder is its own way of moving.
+func gait(locomotion: int) -> int:
+	if act == LADDER:
+		return Movement.LOCO_CLIMB
+	return Movement.LOCO_IDLE if act in CLIMBS else locomotion
+
+
+## For the body on every computer: the share of a climb that is over, or -1. Others work out the edge for themselves.
+func climbed() -> float:
+	if plan.is_empty():
+		return -1.0
+	if not player.is_local_owner() and not player.multiplayer.is_server():
+		var share := float(Time.get_ticks_msec() - _seen_at) * 0.001 / act_time + float(plan.skip)
+		return share if share < 1.0 else -1.0
+	return clampf(act_age / act_time, 0.0, 1.0) if act in [VAULT, MANTLE] else -1.0
+
+
+func watch(kind: int, way: Vector3) -> void:
+	if player.is_local_owner() or player.multiplayer.is_server():
+		return
+	if kind in [VAULT, MANTLE]:
+		_seen_at = Time.get_ticks_msec()
+		plan = Climbing.find(player, way)
+		act_time = Climbing.seconds(plan) if not plan.is_empty() else 0.8
 
 
 func _begin(kind: int, way: Vector3, seconds: float) -> void:
@@ -334,13 +497,19 @@ func may_sprint(wanted: bool) -> bool:
 ## One step of time, before the player moves. Runs on the server and on the player's own computer.
 func tick(delta: float) -> void:
 	_last_dodge += delta
+	_no_ladder = maxf(0.0, _no_ladder - delta)
+	_eager = maxf(0.0, _eager - delta)
+	if not _owed_climb.is_empty():
+		_owed_climb[2] -= delta
+		_follow_climb(_owed_climb[0], _owed_climb[1])
+		if not _owed_climb.is_empty() and _owed_climb[2] <= 0.0:
+			_owed_climb = []
+	_air = 0.0 if player.is_on_floor() else _air + delta
 	_committed = maxf(0.0, _committed - delta)
 	if act != NONE:
 		act_age += delta
 		if act_age >= act_time:
-			act = NONE
-			if player.multiplayer.is_server():
-				player.motion_act = _act_count << 3
+			_end()
 	_watch_fall()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length()
 	_wait = maxf(0.0, _wait - delta)
@@ -359,6 +528,10 @@ func tick(delta: float) -> void:
 
 func _watch_fall() -> void:
 	if not Movement.weighty:
+		return
+	if act in CLIMBS:
+		_airborne = false
+		_fall = 0.0
 		return
 	if not player.is_on_floor():
 		_airborne = true
@@ -387,6 +560,15 @@ func steer(velocity: Vector3, delta: float) -> Vector3:
 		velocity.x += _push.x
 		velocity.z += _push.z
 		_push = _push.move_toward(Vector3.ZERO, 30.0 * delta)
+	elif act == VAULT or act == MANTLE:
+		var off := Climbing.place(plan, minf(1.0, act_age / act_time)) - player.global_position
+		if off.length() > 0.6:
+			# Something is in the way, or somebody else pushed.
+			_end()
+			return Vector3.ZERO
+		velocity = (off / delta).limit_length(14.0)
+	elif act == LADDER:
+		velocity = _on_ladder(delta)
 	return velocity
 
 
@@ -438,7 +620,11 @@ func turn(delta: float) -> void:
 		most = 3.0
 	elif speed > 0.4 and player._wish.length() > 0.05:
 		wanted = atan2(-flat.x, -flat.y)
-	if act == ROLL:
+	if act in CLIMBS:
+		wanted = atan2(-act_way.x, -act_way.z)
+		quick = 30.0
+		most = 14.0
+	elif act == ROLL:
 		wanted = atan2(-act_way.x, -act_way.z)
 		quick = 30.0
 		most = 20.0
