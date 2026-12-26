@@ -1226,12 +1226,40 @@ func part_worlds() -> void:
 			i += 1
 
 
+## Jumps from star to star, always to the nearest one not seen yet, until all have been visited.
+func part_grand() -> void:
+	var systems: Dictionary = fleet.Galaxy.SYSTEMS
+	_wish("fly halcyon_w0")
+	await until(func() -> bool: return str(ship().mode) == "flying", 20.0)
+	view.chase = true
+	var left := systems.keys()
+	left.erase(str(ship().system))
+	var seen := 1
+	while not left.is_empty():
+		var here := str(ship().system)
+		left.sort_custom(func(a: String, b: String) -> bool: return fleet.Galaxy.jump_cost(here, a) < fleet.Galaxy.jump_cost(here, b))
+		var goal: String = left.pop_front()
+		_wish("fuel")
+		await until(func() -> bool: return float(ship().fuel) > 500.0, 5.0)
+		fleet.request_flight.rpc_id(1, "jump", goal)
+		if seen == 1:
+			await wait(2.5)
+			await shot("grand_warp")
+		var came := await until(func() -> bool: return ship().mode == "flying" and ship().system == goal, 15.0)
+		note(came, "jumped to " + goal)
+		seen += int(came)
+		await wait(1.2)
+		await shot("grand_%02d_%s" % [seen, goal])
+	note(seen >= 25, "%d star systems visited in one flight" % seen)
+
+
 ## Goes to a place, looks at its pod station and rides both ways with a picture every second.
 ## POD_SITES lists the places. Needs SERVER=pod_host. CROWD=1 watches others come and go first.
 func part_pods() -> void:
 	var pods: Node = fleet.pods
 	if OS.has_environment("PICK"):
-		await _pick_site(OS.get_environment("PICK"))
+		for pick in OS.get_environment("PICK").split(","):
+			await _pick_site(pick)
 	for site: String in (OS.get_environment("POD_SITES") if OS.has_environment("POD_SITES") else "industria").split(","):
 		_wish(site)
 		note(await until(func() -> bool: return str(ship().site) == site, 20.0), "the ship is above " + site)
