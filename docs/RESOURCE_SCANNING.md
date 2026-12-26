@@ -83,4 +83,3 @@ tests/strata_duo.sh <port> [window] for the whole way with two players and a res
 - Quests thread (claude/project-thread-86hxit): the old pulse is Journal.request_scan() and scan(); wild plants and
   relics are in net/homestead.gd scanned(), hollow walls in net/rifts.gd echoes(). homestead.gd is not in ee6c98eb.
 - Planets thread (claude/project-thread-yxep2z): the landing map will show three bars a site; finding deposits is the scanner's job.
-

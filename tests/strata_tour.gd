@@ -132,7 +132,12 @@ func part_dig() -> void:
 	await _look_at("refinery")
 	note(await _press("Always", "Refined Fuel"), "orders fuel without an end")
 	note(_words().contains("Making Refined Fuel"), "the order stands")
+	note(await _press("Share") and await until(func() -> bool: return _words().contains("Shared: yes"), 4.0), "the owner shares it")
 	await shot("panel_refinery")
+	view.land.state.level = 1 # the same window as somebody it is shared with sees it
+	view.land._refresh()
+	note(_words().contains("shares this with you") and not _words().contains("Shared:") and not _words().contains("Pick what it makes") and _words().contains("Ready:"), "a guest sees goods, not orders")
+	await shot("panel_guest")
 	view.land.close()
 	await order("test_works")
 	view.land.close()

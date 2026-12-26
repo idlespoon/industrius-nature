@@ -1348,7 +1348,7 @@ func _do_prospect(player: Node3D, words: Array) -> Dictionary:
 		for item: Array in [[StructureCatalog.DEED + type, 1], [StructureCatalog.DEED + "generator", 1], [StructureCatalog.DEED + "refinery", 1], ["refined_fuel", 40]]:
 			short = player.inventory.add_or_stack(Items_.catalog().make_instance(item[0], item[1])) != null or short
 		_changed(player)
-		return yes("The best %s here, %d%% rich. You got deeds for a %s, a generator and a refinery, and 40 fuel.%s" % [names[found.id].to_lower(), roundi(float(spot.power) * 100.0), str(StructureCatalog.TYPES[type].name).to_lower(), " Your bag was too full for all of it." if short else ""])
+		return yes("The best %s here, %d%% rich. You got 40 fuel and three deeds: %s, generator and refinery.%s" % [names[found.id].to_lower(), roundi(float(spot.power) * 100.0), str(StructureCatalog.TYPES[type].name).to_lower(), " Your bag was too full for all of it." if short else ""])
 	return no("There is no deposit of that here with room for a machine.")
 
 
@@ -1356,7 +1356,7 @@ func _do_prospect(player: Node3D, words: Array) -> Dictionary:
 func _ground_over(type: String, site: String, flat: Vector2) -> Vector3:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var space: PhysicsDirectSpaceState3D = Fleet.world.get_world_3d().direct_space_state
-	for ring in 4:
+	for ring in 7:
 		for i in maxi(1, ring * 6):
 			var at := flat + Vector2.from_angle(i * TAU / maxi(1, ring * 6)) * ring * 2.0
 			var from := middle + Vector3(at.x, 250.0, at.y)

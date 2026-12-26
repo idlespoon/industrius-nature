@@ -51,7 +51,7 @@ func _initialize() -> void:
 	_homes()
 	_places()
 	_buildings()
-	_machines()
+	await _machines()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
@@ -161,9 +161,19 @@ func _machines() -> void:
 	if land.get("works") == null:
 		return
 	var made := {}
+	var near: Vector3 = fleet.world.pad_position("cinder", 0)
 	for type: String in ["generator", "factory"]:
-		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, fleet.world.pad_position("cinder", 0)), 0)
+		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, near), 0)
 		ok(made[type] >= 0, "a %s stands" % type)
+		await physics_frame
+		await physics_frame
+		near = land.at(land.structures[made[type]]) # they share power only within 60 m
+	print("SAYS the factory is %.0f m from its generator" % land.at(land.structures[made.factory]).distance_to(land.at(land.structures[made.generator])))
+	for material: String in ["crude_oil", "iron_ore", "water"]:
+		var there := run("prospect " + material)
+		print("SAYS ", there.text)
+		ok(there.ok, "prospect finds room over %s: %s" % [material, there.text])
+	ok(run("prospect rank 3").ok and not run("prospect rank 11").ok and not run("prospect nonsense").ok, "prospect rank and wrong words")
 	var work: Dictionary = land.structures[made.factory].work
 	work.recipe = "bench_iron_plate"
 	work.left = 20
