@@ -24,6 +24,7 @@ var _held_bin := ""
 var _held_item: ItemInstance
 var _feedback: Label
 var _missing_count := 0
+var _shown := 0 # what the recipe cards were built from
 var _progress: ProgressBar
 var _progress_label: Label
 var _queue_now: Label
@@ -142,8 +143,14 @@ func _refresh_project() -> void:
 
 
 func _rebuild_recipes(station: Node) -> void:
-	_clear_recipes()
 	var needle := _filter.text.strip_edges().to_lower()
+	# Dozens of cards take a while to build, and most changes do not touch them.
+	var now_shown := _shown_state(station, needle)
+	if now_shown == _shown and _recipe_box.get_child_count() > 0:
+		return
+	_clear_recipes()
+	_shown = now_shown
+	_recipe_box.add_child(_case_row(station))
 	var missing_lines: PackedStringArray = []
 	for recipe in RecipeRegistry.recipes_for_station(str(station.station_type)):
 		var recipe_id := str(recipe.id)
@@ -155,6 +162,59 @@ func _rebuild_recipes(station: Node) -> void:
 		if not ready or locked:
 			missing_lines.append(recipe_id)
 	_missing_count = missing_lines.size()
+
+
+## What a job can draw on: the machine, and on quest worlds the bag and the materials case as well.
+func _have(station: Node, def_id: String) -> int:
+	var count: int = station.input_inventory.count_def(def_id)
+	if Journal.active and get_parent() != null and get_parent().get("inventory") != null:
+		count += Journal.held(get_parent(), def_id)
+	return count
+
+
+func _runs_possible(station: Node, recipe: Dictionary) -> int:
+	var runs := 99
+	for entry: Dictionary in recipe.get("inputs", []):
+		runs = mini(runs, _have(station, str(entry.def_id)) / maxi(1, int(entry.qty)))
+	return runs
+
+
+## Two buttons that save most of the dragging.
+func _case_row(station: Node) -> Control:
+	var row := HBoxContainer.new()
+	if not Journal.active:
+		return row
+	var label := Label.new()
+	label.text = "Uses your bag and materials case."
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_label(label, 11, UiTheme.MUTED)
+	row.add_child(label)
+	var stow := Button.new()
+	stow.text = "Store materials"
+	stow.tooltip_text = "Moves every crafting material from your bag into your materials case"
+	UiTheme.apply_button(stow)
+	stow.pressed.connect(func() -> void: Journal.request_case.rpc_id(1, "stow", ""))
+	row.add_child(stow)
+	var take := Button.new()
+	take.text = "Take finished"
+	take.disabled = station.output_inventory.items.is_empty()
+	UiTheme.apply_button(take)
+	take.pressed.connect(func() -> void:
+		for uid: String in station.output_inventory.items.keys():
+			station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "%s_%s" % [_tx(), uid]))
+	row.add_child(take)
+	return row
+
+
+func _shown_state(station: Node, needle: String) -> int:
+	var state := [str(station.get_path()) if station.is_inside_tree() else "", needle, station.output_inventory.items.is_empty()]
+	for recipe in RecipeRegistry.recipes_for_station(str(station.station_type)):
+		state.append(_recipe_ready(station, recipe))
+		state.append(_recipe_locked(recipe))
+		for entry in recipe.get("inputs", []):
+			state.append(_have(station, str(entry.get("def_id", ""))))
+	return hash(state)
 
 
 func _recipe_title(recipe: Dictionary) -> String:
@@ -185,7 +245,7 @@ func _recipe_ready(station: Node, recipe: Dictionary) -> bool:
 	if owner_player != null and owner_player.has_method("free_actions_active") and bool(owner_player.free_actions_active()):
 		return true
 	for entry in recipe.get("inputs", []):
-		if station.input_inventory.count_def(str(entry.get("def_id", ""))) < int(entry.get("qty", 0)):
+		if _have(station, str(entry.get("def_id", ""))) < int(entry.get("qty", 0)):
 			return false
 	return true
 
@@ -195,7 +255,7 @@ func _ingredient_text(station: Node, recipe: Dictionary) -> String:
 	for entry in recipe.get("inputs", []):
 		var def_id := str(entry.get("def_id", ""))
 		var need := int(entry.get("qty", 0))
-		var have: int = station.input_inventory.count_def(def_id)
+		var have := _have(station, def_id)
 		var def: ItemDef = Items.catalog().get_def(def_id)
 		var name := def.display_name if def else def_id
 		parts.append("%s %d/%d" % [name, have, need])
@@ -258,8 +318,17 @@ func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: b
 	craft.disabled = locked
 	craft.tooltip_text = title.tooltip_text
 	UiTheme.apply_button(craft)
-	craft.pressed.connect(func() -> void: _start_recipe(recipe_id))
+	craft.pressed.connect(func() -> void: _start_recipe(recipe_id), CONNECT_DEFERRED)
 	header.add_child(craft)
+	if Journal.active and ready and not locked and _runs_possible(station, recipe) >= 5:
+		var many := Button.new()
+		many.text = "x5"
+		many.tooltip_text = "Start five jobs"
+		UiTheme.apply_button(many)
+		many.pressed.connect(func() -> void:
+			for i in 5:
+				_start_recipe(recipe_id, i))
+		header.add_child(many)
 	var ingredients := HFlowContainer.new()
 	ingredients.add_theme_constant_override("h_separation", 8)
 	ingredients.add_theme_constant_override("v_separation", 2)
@@ -272,7 +341,7 @@ func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: b
 func _ingredient_block(station: Node, entry: Dictionary) -> Control:
 	var def_id := str(entry.get("def_id", ""))
 	var need := int(entry.get("qty", 0))
-	var have: int = station.input_inventory.count_def(def_id)
+	var have := _have(station, def_id)
 	var missing := maxi(0, need - have)
 	var def: ItemDef = Items.catalog().get_def(def_id)
 	var block := HBoxContainer.new()
@@ -401,11 +470,11 @@ func _bind(wrap: Control, grid: InventoryGrid, _bin: String) -> void:
 	view.set_selection(_held_uid, _held_item)
 
 
-func _start_recipe(recipe_id: String) -> void:
+func _start_recipe(recipe_id: String, turn := 0) -> void:
 	var station := get_node_or_null(_station_path)
 	if station == null:
 		return
-	var request_id := "%d_%s_%d" % [multiplayer.get_unique_id(), recipe_id, Time.get_ticks_msec()]
+	var request_id := "%d_%s_%d" % [multiplayer.get_unique_id(), recipe_id, Time.get_ticks_msec() + turn]
 	station.request_start.rpc_id(1, recipe_id, request_id)
 
 
@@ -539,6 +608,7 @@ func _clear_hold() -> void:
 
 
 func _clear_recipes() -> void:
+	_shown = 0
 	for child in _recipe_box.get_children():
 		child.queue_free()
 

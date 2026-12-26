@@ -89,9 +89,12 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		return _fail("energy")
 	var free_craft := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	if not free_craft:
-		if not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
+		if Journal.active:
+			if not Journal.pay_inputs(player, station.input_inventory, recipe.get("inputs", [])):
+				return _fail("ingredients")
+		elif not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
-		if not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
+		elif not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
 	elif free_craft:
 		print("Development free craft peer %d recipe %s" % [peer_id, recipe_id])
@@ -102,7 +105,7 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		"character_id": str(player.get("character_id")),
 		"request_id": clean_request,
 		"status": "queued",
-		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id"))),
+		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id")), str(station.station_type)),
 		"queued_unix": now(),
 		"started_unix": 0.0,
 		"completes_unix": 0.0,
@@ -146,6 +149,12 @@ func take(station: Node, peer_id: int, bin: String, item_uid: String, x: int = -
 		result = source.transfer_auto(player.inventory, item_uid, quantity)
 	else:
 		result = source.transfer_at(player.inventory, item_uid, x, y, quantity)
+	if not bool(result.get("ok", false)) and x < 0 and Journal.active and bin == "output":
+		var item: ItemInstance = source.get_item(item_uid)
+		var moved: int = Journal.stow_item(player, item)
+		if moved > 0:
+			source.consume_def(item.def_id, moved)
+			result = {"ok": true, "reason": "case", "moved": moved}
 	if not bool(result.get("ok", false)):
 		return _fail(str(result.get("reason", "transfer")))
 	player._push_inventory()
@@ -210,7 +219,7 @@ func _advance_station(station: Node, at_time: float) -> void:
 			station.active = true
 			changed = true
 			break
-		if not _create_outputs(station.output_inventory, recipe.get("outputs", [])):
+		if not _create_outputs(station.output_inventory, recipe.get("outputs", []), str(job.get("character_id", ""))):
 			job["status"] = "blocked"
 			station.active = true
 			break
@@ -311,7 +320,7 @@ func _outputs_fit(grid: InventoryGrid, outputs: Array) -> bool:
 	return _create_outputs(probe, outputs)
 
 
-func _create_outputs(grid: InventoryGrid, outputs: Array) -> bool:
+func _create_outputs(grid: InventoryGrid, outputs: Array, maker := "") -> bool:
 	for entry in outputs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			return false
@@ -319,7 +328,7 @@ func _create_outputs(grid: InventoryGrid, outputs: Array) -> bool:
 		var def_id := str(entry.get("def_id", ""))
 		if qty <= 0 or not Items.catalog().has_def(def_id):
 			return false
-		var item: ItemInstance = Items.catalog().make_instance(def_id, qty)
+		var item: ItemInstance = Journal.crafted(maker, def_id, qty)
 		var leftover: ItemInstance = grid.add_or_stack(item)
 		if leftover != null:
 			return false

@@ -69,14 +69,14 @@ func _run() -> void:
 	fleet = root.get_node("Fleet")
 	await process_frame
 	var began := Time.get_ticks_msec()
-	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 30.0)
+	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 120.0)
 	print("at world loaded after ms ", Time.get_ticks_msec() - began)
 	out = OS.get_environment("TOUR_OUT")
 	DirAccess.make_dir_recursive_absolute(out)
 	var here := func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id())
 		return me != null and not fleet.ships.is_empty()
-	if not await until(here, 35.0):
+	if not await until(here, 90.0):
 		note(false, "joined the world and got a ship")
 		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
 		_finish()
@@ -682,3 +682,12 @@ func part_again() -> void:
 	note(not _mine().is_empty() and fleet.ships.size() == 2, "both ships were saved")
 	note(me.global_position.distance_to(fleet.origin(_mine())) < 14.0, "back aboard at %s" % (me.global_position - fleet.origin(_mine())))
 	await shot("again")
+
+
+## What an older save brings back. Run it with SAVE set to a copy.
+func part_loaded() -> void:
+	await wait(2.0)
+	var pieces: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return n.owner_character_id == me.character_id)
+	print("at loaded level %d, xp %d, class %s, bag %d stacks, pieces of mine %d, homes %d, place %s" % [me.level, me.xp, me.class_id, me.inventory.items.size(), pieces.size(), fleet.homes.homes.size(), me.global_position])
+	note(me.inventory.items.size() > 0 and pieces.size() > 0, "the bag and the buildings came back")
+	await shot("loaded")

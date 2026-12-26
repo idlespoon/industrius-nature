@@ -7,6 +7,9 @@ const Catalog = preload("res://game/vehicle_catalog.gd")
 const Rays = preload("res://game/combat_rays.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 
+## How far a gun without a turret turns away from the nose. Wide enough to hit the ground from the air.
+const SWING := 1.05
+
 ## Set by tests instead of holding the attack button.
 var scripted_fire := false
 ## Shots drawn on this computer. Tests read it.
@@ -80,7 +83,7 @@ func server_fire(vehicle: Node3D, at: Vector3) -> bool:
 		_side = -_side
 		from += vehicle.global_basis.y * body.y * 0.5 + nose * (body.z * 0.5 + 0.7) + vehicle.global_basis.x * _side * body.x * 0.28
 	var dir := (at - from).normalized()
-	if at.distance_to(from) < 1.0 or (not bool(gun.get("turret", false)) and dir.angle_to(nose) > 0.7):
+	if at.distance_to(from) < 1.0 or (not bool(gun.get("turret", false)) and dir.angle_to(nose) > SWING):
 		dir = nose
 	var space := vehicle.get_world_3d().direct_space_state
 	var end := from + dir * float(gun.reach)

@@ -1108,6 +1108,8 @@ func server_rest() -> String:
 func server_receive_damage(amount: float, source_id: int) -> void:
 	if not multiplayer.is_server() or not is_alive():
 		return
+	if riding != null and riding.takes_hit(amount):
+		return
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_hurt_at = Time.get_ticks_msec()
 	_health.apply_damage(_kit.absorb(mitigated), source_id)

@@ -17,7 +17,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_vehicles = root.get_node("Vehicles")
-	var world: Node3D = load("res://scenes/world/tidewater/tidewater.tscn").instantiate()
+	var world: Node3D = load(_world_path()).instantiate()
 	root.add_child(world)
 	current_scene = world
 	for _i in 90:
@@ -26,13 +26,21 @@ func _run() -> void:
 	var wanted := OS.get_cmdline_user_args()
 	for course: Node3D in get_nodes_in_group("race_course"):
 		var short := str(course.course_id).trim_prefix("tidewater_")
-		if wanted.is_empty() or wanted.has(short):
+		if (wanted.is_empty() or wanted.has(short)) and not _kinds(course, short).is_empty():
 			_running += 1
-			_race_all(course, KINDS[short], 4 + _running)
+			_race_all(course, _kinds(course, short), 4 + _running)
 	while _running > 0:
 		await physics_frame
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _world_path() -> String:
+	return "res://scenes/world/tidewater/tidewater.tscn"
+
+
+func _kinds(_course: Node3D, short: String) -> Array:
+	return KINDS.get(short, [])
 
 
 ## The courses run side by side, each with its own driver.
@@ -54,15 +62,22 @@ func _race(course: Node3D, kind: String, player: Node3D, peer: int) -> void:
 	var from: Vector3 = course.to_global(gates[0] - toward.normalized() * 6.0)
 	var craft: Node3D = _vehicles.spawn_vehicle(kind, from, yaw)
 	await physics_frame
-	player.global_position = craft.global_position
-	_vehicles.server_enter(craft, peer)
+	# A new player may first be put aboard a ship, so try until the seat is taken.
+	for _i in 120:
+		player.global_position = craft.global_position
+		if _vehicles.server_enter(craft, peer):
+			break
+		await physics_frame
+	_check(craft.driver() == peer, "%s has a driver (%s)" % [kind, player.held_by])
 	craft.place(from, yaw)
 	var xp: int = player.xp
 	_done.erase(peer)
 	var next := 1
 	var stuck := 0.0
-	var began := Time.get_ticks_msec()
-	while not _done.has(peer) and Time.get_ticks_msec() - began < 110000 and stuck < 12.0:
+	# Counted in game time, since a busy computer runs the game slower.
+	var steps := 0
+	while not _done.has(peer) and steps < 110 * 60 and stuck < 12.0:
+		steps += 1
 		var run: Dictionary = course._runs.get(peer, {})
 		if not run.is_empty():
 			next = mini(int(run.next), gates.size() - 1)
@@ -74,6 +89,8 @@ func _race(course: Node3D, kind: String, player: Node3D, peer: int) -> void:
 		var lift := clampf(goal.y * 0.25, -1.0, 1.0) if str(craft.def.drive) in ["flyer", "sub"] else 0.0
 		craft.server_input(0, Vector3(clampf(off * 2.5, -1.0, 1.0), gas, lift), false)
 		await physics_frame
+	if not _done.has(peer) and craft.get_last_slide_collision():
+		print("       blocked by %s" % craft.get_last_slide_collision().get_collider().get_path())
 	var name_of := "%s with %s" % [course.title, kind]
 	_check(_done.has(peer), "%s can be finished %s" % [name_of, "" if _done.has(peer) else "(gate %d, at %s, hull %d)" % [next, craft.global_position.snapped(Vector3.ONE), craft.hull]])
 	if _done.has(peer):

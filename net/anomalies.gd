@@ -10,6 +10,7 @@ signal moved
 const Story = preload("res://game/quests/story.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const Pursuits = preload("res://game/quests/pursuits.gd")
 const ENCOUNTER := "res://scenes/enemies/encounter.gd"
 const SLOT_SEC := 900.0
 const HOLD_RANGE := 10.0
@@ -128,7 +129,7 @@ func _open(site: String, slot: int) -> void:
 		var x := at.x + way.x
 		var z := at.z + way.y
 		lights.append(base + Vector3(x, ground.height(x, z) + 1.0, z))
-	here[site] = {"slot": slot, "kind": "hold" if rng.randf() < 0.5 else "catch", "at": base + at, "lights": lights, "left": range(LIGHTS), "charge": 0.0, "done": false}
+	here[site] = {"slot": slot, "kind": "hold" if rng.randf() < 0.5 else "catch", "at": base + at, "lights": lights, "left": range(LIGHTS), "charge": 0.0, "done": false, "depth": 0}
 	_waves[site] = 0
 	_until.erase(site)
 	_share(site)
@@ -146,8 +147,9 @@ func _hold(site: String, spot: Dictionary, close: Array, delta: float) -> void:
 	var inside := close.filter(func(p: Node3D) -> bool: return p.global_position.distance_to(spot.at) < HOLD_RANGE).size()
 	var before := float(spot.charge)
 	# More people charge it faster. Left alone it fades slowly.
-	spot.charge = clampf(before + (delta / HOLD_SEC * (1.0 + 0.35 * (inside - 1)) if inside > 0 else -delta / (HOLD_SEC * 2.0)), 0.0, 1.0)
+	spot.charge = clampf(before + (delta / HOLD_SEC * (1.0 + 0.35 * (inside - 1)) if inside > 0 else -delta / (HOLD_SEC * 2.0) * (3.0 if _twisted(spot, "hurry") else 1.0)), 0.0, 1.0)
 	if inside > 0:
+		_set_depth(site, spot, close)
 		_send_wave(site, spot)
 	if float(spot.charge) >= 1.0:
 		_calm(site, spot, close)
@@ -162,7 +164,8 @@ func _catch(site: String, spot: Dictionary, close: Array, delta: float) -> void:
 			if player.global_position.distance_to(spot.lights[i]) < LIGHT_RANGE:
 				left.erase(i)
 				if not _until.has(site):
-					_until[site] = CATCH_SEC
+					_set_depth(site, spot, close)
+					_until[site] = 45.0 if _twisted(spot, "hurry") else CATCH_SEC
 				spot.charge = float(LIGHTS - left.size()) / LIGHTS
 				_send_wave(site, spot)
 				_share(site)
@@ -181,7 +184,8 @@ func _catch(site: String, spot: Dictionary, close: Array, delta: float) -> void:
 
 func _send_wave(site: String, spot: Dictionary) -> void:
 	var sent := int(_waves.get(site, 0))
-	if sent >= ENEMY_WAVES.size() or float(spot.charge) < float(ENEMY_WAVES[sent]):
+	var steps: Array = ENEMY_WAVES + ([0.75] if int(spot.depth) >= 3 else [])
+	if sent >= steps.size() or float(spot.charge) < float(steps[sent]):
 		return
 	var camp: Node3D = _camps.get(site)
 	if not is_instance_valid(camp):
@@ -190,22 +194,56 @@ func _send_wave(site: String, spot: Dictionary) -> void:
 	if sent > 0 and camp._alive.values().filter(func(foe: Variant) -> bool: return is_instance_valid(foe) and foe.health.current > 0.0).size() > 1:
 		return
 	_waves[site] = sent + 1
-	var wave: Array = SITES[site].wave
+	var depth := int(spot.depth)
+	var wave: Array = (SITES[site].wave as Array).duplicate()
+	if _twisted(spot, "crowd"):
+		wave.append_array([wave[0], wave[1]])
+	if _twisted(spot, "proud"):
+		wave[0] = str(wave[0]).get_slice(":", 0) + ":elite"
+	if sent == 2:
+		# The third wave is one big one, and a prime at every fifth depth.
+		wave = [str(wave[2]).get_slice(":", 0) + (":boss" if depth % 5 == 0 else ":elite"), wave[0]]
+	camp.level = int(SITES[site].level) + depth
 	for i in wave.size():
 		var ring := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + sent * 0.5) / wave.size()) * 17.0
 		camp._add(str(wave[i]), (spot.at as Vector3) - camp.global_position + ring)
+
+
+## The deepest wish among the people who start it counts for everybody. Fixed once the first wave is out.
+func _set_depth(site: String, spot: Dictionary, close: Array) -> void:
+	if int(_waves.get(site, 0)) > 0:
+		return
+	var deep := 0
+	for player: Node in close:
+		deep = maxi(deep, int(Journal.state_of(str(player.character_id)).get("tune", 0)))
+	spot["depth"] = deep
+
+
+func _twisted(spot: Dictionary, id: String) -> bool:
+	return int(spot.get("depth", 0)) > 0 and Pursuits.twist() == id
 
 
 func _calm(site: String, spot: Dictionary, close: Array) -> void:
 	spot.done = true
 	spot.charge = 1.0
 	_share(site)
-	var danger := float(SITES[site].danger)
+	var depth := int(spot.get("depth", 0))
+	var danger := float(SITES[site].danger) * Pursuits.pay(depth)
 	for player: Node in close:
 		var cid := str(player.character_id)
 		var goods := str(SITES[site].goods)
-		var won: PackedStringArray = Journal._reward(cid, {"xp": roundi(130 * danger), "credits": roundi(70 * danger), "items": [["choir_fragment", 1 + roundi(danger)], [goods, 3]], "rep": {"wayfinders": 12}}, false)
-		Journal._tell(cid, "found", "Anomaly calmed", ", ".join(won))
+		var won: PackedStringArray = Journal._reward(cid, {"xp": roundi(130 * danger), "credits": roundi(70 * danger), "items": [["choir_fragment", 1 + roundi(float(SITES[site].danger) + depth * 0.4)], [goods, 3 + depth]] + ([[Journal.Professions.PRISM, 1 + int(depth / 5.0)]] if depth > 0 else []), "rep": {"wayfinders": 12 + depth * 2}}, false)
+		if depth > 0:
+			var piece := Pursuits.gear(depth, int(player.level))
+			if not piece.is_empty() and player.has_node("Kit"):
+				player.get_node("Kit").grant({"gear": [piece]})
+				won.append("%s %s" % [Journal.Quality.NAMES[int(piece.quality)], Story.item_name(str(piece.id))])
+			var state: Dictionary = Journal.state_of(cid)
+			# Coming along to a depth far below one's own opens the next step only.
+			if depth > int(state.get("depth", 0)):
+				state["depth"] = int(state.get("depth", 0)) + 1
+				won.append("Depth %d is open" % mini(Pursuits.MAX_DEPTH, int(state.depth) + 1))
+		Journal._tell(cid, "found", "Anomaly calmed" if depth == 0 else "Depth %d calmed" % depth, ", ".join(won))
 		Journal.event(player, "anomaly", site)
 
 

@@ -96,7 +96,9 @@ func _try(vehicle: Node3D) -> void:
 	else:
 		await _drive(vehicle, Vector3(0, 0, -1 if flyer else 0), 300 if not flyer else 700)
 	var y_gap := _clearance(vehicle)
-	_check(absf(y_gap) < 1.2, "%s comes to rest at the surface (%.2f m)" % [kind, y_gap])
+	# On a steep slope a wide hull touches the ground beside the middle first.
+	var touching: bool = vehicle.get_last_slide_collision() != null and y_gap < 2.0 and vehicle.velocity.length() < 0.5
+	_check(absf(y_gap) < 1.2 or touching, "%s comes to rest at the surface (%.2f m, touching %s, %.2f m/s)" % [kind, y_gap, vehicle.get_last_slide_collision() != null, vehicle.velocity.length()])
 	var why: String = _vehicles.server_leave(PEER)
 	_check(why.is_empty(), "%s lets its driver out %s" % [kind, why])
 	if not why.is_empty():
