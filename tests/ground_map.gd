@@ -1,6 +1,6 @@
 extends "res://tests/run_course_tests.gd"
 
-## Prints where a vehicle can stand on a site: . is free, # is blocked. Env MAP_SITE and MAP_BOX (x0,z0,x1,z1), 3 m a letter.
+## Prints where a vehicle can stand on a site: . is free, # is blocked. Env MAP_SITE and MAP_BOX (x0,z0,x1,z1), MAP_STEP metres a letter, MAP_RADIUS how wide the walker is.
 
 
 func _world_path() -> String:
@@ -22,10 +22,11 @@ func _map() -> void:
 	var base: Vector3 = load("res://game/galaxy.gd").SITES[site].at
 	var shape := PhysicsShapeQueryParameters3D.new()
 	shape.shape = CylinderShape3D.new()
-	shape.shape.radius = 2.4
+	var step := maxf(0.5, float(OS.get_environment("MAP_STEP")) if OS.has_environment("MAP_STEP") else 3.0)
+	shape.shape.radius = float(OS.get_environment("MAP_RADIUS")) if OS.has_environment("MAP_RADIUS") else 2.4
 	shape.shape.height = 1.4
 	shape.collision_mask = 1
-	print("MAP x from %d, 3 m a letter" % box[0])
+	print("MAP x from %d, %.1f m a letter" % [box[0], step])
 	var z := box[1]
 	while z <= box[3]:
 		var line := ""
@@ -35,7 +36,7 @@ func _map() -> void:
 			at.y = world.ground_height(site, at.x, at.z) + 1.7
 			shape.transform.origin = at
 			line += "." if world.get_world_3d().direct_space_state.intersect_shape(shape, 1).is_empty() else "#"
-			x += 3.0
+			x += step
 		print("MAP %5d  %s" % [z, line])
-		z += 3.0
+		z += step
 	quit()
