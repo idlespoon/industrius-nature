@@ -40,6 +40,8 @@ func pick(id: String) -> void:
 
 func nearest() -> Node3D:
 	var best: Node3D = null
+	if not is_inside_tree():
+		return null
 	for node in get_tree().get_nodes_in_group("enemy"):
 		if node.health.alive and (best == null or node.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
 			best = node
@@ -390,34 +392,95 @@ func _duo(id: String) -> void:
 	print("DUO ", id, " xp=", p.xp, " hp=", p._health.current, " mate lowest hp seen=", lowest)
 
 
-## Fights the boss that tests/boss_server.gd sends us to: keeps moving sideways, shoots, and uses every power.
-## CLASS picks who fights.
+## Fights what tests/boss_server.gd sends us to. Walks sideways, runs out of warning rings a third of a second
+## after they show, keeps the distance its weapon needs, uses every power and heals when hurt. CLASS picks who fights.
 func _do_boss() -> void:
 	await pick(OS.get_environment("CLASS") if OS.get_environment("CLASS") != "" else "trooper")
 	while nearest() == null or nearest().global_position.distance_to(p.global_position) > 40.0:
 		await wait(0.2)
 	await wait(1.0)
 	await shot("start")
-	Input.action_press("attack")
-	var side := "move_left"
-	var turn := 0
-	while nearest() != null and p.is_alive() and turn < 120:
-		Input.action_press(side)
-		var far := nearest().global_position.distance_to(p.global_position)
-		var push := "move_forward" if far > 16.0 else ("move_back" if far < 9.0 else "")
-		if push != "":
-			Input.action_press(push)
-		await track(randf_range(1.0, 1.9))
-		Input.action_release(side)
-		if push != "":
-			Input.action_release(push)
-		side = "move_right" if side == "move_left" else "move_left"
-		turn += 1
-		tap("power_%d" % (turn % 4 + 1))
-		if turn == 6:
-			await shot("middle")
+	var began := Time.get_ticks_msec()
+	var next_power := 0.0
+	var next_heal := 0.0
+	var side := 1.0
+	var turn_at := 0.0
+	var power := 0
+	var pictures := 0
+	while is_inside_tree() and p.is_alive() and nearest() != null:
+		var now := (Time.get_ticks_msec() - began) / 1000.0
+		if now > 200.0:
+			break
+		var foe := nearest()
+		var away := foe.global_position - p.global_position
+		away.y = 0.0
+		var body: Dictionary = foe.combat_body() if foe.has_method("combat_body") else {"low": foe.global_position, "high": foe.global_position + Vector3.UP * 1.4, "radius": 0.4}
+		look_at_point((body.low + body.high) * 0.5)
+		var blade: bool = str(p._kit.held().get("kind", "")) == "blade"
+		var gap := away.length() - float(body.radius)
+		if now > turn_at:
+			turn_at = now + randf_range(1.2, 2.6)
+			side = -side
+		var wish := away.normalized().cross(Vector3.UP) * side * (0.4 if blade else 1.0)
+		if gap > (1.2 if blade else 15.0):
+			wish += away.normalized()
+		elif gap < (0.3 if blade else 9.0):
+			wish -= away.normalized()
+		var flee := false
+		for node in get_tree().get_nodes_in_group("enemy"):
+			for ring: Dictionary in node.get("rings") if node.get("rings") != null else []:
+				if Time.get_ticks_msec() > ring.lands or Time.get_ticks_msec() < ring.shown + 330:
+					continue
+				var off: Vector3 = p.global_position - ring.at
+				off.y = 0.0
+				if off.length() < ring.size + 0.6:
+					wish = off.normalized() if off.length() > 0.3 else away.normalized().cross(Vector3.UP)
+					flee = true
+		_steer(wish, flee)
+		if not blade and p.magazine <= 0 and p.inventory.count_def(p._equipped_def().ammo_def if p._equipped_def() else "") <= 0:
+			# Out of ammunition: take the second weapon.
+			tap("hotbar_2")
+			await wait(0.5)
+		if not Input.is_action_pressed("attack"):
+			Input.action_press("attack")
+		if now > next_power:
+			next_power = now + 1.3
+			power = power % 4 + 1
+			tap("power_%d" % power)
+		if p._health.current < p._health.max_health * 0.5 and now > next_heal and p.inventory.count_def("med_gel") > 0:
+			next_heal = now + 8.0
+			await _heal()
+		if pictures < 4 and now > 4.0 + pictures * 9.0:
+			pictures += 1
+			await shot("fight_%d" % pictures)
+		await get_tree().process_frame
+	_steer(Vector3.ZERO, false)
 	Input.action_release("attack")
 	await shot("end")
+	await wait(1.0)
+
+
+## Holds the movement keys that come closest to a direction on the ground.
+func _steer(wish: Vector3, run: bool) -> void:
+	var face: Vector3 = p._aim_forward()
+	var ahead := wish.dot(Vector3(face.x, 0, face.z).normalized())
+	var right := wish.dot(Vector3(-face.z, 0, face.x).normalized())
+	for pair in [["move_forward", ahead > 0.35], ["move_back", ahead < -0.35], ["move_right", right > 0.35], ["move_left", right < -0.35], ["sprint", run]]:
+		if pair[1] and not Input.is_action_pressed(pair[0]):
+			Input.action_press(pair[0])
+		elif not pair[1] and Input.is_action_pressed(pair[0]):
+			Input.action_release(pair[0])
+
+
+## Takes out the med gel, uses it and goes back to the first weapon.
+func _heal() -> void:
+	Input.action_release("attack")
+	tap("hotbar_3")
+	await wait(0.35)
+	tap("attack")
+	await wait(0.5)
+	tap("hotbar_1")
+	await wait(0.3)
 
 
 ## One picture from a camera beside the player, with the interface hidden.

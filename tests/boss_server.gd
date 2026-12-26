@@ -33,11 +33,26 @@ func _run() -> void:
 	var lowest := 9999.0
 	var ammo: int = player.inventory.count_def("energy_cell")
 	var next := 0.0
+	var seen := {"gather": 0, "reach": 0, "sees": 0, "faces": 0, "trigger": 0, "swings": 0, "boost": 0}
+	var swing: int = player._kit._swing
 	while clock < 180.0 and is_instance_valid(foe) and foe.health.alive and player.is_alive():
 		lowest = minf(lowest, player._health.current)
+		var kit: Node = player._kit
+		var to_foe: Vector3 = foe.global_position - player.global_position
+		to_foe.y = 0.0
+		seen.gather += int(player.harvest_left > 0.0)
+		seen.reach += int(to_foe.length() < float(kit.held().get("range", 2.0)) + foe.combat_body().radius - 0.35)
+		seen.sees += int(kit._sees(foe))
+		seen.faces += int(player._aim_forward().dot(to_foe.normalized()) >= 0.2)
+		seen.trigger += int(kit._trigger)
+		seen.boost += int(kit._boost_left > 0.0)
+		seen.swings += int(kit._swing != swing)
+		swing = kit._swing
 		if clock >= next:
 			next += 5.0
-			print("BOSS %3.0f s: boss %.0f, others %d, player %.0f + %.0f shield, gap %.1f" % [clock, foe.health.current, camp._alive.size() - 1, player._health.current, player._kit.shield, foe.global_position.distance_to(player.global_position)])
+			print("BOSS %3.0f s: boss %.0f, others %d, player %.0f + %.0f shield, gap %.1f  %s" % [clock, foe.health.current, camp._alive.size() - 1, player._health.current, player._kit.shield, foe.global_position.distance_to(player.global_position), seen])
+			for key: String in seen:
+				seen[key] = 0
 		await create_timer(0.1).timeout
 		clock += 0.1
 	print("BOSS RESULT %s after %.0f s, lowest health %.0f, energy cells used %d" % ["player died" if not player.is_alive() else ("time ran out" if clock >= 180.0 else "boss defeated"), clock, lowest, ammo - player.inventory.count_def("energy_cell")])

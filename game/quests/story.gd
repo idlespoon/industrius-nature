@@ -35,6 +35,10 @@ const GEAR_AMMO := {
 	"bone_yard": {"scatter_shell": 30}, "cartographer": {"rail_slug": 20}, "cove_cleaning": {"energy_cell": 150},
 }
 const REP_NAMES := ["Stranger", "Known", "Trusted", "Allied", "Honored"]
+## What each rank brings with every faction, and what Honored brings with one of them.
+const REP_PERKS := ["", "Their traders take 3% off", "6% off, and private jobs", "Their contracts pay 10% more, and they sell you weapons and armor", "12% off, their finest weapon, and a gift that works everywhere"]
+const REP_OFF := [0.0, 0.03, 0.06, 0.06, 0.12]
+const REP_GIFT := {"compact": "Your materials case holds twice as much, and every job teaches you a quarter more.", "freehold": "Contracts from anybody pay 10% more.", "wayfinders": "Your scanner reaches a quarter further, and Echo Prisms turn up half as often again."}
 
 const SHARDS := ["shard_industria", "shard_cinder", "shard_rustfall", "shard_frost", "shard_glow"]
 
@@ -495,6 +499,52 @@ const QUESTS := {
 		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse (U) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
 		"done": "Hold it to your ear. Go on. That is somebody's Tuesday, forty years ago. Keep them coming.",
 		"reward": {"xp": 650, "credits": 320, "items": [["choir_fragment", 4]], "rep": {"wayfinders": 120}}},
+	# ----- for people a faction has come to trust -----
+	"thirty_percent": {"title": "Thirty Percent Lighter", "kind": "side", "level": 6, "giver": "dax", "finish": "dax", "after": ["moon_metal"], "trust": ["compact", 2],
+		"summary": "Compact plates are failing on three worlds, and Dax Brannock signed for every one of them.",
+		"offer": "Shut the door. Metaphorically, there is no door. Our plates are cracking at Frosthollow, and every crate has my name on it. Somebody up the line is selling thin metal and thick paperwork. I need an outsider to look, and I need good plates to hold the bad ones up against.",
+		"stages": [
+			{"text": "Hear from people who live behind those plates.", "do": [
+				{"type": "talk", "target": "maren", "need": 1, "title": "Ask Dr. Maren about the plates", "say": "The shelter wall? It sang a very low note on Tuesday and I moved my bed. Take this shard of it. It should weigh a third more than it does."},
+				{"type": "talk", "target": "juno", "need": 1, "title": "Ask Juno Kade where the metal goes", "say": "I buy scrap, I do not ask it questions. But lately I buy plates that were never fitted to anything. Still in the wrapping. Compact stamps. Somebody is paid twice for them."}]},
+			{"text": "Make honest plates to compare. Alloy plates come from a workbench.", "do": [
+				{"type": "bring", "target": "alloy_plate", "need": 3, "to": "dax", "title": "Bring Dax alloy plates"},
+				{"type": "bring", "target": "steel_component", "need": 2, "to": "dax", "title": "Bring Dax steel components"}]}],
+		"done": "Yours hold. Ours fold. It goes all the way to the counting house on Industria, then. So. I can shout about it, or I can fix it quietly and keep my crews paid. You did the work. You tell me which man to be.",
+		"options": [
+			{"id": "shout", "label": "Tell everybody", "text": "Then I will need a new job and a loud voice. I have wanted both for years. The crews will remember who asked the question.", "reward": {"rep": {"wayfinders": 80, "freehold": 80, "compact": -60}, "credits": 300}},
+			{"id": "quiet", "label": "Fix it quietly", "text": "Every plate gets weighed from today. Nobody will ever know why, and nobody will ever freeze for it. I can live with that. Mostly.", "reward": {"rep": {"compact": 160}, "items": [["alloy_plate", 4]]}}],
+		"reward": {"xp": 1500, "credits": 450, "items": [["echo_prism", 1]]}},
+	"polite_pirates": {"title": "Remarkably Polite Pirates", "kind": "side", "level": 6, "giver": "sable", "finish": "sable", "after": ["station_dues"], "trust": ["freehold", 2],
+		"summary": "Raiders are robbing Freehold ships and leaving receipts.",
+		"offer": "I trust you, which is new, so do not get used to it. Raiders keep stopping our freighters. They take one crate, always the right one, and they leave a receipt. Thieves do not leave receipts. Employees do. Break up a few of them, see what floats out, and find me whoever is doing the paperwork.",
+		"stages": [
+			{"text": "Raiders hunt freighters in open space, in any system. Wreckage shows on the system map as signals.", "do": [
+				{"type": "raider", "target": "", "need": 3, "title": "Destroy raider ships"},
+				{"type": "salvage", "target": "", "need": 1, "title": "Work a signal in open space"}]},
+			{"text": "The receipts are stamped at Tidewater harbour.", "do": [
+				{"type": "talk", "target": "naila", "need": 1, "title": "Show the receipts to Naila Brook", "say": "That is my stamp, yes. No, I did not lend it to pirates. I lent it to a relief charity. They said it was for blankets. Oh, you are going to tell me something awful about the blankets."}]}],
+		"done": "Medicine. They were stealing our medicine and handing it out on the ice, with receipts, so that one day somebody could be paid back. That is the most irritating thing I have ever read. I know their names now, thanks to you. What do I do with a list of honest thieves?",
+		"options": [
+			{"id": "burn", "label": "Burn the list", "text": "What list? Look at that, it burns blue. If anybody asks, the insurance covered it. There is no insurance.", "reward": {"rep": {"wayfinders": 100, "freehold": 40}, "items": [["med_gel", 5]]}},
+			{"id": "hire", "label": "Hire them", "text": "Ha! A shipping company that already knows every route. They will hate the hours. You have a merchant's heart under that suit.", "reward": {"rep": {"freehold": 180}, "credits": 350}}],
+		"reward": {"xp": 1600, "credits": 600, "items": [["echo_prism", 1]]}},
+	"blank_spaces": {"title": "The Blank Spaces", "kind": "side", "level": 8, "giver": "quill", "finish": "quill", "after": ["loose_threads"], "trust": ["wayfinders", 2],
+		"summary": "Quill's oldest maps all have holes in them, and the holes move.",
+		"offer": "I do not show this to visitors. Nine maps, drawn by nine people who never met, and all nine leave the same places blank. Not the same coordinates, you understand. The same moments. I overlaid them with your anomaly reports, and they fit. Somebody saw these places before the Quiet and chose not to draw them. Please go and draw one for me.",
+		"stages": [
+			{"text": "The scanner (U) reads the ground. Take readings where the maps are blank.", "do": [
+				{"type": "scan", "target": "", "site": "cinder", "need": 2, "title": "Take readings on Cinder"},
+				{"type": "scan", "target": "", "site": "frosthollow", "need": 2, "title": "Take readings on Frosthollow"}]},
+			{"text": "Anomalies move every quarter of an hour. A scanner pulse points the way.", "do": [
+				{"type": "anomaly", "target": "", "need": 2, "title": "Calm anomalies and note what stands there afterwards"}]},
+			{"text": "Oriel Tann has walked further than anybody living.", "do": [
+				{"type": "talk", "target": "oriel", "need": 1, "title": "Ask Oriel Tann about the blank places", "say": "So Quill finally asked. We leave them blank because they are not places. They are doors that have not decided yet. My teacher drew one once. The next morning the drawing had a figure in it, waving."}]}],
+		"done": "Waving. Yes. I have that drawing. I have always told people it was a stain. Well, then I have a choice to make about nine maps, and I find I would rather it were yours.",
+		"options": [
+			{"id": "draw", "label": "Fill in the maps", "text": "Then they will be the first honest maps ever printed, and people will be frightened, and then they will go and look. That is all I ever wanted from anybody.", "reward": {"rep": {"wayfinders": 180}, "items": [["choir_fragment", 4]]}},
+			{"id": "blank", "label": "Leave them blank", "text": "A kindness, then. To them or to us? No, do not tell me. I will write it in the margin, very small, where only a pathkeeper would look.", "reward": {"rep": {"wayfinders": 90, "compact": 60, "freehold": 60}, "items": [["choir_fragment", 6]]}}],
+		"reward": {"xp": 1900, "credits": 400, "items": [["echo_prism", 2]]}},
 	"salvage_rights": {"title": "Salvage Rights", "kind": "side", "giver": "sable", "finish": "sable", "after": ["meridian_price"],
 		"summary": "Sable buys what the dark has finished with, and wants somebody who can fly to fetch it.",
 		"offer": "Open space is full of things nobody has signed for. Wrecks, caches, people calling for help. I register whatever you touch as mine and pay you for the touching. Everybody wins, except whoever lost it.",

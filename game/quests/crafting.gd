@@ -81,9 +81,9 @@ const BLUEPRINTS := {
 
 ## What traders carry: [item, price, reputation rank needed]. "bp:" entries teach a blueprint.
 const SHOPS := {
-	"compact": [["iron_plate", 14, 0], ["fastener", 3, 0], ["concrete", 6, 0], ["steel_ingot", 26, 1], ["machine_frame", 110, 1], ["alloy_plate", 70, 2], ["bp:alloy_tools", 600, 3]],
-	"freehold": [["ration_pack", 8, 0], ["scrap_metal", 4, 0], ["fuel_cell", 38, 0], ["circuit_board", 24, 1], ["bp:fuel", 220, 1], ["power_cell", 85, 2], ["lumen_gel", 160, 3]],
-	"wayfinders": [["copper_wire", 5, 0], ["repair_kit", 18, 0], ["cryo_crystal", 32, 1], ["bp:scanner", 420, 2], ["cryo_lens", 120, 2], ["lumen_resin", 34, 3]],
+	"compact": [["iron_plate", 14, 0], ["fastener", 3, 0], ["concrete", 6, 0], ["steel_ingot", 26, 1], ["machine_frame", 110, 1], ["alloy_plate", 70, 2], ["bp:alloy_tools", 600, 3], ["gear:armor_bastion_chest:3", 1400, 3], ["gear:scatter_cannon:3", 1300, 3], ["gear:helios_rifle:3", 3200, 4]],
+	"freehold": [["ration_pack", 8, 0], ["scrap_metal", 4, 0], ["fuel_cell", 38, 0], ["circuit_board", 24, 1], ["bp:fuel", 220, 1], ["power_cell", 85, 2], ["lumen_gel", 160, 3], ["gear:arc_revolver:3", 1200, 3], ["gear:armor_shade_chest:3", 1700, 3], ["gear:storm_lance:3", 3200, 4]],
+	"wayfinders": [["copper_wire", 5, 0], ["repair_kit", 18, 0], ["cryo_crystal", 32, 1], ["bp:scanner", 420, 2], ["cryo_lens", 120, 2], ["lumen_resin", 34, 3], ["gear:longreach_rifle:3", 1300, 3], ["gear:armor_luminar_chest:3", 1900, 3], ["gear:arc_staff:3", 3200, 4]],
 }
 
 ## What one unit is worth. Traders buy at this price, and contracts pay more.
