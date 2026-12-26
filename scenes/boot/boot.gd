@@ -52,7 +52,8 @@ func _ready() -> void:
 	var parsed := Session.parse_args(Session.command_args())
 	Session.apply(parsed)
 	_place_window(parsed)
-	var headless := DisplayServer.get_name() == "headless"
+	# A test can use the menu without a window.
+	var headless := DisplayServer.get_name() == "headless" and not OS.has_environment("MENU_WITHOUT_WINDOW")
 	Session.mode = Session.launch_mode(parsed, headless)
 	if Session.mode == "server":
 		get_tree().call_deferred("change_scene_to_file", _world_path())

@@ -1,0 +1,377 @@
+extends "res://tests/space_tour.gd"
+
+## Two players and structures. tests/structure_duo.sh runs it: alpha builds, bravo visits and shops,
+## and after a server restart alpha comes back. part_types shows every type, for pictures.
+
+const Catalog = preload("res://game/structure_catalog.gd")
+
+
+func shot(label: String) -> void:
+	if DisplayServer.get_name() != "headless":
+		await super.shot(label)
+
+
+func land() -> Node:
+	return fleet.structures
+
+
+func order(kind: String, id := "", value := 0, index := -1) -> void:
+	land().request_order.rpc_id(1, index, kind, id, value)
+	await wait(0.4)
+
+
+func mine_of(type: String) -> int:
+	for index: int in land().structures:
+		if land().structures[index].type == type and land().structures[index].owner == me.character_id:
+			return index
+	return -1
+
+
+func press_key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		Input.parse_input_event(event)
+		await wait(0.1)
+
+
+func panel(what: String) -> bool:
+	return await until(func() -> bool: return view.land.visible and view.land.action == what, 4.0)
+
+
+## Through the door of a structure the player stands in front of.
+func go_in(index: int) -> void:
+	use("Out_%d/Door" % index)
+	note(await until(func() -> bool: return land().index_at(me.global_position) == index, 5.0), "went into %s" % land().structures[index].name)
+	await wait(0.8)
+
+
+func go_out(index: int) -> void:
+	await _walk([land().origin(index) + Vector3(0, 0, -1.6)])
+	use("In_%d/Exit" % index)
+	note(await until(func() -> bool: return land().index_at(me.global_position) < 0, 5.0), "went out again")
+	await wait(0.6)
+
+
+func pictures(label: String, turns: Array) -> void:
+	for i in turns.size():
+		look(turns[i], -0.12)
+		await wait(0.5)
+		await shot("%s_%d" % [label, i])
+
+
+func part_build() -> void:
+	await with_view()
+	await press_key(KEY_F10)
+	note(await panel("structure_test"), "F10 opens the test menu, also aboard the ship")
+	await shot("test_menu")
+	await order("test_credits")
+	view.land.close()
+	# A cabin first, to get to the ground.
+	await order("test_spawn", "cabin")
+	note(await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0), "the test menu built a cabin and took me there")
+	await wait(1.0)
+	await pictures("cabin", [me.rotation.y, land().structures[mine_of("cabin")].yaw * PI / 180.0])
+	# A house the normal way, with a deed.
+	await order("test_deed", "house")
+	view.land.close()
+	note(await until(func() -> bool: return me.inventory.count_def("deed_house") == 1, 4.0), "the deed is in the bag")
+	var found: Dictionary = land().find_spot("house", me.global_position)
+	note(not found.is_empty(), "the client finds free ground too, %d m away" % found.position.distance_to(me.global_position))
+	var spot: Vector3 = found.position
+	# The real build mode, aimed at the same spot. There is none without a window.
+	var build: Node = me.get_node_or_null("BuildMode")
+	if build != null:
+		build.toggle()
+		build.select_category(Array(build.categories()).find("structures"))
+		for i in build._ids().size():
+			if build.current_id() != "structure_house":
+				build.cycle(1)
+		var way: Vector3 = spot - me.global_position
+		look(atan2(-way.x, -way.z), -0.12)
+		await wait(0.8)
+		await shot("preview")
+		note(build.active and build.current_id() == "structure_house" and build.last_position.distance_to(me.global_position) > 5.0, "build mode shows the house, fits here: %s, %s" % [build.last_valid, build.last_error])
+		build.toggle()
+	root.get_node("Construction").request_place.rpc_id(1, "structure_house", spot.x, spot.y, spot.z, float(found.yaw), "tour-house", 0)
+	if not await until(func() -> bool: return mine_of("house") >= 0, 5.0):
+		note(false, "placed a house")
+		return
+	note(me.inventory.count_def("deed_house") == 0 or await until(func() -> bool: return me.inventory.count_def("deed_house") == 0, 3.0), "placed a house, the deed is used up")
+	# To the door with the test menu: a level 1 player who gets stuck on the way is eaten by wildlife.
+	var index := mine_of("house")
+	await _to_door(index)
+	await go_in(index)
+	await pictures("house_empty", [0.0, PI])
+	# Free materials from here on; the deed above was a real one.
+	me.request_dev_cheat.rpc_id(1)
+	var at: Vector3 = land().origin(index)
+	var before: int = land().pieces_in(index).size()
+	root.get_node("Construction").request_place.rpc_id(1, "sofa", at.x, at.y, at.z - 7.0, 0.0, "tour-sofa", 6)
+	note(await until(func() -> bool: return land().pieces_in(index).size() == before + 1, 5.0), "placed a gilded sofa")
+	root.get_node("Construction").request_place.rpc_id(1, "hab_dome", at.x, at.y, at.z - 12.0, 0.0, "tour-dome", 0)
+	await wait(0.6)
+	note(land().pieces_in(index).size() == before + 1, "a dome does not fit inside")
+	await _walk([at + Vector3(1.4, 0, -2.0)])
+	use("In_%d/Panel" % index)
+	note(await panel("structure"), "the panel opened")
+	await shot("panel_general")
+	await order("name", "The Burrow", 0, index)
+	await order("trim", "", 4, index)
+	await order("deck", "", 7, index)
+	await order("paint", "", 6, index)
+	for tab: String in ["people", "paint", "trim"]:
+		view.land.tab = tab
+		view.land._refresh()
+		await wait(0.2)
+		await shot("panel_" + tab)
+	view.land.close()
+	var data: Dictionary = land().structures[index]
+	note(data.name == "The Burrow" and int(data.trim) == 4 and int(data.deck) == 7 and int(data.paint) == 6, "named and painted: %s" % data.name)
+	await pictures("house_done", [0.0, 0.7])
+	await go_out(index)
+	await _walk([land().door_point(land().structures[index])])
+	# A shop with something on the counter.
+	await order("test_spawn", "shop")
+	note(await until(func() -> bool: return mine_of("shop") >= 0 and me.global_position.distance_to(land().door_point(land().structures[mine_of("shop")])) < 4.0, 6.0), "built a shop")
+	var shop := mine_of("shop")
+	await wait(0.6)
+	await go_in(shop)
+	await order("test_furnish")
+	view.land.close()
+	note(await until(func() -> bool: return land().pieces_in(shop).size() == Catalog.SAMPLES.shop.size(), 5.0), "the test menu furnished it")
+	var uid := ""
+	for id: String in me.inventory.items:
+		if me.inventory.items[id].item.def_id == "ration_pack":
+			uid = id
+	note(not uid.is_empty(), "there is something to sell")
+	await order("stock", uid, 5, shop)
+	note(await panel("counter") and (view.land.state.stock as Array).size() == 1, "it is on the counter: %s" % view.land.state.said)
+	await shot("counter_owner")
+	view.land.tab = "add"
+	view.land._refresh()
+	await wait(0.2)
+	await shot("counter_add")
+	view.land.close()
+	await order("open", "", 1, shop)
+	view.land.close()
+	await _walk([land().origin(shop) + Vector3(2.5, 0, -4.5)])
+	await pictures("shop", [0.0, 0.8])
+	note(await until(func() -> bool: return get_nodes_in_group("player").any(func(p: Node3D) -> bool: return p != me and land().index_at(p.global_position) == shop), 45.0), "bravo came into the shop")
+	await shot("shop_visitor")
+	# The sale reaches the till.
+	await wait(4.0)
+	await order("till", "", 0, shop)
+	note(str(view.land.state.get("said", "")).begins_with("You took 10 credits"), "the till: %s" % view.land.state.get("said", ""))
+	view.land.close()
+	await wait(2.0)
+
+
+## Bravo: cannot enter alpha's house, but the shop is open.
+func part_visit() -> void:
+	await with_view()
+	var known := func(type: String) -> int:
+		for index: int in land().structures:
+			if land().structures[index].type == type and land().structures[index].owner != me.character_id:
+				return index
+		return -1
+	note(await until(func() -> bool: return known.call("shop") >= 0 and bool(land().structures[known.call("shop")].open), 70.0), "alpha's open shop is known")
+	var house: int = known.call("house")
+	var shop: int = known.call("shop")
+	note(house >= 0 and land().structures[house].name == "The Burrow", "alpha's house has its name")
+	await _to_door(house)
+	use("Out_%d/Door" % house)
+	await wait(1.2)
+	note(land().index_at(me.global_position) < 0, "alpha's house is locked")
+	await _to_door(shop)
+	await go_in(shop)
+	use("In_%d/Counter" % shop)
+	await _walk([land().origin(shop) + Vector3(0, 0, -5.6)])
+	use("In_%d/Counter" % shop)
+	note(await panel("counter"), "the counter opened")
+	await shot("counter_guest")
+	var had: int = me.inventory.count_def("ration_pack")
+	var goods: Array = view.land.state.get("stock", [])
+	note(goods.size() == 1, "goods are listed")
+	if goods.size() == 1:
+		await order("buy", str(int(goods[0].id)), 2, shop)
+		note(await until(func() -> bool: return me.inventory.count_def("ration_pack") == had + 2, 4.0), "bought two: %s" % view.land.state.said)
+	view.land.close()
+	await wait(6.0)
+
+
+## The test menu can take a player to any structure.
+func _to_door(index: int) -> void:
+	var door: Vector3 = land().door_point(land().structures[index])
+	land().request_order.rpc_id(1, -1, "test_goto", str(index), 0)
+	note(await until(func() -> bool: return me.global_position.distance_to(door) < 3.0, 5.0), "stands at the door of %s" % land().structures[index].name)
+	await wait(0.6)
+
+
+## Walks straight to a point and says whether it got there in time.
+func _stroll(goal: Vector3, seconds: float) -> bool:
+	var there := await until(func() -> bool:
+		var away := goal - me.global_position
+		away.y = 0
+		look(atan2(-away.x, -away.z))
+		Input.action_press("move_forward")
+		return away.length() < 0.6, seconds)
+	Input.action_release("move_forward")
+	return there
+
+
+## Houses on the steepest ground around: one with a deep foundation, one dug into the hill. For pictures.
+func part_slopes() -> void:
+	await with_view()
+	me.request_dev_cheat.rpc_id(1)
+	await order("test_spawn", "cabin")
+	view.land.close()
+	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
+	await wait(1.0)
+	for want: String in ["buried", "drop"]:
+		await _to_door(mine_of("cabin")) # look for both from the same place
+		var best := {}
+		for x in range(-33, 34, 6):
+			for z in range(-33, 34, 6):
+				var top := me.global_position + Vector3(x, 60, z)
+				var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 120, 0), 1))
+				if hit.is_empty() or Vector2(x, z).length() > 33.0:
+					continue
+				for yaw: int in [0, 90, 180, 270]:
+					var found: Dictionary = land().survey("house", hit.position, yaw)
+					if str(found.problem).is_empty() and float(found[want]) > float(best.get(want, 0.0)):
+						found.yaw = yaw
+						best = found
+		note(not best.is_empty(), "%s: %.1f m" % [want, best.get(want, 0.0)])
+		if best.is_empty():
+			continue
+		var had: int = land().structures.size()
+		root.get_node("Construction").request_place.rpc_id(1, "structure_house", best.position.x, best.position.y, best.position.z, float(best.yaw), "slope-" + want, 0)
+		note(await until(func() -> bool: return land().structures.size() == had + 1, 5.0), "placed it")
+		var index: int = land().structures.keys().max()
+		await order("test_goto", str(index))
+		await wait(1.0)
+		var data: Dictionary = land().structures[index]
+		var turn := Basis(Vector3.UP, deg_to_rad(data.yaw))
+		# In, out, away from the door on foot and back to it.
+		await _to_door(index)
+		await go_in(index)
+		await go_out(index)
+		var door: Vector3 = land().door_point(data)
+		var ways := 0
+		for out: Vector3 in [Vector3(0, 0, 5), Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
+			ways += int(await _stroll(door + turn * out, 4.0) and await _stroll(door, 5.0))
+		note(ways > 0, "the door can be reached on foot, %d of 5 ways" % ways)
+		for side: Array in [[Vector3(4, 0, 11), 0.2], [Vector3(16, 0, 4), 1.4]]:
+			await _stroll(door + turn * (side[0] as Vector3), 5.0)
+			var way: Vector3 = land().at(data) - me.global_position
+			look(atan2(-way.x, -way.z), -0.05)
+			await wait(0.8)
+			note(me.global_position.y > -20.0 and me.global_position.y < 200.0, "still on the ground")
+			await shot("slope_%s_%d" % [want, int(side[1])])
+
+
+## A company hall for two. Needs a build with companies.
+func part_captain() -> void:
+	await with_view()
+	await order("test_credits")
+	await order("test_spawn", "hall")
+	view.land.close()
+	note(await until(func() -> bool: return mine_of("hall") >= 0, 6.0), "built a hall")
+	var hall := mine_of("hall")
+	await wait(0.8)
+	await go_in(hall)
+	var company: Node = root.get_node("Journal").company
+	company.request.rpc_id(1, "crew_new", "Test Works", 0)
+	note(await until(func() -> bool: return not (company.view.get("crew", {}) as Dictionary).is_empty(), 5.0), "founded a company")
+	await order("crew", "", 1, hall)
+	view.land.close()
+	note(not str(land().structures[hall].crew).is_empty(), "lent the hall to it")
+	var other := func() -> Node3D:
+		for player: Node3D in get_nodes_in_group("player"):
+			if player != me:
+				return player
+		return null
+	note(await until(func() -> bool: return other.call() != null, 30.0), "bravo is in the game")
+	await wait(8.0) # bravo tries the closed door first
+	company.request.rpc_id(1, "crew_invite", "bravo", 0)
+	note(await until(func() -> bool: return other.call() != null and land().index_at(other.call().global_position) == hall, 40.0), "bravo came in")
+	company.request.rpc_id(1, "crew_rank", "bravo", 2)
+	note(await until(func() -> bool: return land().pieces_in(hall).size() == 1, 20.0), "bravo put a stool down")
+	await pictures("hall_company", [0.0])
+	await wait(2.0)
+
+
+func part_member() -> void:
+	await with_view()
+	note(await until(func() -> bool: return land().structures.values().any(func(d: Dictionary) -> bool: return d.type == "hall" and not str(d.crew).is_empty()), 60.0), "alpha's company hall is known")
+	var hall: int = land().structures.keys()[0]
+	await _to_door(hall)
+	use("Out_%d/Door" % hall)
+	await wait(1.0)
+	note(land().index_at(me.global_position) < 0, "closed to somebody without a company")
+	var company: Node = root.get_node("Journal").company
+	note(await until(func() -> bool:
+		company.request.rpc_id(1, "accept", "", 0)
+		OS.delay_msec(200)
+		return not (company.view.get("crew", {}) as Dictionary).is_empty(), 30.0), "joined the company")
+	await go_in(hall)
+	me.request_dev_cheat.rpc_id(1)
+	var at: Vector3 = land().origin(hall)
+	note(await until(func() -> bool: return land().level(hall, me.character_id) == 2, 15.0), "a member may decorate")
+	root.get_node("Construction").request_place.rpc_id(1, "stool", at.x, at.y, at.z - 9.0, 0.0, "member-stool", 0)
+	note(await until(func() -> bool: return land().pieces_in(hall).size() == 1, 5.0), "placed a stool in the hall")
+	await wait(3.0)
+
+
+## After the restart.
+func part_back() -> void:
+	note(land().structures.size() == 3, "all three structures are saved, %d" % land().structures.size())
+	var index := mine_of("house")
+	if index < 0:
+		note(false, "the house is back")
+		return
+	var data: Dictionary = land().structures[index]
+	note(data.name == "The Burrow" and int(data.trim) == 4 and int(data.paint) == 6, "with its name and finishes")
+	note(land().pieces_in(index).size() == 1 and land().pieces_in(mine_of("shop")).size() == Catalog.SAMPLES.shop.size(), "with its furniture")
+	note(land().index_at(me.global_position) == mine_of("shop"), "back in the shop where I left")
+	await pictures("back", [0.0])
+
+
+## One of every type, furnished, inside and out.
+func part_types() -> void:
+	await with_view()
+	for type: String in ["house", "manor", "shop", "workshop", "hall"]:
+		await order("test_spawn", type)
+		if not await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 6.0):
+			note(false, "built a " + type)
+			continue
+		var index := mine_of(type)
+		var data: Dictionary = land().structures[index]
+		await wait(1.0)
+		var away: Vector3 = land().door_point(data) + Vector3(5, 0, 11).rotated(Vector3.UP, deg_to_rad(data.yaw))
+		await _walk([away])
+		look(deg_to_rad(data.yaw) + 0.25, -0.05)
+		await wait(0.8)
+		await shot("type_%s_out" % type)
+		await _walk([land().door_point(data)])
+		await go_in(index)
+		await order("test_furnish")
+		view.land.close()
+		note(await until(func() -> bool: return land().pieces_in(index).size() == Catalog.SAMPLES[type].size(), 5.0), "%s furnished" % type)
+		await wait(1.0)
+		await pictures("type_%s_in" % type, [0.0, 0.6, -0.6])
+		await go_out(index)
+
+
+## Without a window the world makes no panels, so the tour adds the real ones itself.
+func with_view() -> void:
+	if view == null:
+		view = load("res://scenes/space/space_view.gd").new()
+		view.name = "SpaceView"
+		current_scene._view = view
+		current_scene.add_child(view)
+		view.setup(current_scene)
+		await wait(0.5)

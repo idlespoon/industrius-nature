@@ -6,10 +6,6 @@ extends RefCounted
 const Crafting = preload("res://game/quests/crafting.gd")
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
-const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road",
-	"cinder_dash": "Crater Dash", "rustfall_dash": "Rust Run", "glowmire_dash": "Lantern Trail",
-	"cinder_loop": "Rim Circuit", "rustfall_loop": "Dust Devil", "frosthollow_loop": "Aurora Loop", "glowmire_loop": "Canopy Flight"}
-const MEDALS := ["", "Bronze", "Silver", "Gold"]
 
 const SLOT_SEC := 1800.0
 const BOARDS := {
@@ -28,7 +24,7 @@ static var now_override := -1.0
 
 
 static func slot() -> int:
-	return int((now_override if now_override >= 0.0 else Time.get_unix_time_from_system()) / SLOT_SEC)
+	return int((now_override if now_override >= 0.0 else preload("res://game/clock.gd").now()) / SLOT_SEC)
 
 
 ## Which jobs were taken is only remembered for as long as they can still be on a board.
@@ -48,11 +44,11 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 	if site == "meridian":
 		kinds = ["supply", "supply", "haul", "raiders", "asteroids", "salvage"]
 	elif site == "tidewater":
-		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids", "salvage"]
+		kinds = ["supply", "haul", "drive", "drive", "survey", "raiders", "asteroids", "salvage"]
 	elif (here.ore as Array).is_empty():
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
-		kinds.append_array(["anomaly", "race"])
+		kinds.append_array(["anomaly", "drive"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
@@ -117,15 +113,10 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			summary = "Fly a sealed crate to the contract board at %s. Do not open it." % to
 			do = {"type": "bring", "target": "sealed_cargo", "need": 1, "to": finish, "title": "Deliver the cargo to %s" % to}
 			pay = 90.0 + 20.0 * Galaxy.distance_ly(str(Galaxy.SITES[site].system), str(Galaxy.SITES[to_site].system))
-		"race":
-			# A board only knows the races of its own world.
-			var ids := RACES.keys().filter(func(id: String) -> bool: return id.begins_with(site + "_"))
-			var id := str(ids[rng.randi() % ids.size()])
-			var medal := 2 if level > 3 else 1
-			title = "Race: %s" % RACES[id]
-			summary = "The crowd wants a show. Finish the %s with a %s medal or better.%s" % [RACES[id], str(MEDALS[medal]).to_lower(), "" if site == "tidewater" else " Vehicles are parked near the landing pads."]
-			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
-			pay = 80.0 + 45.0 * medal
+		"drive":
+			title = "Delivery round: %s" % place
+			summary = _round_text(site)
+			pay = 150.0
 		"anomaly":
 			var need := rng.randi_range(1, 2)
 			title = "Containment: %d anomal%s" % [need, "y" if need == 1 else "ies"]
@@ -153,9 +144,41 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 	pay = roundf(pay * grow / 5.0) * 5.0
 	var job := {
 		"id": "job-%s-%d-%d" % [board, slot(), index], "title": title, "kind": "contract", "summary": summary, "finish": finish,
-		"stages": [{"text": summary, "do": [do]}], "done": "Paid in full. Good work travels ahead of you.",
+		"stages": [{"text": summary, "do": [do] if kind != "drive" else _round(site, rng.randi())}], "done": "Paid in full. Good work travels ahead of you.",
 		"reward": {"credits": int(pay), "xp": roundi(pay * (0.5 + 0.5 * danger)), "rep": {str(here.faction): 15 + roundi(danger * 5.0)}},
 	}
 	if cargo > 0:
 		job["cargo"] = cargo
+	return job
+
+
+static func _round_text(site: String) -> String:
+	return "Parcels for people who live too far out to walk. %s Drive close to each marker and stay in the vehicle." % ("Boats lie at the pier, and other vehicles stand near the harbour and the landing pads." if site == "tidewater" else "Vehicles are parked near the landing pads.")
+
+
+## Two places to drive to. On Tidewater both can be reached with the same vehicle.
+static func _round(site: String, dice: int) -> Array:
+	var domains := []
+	for id: String in Story.STOPS:
+		var domain := str(Story.STOPS[id].get("domain", ""))
+		if str(Story.STOPS[id].site) == site and not domain in domains:
+			domains.append(domain)
+	var out := []
+	for id: String in Story.STOPS:
+		var stop: Dictionary = Story.STOPS[id]
+		if str(stop.site) == site and str(stop.get("domain", "")) == str(domains[dice % domains.size()]):
+			out.append({"type": "drive", "target": id, "domain": str(stop.get("domain", "")), "need": 1, "title": "%s to %s" % [{"water": "By boat", "sky": "By air", "ground": "On land"}.get(str(stop.get("domain", "")), "Drive"), stop.title]})
+	return out
+
+
+## There used to be races. A contract for one that is still in a save becomes a delivery round for the same pay.
+static func without_race(job: Dictionary) -> Dictionary:
+	for stage: Dictionary in job.get("stages", []):
+		for do: Dictionary in stage.get("do", []):
+			if str(do.get("type", "")) == "race":
+				var site := str(do.target).get_slice("_", 0)
+				job.title = "Delivery round: %s" % Galaxy.SITES[site].name
+				job.summary = _round_text(site)
+				job.stages = [{"text": job.summary, "do": _round(site, hash(str(job.id)))}]
+				return job
 	return job

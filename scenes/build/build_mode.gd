@@ -64,7 +64,7 @@ func rotate_piece() -> void:
 	if not active:
 		return
 	var step := 90.0
-	if str(BuildingRegistry.get_def(current_id()).get("role", "")) == "decor":
+	if str(BuildingRegistry.get_def(current_id()).get("role", "")) in ["decor", "structure"]:
 		step = 15.0 if Input.is_key_pressed(KEY_SHIFT) else 45.0
 	yaw_deg = fmod(snappedf(yaw_deg, step) + step, 360.0)
 
@@ -100,7 +100,7 @@ func cycle_finish() -> void:
 
 ## A ship or a home already has walls and floors, so only furniture and equipment are offered inside.
 func categories() -> PackedStringArray:
-	if _player != null and _player.is_inside_tree() and Fleet and Fleet.active and (Galaxy.ship_slot_at(_player.global_position) >= 0 or Fleet.homes.index_at(_player.global_position) >= 0):
+	if _player != null and _player.is_inside_tree() and Fleet and Fleet.active and (Galaxy.ship_slot_at(_player.global_position) >= 0 or Fleet.homes.index_at(_player.global_position) >= 0 or Fleet.structures.index_at(_player.global_position) >= 0):
 		return PackedStringArray(Furnishings.CATEGORIES.filter(func(c: String) -> bool: return c != "outpost") + ["utility", "industrial"])
 	return BuildingRegistry.categories()
 
@@ -140,7 +140,7 @@ func _update_preview() -> void:
 	var def_id := current_id()
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	var aim := _aim_point()
-	if str(def.get("role", "")) != "decor":
+	if not str(def.get("role", "")) in ["decor", "structure"]:
 		yaw_deg = snappedf(yaw_deg, 90.0)
 	var plan: Dictionary = Construction.plan_place(def, aim, yaw_deg, _player.global_position)
 	last_aim = aim
@@ -160,7 +160,7 @@ func _update_preview() -> void:
 	var size: Vector3 = def.get("size", Vector3.ONE)
 	_show_preview_model(def, size)
 	_snap_mark.global_position = last_position + Vector3(0.0, size.y * 0.5 + 0.15, 0.0)
-	_snap_mark.visible = true
+	_snap_mark.visible = str(def.get("role", "")) != "structure"
 	var costs := _cost_text(def)
 	var status := "Valid" if last_valid else problem
 	_set_icon(str(def.get("icon_id", "")))
@@ -180,7 +180,8 @@ func _aim_point() -> Vector3:
 	var camera := _player.get_node("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	var space := _player.get_world_3d().direct_space_state
 	var from := camera.get_camera_transform().origin
-	var to := from - camera.global_transform.basis.z * 8.0
+	var structure := str(BuildingRegistry.get_def(current_id()).get("role", "")) == "structure"
+	var to := from - camera.global_transform.basis.z * (45.0 if structure else 8.0)
 	if space != null:
 		var query := PhysicsRayQueryParameters3D.create(from, to)
 		query.collision_mask = 1
@@ -202,7 +203,7 @@ func _aim_point() -> Vector3:
 	flat.y = 0.0
 	if flat.length() < 0.05:
 		flat = Vector3(0.0, 0.0, -1.0)
-	return _player.global_position + flat.normalized() * 3.0
+	return _player.global_position + flat.normalized() * (20.0 if structure else 3.0)
 
 
 func _ids() -> PackedStringArray:
@@ -271,7 +272,7 @@ func _build_preview() -> void:
 func _show_preview_model(def: Dictionary, size: Vector3) -> void:
 	var WorldModels = load("res://game/world_models.gd")
 	var def_id := str(def.get("id", ""))
-	if str(def.get("role", "")) == "decor":
+	if str(def.get("role", "")) in ["decor", "structure"]:
 		# The real look in the chosen finish, with a tint that says whether it fits.
 		var piece: Node3D = FurnitureModels.show_piece(_preview, def)
 		FurnitureModels.paint(piece, finish)

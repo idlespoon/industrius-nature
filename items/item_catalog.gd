@@ -56,6 +56,8 @@ func _register(def: ItemDef) -> void:
 
 
 func _register_defaults() -> void:
+	for deed in preload("res://game/structure_catalog.gd").deed_items():
+		_register(ItemDef.from_dict(deed))
 	_register(ItemDef.from_dict({
 		"id": "scrap_metal",
 		"display_name": "Scrap Metal",

@@ -250,6 +250,7 @@ func _laboratory() -> void:
 	var rib := ["WallAstra_Straight", "TopAstra_Straight"]
 	var window := ["WallAstra_Straight_Flat_Window", "TopAstra_Straight"]
 	var shell := ["WallAstra_Straight_Flat", "TopPlastic_Straight"]
+	zone("LaboratoryHall", from + Vector3(6, 2, 6), 230.0) # the building itself, seen from afar; what stands inside comes later
 	hall(from, Vector2i(3, 3), ["Platform_CenterPlate", "Platform_Simple"], "Platform_Simple2", {
 		"N": [rib, padded, rib], "S": [padded, window, padded], "W": [padded, "door", padded], "E": [rib, padded, rib]}, {
 		"N": [shell, shell, shell], "S": [shell, window, shell], "W": [shell, "door", shell], "E": [shell, shell, shell]},

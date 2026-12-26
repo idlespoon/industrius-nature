@@ -27,6 +27,8 @@ func piece_records() -> Array:
 
 ## Where a piece would go and what stops it, worked out the same way by the preview and the server.
 func plan_place(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dictionary:
+	if str(def.get("role", "")) == "structure":
+		return Fleet.structures.plan(def, aim, yaw_deg, from)
 	var all := piece_records()
 	var pieces: Array = ConstructionRules.near(all, aim)
 	var zone := _zone(aim, pieces)
@@ -250,6 +252,9 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 	var def: Dictionary = BuildingRegistry.get_def(str(piece.def_id))
 	if not (def.get("makes", []) as Array).is_empty():
 		_tell(player, collect(player, piece))
+		return
+	if str(def.get("does", "")) == "teleport":
+		Fleet.teleporters.show_panel(player, piece)
 		return
 	if str(def.get("does", "")) != "":
 		_tell(player, _comfort(player, piece, str(def.does)))
@@ -581,6 +586,8 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	var problem := str(plan.problem)
 	if problem.is_empty():
 		problem = Fleet.guest_problem(_character(player), position)
+	if problem.is_empty() and str(def.get("role", "")) == "structure":
+		problem = Fleet.structures.owner_problem(_character(player))
 	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def, yaw):
 		problem = support_text(def)
 	if not problem.is_empty():
@@ -603,6 +610,13 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 			return _fail("Missing construction materials.")
 	else:
 		print("Development free build peer %d piece %s" % [peer_id, def_id])
+	if str(def.get("role", "")) == "structure":
+		if Fleet.structures.raise(_character(player), str(player.get("display_name")), str(def.structure), plan, finish) < 0:
+			player.inventory.from_dict(backup)
+			return _fail("All the land is taken.")
+		_push_inventory(player)
+		_commit(player)
+		return {"ok": true, "reason": "placed", "entity_id": ""}
 	var entity_id := "bldg_%d" % _next_id
 	_next_id += 1
 	var data := {

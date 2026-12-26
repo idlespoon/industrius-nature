@@ -457,7 +457,8 @@ func _process(_delta: float) -> void:
 		_hud.set_harvest_progress(progress, harvest_left > 0.0)
 	_refresh_held_visual()
 	CharacterVisual.align_held(self)
-	if is_local_owner() and locomotion in [1, 3, 4]:
+	# Keys also steer ships and vehicles, so only real walking on the ground is heard.
+	if is_local_owner() and locomotion in [1, 3, 4] and held_by.is_empty() and riding == null and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.6:
 		AudioHooks.play_footstep(locomotion == 3, global_position)
 
 
@@ -746,7 +747,7 @@ func _ray_interactable() -> Node3D:
 ## Then the closest thing to the crosshair counts, if it is in reach and nothing is in the way.
 func _near_crosshair() -> Node3D:
 	if Time.get_ticks_msec() < _near_next_msec:
-		return _near_found if is_instance_valid(_near_found) and _near_found.can_reach(global_position) else null
+		return _near_found if is_instance_valid(_near_found) and _near_found.is_inside_tree() and _near_found.can_reach(global_position) else null
 	_near_next_msec = Time.get_ticks_msec() + 100
 	_near_found = null
 	var camera := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
@@ -1099,6 +1100,10 @@ func server_treat() -> void:
 	if is_alive() and _health.current < _health.max_health:
 		_health.current = _health.max_health
 		_push_stats()
+
+
+func server_in_fight() -> bool:
+	return Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS
 
 
 ## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.

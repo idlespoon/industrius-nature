@@ -47,6 +47,7 @@ var site: Node3D
 var headless := true
 var _zones := {} # name -> {node, at, reach, jobs, batches}
 var _zone := ""
+var shells := [] ## Every building that can be walked into: {box, zone}.
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
@@ -72,7 +73,7 @@ static var _fetch_until := 0 # shared by every place and person, in milliseconds
 
 func _ready() -> void:
 	site = get_parent() as Node3D
-	headless = DisplayServer.get_name() == "headless" and not has_meta("draw")
+	headless = DisplayServer.get_name() == "headless" and not OS.has_environment("ALL_ART") and not has_meta("draw") # tests/run_sight_tests.gd wants the art without a window
 	_solids = StaticBody3D.new()
 	_solids.name = "Solids"
 	_solids.collision_layer = 1
@@ -837,6 +838,7 @@ func _wall(cell: Vector3, side: String, pieces: Variant, tone: Color, blocks: bo
 ## outer: the same form as walls. doors in walls must match "door" in outer.
 func hall(from: Vector3, cells: Vector2i, floors: Array, ceiling: String, walls: Dictionary, outer: Dictionary, tone := Color.WHITE, outer_tone := Color.WHITE, trim := Color(0.13, 0.14, 0.16), accent := Color(1.0, 0.65, 0.25)) -> void:
 	room(from, cells, floors, ceiling, walls, tone)
+	shells.append({"box": AABB(from, Vector3(cells.x * CELL, STOREY, cells.y * CELL)), "zone": _zone})
 	var size := Vector3(cells.x * CELL, STOREY, cells.y * CELL)
 	var mid := from + size * 0.5
 	var steel := paint(trim, 0.0, 0.4, 0.55)
