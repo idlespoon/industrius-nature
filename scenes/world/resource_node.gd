@@ -2,6 +2,8 @@ extends Node3D
 
 const PropColors = preload("res://scenes/world/prop_colors.gd")
 
+static var _kept := {} # path -> scene
+
 @export var resource_id := "tree"
 @export var prompt_text := "Harvest"
 @export var max_range := 3.0
@@ -177,7 +179,9 @@ func _spawn_model() -> void:
 			path = "res://assets/scifi_runtime/spacekit/env/Tree_Light_2.gltf" if ResourceLoader.exists("res://assets/scifi_runtime/spacekit/env/Tree_Light_2.gltf") else path
 		_:
 			path = "res://art/props/tree_default.glb" if ResourceLoader.exists("res://art/props/tree_default.glb") else path
-	var packed := load(path) as PackedScene
+	if not _kept.has(path):
+		_kept[path] = load(path) # a handful of models; otherwise every single tree was read from the disk again
+	var packed := _kept[path] as PackedScene
 	if packed == null:
 		if _mesh:
 			_mesh.visible = true
