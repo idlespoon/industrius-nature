@@ -94,10 +94,6 @@ func setup(galaxy_world: Node3D) -> void:
 	_outlook.view = self
 	_outlook.name = "Outlook"
 	add_child(_outlook)
-	pod = PodView.new()
-	pod.view = self
-	pod.name = "PodView"
-	add_child(pod)
 	var layer := CanvasLayer.new()
 	layer.layer = 12
 	add_child(layer)
@@ -120,6 +116,10 @@ func setup(galaxy_world: Node3D) -> void:
 	land.view = self
 	land.visible = false
 	top.add_child(land)
+	pod = PodView.new()
+	pod.view = self
+	pod.name = "PodView"
+	add_child(pod)
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
