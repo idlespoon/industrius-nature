@@ -8,7 +8,6 @@ extends Node
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Anomalies = preload("res://net/anomalies.gd")
-const RaceCourse = preload("res://scenes/world/race_course.gd")
 const Look = preload("res://scenes/vehicles/skyfall_look.gd")
 const Hud = preload("res://scenes/vehicles/skyfall_hud.gd")
 const ENCOUNTER := "res://scenes/enemies/encounter.gd"
@@ -128,7 +127,7 @@ func drop(terminal: Node3D, kind := "") -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var spots: Array[Vector3] = Vehicles.jobs._open_spots(terminal, rng).filter(func(at: Vector3) -> bool:
-		return at.distance_to(terminal.bay) > 60.0 and _quiet(at) and RaceCourse.blocked_by(get_tree(), at, 5.0).is_empty())
+		return at.distance_to(terminal.bay) > 60.0 and _quiet(at))
 	if spots.is_empty():
 		return false
 	if kind.is_empty():

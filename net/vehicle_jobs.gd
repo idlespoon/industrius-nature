@@ -4,6 +4,8 @@ extends Node
 ## A terminal offers three jobs. The server picks the stops, watches the vehicle, and pays at the last stop.
 
 const Catalog = preload("res://game/vehicle_catalog.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Tracker = preload("res://scenes/vehicles/job_tracker.gd")
 
 const REACH := 11.0
@@ -24,8 +26,6 @@ var _count := 0
 var _tick := 0.0
 ## This player's own view.
 var shown: Array = []
-## Races near the terminal: {id, title, domain, drive, at, pars, time, medal, record, holder}. time and record are 0 when nobody finished.
-var races: Array = []
 var tracker: CanvasLayer
 
 
@@ -35,7 +35,6 @@ func clear() -> void:
 	_offers.clear()
 	_runs.clear()
 	shown = []
-	races = []
 	if is_instance_valid(tracker):
 		tracker.queue_free()
 
@@ -93,14 +92,14 @@ func _invent(terminal: Node3D, listed: Array) -> Dictionary:
 		"buoys":
 			job.domain = "water"
 			job.cargo = [2, 4][rng.randi() % 2]
-			stops = _pick(_course_spots(terminal, "water", ""), bay, 3, rng)
+			stops = _pick(_lane_spots(terminal, "water", ""), bay, 3, rng)
 			job.title = "Service three buoys"
 			job.about = "Stop beside each buoy long enough to swap its battery."
 		"dive":
 			job.domain = "water"
 			job.drive = "sub"
 			job.cargo = 2
-			stops = _pick(_course_spots(terminal, "water", "sub"), bay, 2, rng)
+			stops = _pick(_lane_spots(terminal, "water", "sub"), bay, 2, rng)
 			job.title = "Seabed samples"
 			job.about = "Dive to each marker and hold still while the arm works. Needs a submarine."
 	var least := {"freight": 2, "passenger": 2, "airdrop": 3, "buoys": 2, "dive": 2}
@@ -128,21 +127,24 @@ func _pick(from: Array[Vector3], bay: Vector3, count: int, rng: RandomNumberGene
 	return out
 
 
-## Gates of the race courses around a terminal: places that can be reached by such a vehicle.
-func _course_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vector3]:
+## Places around a terminal that such a vehicle can reach: the lanes of an ocean world and the open tracks of
+## the planets.
+func _lane_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vector3]:
+	var all: Array[Vector3] = []
+	for places: Node3D in get_tree().get_nodes_in_group("water_lanes"):
+		for at: Vector3 in places.lane(domain, drive):
+			all.append(places.to_global(at))
+	if domain == "ground" and Vehicles._scene.has_method("ground_height"):
+		all.append_array(OpenGround.stops(Vehicles._scene, Galaxy.site_at(terminal.global_position)))
 	var out: Array[Vector3] = []
-	for course: Node3D in get_tree().get_nodes_in_group("race_course"):
-		if str(course.domain) != domain or (str(course.drive) == "sub") != (drive == "sub"):
-			continue
-		for gate: Vector3 in course.gates:
-			var at: Vector3 = course.to_global(gate)
-			if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
-				out.append(at)
+	for at in all:
+		if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
+			out.append(at)
 	return out
 
 
 func _ground_spots(terminal: Node3D, rng: RandomNumberGenerator) -> Array[Vector3]:
-	var out := _course_spots(terminal, "ground", "")
+	var out := _lane_spots(terminal, "ground", "")
 	return out if out.size() >= 3 else _open_spots(terminal, rng, true)
 
 
@@ -359,53 +361,6 @@ func _say(peer_id: int, text: String) -> void:
 
 func send_offers(key: String, peer_id: int) -> void:
 	_tell(peer_id, "show_offers", [offers(key), int(run_of(peer_id).get("job", {}).get("id", 0))])
-	var player := Vehicles.player_of(peer_id)
-	if player:
-		_tell(peer_id, "show_races", [races_near(key, str(player.get("character_id")))])
-
-
-## The races on this world, with this player's own best and the record.
-func races_near(key: String, character_id: String) -> Array:
-	var terminal: Node3D = Vehicles.terminal(key)
-	var out := []
-	if terminal == null:
-		return out
-	for course: Node3D in get_tree().get_nodes_in_group("race_course"):
-		var start: Vector3 = course.to_global(course.gates[0])
-		if start.distance_to(terminal.global_position) > 520.0:
-			continue
-		var table: Dictionary = Vehicles.records.get(course.course_id, {})
-		var mine: Dictionary = table.get(character_id, {})
-		var leader := {}
-		for entry: Dictionary in table.values():
-			if leader.is_empty() or float(entry.time) < float(leader.time):
-				leader = entry
-		out.append({"id": course.course_id, "title": course.title, "domain": course.domain, "drive": course.drive, "at": start, "pars": course.pars,
-			"time": float(mine.get("time", 0.0)), "medal": int(mine.get("medal", 0)), "record": float(leader.get("time", 0.0)), "holder": str(leader.get("name", ""))})
-	return out
-
-
-@rpc("authority", "reliable", "call_remote")
-func show_races(list: Array) -> void:
-	races = list
-	if is_instance_valid(Vehicles._panel):
-		Vehicles._panel.jobs_changed()
-
-
-## A marker at the start of a race. False while a job has the marker.
-func guide_to(race: Dictionary) -> bool:
-	if is_instance_valid(tracker) and tracker.busy():
-		return false
-	if not is_instance_valid(tracker):
-		tracker = Tracker.new()
-		add_child(tracker)
-	tracker.follow({"title": race.title, "kind": "race", "stops": [race.at]}, 0, 0.0)
-	return true
-
-
-func race_started() -> void:
-	if is_instance_valid(tracker) and not tracker.busy():
-		tracker.queue_free()
 
 
 @rpc("authority", "reliable", "call_remote")

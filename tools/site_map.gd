@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Prints a map of a site for laying out race courses: "#" is in the way of a car, a digit is how many tens of
+## Prints a map of a site for laying out open tracks: "#" is in the way of a car, a digit is how many tens of
 ## metres high something above stands. One letter is 4 m. Run: godot --headless --path . -s res://tools/site_map.gd -- <site>
 
 const Galaxy = preload("res://game/galaxy.gd")

@@ -1,9 +1,8 @@
 extends Node3D
 
-## Places worth finding on Tidewater, and its race courses. Each place suits a different vehicle. Everything is
+## Places worth finding on Tidewater, and the open lanes between them. Each place suits a different vehicle. Everything is
 ## the same on every computer. Markers in the group "quest_anchor" show where quests may put things.
 
-const Course = preload("res://scenes/world/race_course.gd")
 const PlaceName = preload("res://scenes/world/place_name.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
 const ART := "res://art/vehicles/tidewater/"
@@ -16,27 +15,30 @@ const WRECK := Vector3(125, -23, 150)
 const STONES := Vector3(265, 5, -70)
 const SUMMIT := Vector3(24, 40, -90)
 
-const LAND_RUN: Array[Vector3] = [
+const LAND_LANE: Array[Vector3] = [
 	Vector3(56, 5, 32), Vector3(80, 5, 8), Vector3(74, 5, -22), Vector3(40, 5, -30), Vector3(0, 5, -34), Vector3(-42, 5, -36),
 	Vector3(-80, 5, -14), Vector3(-82, 5, 24), Vector3(-56, 5, 46), Vector3(-18, 5, 44), Vector3(22, 5, 38), Vector3(56, 5, 32),
 ]
-const SEA_RUN: Array[Vector3] = [
+const SEA_LANE: Array[Vector3] = [
 	Vector3(0, 0, 150), Vector3(70, 0, 170), Vector3(140, 0, 128), Vector3(195, 0, 70), Vector3(205, 0, 5), Vector3(238, 0, 90),
 	Vector3(130, 0, 175), Vector3(60, 0, 225), Vector3(-10, 0, 235), Vector3(-80, 0, 205), Vector3(-60, 0, 160), Vector3(0, 0, 150),
 ]
-const SKY_RUN: Array[Vector3] = [
-	Vector3(-34, 34, 40), Vector3(-90, 66, 6), Vector3(-140, 112, -30), Vector3(-170, 70, -110), Vector3(-255, 42, -165),
-	Vector3(-120, 60, -170), Vector3(24, 62, -90), Vector3(120, 44, -50), Vector3(190, 30, 50), Vector3(90, 24, 150), Vector3(0, 24, 160), Vector3(-34, 34, 40),
-]
-const DEEP_RUN: Array[Vector3] = [
+const DEEP_LANE: Array[Vector3] = [
 	Vector3(-8, -4, 136), Vector3(-48, -9, 158), Vector3(-90, -18, 192), Vector3(-130, -34, 215), Vector3(-112, -16, 246),
 	Vector3(-60, -13, 222), Vector3(0, -14, 200), Vector3(60, -14, 178), Vector3(108, -14, 168), Vector3(70, -10, 140), Vector3(-8, -4, 136),
 ]
 
 
-## True beside a course, where nothing solid may stand.
-static func near_course(at: Vector2, gap: float) -> bool:
-	for run: Array[Vector3] in [LAND_RUN, SEA_RUN, DEEP_RUN]:
+## The lane for a kind of vehicle. Vehicle jobs stop along it.
+static func lane(domain: String, drive: String) -> Array[Vector3]:
+	if domain == "ground":
+		return LAND_LANE
+	return DEEP_LANE if drive == "sub" else SEA_LANE
+
+
+## True beside a lane, where nothing solid may stand.
+static func near_lane(at: Vector2, gap: float) -> bool:
+	for run: Array[Vector3] in [LAND_LANE, SEA_LANE, DEEP_LANE]:
 		for i in run.size() - 1:
 			var a := Vector2(run[i].x, run[i].z)
 			var b := Vector2(run[i + 1].x, run[i + 1].z)
@@ -55,6 +57,7 @@ func _ready() -> void:
 	_solid.collision_layer = 1
 	_solid.collision_mask = 0
 	add_child(_solid)
+	add_to_group("water_lanes")
 	_harbor()
 	_relay()
 	_lighthouse()
@@ -63,10 +66,6 @@ func _ready() -> void:
 	_wreck()
 	_stones()
 	_summit()
-	_course("shoreline", "Shoreline Dash", "ground", "", LAND_RUN, 8.0, [19.0, 25.0, 38.0])
-	_course("harbor_run", "Harbor Run", "water", "boat", SEA_RUN, 13.0, [36.0, 44.0, 60.0])
-	_course("high_circuit", "High Circuit", "sky", "", SKY_RUN, 15.0, [41.0, 50.0, 70.0])
-	_course("deep_road", "The Deep Road", "water", "sub", DEEP_RUN, 9.0, [46.0, 56.0, 80.0])
 
 
 func _process(delta: float) -> void:
@@ -225,19 +224,6 @@ func _summit() -> void:
 
 
 # --- parts ---------------------------------------------------------------------------------------
-
-func _course(id: String, title: String, domain: String, drive: String, gates: Array[Vector3], reach: float, pars: Array[float]) -> void:
-	var course := Course.new()
-	course.name = "Course_" + id
-	course.course_id = "tidewater_" + id
-	course.title = title
-	course.domain = domain
-	course.drive = drive
-	course.gates = gates
-	course.reach = reach
-	course.pars = pars
-	add_child(course)
-
 
 func _anchor(id: String, at: Vector3, degrees: float) -> void:
 	var mark := Marker3D.new()

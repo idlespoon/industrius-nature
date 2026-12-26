@@ -3,7 +3,6 @@ extends CanvasLayer
 ## The current vehicle job on screen, and a light column in the world at the next stop.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
-const RaceHud = preload("res://scenes/world/race_hud.gd")
 const COLOR := Color(1.0, 0.72, 0.25)
 
 var _job := {}
@@ -58,11 +57,6 @@ func _exit_tree() -> void:
 		_beacon.queue_free()
 
 
-## A job is under way, not just the way to a race.
-func busy() -> bool:
-	return not _over and not _job.is_empty() and str(_job.kind) != "race"
-
-
 ## What to do at a stop, by the kind of job.
 func _task() -> String:
 	var last: bool = _next == (_job.stops as Array).size() - 1
@@ -73,8 +67,6 @@ func _task() -> String:
 			return "Drop off" if last else "Pick up"
 		"buoys":
 			return "Service the buoy"
-		"race":
-			return "Drive through the first gate"
 	return "Take a sample"
 
 
@@ -117,6 +109,10 @@ func _place_beacon(at: Vector3) -> void:
 	_beacon.add_child(_sign)
 
 
+static func clock(seconds: float) -> String:
+	return "%d:%04.1f" % [int(seconds) / 60, fmod(seconds, 60.0)]
+
+
 func _process(_delta: float) -> void:
 	if _over or _job.is_empty():
 		return
@@ -130,8 +126,5 @@ func _process(_delta: float) -> void:
 	var tail := "  >>" if turn > 0.6 else ("  >" if turn > 0.2 else "")
 	var left := (_ends - Time.get_ticks_msec()) / 1000.0
 	# The clock starts at the first stop.
-	var clock := "" if _next == 0 else ("   %s for the bonus" % RaceHud.clock(left) if left > 0.0 else "   Late, no bonus")
-	if str(_job.kind) == "race":
-		_line.text = "%s%s   %d m%s" % [arrow, _task(), roundi(camera.global_position.distance_to(goal)), tail]
-		return
-	_line.text = "%s%s   %d of %d   %d m%s%s" % [arrow, _task(), _next + 1, (_job.stops as Array).size(), roundi(camera.global_position.distance_to(goal)), clock, tail]
+	var time := "" if _next == 0 else ("   %s for the bonus" % clock(left) if left > 0.0 else "   Late, no bonus")
+	_line.text = "%s%s   %d of %d   %d m%s%s" % [arrow, _task(), _next + 1, (_job.stops as Array).size(), roundi(camera.global_position.distance_to(goal)), time, tail]

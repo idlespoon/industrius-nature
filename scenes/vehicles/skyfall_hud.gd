@@ -4,7 +4,7 @@ extends CanvasLayer
 ## afterwards to people in a vehicle, near the wreck, or carrying crates.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
-const RaceHud = preload("res://scenes/world/race_hud.gd")
+const JobTracker = preload("res://scenes/vehicles/job_tracker.gd")
 const COLOR := Color(1.0, 0.62, 0.3)
 const NEWS_MSEC := 16000
 const SAME_WORLD := 520.0
@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 		visible = true
 		var label := str(Vehicles.falls.KINDS[fall.kind].label)
 		if coming > 0.0:
-			_title.text = "%s coming down in %s" % [label, RaceHud.clock(coming)]
+			_title.text = "%s coming down in %s" % [label, JobTracker.clock(coming)]
 			_line.text = _way(camera, fall.at, "Take a vehicle with room for crates")
 		else:
 			_title.text = "%s wreck: %d crate%s left" % [label, int(fall.left), "" if int(fall.left) == 1 else "s"]

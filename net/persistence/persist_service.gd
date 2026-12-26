@@ -389,7 +389,6 @@ func load_world_into_scene(scene_root: Node) -> void:
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	Vehicles.restore(state.get("vehicles", []))
-	Vehicles.records = state.get("races", {})
 	Journal.company.restore(state.get("crews", {}))
 	Vehicles.owned = state.get("garage", {})
 	Vehicles.workshop.tunes = state.get("garage_tunes", {})
@@ -486,7 +485,6 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"homes": Fleet.homes.snapshots() if Fleet and Fleet.active else [],
 		"vehicles": Vehicles.capture(),
 		"crews": Journal.company.snapshot(),
-		"races": Vehicles.records.duplicate(true),
 		"garage": Vehicles.owned.duplicate(true),
 		"garage_tunes": Vehicles.workshop.tunes.duplicate(true),
 	}

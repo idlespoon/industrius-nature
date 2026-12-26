@@ -48,22 +48,6 @@ func _run() -> void:
 				continue
 			done[job.kind] = true
 			await _work(vehicles, player, from, job)
-	# The race board.
-	vehicles.records["cinder_dash"] = {"driver": {"time": 19.5, "medal": 2, "name": "Driver"}, "other": {"time": 15.9, "medal": 3, "name": "Kestrel"}}
-	var races: Array = jobs.races_near("cinder", "driver")
-	var dash: Dictionary = races.filter(func(one: Dictionary) -> bool: return one.id == "cinder_dash")[0]
-	_check(races.size() == 2 and dash.time == 19.5 and dash.medal == 2 and dash.record == 15.9 and dash.holder == "Kestrel", "the board on Cinder lists two races, the player's best and the record")
-	_check(jobs.races_near("nocturne", "driver").size() == 2 and jobs.races_near("tide_land", "driver").size() == 4 and jobs.races_near("frosthollow", "driver").size() == 1, "and other worlds list their own")
-	var panel: CanvasLayer = load("res://scenes/vehicles/vehicle_panel.gd").new()
-	root.add_child(panel)
-	jobs.races = races
-	panel.open(vehicles.terminal("cinder"), [], 100)
-	panel._choose_race(dash)
-	_check(panel._facts.text.contains("Kestrel") and panel._about.text.contains("a ground vehicle"), "a race shows its record and what it needs (%s)" % panel._about.text)
-	panel._call()
-	_check(not panel.visible and is_instance_valid(jobs.tracker) and not jobs.tracker.busy(), "the terminal shows the way to the start")
-	jobs.race_started()
-	panel.queue_free()
 	_check(done.size() == RIDES.size(), "every kind of job came up (%s)" % [done.keys()])
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)

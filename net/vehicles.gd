@@ -5,7 +5,6 @@ extends Node
 ## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
 
 ## A player finished a timed course. Server only. medal is 0 to 3, 3 for gold.
-signal race_finished(peer_id: int, course_id: String, medal: int, seconds: float)
 
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
@@ -14,7 +13,6 @@ const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
 const Skyfall = preload("res://net/skyfall.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
-const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
 const Guns = preload("res://net/vehicle_guns.gd")
@@ -40,8 +38,6 @@ var _camera_was := {}
 ## Set by tests that drive without a keyboard: x steer, y throttle, z lift, w boost.
 var scripted := Vector4.ZERO
 var use_scripted := false
-## Race records: course id -> {character id: {time, medal, name}}. Saved with the world.
-var records := {}
 ## Vehicles people bought: character id -> [kind, ...]. Saved with the world. Free kinds are not listed.
 var owned := {}
 var _panel: CanvasLayer
@@ -124,11 +120,6 @@ func _enter(scene: Node) -> void:
 	scene.add_child(_host)
 	_add_terminals()
 	falls.add_camps(_host)
-	if scene.has_method("ground_height"):
-		var courses := Courses.new()
-		courses.name = "Courses"
-		_host.add_child(courses)
-		courses.build(scene)
 	if _serving():
 		# Walls can only be felt after the world has been through a few steps.
 		_scan = 0.1
