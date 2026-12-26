@@ -60,6 +60,10 @@ func _ready() -> void:
 		if _note != null and not await _breathe(0.75 * i / settled.size(), str(Galaxy.SITES[settled[i]].name)):
 			return
 		add_site(settled[i])
+		while not Session.later.is_empty():
+			if not await _breathe(0.75 * (i + 0.5) / settled.size(), str(Galaxy.SITES[settled[i]].name)):
+				return
+			Session.later.pop_front().call()
 	if _note != null and not await _breathe(0.75, str(Galaxy.SITES[Galaxy.HOME_SITE].name)):
 		return
 	if PodPath.on:
@@ -110,6 +114,7 @@ func _breathe(done: float, next: String) -> bool:
 
 func _open_up() -> void:
 	Session.building = false
+	Session.later.clear()
 	get_tree().multiplayer_poll = true
 	get_viewport().disable_3d = false
 	_note.queue_free()

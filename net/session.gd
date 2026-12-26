@@ -445,6 +445,7 @@ func start_client() -> Error:
 	return OK
 
 
+var later: Array[Callable] = [] ## While building: long pieces of work that only make a picture, done one for each step.
 var building := false ## A world is being built step by step on this player's screen; see scenes/world/galaxy.gd.
 
 

@@ -346,16 +346,31 @@ func _dress() -> void:
 			part.position = Vector3(at.x, ground + size * 0.4, at.y)
 			solids.add_child(part)
 		if not stony and _draws and trees.here():
-			woods.append(_tree(trees, pick, size, Transform3D(Basis(Vector3.UP, turn), Vector3(at.x, ground - 0.12, at.y)), slope))
+			woods.append([trees, pick, size, Transform3D(Basis(Vector3.UP, turn), Vector3(at.x, ground - 0.12, at.y)), slope])
 			continue
 		var list: Array = batches.get_or_add(file, [])
 		list.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(at.x, ground - 0.12, at.y)))
 	if not _draws:
 		return
-	trees.plant(self, woods)
+	var scatter := func() -> void:
+		for file: String in batches:
+			_scatter(file, batches[file])
+	var grown := []
+	if Session.building:
+		# The models of the trees take longest. Sorted by kind, each step reads a few of them.
+		woods.sort_custom(func(a: Array, b: Array) -> bool: return Vector2i(int(a[1]) % 9, int(a[1]) / 9 % 5) < Vector2i(int(b[1]) % 9, int(b[1]) / 9 % 5))
+		var part := ceili(woods.size() / 8.0)
+		for i in range(0, woods.size(), maxi(1, part)):
+			Session.later.append(func() -> void:
+				for one: Array in woods.slice(i, i + part):
+					grown.append(_tree.callv(one)))
+		Session.later.append_array([func() -> void: trees.plant(self, grown), _meadow, scatter])
+		return
+	for one: Array in woods:
+		grown.append(_tree.callv(one))
+	trees.plant(self, grown)
 	_meadow()
-	for file: String in batches:
-		_scatter(file, batches[file])
+	scatter.call()
 
 
 ## Palms by the water, broad trees up the hill, bushes and ferns between them.
