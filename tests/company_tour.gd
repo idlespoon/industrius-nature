@@ -73,6 +73,12 @@ func part_lead() -> void:
 		if _wood() >= had + 4:
 			break
 	note(_wood() > had, "alpha chopped wood, %d to %d of 8" % [had, _wood()])
+	for mate: Node3D in get_nodes_in_group("player"):
+		if mate != me:
+			var way := mate.global_position - me.global_position
+			look(atan2(-way.x, -way.z))
+			await wait(0.6)
+			await shot("hud_mark")
 	# The crew.
 	await _people()
 	var line: LineEdit = me._systems.find_children("*", "LineEdit", true, false)[0]
@@ -177,7 +183,7 @@ func part_follow() -> void:
 	use("Airlock")
 	note(await until(func() -> bool: return me.global_position.y < 1000.0, 10.0), "left the ship")
 	await wait(1.0)
-	await _walk([Vector3(me.global_position.x, 0, 56), Vector3(0, 0, 74), Vector3(2, 0, 88), Vector3(2, 0, 97.6), Vector3(4.8, 0, 98.2)])
+	await _reach("industria", func() -> Vector3: return Vector3(4.8, 0, 98.2), 1.2)
 	_talk("quartermaster")
 	await wait(1.0)
 	journal.request_choice.rpc_id(1, "jn|quartermaster|end|wake_up")

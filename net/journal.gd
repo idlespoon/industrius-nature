@@ -711,6 +711,12 @@ func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> voi
 		event(player, "mine", def_id, qty, {"site": ""})
 
 
+func _on_vehicle_job(peer_id: int, kind: String, _pay: int) -> void:
+	var player: Node = Fleet.player_of(peer_id)
+	if player != null:
+		event(player, "vehicle_job", kind)
+
+
 func _on_race_finished(peer_id: int, course_id: String, medal: int, _seconds: float) -> void:
 	var player: Node = Fleet.player_of(peer_id)
 	if player != null:
@@ -730,6 +736,7 @@ func _look_around() -> void:
 		Fleet.signals.salvaged.connect(_on_salvaged)
 	if not Vehicles.race_finished.is_connected(_on_race_finished):
 		Vehicles.race_finished.connect(_on_race_finished)
+		Vehicles.jobs.job_finished.connect(_on_vehicle_job)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var cid := str(player.character_id)
 		if cid.is_empty() or player.is_queued_for_deletion():
