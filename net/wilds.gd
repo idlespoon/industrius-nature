@@ -7,15 +7,23 @@ extends Node
 const Galaxy = preload("res://game/galaxy.gd")
 const Hazards = preload("res://game/hazards.gd")
 const Wild = preload("res://scenes/places/wild.tscn") ## Ready before the first landing.
+const LET_GO_SEC := 20.0 ## A client keeps a world this long after its player has left it.
 const KEEP_SEC := 45.0 ## An empty world stays this long, for somebody who turns round at once.
 
+## The server or this client has all of an uncharted world now.
+signal ready_now(site: String)
+
 var fleet: Node
+var versions := {} # site id -> how the worlds that somebody built on are made, see VERSIONS in game/frontier.gd
 var open_worlds := {} # place -> site id
 var found := {} # site id -> {"by": name, "unix": time}: who set foot there first
 var strain := {} # peer -> 0 to 1: how much a suit has taken
 var _kept := {} # entity id -> what was left in it
 var _empty := {} # place -> seconds without anybody
 var _check := 0.0
+var _has := {} # server: peer -> {site id: true}, the uncharted worlds that a player's game has built
+var _left := {} # client: site id -> seconds since its player was last there
+var _look := 0.0
 var _hud: CanvasLayer
 
 
@@ -29,11 +37,27 @@ func reset() -> void:
 	open_worlds.clear()
 	found.clear()
 	strain.clear()
+	versions.clear()
+	_has.clear()
+	_left.clear()
 	_kept.clear()
 	_empty.clear()
 	if _hud != null:
 		_hud.queue_free()
 		_hud = null
+
+
+## True once the ground, the camps and everything else of a site are there.
+func is_ready(site: String) -> bool:
+	var root: Node = fleet.world.sites.get(site) if fleet.world != null else null
+	return not Galaxy.is_wild(site) or root != null and root.built
+
+
+## Somebody builds here: from now on this world is always made the way it is made today.
+func keep_version(site: String) -> void:
+	if Galaxy.is_wild(site) and not versions.has(site):
+		versions[site] = int(Galaxy.SITES[site].gen)
+		Persist.mark_world_dirty()
 
 
 ## Makes sure a site can be landed on. False when every place is taken by other expeditions.
@@ -81,6 +105,11 @@ func _raise(place: int, site: String) -> void:
 	open_worlds[place] = site
 	_empty[place] = 0.0
 	Galaxy.put(site, Galaxy.Frontier.SPOTS[place])
+	if multiplayer.is_server():
+		_build(site)
+
+
+func _build(site: String) -> void:
 	if fleet.world != null and fleet.world.has_method("add_site"):
 		var began := Time.get_ticks_msec()
 		fleet.world.add_site(site)
@@ -89,6 +118,10 @@ func _raise(place: int, site: String) -> void:
 			if multiplayer.is_server():
 				_put_back(site)
 				_tell_all()
+			else:
+				_i_have.rpc_id(1, site)
+				fleet.ships_changed.emit() # a ship may have been waiting for its pad
+			ready_now.emit(site)
 			print("Opened %s (%s) in %d ms" % [site, Galaxy.SITES[site].name, Time.get_ticks_msec() - began]))
 
 
@@ -100,6 +133,9 @@ func _close(place: int) -> void:
 			Vehicles.clear_site(fleet.world.sites[site], Galaxy.SITES[site].at, 700.0)
 	open_worlds.erase(place)
 	_empty.erase(place)
+	_left.erase(site)
+	for peer: int in _has:
+		_has[peer].erase(site)
 	if fleet.world != null and fleet.world.has_method("remove_site"):
 		fleet.world.remove_site(site)
 	Galaxy.put(site, Vector3.INF)
@@ -139,6 +175,90 @@ func _show(worlds: Dictionary, finders: Dictionary) -> void:
 	fleet.ships_changed.emit() # a ship may have been waiting for its pad
 
 
+# --- each player's game builds only the world its player is at -------------------------------------
+
+func _process(delta: float) -> void:
+	_look += delta
+	if _look < 0.2 or fleet == null or not fleet.active or fleet.world == null or open_worlds.is_empty() or not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	var gone := _look
+	_look = 0.0
+	var wanted := _wanted()
+	for site: String in open_worlds.values():
+		if wanted.has(site):
+			_left[site] = 0.0
+			if not fleet.world.sites.has(site):
+				_build(site)
+		elif fleet.world.sites.has(site) and fleet.world.sites[site].built:
+			var before := float(_left.get(site, 0.0))
+			_left[site] = before + gone
+			if before < LET_GO_SEC and before + gone >= LET_GO_SEC:
+				_i_leave.rpc_id(1, site) # nothing more is sent about it, and then it can go
+
+
+## Where this player is, and where the ship they are in stands or is about to.
+func _wanted() -> Dictionary:
+	var out := {}
+	var player: Node3D = fleet.player_of(multiplayer.get_unique_id())
+	if player == null:
+		return out
+	out[Galaxy.site_at(player.global_position)] = true
+	if fleet.structures.has_method("site_for"): # inside a house that stands there
+		out[fleet.structures.site_for(player.global_position)] = true
+	var data: Dictionary = fleet.ships.get(Galaxy.ship_slot_at(player.global_position), {})
+	if str(data.get("mode", "")) in [fleet.DOCKED, fleet.LANDING]:
+		out[str(data.site)] = true
+	return out
+
+
+## Whether a player's game has built a world, so that the player can be put there.
+func has_built(peer: int, site: String) -> bool:
+	return not Galaxy.is_wild(site) or (is_ready(site) if peer <= 1 else _has.get(peer, {}).has(site))
+
+
+## Everybody who needs to hear about something that stands at a point.
+func peers_at(at: Vector3) -> Array:
+	var site := Galaxy.site_at(at)
+	return Array(multiplayer.get_peers()).filter(func(peer: int) -> bool: return has_built(peer, site))
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func _i_have(site: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not open_worlds.values().has(site) or not is_ready(site):
+		return
+	if not _has.has(peer):
+		_has[peer] = {}
+	_has[peer][site] = true
+	var root: Node = fleet.world.sites[site]
+	for node in get_tree().get_nodes_in_group("resource_node"): # what has been dug since
+		if root.is_ancestor_of(node):
+			node.sync_to(peer)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func _i_leave(site: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server():
+		return
+	if _has.has(peer):
+		_has[peer].erase(site)
+	var root: Node = fleet.world.sites.get(site) if fleet.world != null else null
+	if root != null:
+		for camp in get_tree().get_nodes_in_group("encounter"):
+			if root.is_ancestor_of(camp):
+				camp.forget(peer)
+	_let_go.rpc_id(peer, site)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _let_go(site: String) -> void:
+	if not fleet.active or fleet.world == null or not fleet.world.sites.has(site):
+		return
+	fleet.world.remove_site(site) # if its player has come back meanwhile, it is built anew
+	_left.erase(site)
+
+
 # --- what stays when a world closes ----------------------------------------------------------------
 
 ## Chests stay as they were left, so that nobody can empty the same one twice.
@@ -170,13 +290,15 @@ func snapshot() -> Dictionary:
 			for node in get_tree().get_nodes_in_group("storage_container"):
 				if root.is_ancestor_of(node):
 					_kept[str(node.entity_id)] = node.snapshot()
-	return {"kept": _kept.duplicate(), "found": found.duplicate(true)}
+	return {"kept": _kept.duplicate(), "found": found.duplicate(true), "versions": versions.duplicate()}
 
 
 func restore(saved: Variant) -> void:
 	if not saved is Dictionary:
 		return
 	_kept = (saved.get("kept", {}) as Dictionary).duplicate()
+	for site: String in saved.get("versions", {}):
+		versions[site] = int(saved.versions[site])
 	for site: String in saved.get("found", {}):
 		if Galaxy.is_wild(site):
 			found[site] = saved.found[site]

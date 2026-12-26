@@ -52,25 +52,25 @@ func _initialize() -> void:
 	await until(func() -> bool: return me() != null and not fleet.ship_of("alpha").is_empty(), 90.0)
 	await create_timer(4.0).timeout
 	var mine: Dictionary = fleet.ship_of("alpha")
-	dock(mine, "far_0_0")
-	note(await until(built.bind("far_0_0"), 20.0), "far_0_0 is built")
-	var ground: Vector3 = Galaxy.SITES.far_0_0.at
+	dock(mine, "far_0_w0")
+	note(await until(built.bind("far_0_w0"), 20.0), "far_0_w0 is built")
+	var ground: Vector3 = Galaxy.SITES.far_0_w0.at
 	fleet.move_player(me(), ground + Vector3(20, 0.5, 45), 0.0)
 	vehicles.owned["alpha"] = ["hover_bike"]
 	var bike: Node3D = vehicles.spawn_vehicle("hover_bike", ground + Vector3(24, 0.5, 45), 0.0, "call:alpha")
-	note(bike != null, "alpha's own bike stands on far_0_0")
+	note(bike != null, "alpha's own bike stands on far_0_w0")
 	await create_timer(3.0).timeout
 	print("CLIENT off") # the connection is cut, not closed
 	note(await until(func() -> bool: return me() == null, 60.0), "alpha is gone")
 	await create_timer(3.0).timeout
-	note(built("far_0_0"), "the world waits while alpha's ship stands there")
+	note(built("far_0_w0"), "the world waits while alpha's ship stands there")
 	# Three more expeditions fill the places, then a fifth arrives.
 	for i in 3:
 		var other: Dictionary = fleet.create_ship("other%d" % i, "Other %d" % i)
-		dock(other, "far_%d_0" % (i + 1))
-		note(await until(built.bind("far_%d_0" % (i + 1)), 20.0), "far_%d_0 is built" % (i + 1))
-	note(fleet.wilds.open("far_9_0"), "a fifth ship may land, because nobody is at the others")
-	note(not current_scene.sites.has("far_0_0"), "the first deserted world has closed")
+		dock(other, "far_%d_w0" % (i + 1))
+		note(await until(built.bind("far_%d_w0" % (i + 1)), 20.0), "far_%d_w0 is built" % (i + 1))
+	note(fleet.wilds.open("far_9_w0"), "a fifth ship may land, because nobody is at the others")
+	note(not current_scene.sites.has("far_0_w0"), "the first deserted world has closed")
 	note(str(mine.mode) == fleet.FLYING and str(mine.system) == "far_0" and str(mine.site).is_empty(), "alpha's ship waits in orbit in %s" % mine.system)
 	note(not is_instance_valid(bike) or bike.is_queued_for_deletion() or not bike.is_inside_tree(), "the bike left with the world")
 	note(vehicles.owned.get("alpha", []).has("hover_bike"), "and is still in alpha's garage")
@@ -85,12 +85,12 @@ func _initialize() -> void:
 	var answer: Dictionary = vehicles.server_call_vehicle("cinder", "hover_bike", int(me().owner_peer_id))
 	note(answer.ok, "the bike can be called on Cinder: %s" % answer.text)
 	# Now somebody who is cut off on a world where no ship of theirs stands.
-	note(await until(built.bind("far_9_0"), 20.0), "far_9_0 is built")
-	fleet.move_player(me(), Galaxy.SITES.far_9_0.at + Vector3(0, 0.5, 45), 0.0)
+	note(await until(built.bind("far_9_w0"), 20.0), "far_9_w0 is built")
+	fleet.move_player(me(), Galaxy.SITES.far_9_w0.at + Vector3(0, 0.5, 45), 0.0)
 	await create_timer(2.0).timeout
 	print("CLIENT off")
 	note(await until(func() -> bool: return me() == null, 60.0), "alpha is gone again")
-	note(await until(func() -> bool: return not current_scene.sites.has("far_9_0"), 70.0), "far_9_0 closed after a while")
+	note(await until(func() -> bool: return not current_scene.sites.has("far_9_w0"), 70.0), "far_9_w0 closed after a while")
 	print("CLIENT on")
 	note(await until(func() -> bool: return me() != null, 90.0), "alpha comes back")
 	await create_timer(3.0).timeout

@@ -6,6 +6,7 @@ extends "res://scenes/places/place.gd"
 ## Everything that decides something draws from rng in a fixed order, so all computers build the same place.
 
 const Frontier = preload("res://game/frontier.gd")
+const Console = preload("res://scenes/space/ship_console.gd")
 const Day = preload("res://scenes/places/day.gd")
 
 const LEFT := ["WE DUG WHERE IT HUMMED", "DO NOT COUNT THEM", "IT ONLY MOVES WHEN YOU BLINK", "SURVEY TEAM NINE WAS HERE", "THE WELL ANSWERED", "LEAVE THE LIGHT ON", "THIRTEEN WENT DOWN", "TELL THEM WE TRIED", "THE SKY IS A LID", "ASK THE STONES IN THE MORNING", "3:12, AGAIN", "NOBODY BUILT THIS"]
@@ -21,6 +22,7 @@ var stone: Material
 var metal: Material
 var glow: Material
 var _spots: Array[Vector3] = []
+var _plots: Array[Vector3] = [] ## Level ground that stays free for whoever wants to build: Vector3(x, z, radius).
 var _log := [] ## What the signpost points to: [name, where].
 
 signal finished
@@ -55,23 +57,29 @@ func _build() -> void:
 	stone = weathered((look.steep as Color).lerp(Color(0.42, 0.4, 0.4), 0.6), (look.steep as Color).darkened(0.3), 0.0, 0.9, 0.14)
 	metal = weathered(Color(0.36, 0.37, 0.4), Color(0.34, 0.2, 0.13), 0.5, 0.55, 0.12)
 	glow = paint(look.glow, 2.6)
+	_plots = Frontier.plots(site.site_id)
+	for plot in _plots:
+		clear(plot.x, plot.y, plot.z)
 	Day.more[site.site_id] = Frontier.looks(spec, look)
 	_sea()
 	_beacon()
 	await site.breathe()
 	var finds: Array[Callable] = [_stones, _wreck, _camp_site, _bones, _mast, _hollow, _arches]
 	var hard := not str(spec.hazard).is_empty()
+	var calm := bool(spec.calm)
 	for i in 6: # what there is to find: one within a walk, the rest further out than anyone wants to walk
+		if calm and i in [1, 4, 5]:
+			continue
 		var from: float = [85.0, 190.0, 210.0, 330.0, 360.0, 400.0][i]
 		var at := _spot(13.0, from, [130.0, 290.0, 330.0, 450.0, 500.0, 530.0][i])
 		if i == 2:
-			_vault(at, true)
+			_vault(at, not calm)
 			_found("SOMETHING BELOW", at)
 		else:
 			var pick := rng.randi() % finds.size()
 			var find: Callable = finds[pick]
 			finds.remove_at(pick)
-			find.call(at, i % 2 == 0 or i == 5)
+			find.call(at, not calm and (i % 2 == 0 or i == 5))
 			_found(NAMES[find.get_method()], at)
 		await site.breathe()
 		if hard and i > 0 and find_needs_shelter(at):
@@ -80,7 +88,11 @@ func _build() -> void:
 			clear(at.x + way.x, at.z + way.y, 6.0)
 			await site.breathe()
 	_signpost()
-	_nests()
+	if bool(spec.trader):
+		_trader()
+	if not calm:
+		_nests()
+	_riches()
 	await site.breathe()
 	if hard:
 		for i in 5:
@@ -110,6 +122,8 @@ func _spot(radius: float, from := 78.0, to := 120.0) -> Vector3:
 		var score := high - low
 		if look.has("sea") and low < float(look.sea) + 0.5:
 			score += 30.0
+		for plot in _plots:
+			score += maxf(0.0, plot.z + radius + 3.0 - way.distance_to(Vector2(plot.x, plot.y))) * 2.0
 		for other in _spots:
 			score += maxf(0.0, (40.0 if from < 80.0 or to < 135.0 else 120.0) - Vector2(other.x, other.z).distance_to(way)) * 0.6
 		if score < best_score:
@@ -555,6 +569,46 @@ func _vault(at: Vector3, guarded: bool) -> void:
 		camp("Vault", middle + Vector3(0, 0.3, -4.0), _foes(3, true), int(spec.level) + 2, 4.0)
 
 
+## Somebody who likes it here, and buys and sells whatever a freight bay holds.
+func _trader() -> void:
+	var at := on(18.0, -15.0)
+	zone("Trader", at, 330.0)
+	clear(18, -17, 9)
+	prop("House_Cylinder", on(20.5, -21.0), 0)
+	solid(on(20.5, -21.0, 1.8), Vector3(4.2, 3.6, 4.2))
+	prop("SolarPanel_Ground", on(14.0, -22.0), 0)
+	stall(18.0, -15.0, 0, Color(0.7, 0.42, 0.16), Color(0.86, 0.8, 0.66), [["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Ammo_Small", 0.9, 0.0]])
+	var who: Array = [["Orla Venn", "F_Adventurer"], ["Tamsin Roe", "F_Worker"], ["Joss Aldane", "M_Adventurer"], ["Brother Eck", "M_Casual_Hoodie"], ["Mirela Stroud", "F_Casual"], ["Old Piet", "M_Worker"]][int(spec.seed) % 6]
+	person(who[0], who[1], on(18.0, -16.1), 0, "Lone trader", {"lines": [
+		"A ship. A whole ship. Sit down, do not touch the jars.",
+		"I buy, I sell, I do not ask. The terminal beside me does the sums.",
+		["The nights are long here. I have learned to like the quiet.", "People ask when I go home. This has a roof. It is home.", "If you build here, build where the ground is level. Then we are neighbours."][int(spec.seed) / 7 % 3]]})
+	add_child(Console.make("TraderTerminal", -1, "market", "Trade with " + str(who[0]), Vector3(1.0, 1.8, 0.9), on(21.0, -14.2, 0.9)))
+	prop("Prop_Computer", on(21.0, -14.2), 0)
+	lamp(14.8, -13.0, Color(1.0, 0.78, 0.5))
+
+
+## Signs above ground of what lies below: a spring, a vent, or ore that shows. Nothing here blocks the way.
+func _riches() -> void:
+	for spot: Dictionary in preload("res://game/riches.gd").spots(site.site_id):
+		var foot := on(spot.at.x, spot.at.y)
+		if Vector2(foot.x, foot.z).length() > site.rim() - 50.0 or (look.has("sea") and foot.y < float(look.sea) + 0.3):
+			continue
+		zone("Rich%d %d" % [int(foot.x), int(foot.z)], foot, 200.0)
+		match str(spot.kind):
+			"water":
+				tube(foot - Vector3(0, 0.12, 0), 1.7, 0.18, stone, 0.9, false, 14)
+				water(foot + Vector3(0, 0.08, 0), 1.35, Color(0.25, 0.6, 0.8), 0.25)
+			"gas":
+				tube(foot - Vector3(0, 0.3, 0), 0.9, 0.6, stone, 0.55, false, 9)
+				motes(foot + Vector3(0, 1.6, 0), Vector3(0.7, 0.6, 0.7), 16, Color(0.85, 0.95, 0.75, 0.16), 0.7, 0.9, 0.3, 0.6, 4.0)
+			_:
+				for i in 3:
+					var way := TAU * i / 3.0 + foot.x
+					ball(foot + Vector3(cos(way) * 0.7, 0.05, sin(way) * 0.7), 0.42, stone)
+					ball(foot + Vector3(cos(way) * 0.62, 0.3, sin(way) * 0.62), 0.16, glow)
+
+
 ## Groups that belong to nothing but the land.
 func _nests() -> void:
 	for i in 6:
@@ -608,6 +662,8 @@ func _free(way: Vector2) -> bool:
 	if absf(way.x) < 66.0 and absf(way.y - 26.0) < 22.0:
 		return false
 	if look.has("sea") and site.height(way.x, way.y) < float(look.sea) + 0.2:
+		return false
+	if _plots.any(func(one: Vector3) -> bool: return Vector2(one.x, one.y).distance_to(way) < one.z + 1.0):
 		return false
 	return not _spots.any(func(one: Vector3) -> bool: return Vector2(one.x, one.z).distance_to(way) < 15.0)
 

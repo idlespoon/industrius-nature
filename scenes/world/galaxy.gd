@@ -171,6 +171,8 @@ func cargo_hold(slot: int) -> Node3D:
 func pad_position(site: String, pad: int) -> Vector3:
 	if sites.has(site):
 		return sites[site].position + sites[site].pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0)
+	if Galaxy.is_wild(site): # nobody here has built it, but it is where it is
+		return (Galaxy.SITES[site].at as Vector3) + PlanetSite.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
 	return VALLEY_PADS[clampi(pad, 0, VALLEY_PADS.size() - 1)]
 
 
@@ -182,7 +184,7 @@ func pad_exit(site: String, pad: int) -> Dictionary:
 
 ## Ships face away from what there is to see: the outpost lies south of its pads, settlements north.
 func _hatch_side(site: String) -> float:
-	return -1.0 if sites.has(site) else 1.0
+	return -1.0 if sites.has(site) or Galaxy.is_wild(site) else 1.0
 
 
 func near_pad(at: Vector3) -> bool:

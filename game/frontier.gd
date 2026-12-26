@@ -6,8 +6,18 @@ extends RefCounted
 ## net/wilds.gd decides when.
 
 const SYSTEMS := 48
+const VERSION := 1 ## How worlds are made. Buildings are saved on them, so version 1 must never change again: see VERSIONS below.
 const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000)] ## Where a world lies while somebody is on it.
 const NOWHERE := Vector3(-9000000, 0, 0)
+
+# VERSIONS
+# A world is made from its id, the hash below, and version 1 of: this file, ground_at() and _place_props() in
+# scenes/space/planet_site.gd, scenes/places/wild.gd, game/riches.gd, and the engine's FastNoiseLite and
+# RandomNumberGenerator. tests/run_world_print_tests.gd holds prints of what they made and fails when one of them
+# changes. If a world has to be made differently, add version 2 beside version 1: worlds that somebody has built on
+# keep the version that net/wilds.gd saved for them. The number at the end of an id is never moved or used again.
+const HOW_MANY := [3, 4, 4, 5, 5, 5, 5, 6, 7, 8] ## Worlds to land on in one system.
+const BESIDE := {"halcyon": 3, "kestrel": 3, "vesper": 4, "tidewater": 3, "ashmere": 4, "veil": 4, "lumen": 5} ## Worlds added to the systems made by hand.
 
 const FIRST := ["Al", "Bel", "Cor", "Dra", "Er", "Fen", "Gal", "Hes", "Ix", "Jun", "Kar", "Lor", "Mer", "Nax", "Or", "Pel", "Qui", "Ras", "Sol", "Tir", "Um", "Var", "Wen", "Xan", "Yl", "Zer", "Tha", "Bri", "Ost", "Cael"]
 const MIDDLE := ["a", "e", "i", "o", "u", "ae", "ia", "or", "en", "ath", "un", "is", "ar", "el", "om"]
@@ -65,8 +75,11 @@ static func chart(sites: Dictionary, systems: Dictionary, order: Array) -> void:
 	for id: String in systems:
 		known.append(systems[id].star)
 	var middle := Vector2(0.4, -1.8)
+	var taken := {} # names
 	var made := 0
 	var step := 0
+	for id: String in systems.keys():
+		_worlds(id, sites, systems, taken)
 	while made < SYSTEMS and step < 400:
 		# A spiral, so that every star has others in reach of a tank of fuel.
 		var out := 7.5 + 3.05 * sqrt(float(step))
@@ -77,7 +90,8 @@ static func chart(sites: Dictionary, systems: Dictionary, order: Array) -> void:
 		if known.any(func(other: Vector2) -> bool: return other.distance_to(star) < 3.0):
 			continue
 		known.append(star)
-		_system(made, star.snapped(Vector2.ONE * 0.1), rng, sites, systems, order)
+		_system(made, star.snapped(Vector2.ONE * 0.1), rng, systems, order)
+		_worlds("far_%d" % made, sites, systems, taken)
 		made += 1
 
 
@@ -94,34 +108,82 @@ static func _name(rng: RandomNumberGenerator) -> String:
 	return word + LAST[rng.randi() % LAST.size()]
 
 
-static func _system(number: int, star: Vector2, rng: RandomNumberGenerator, sites: Dictionary, systems: Dictionary, order: Array) -> void:
+static func _system(number: int, star: Vector2, rng: RandomNumberGenerator, systems: Dictionary, order: Array) -> void:
 	var id := "far_%d" % number
-	var far := star.distance_to(Vector2.ZERO)
+	var far := star.length()
 	var label := _name(rng)
 	var tone := Color.from_hsv([0.02, 0.08, 0.12, 0.58, 0.62, 0.8][rng.randi() % 6], rng.randf_range(0.15, 0.5), 1.0)
 	var bodies := {}
-	var count := 2 + rng.randi() % 2
-	var kinds := KINDS.keys()
-	for i in count:
-		var site := "%s_%d" % [id, i]
-		# Neighbours differ: each system goes on in the list where the one before it stopped.
-		var kind: String = kinds[(number * 3 + i * 5 + rng.randi() % 2) % kinds.size()]
-		var name := "%s %s" % [label, ["I", "II", "III"][i]] if rng.randf() < 0.5 else _name(rng)
-		var spec: Dictionary = KINDS[kind]
-		var level := clampi(4 + int(far * 0.45) + i, 5, 20)
-		var note := "%s, level %d. %s" % [spec.word, level, spec.note]
-		if spec.has("hazard"):
-			note += " Warning: %s." % str(HAZARD_WORDS[spec.hazard]).to_lower()
-		sites[site] = {"name": name, "system": id, "body": site, "kind": "wild", "biome": site, "wild": kind, "at": NOWHERE, "seed": 100000 + number * 10 + i,
-			"level": level, "hazard": str(spec.get("hazard", "")), "danger": "High" if level > 11 else "Medium", "note": note}
-		var look := biome(sites[site])
-		var way := Vector2.from_angle(-PI * 0.5 + (i - (count - 1) * 0.5) * 0.85 + rng.randf_range(-0.15, 0.15)) * rng.randf_range(3000.0, 5200.0)
-		bodies[site] = {"name": name, "kind": "moon" if kind == "husk" else "planet", "at": Vector3(way.x, rng.randf_range(-500, 500), way.y), "radius": rng.randf_range(240.0, 340.0) if kind == "husk" else rng.randf_range(460.0, 780.0),
-			"colors": [(look.steep as Color).lerp(look.get("sea_color", look.steep), 0.7), look.flat, look.patch], "clouds": 0.0 if kind == "husk" else rng.randf_range(0.1, 0.7), "air": (look.horizon as Color).lightened(0.25), "site": site}
 	bodies[id + "_belt"] = {"name": "%s Belt" % label, "kind": "belt", "at": Vector3(rng.randf_range(-1.0, 1.0) * 2600.0, 200, -2300), "radius": 540.0, "ore": ["iron_ore", "copper_ore", "stone", "scrap_metal"][rng.randi() % 4], "rocks": 20 + rng.randi() % 8}
 	systems[id] = {"name": label, "star": star, "star_color": tone, "nebula": Color.from_hsv(rng.randf(), rng.randf_range(0.5, 0.8), rng.randf_range(0.12, 0.34)),
 		"danger": "Uncharted", "pirates": 1 + rng.randi() % 3 + (1 if far > 18.0 else 0), "bodies": bodies, "wild": true}
 	order.append(id)
+
+
+## A number from a text, the same in every version of the engine.
+static func number_of(text: String) -> int:
+	var out := 2166136261
+	for letter in text.to_utf8_buffer():
+		out = ((out ^ letter) * 16777619) & 0xffffffff
+	return (out ^ (out >> 15)) & 0x3ffffff
+
+
+## Fills a system up with worlds that nobody drew.
+static func _worlds(id: String, sites: Dictionary, systems: Dictionary, taken: Dictionary) -> void:
+	var rng := _rng(number_of(id + ":worlds"))
+	var system: Dictionary = systems[id]
+	var bodies: Dictionary = system.bodies
+	var far: float = (system.star as Vector2).length()
+	var count := int(BESIDE.get(id, HOW_MANY[rng.randi() % HOW_MANY.size()]))
+	var kinds := KINDS.keys()
+	var first := rng.randi() % kinds.size()
+	for i in count:
+		var site := "%s_w%d" % [id, i]
+		var kind: String = kinds[(first + i * 3) % kinds.size()] # neighbours differ
+		var name := "%s %s" % [system.name, ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"][i]]
+		if rng.randf() < 0.6 or not system.has("wild"):
+			name = _name(rng)
+		while taken.has(name):
+			name = _name(rng)
+		taken[name] = true
+		var spec: Dictionary = KINDS[kind]
+		var level := clampi(roundi(2.0 + far * 0.5 + (i % 4) * 0.8), 3, 20)
+		var calm := rng.randf() < 0.4
+		var trader := calm and kind != "husk" and rng.randf() < 0.25
+		var note := "%s, level %d. %s" % [spec.word, level, spec.note]
+		note += " Nothing hostile was seen here." if calm else " Hostile life."
+		if trader:
+			note += " One trader lives by the landing beacons."
+		if spec.has("hazard"):
+			note += " Warning: %s." % str(HAZARD_WORDS[spec.hazard]).to_lower()
+		sites[site] = {"name": name, "system": id, "body": site, "kind": "wild", "biome": site, "wild": kind, "at": NOWHERE, "seed": number_of(site), "gen": VERSION, "calm": calm, "trader": trader,
+			"level": level, "hazard": str(spec.get("hazard", "")), "danger": "Low" if calm else ("High" if level > 11 else "Medium"), "note": note}
+		var look := biome(sites[site])
+		var radius := rng.randf_range(240.0, 340.0) if kind == "husk" else rng.randf_range(420.0, 740.0)
+		var at := Vector3.ZERO
+		for _try in 60: # clear of the others, and in view of a ship that arrives
+			var way := Vector2.from_angle(-PI * 0.5 + rng.randf_range(-1.15, 1.15)) * rng.randf_range(3200.0, 8600.0)
+			at = Vector3(way.x, rng.randf_range(-900.0, 900.0), way.y)
+			if not bodies.values().any(func(other: Dictionary) -> bool: return at.distance_to(other.at) < radius + float(other.radius) + 520.0):
+				break
+		bodies[site] = {"name": name, "kind": "moon" if kind == "husk" else "planet", "at": at, "radius": radius,
+			"colors": [(look.steep as Color).lerp(look.get("sea_color", look.steep), 0.7), look.flat, look.patch], "clouds": 0.0 if kind == "husk" else rng.randf_range(0.1, 0.7), "air": (look.horizon as Color).lightened(0.25), "site": site}
+
+
+## Whether a point lies in one of the places where uncharted worlds come and go.
+static func holds(at: Vector3) -> bool:
+	return at.y < 600.0 and SPOTS.any(func(spot: Vector3) -> bool: return Vector2(at.x - spot.x, at.z - spot.z).length() < 720.0)
+
+
+## Level ground to build on: Vector3(x, z, radius), from the middle of the world.
+static func plots(site_id: String) -> Array[Vector3]:
+	var rng := _rng(number_of(site_id + ":plots"))
+	var out: Array[Vector3] = []
+	var turn := rng.randf() * TAU
+	for i in 7:
+		var way: Vector2 = Vector2.from_angle(turn + i * 2.4 + rng.randf_range(-0.3, 0.3)) * ([165.0, 215.0, 270.0, 325.0, 380.0, 430.0, 478.0][i] + rng.randf_range(-12.0, 12.0))
+		out.append(Vector3(way.x, way.y, rng.randf_range(24.0, 40.0)).snapped(Vector3.ONE * 0.1))
+	return out
 
 
 static func _tone(spec: Array, rng: RandomNumberGenerator, lift := 0.0) -> Color:

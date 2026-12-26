@@ -38,7 +38,7 @@ func _process(_delta: float) -> bool:
 	if _last > 0:
 		gaps.append(now - _last)
 		if now - _last > 250:
-			print("LOAD halt of %d ms, players at %s" % [now - _last, get_nodes_in_group("player").map(func(one: Node3D) -> Vector3: return one.global_position.round())])
+			print("LOAD halt of %d ms, until %.1f, players at %s" % [now - _last, fmod(Time.get_unix_time_from_system(), 10000.0), get_nodes_in_group("player").map(func(one: Node3D) -> Vector3: return one.global_position.round())])
 		work.append((Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0)
 	_last = now
 	return false
@@ -59,7 +59,7 @@ func _initialize() -> void:
 		fleet.move_player(people[i], Galaxy.SITES.cinder.at + Vector3(6.0 * i, 1.0, 45), 0.0)
 	await create_timer(5.0).timeout
 	await measure("both on Cinder", 20.0)
-	var sites := ["far_0_0", "far_1_0"]
+	var sites := ["far_0_w0", "far_1_w0"]
 	for i in 2:
 		fleet.wilds.open(sites[i])
 		var ship: Dictionary = fleet.ship_of(["alpha", "bravo"][i])

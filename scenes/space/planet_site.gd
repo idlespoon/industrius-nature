@@ -81,6 +81,7 @@ var _heights := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _craters: Array[Vector3] = [] # x, z, radius
+var _plots: Array[Vector4] = [] # x, z, radius, height: level ground on an uncharted world
 var _art: Node3D
 var _waiting: Array[Callable] = [] # models that are only made once a player comes here
 var _clear: Array[Vector3] = [] # x, z, radius that hand-made places keep free of props
@@ -110,8 +111,16 @@ func setup(id: String) -> void:
 	var wide := size > SIZE
 	for _i in int(biome.craters) * (5 if wide else 1):
 		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(85.0 if not biome.has("form") else 106.0, rim() - 60.0 if wide else 135.0)
-		_craters.append(Vector3(way.x, way.y, rng.randf_range(10.0, 48.0 if wide else 26.0)))
-	if not Galaxy.is_wild(id):
+		var broad := rng.randf_range(10.0, 48.0 if wide else 26.0)
+		if Galaxy.is_wild(id): # its wall stays off the landing pads
+			way = way.normalized() * maxf(way.length(), 72.0 + broad * 1.6)
+		_craters.append(Vector3(way.x, way.y, broad))
+	if Galaxy.is_wild(id):
+		var found: Array[Vector4] = []
+		for plot in Galaxy.Frontier.plots(id): # level ground to build on, dry and at the height of the land there
+			found.append(Vector4(plot.x, plot.y, plot.z, maxf(ground_at(plot.x, plot.y), float(biome.get("sea", -INF)) + 1.4)))
+		_plots = found
+	else:
 		_measure()
 
 
@@ -144,6 +153,10 @@ func ground_at(x: float, z: float) -> float:
 		var d := Vector2(x - crater.x, z - crater.y).length() / crater.z
 		if d < 1.5:
 			h += (-(1.0 - d * d) * crater.z * 0.28 if d < 1.0 else 0.0) + exp(-pow((d - 1.05) * 5.0, 2.0)) * crater.z * 0.12
+	for plot in _plots:
+		var d := Vector2(x - plot.x, z - plot.y).length() / plot.z
+		if d < 1.9:
+			h = lerpf(plot.w, h, smoothstep(1.0, 1.9, d))
 	if size > SIZE:
 		return h + smoothstep(rim() - 62.0, rim() + 6.0, out) * (46.0 + _ridge.get_noise_2d(x, z) * 20.0)
 	var edge := maxf(absf(x), absf(z))
