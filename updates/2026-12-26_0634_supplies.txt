@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Bram gives you ammunition that fits your weapons for The Dead Station, or a Med Gel if you only carry a blade.
+changed: The fight at the end of The Song on Cinder is easier. The enemies come in smaller groups.

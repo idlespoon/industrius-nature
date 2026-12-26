@@ -30,7 +30,7 @@ func _build() -> void:
 	shell = weathered(Color(0.13, 0.135, 0.17), Color(0.08, 0.075, 0.09), 0.3, 0.5, 0.1)
 	steel = paint(Color(0.12, 0.125, 0.15), 0.0, 0.6, 0.4)
 	dark = paint(Color(0.03, 0.032, 0.045), 0.0, 0.4, 0.4)
-	road = weathered(Color(0.028, 0.03, 0.038), Color(0.06, 0.06, 0.075), 0.0, 0.17, 0.09)
+	road = weathered(Color(0.12, 0.12, 0.15), Color(0.2, 0.19, 0.235), 0.0, 0.3, 0.09)
 	walkway = weathered(Color(0.12, 0.12, 0.14), Color(0.075, 0.075, 0.09), 0.0, 0.3, 0.16)
 	glass = _glass(Color(0.35, 0.6, 0.8, 0.16))
 	skins = [_facade(Color(0.075, 0.08, 0.11), Color(1.0, 0.7, 0.4), Color(0.45, 0.8, 1.0), 0.4),
@@ -347,7 +347,7 @@ func _streets() -> void:
 	rng.seed = 40
 	for i in 34: # rain that has not drained away
 		var at := Vector3(rng.randf_range(-6, 6), 0.055, rng.randf_range(-80, 6)) if i % 2 else Vector3(rng.randf_range(-50, 50), 0.06, rng.randf_range(-43, -35))
-		water(at, rng.randf_range(0.5, 2.0), Color(0.02, 0.022, 0.035))
+		water(at, rng.randf_range(0.5, 2.0), Color(0.05, 0.06, 0.1), 0.12)
 	for i in 5:
 		lamp(-9.4, -12.0 - i * 16.0, CYAN.lerp(Color.WHITE, 0.5), 5.0)
 		lamp(9.4, -19.0 - i * 15.0, Color(1.0, 0.75, 0.75), 5.0)
@@ -359,10 +359,13 @@ func _streets() -> void:
 		lamp(-57.2, -16.0 - i * 19.0, AMBER.lerp(Color.WHITE, 0.3), 5.0, 4.0, 17.0)
 		lamp(57.2, -16.0 - i * 19.0, Color(0.7, 0.85, 1.0), 5.0, 4.0, 17.0)
 		lamp(-40.0 + i * 26.0, -92.8, PINK.lerp(Color.WHITE, 0.55), 5.0, 4.0, 17.0)
+	# The strings of lanterns over Cable Row light the street under them.
+	for i in 6:
+		light(Vector3([-46, -30, -14, 14, 30, 46][i], 4.0, -38.6), [AMBER, PINK, Color(1.0, 0.72, 0.4)][i % 3].lerp(Color.WHITE, 0.25), 2.4, 14.0)
 	# Steam from under the street.
 	for spot in [Vector3(3.5, 0.6, -25), Vector3(-4.0, 0.6, -58), Vector3(24, 0.6, -40), Vector3(-30, 0.6, -38)]:
 		tube(spot - Vector3(0, 0.6, 0), 0.6, 0.07, steel, 1.0, false, 12)
-		motes(spot + Vector3(0, 0.6, 0), Vector3(0.7, 0.8, 0.7), 14, Color(0.6, 0.55, 0.7, 0.13), 2.2, 0.8, 0.3, 0.0, 4.0)
+		motes(spot + Vector3(0, 0.6, 0), Vector3(0.7, 0.8, 0.7), 26, Color(0.6, 0.55, 0.7, 0.08), 2.2, 0.8, 0.3, 0.0, 4.0)
 
 
 ## An air conditioner on a wall. at is on the wall, yaw is the way it looks.
@@ -756,7 +759,7 @@ func _noon_park() -> void:
 
 func _drowned() -> void:
 	zone("Drowned", Vector3(-88, 6, -42), 210.0)
-	water(Vector3(-88, 0.16, -42), 36.0, Color(0.012, 0.03, 0.04))
+	water(Vector3(-88, 0.16, -42), 36.0, Color(0.035, 0.1, 0.14), 0.22)
 	# Towers that lean on each other. skins[3] has nearly no lights left.
 	var leaning := [[-74, -18, 14, 16, 30, 0.0, 5.0], [-101, -20, 16, 15, 38, 4.0, -7.0], [-76, -68, 15, 16, 34, -6.0, 3.0], [-104, -64, 17, 17, 26, 5.0, 8.0]]
 	for one: Array in leaning:
@@ -782,7 +785,7 @@ func _drowned() -> void:
 	sign_text("OPEN", Vector3(-93, 1.2, -52), 24, 1.6, PINK)
 	light(Vector3(-93, 0.9, -51), PINK, 2.4, 10.0)
 	light(Vector3(-84, 2.4, -27), VIOLET, 2.0, 12.0)
-	motes(Vector3(-88, 1.4, -42), Vector3(56, 2.0, 50), 40, Color(0.4, 0.5, 0.65, 0.09), 4.5, 0.1, 0.3, 0.0, 10.0)
+	motes(Vector3(-88, 1.4, -42), Vector3(56, 1.2, 50), 70, Color(0.4, 0.5, 0.65, 0.05), 8.0, 0.1, 0.3, 0.0, 10.0)
 	# A raft of doors that the repossessors use as a post.
 	for i in 5:
 		block(Vector3(-90.0 + i * 2.2, 0.12, -40.0 + (i % 2) * 0.5), Vector3(2.0, 0.24, 5.4), weathered(Color(0.25, 0.2, 0.16), Color(0.15, 0.12, 0.1), 0.1, 0.8, 0.2), i * 3.0 - 6.0)

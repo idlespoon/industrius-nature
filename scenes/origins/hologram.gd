@@ -154,7 +154,7 @@ func _load_model() -> void:
 	add_child(_model)
 	_skin = ShaderMaterial.new()
 	_skin.shader = SHADER
-	_skin.set_shader_parameter("tint", Color(1.0, 0.45, 0.25) if solid else Abilities.class_def(class_id).color)
+	_skin.set_shader_parameter("tint", Color(1.0, 0.45, 0.25) if solid else preload("res://game/quests/origins.gd").YARDS[class_id].get("glow", Abilities.class_def(class_id).color))
 	_skin.set_shader_parameter("tall", float(_def.height) + float(_def.get("hover", 0.0)))
 	var body := (load(path) as PackedScene).instantiate() as Node3D
 	body.rotation.y = PI

@@ -26,7 +26,8 @@ func follow(eye: Vector3) -> void:
 	_middle = here
 	var first := Vector2i((here / STEP).round()) - Vector2i(HALF, HALF)
 	var bare := _bare(here)
-	site._send(func() -> void: site._hand_in(["meadow", _window(first, bare), Vector2(first) * STEP]))
+	var up := site.position.y # threads may not ask for it
+	site._send(func() -> void: site._hand_in(["meadow", _window(first, bare, up), Vector2(first) * STEP]))
 
 
 ## Round spots without grass near a point: [middle, radius]. Houses, pads and what the places keep free.
@@ -50,11 +51,10 @@ func _bare(here: Vector2) -> Array:
 
 
 ## May run on any thread. Red: height, green: how much grows, blue: whether loose stones may lie.
-func _window(first: Vector2i, bare: Array) -> Image:
+func _window(first: Vector2i, bare: Array, up: float) -> Image:
 	var row := HALF * 2 + 1
 	var data := PackedFloat32Array()
 	data.resize(row * row * 3)
-	var up := site.position.y
 	for z in row:
 		for x in row:
 			var at := Vector2(first.x + x, first.y + z) * STEP

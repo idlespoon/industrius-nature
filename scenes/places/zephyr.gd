@@ -7,6 +7,7 @@ extends "res://scenes/places/place.gd"
 
 const City = preload("res://scenes/places/nocturne.gd")
 const SEA := -6.0 ## Where the clouds are.
+const RAY := 1.5 ## How big the rays are.
 const HEART := Vector3(104, -46, 100)
 
 const ORCHARD := Vector3(62, 15, -88)
@@ -256,6 +257,22 @@ func _sea() -> void:
 			var part: float = float(OS.get_environment("LIFE_PASS")) if OS.has_environment("LIFE_PASS") else fmod(Time.get_unix_time_from_system(), one[2]) / float(one[2])
 			round.rotation.y = TAU * (part + float(one[4]))
 			sway(round, one[2], 6.0, 30.0))
+	# Rays that dive in and out of the clouds, below the isles.
+	if not ResourceLoader.exists(WORLDS + "creatures/Manta.fbx"):
+		return
+	for one: Array in [[126.0, 0.0, 1.0], [130.0, 0.02, 0.75], [124.0, 0.034, 0.65], [127.0, 0.52, 1.1]]: # how far out, how far round, how big
+		job(func(data: Dictionary) -> void:
+			var round := Node3D.new()
+			round.position = Vector3(0, SEA + 0.8, 0)
+			data.node.add_child(round)
+			var body: Node3D = Art.place(round, WORLDS + "creatures/Manta.fbx", Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * RAY * float(one[2])), Vector3(one[0], 0, 0)))
+			for player: AnimationPlayer in body.find_children("*", "AnimationPlayer", true, false):
+				var swim := player.get_animation_list()[-1]
+				player.get_animation(swim).loop_mode = Animation.LOOP_LINEAR
+				player.play(swim, -1, 0.7)
+			var part: float = float(OS.get_environment("LIFE_PASS")) if OS.has_environment("LIFE_PASS") else fmod(Time.get_unix_time_from_system(), 150.0) / 150.0
+			round.rotation.y = TAU * (part + float(one[1]))
+			sway(round, 150.0, 7.0, 19.0 + float(one[2]) * 4.0))
 
 
 func far_isle(at: Vector3, radius: float, seed_value: int) -> void:

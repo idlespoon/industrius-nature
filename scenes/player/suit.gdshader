@@ -45,13 +45,13 @@ void fragment() {
 	float leg = (1.0 - arm) * step(at.y, belt_y);
 	// Folds gather where the body bends. They run around the limb, never quite straight.
 	float round_it = noise(at * vec3(9.0, 9.0, 11.0) + 3.0);
-	float knee = exp(-pow((at.y - tall.y) / 0.085, 2.0)) * leg * smoothstep(0.03, -0.05, at.z);
-	float shin = exp(-pow((at.y - tall.y + 0.2) / 0.07, 2.0)) * leg;
-	float hip = exp(-pow((at.y - tall.x + 0.09) / 0.05, 2.0)) * leg;
-	float elbow = exp(-pow((x - wide.y) / 0.07, 2.0)) * arm;
-	float wrist = exp(-pow((x - wide.z + 0.07) / 0.04, 2.0)) * arm;
-	float waist = exp(-pow((at.y - belt_y - 0.055) / 0.045, 2.0)) * (1.0 - arm);
-	float pit = exp(-pow((x - wide.x) / 0.05, 2.0)) * (1.0 - glove) * 0.7 * up;
+	float knee = exp(-pow(abs((at.y - tall.y) / 0.085), 2.0)) * leg * smoothstep(0.03, -0.05, at.z);
+	float shin = exp(-pow(abs((at.y - tall.y + 0.2) / 0.07), 2.0)) * leg;
+	float hip = exp(-pow(abs((at.y - tall.x + 0.09) / 0.05), 2.0)) * leg;
+	float elbow = exp(-pow(abs((x - wide.y) / 0.07), 2.0)) * arm;
+	float wrist = exp(-pow(abs((x - wide.z + 0.07) / 0.04), 2.0)) * arm;
+	float waist = exp(-pow(abs((at.y - belt_y - 0.055) / 0.045), 2.0)) * (1.0 - arm);
+	float pit = exp(-pow(abs((x - wide.x) / 0.05), 2.0)) * (1.0 - glove) * 0.7 * up;
 	float much = clamp(knee + shin * 0.75 + hip * 0.7 + elbow + wrist * 0.8 + waist * 0.9 + pit, 0.0, 1.0);
 	float bend = round_it * 21.0;
 	float wave = mix(sin(at.y * 118.0 + bend), sin(x * 118.0 + bend), step(0.5, arm)) * 0.5 + 0.5;

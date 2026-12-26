@@ -46,11 +46,14 @@ void fragment() {
 			float glass = step(0.18, in_pane.x) * step(in_pane.x, 0.82) * step(0.4, in_pane.y) * step(in_pane.y, 0.64);
 			glass *= step(0.38, hash(floor(row * vec2(1.0, 2.0)) + 71.0)); // service plates have none
 			float lit = step(1.0 - windows, hash(id + 5.0) * 0.6 + hash(floor(id / vec2(7.0, 1.0)) + 9.0) * 0.4);
-			vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.65, 0.85, 1.0), step(0.75, hash(id + 31.0)));
+			vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.86, 0.92, 1.0), step(0.88, hash(id + 31.0)));
 			float close = clamp(1.0 - (grain - 0.35) / 0.9, 0.0, 1.0);
 			ALBEDO = mix(ALBEDO, vec3(0.02), glass * close);
 			ROUGHNESS = mix(ROUGHNESS, 0.15, glass * close);
-			EMISSION = mix(vec3(1.0, 0.78, 0.5) * windows * 0.07, warm * lit * glass * 1.7, close);
+			// From afar whole decks are seen as warm lines, and from still further as one even glow.
+			float deck = fract(at.y / 12.0);
+			float line = mix(0.55, 2.6 * smoothstep(0.55, 0.62, deck) * smoothstep(0.88, 0.81, deck) + 0.12, clamp(1.0 - (grain - 2.0) / 3.0, 0.0, 1.0));
+			EMISSION = mix(vec3(1.0, 0.78, 0.5) * windows * 0.22 * line, warm * lit * glass * 1.7, close);
 		}
 	}
 }

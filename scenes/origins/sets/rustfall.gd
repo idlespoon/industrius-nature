@@ -69,7 +69,7 @@ static func _wings(g: RefCounted) -> void:
 		for x in [-1.05, -0.05, 1.0]: # the stumps of its spars, at the foot
 			place.bar(frame * Vector3(x * scale, 0.15, face * 0.02), frame * Vector3(x * scale, 0.75, face * 0.13), 0.13, steel)
 		place.bar(frame * Vector3(0, tall * 0.62, -face * 0.1), g.spot(out.x * 1.26, out.y * 1.26, -0.8), 0.12, steel)
-		place.sign_text(str(i + 1), frame * Vector3(-0.1 * mirror, tall * 0.24, face * 0.1), g.facing(turn), 0.62, Color(0.95, 0.9, 0.8), false)
+		place.sign_text(str(i + 1), frame * Vector3(0.47 * scale, tall * 0.24, face * 0.14), g.facing(turn), 0.62, Color(0.95, 0.9, 0.8), false)
 	# The nose of the ninth one, which he sleeps in, over the back of the yard.
 	place.art("kenney/craft_cargoB", place.pose(g.spot(0.0, 14.6, -0.9), g.facing(205), 2.6, Vector3(14, 0, 9)), Color(0.8, 0.72, 0.62))
 	place.solid(g.spot(0.0, 14.6, 1.2), Vector3(6.4, 4.0, 5.4), g.facing(25))
@@ -135,7 +135,7 @@ static func _wrecks(g: RefCounted) -> void:
 	var earth: Material = place.weathered(Color(0.42, 0.22, 0.13), Color(0.54, 0.32, 0.2), 0.0, 0.95, 0.3)
 	var hole: Material = place.paint(Color(0.01, 0.006, 0.004), 0.0, 0.0, 1.0)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
+	rng.seed = 44
 	for hill in [[-65.5, 71, 1.5], [-54.5, 82.5, 1.2], [-66, 84, 1.0]]:
 		var foot: Vector3 = place.on(hill[0], hill[1])
 		place.tube(foot - Vector3(0, 0.6, 0), hill[2] * 1.9, 1.25, earth, 0.5, true, 18)

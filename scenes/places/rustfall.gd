@@ -23,6 +23,7 @@ var clay: Material
 var steel: Material
 var dark: Material
 var hull: Material
+var plated: ShaderMaterial
 var plate: Material
 var bone: Material
 var lamp_paint: Material
@@ -36,6 +37,9 @@ func _build() -> void:
 	steel = paint(Color(0.24, 0.22, 0.21), 0.0, 0.5, 0.5)
 	dark = paint(Color(0.09, 0.08, 0.08), 0.0, 0.4, 0.6)
 	hull = weathered(Color(0.62, 0.58, 0.53), Color(0.42, 0.19, 0.1), 0.35, 0.65, 0.09)
+	plated = ShaderMaterial.new()
+	plated.shader = load("res://scenes/places/shaders/plating.gdshader")
+	plated.set_shader_parameter("grain", site._grain(false))
 	plate = weathered(Color(0.22, 0.21, 0.21), Color(0.3, 0.16, 0.1), 0.4, 0.6, 0.15)
 	bone = weathered(Color(0.86, 0.8, 0.69), Color(0.66, 0.54, 0.42), 0.0, 0.9, 0.2)
 	lamp_paint = paint(LAMP, 4.0)
@@ -268,8 +272,8 @@ func _dawn() -> void:
 	# Stations run from the bow at -x to the engines at +x. The deck is 0.
 	var body := [[-44.0, 1.6, 2.0, 1.4], [-40.0, 4.2, 5.0, 2.2], [-34.0, 6.6, 7.6, 2.8], [-28.0, 8.0, 9.0, 3.2], [-22.0, 8.6, 9.6, 3.4], [-16.0, 9.0, 10.0, 3.5], [-10.0, 9.0, 10.0, 3.5]]
 	var tail := [[10.0, 9.0, 10.0, 3.5], [16.0, 9.0, 10.0, 3.5], [22.0, 9.0, 10.0, 3.5], [28.0, 8.6, 9.6, 3.4], [34.0, 8.0, 9.0, 3.2], [40.0, 7.4, 8.4, 3.0]]
-	skin(frame, body, -20, 200, 18, hull, 0.06, 11, func(x: float, angle: float) -> bool: return not (x > -22.0 and angle > 62.0 and angle < 100.0) and not (absf(x + 31.0) < 2.0 and angle > 100.0 and angle < 135.0))
-	skin(frame, tail, -20, 200, 18, hull, 0.1, 23, func(x: float, angle: float) -> bool: return not (x < 20.0 and angle < 120.0 and angle > 70.0))
+	skin(frame, body, -20, 200, 18, plated, 0.06, 11, func(x: float, angle: float) -> bool: return not (x > -22.0 and angle > 62.0 and angle < 100.0) and not (absf(x + 31.0) < 2.0 and angle > 100.0 and angle < 135.0))
+	skin(frame, tail, -20, 200, 18, plated, 0.1, 23, func(x: float, angle: float) -> bool: return not (x < 20.0 and angle < 120.0 and angle > 70.0))
 	# The keel below, half in the sand.
 	skin(frame, body, 200, 340, 8, plate, 0.0, 3)
 	skin(frame, tail, 200, 340, 8, plate, 0.0, 4)

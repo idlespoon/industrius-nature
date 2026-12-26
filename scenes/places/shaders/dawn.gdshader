@@ -21,7 +21,7 @@ void fragment() {
 	// The ground, with long light on it.
 	float g = smoothstep(0.004, -0.004, up);
 	vec3 low = mix(vec3(0.5, 0.2, 0.08), vec3(0.05, 0.025, 0.04), smoothstep(0.0, -0.3, up));
-	low += vec3(0.9, 0.4, 0.12) * exp(-pow((p.x - 0.18) * 7.0, 2.0)) * smoothstep(-0.3, 0.0, up) * 0.6;
+	low += vec3(0.9, 0.4, 0.12) * exp(-(p.x - 0.18) * (p.x - 0.18) * 49.0) * smoothstep(-0.3, 0.0, up) * 0.6;
 	col = mix(col, low, g);
 	ALBEDO = col;
 }
