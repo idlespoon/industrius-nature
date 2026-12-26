@@ -201,7 +201,7 @@ const SPOTS := {
 	"glo_echo_1": {"site": "glowmire", "kind": "echo", "at": Vector2(100, -64), "title": "Echo mark", "hidden": true, "text": "Tamsin at nineteen, reading aloud from a cheap novel. Something enormous asks her to do the voices."},
 	"glo_echo_2": {"site": "glowmire", "kind": "echo", "at": Vector2(66, 96), "title": "Echo mark", "hidden": true, "text": "Rain on wide leaves. A long silence between two friends who do not mind it."},
 	"glo_echo_3": {"site": "glowmire", "kind": "echo", "at": Vector2(-112, 4), "title": "Echo mark", "hidden": true, "text": "'What happens when I am gone?' asks Tamsin. 'I will be quiet,' it says. 'I have practised.'"},
-	"glo_cache": {"site": "glowmire", "kind": "cache", "at": Vector2(100, -12), "title": "Overgrown pod", "hidden": true, "loot": [["lumen_resin", 6], ["cryo_lens", 1], ["fuel_cell", 1]]},
+	"glo_cache": {"site": "glowmire", "kind": "cache", "at": Vector2(96, 24), "title": "Overgrown pod", "hidden": true, "loot": [["lumen_resin", 6], ["cryo_lens", 1], ["fuel_cell", 1]]},
 	# Tidewater
 	"tid_board": {"site": "tidewater", "kind": "board", "at": Vector2(-7, 50), "yaw": 180, "title": "Contract board"},
 	"tid_wreck": {"site": "tidewater", "kind": "landmark", "anchor": "secret_1", "at": Vector2(136, 141), "title": "The Long Tide", "codex": "drowned_wreck"},
