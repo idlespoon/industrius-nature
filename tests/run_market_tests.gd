@@ -21,7 +21,7 @@ func _run() -> void:
 	for faction: String in Crafting.SHOPS:
 		for row: Array in Crafting.SHOPS[faction]:
 			if not str(row[0]).begins_with("bp:"):
-				cost[row[0]] = minf(float(cost.get(row[0], INF)), ceilf(float(row[1]) * 0.8)) # the best discount
+				cost[row[0]] = minf(float(cost.get(row[0], INF)), ceilf(float(row[1]) * (0.8 if Crafting.VALUES.has(row[0]) else 0.68))) # the best discount: Rest and Honored
 	for id: String in Market.SUPPLIES:
 		cost[id] = minf(float(cost.get(id, INF)), float(Market.SUPPLIES[id]))
 	var sale := {}
