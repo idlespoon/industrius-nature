@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: tests/newcomer.sh <port> <name> <host parts> [guest parts]. New players in an empty user folder.
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/new_$2"; mkdir -p "$O"
+[ -n "$HEADLESS_PLAY" ] && export MENU_WITHOUT_WINDOW=1 PLAY_WITHOUT_WINDOW=1
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 run() { # role, parts, window x
   D="$R/$O/user_$1"; [ -n "$KEEP" ] || rm -rf "$O/user_$1"; mkdir -p "$D"

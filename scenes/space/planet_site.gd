@@ -71,6 +71,7 @@ static func _static_init() -> void:
 signal finished ## An uncharted world is built over many frames, so that nobody elsewhere notices.
 
 const BUDGET_MS := 5
+const SQUARE := 31 ## Cells along the side of one piece of solid ground on an uncharted world.
 
 var site_id := ""
 var spec := {}
@@ -227,7 +228,11 @@ func _ready() -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 	else:
 		_ground_mesh()
+	var began := Time.get_ticks_msec()
 	_build_ground()
+	_tell_time("the ground", began)
+	if not _squares.is_empty():
+		await _add_squares()
 	await breathe()
 	var places := add_places(self, site_id)
 	if slowly:
@@ -243,6 +248,11 @@ func _ready() -> void:
 	if _shown:
 		show_art()
 	finished.emit()
+
+
+func _tell_time(what: String, began: int) -> void:
+	if OS.has_environment("WILD_TIMES") and Time.get_ticks_msec() - began > 40:
+		print("at a long step of %d ms: %s of %s" % [Time.get_ticks_msec() - began, what, site_id])
 
 
 ## Lets a frame go by when an uncharted world has worked long enough in this one.
@@ -269,6 +279,7 @@ static func add_places(site: Node3D, id: String) -> Node3D:
 
 var _mesh: ArrayMesh
 var _mesh_shape: ConcavePolygonShape3D
+var _squares: Array[PackedVector3Array] = []
 
 
 func _ground_mesh() -> void:
@@ -287,7 +298,41 @@ func _ground_mesh() -> void:
 	tool.generate_normals()
 	tool.generate_tangents()
 	_mesh = tool.commit()
-	_mesh_shape = _mesh.create_trimesh_shape()
+	if Galaxy.is_wild(site_id):
+		_cut_faces()
+	else:
+		_mesh_shape = _mesh.create_trimesh_shape()
+
+
+## The solid ground of a wide world in squares. The physics needs a while to sort a large mesh, and everybody on the
+## server would wait for it: squares are handed over one by one, see _add_squares().
+func _cut_faces() -> void:
+	var row := cells + 1
+	var many := ceili(float(cells) / SQUARE)
+	for tz in many:
+		for tx in many:
+			var faces := PackedVector3Array()
+			for z in range(tz * SQUARE, mini((tz + 1) * SQUARE, cells)):
+				for x in range(tx * SQUARE, mini((tx + 1) * SQUARE, cells)):
+					var a := Vector3(x * step - size * 0.5, _heights[z * row + x], z * step - size * 0.5)
+					var b := Vector3(a.x + step, _heights[z * row + x + 1], a.z)
+					var c := Vector3(a.x, _heights[(z + 1) * row + x], a.z + step)
+					var d := Vector3(a.x + step, _heights[(z + 1) * row + x + 1], a.z + step)
+					faces.append_array([a, b, c, b, d, c])
+			_squares.append(faces)
+
+
+func _add_squares() -> void:
+	var body: Node = get_node("Ground")
+	for faces in _squares:
+		var shape := CollisionShape3D.new()
+		shape.shape = ConcavePolygonShape3D.new()
+		var began := Time.get_ticks_msec()
+		shape.shape.set_faces(faces)
+		body.add_child(shape)
+		_tell_time("a square of ground", began)
+		await get_tree().physics_frame
+	_squares.clear()
 
 
 func _build_ground() -> void:
@@ -295,9 +340,10 @@ func _build_ground() -> void:
 	body.name = "Ground"
 	body.collision_layer = 1
 	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	shape.shape = _mesh_shape
-	body.add_child(shape)
+	if _mesh_shape != null:
+		var shape := CollisionShape3D.new()
+		shape.shape = _mesh_shape
+		body.add_child(shape)
 	add_child(body)
 	# Nobody walks off the edge.
 	var circle := size > SIZE

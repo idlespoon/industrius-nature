@@ -38,6 +38,7 @@ func _run() -> void:
 	await _test_dropping_out()
 	_test_crew()
 	_test_store()
+	_test_ventures()
 	_test_saving()
 	_test_captain_leaves()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -266,6 +267,52 @@ func _test_store() -> void:
 	_folk.p1.equipped_uid = "test_rifle"
 	_check(not _do("p1", "put_gear", "test_rifle"), "not out of somebody's hands")
 	_folk.p1.equipped_uid = ""
+
+
+## The week's work together, renown, and what levels are good for.
+func _test_ventures() -> void:
+	var Ventures: GDScript = load("res://game/quests/ventures.gd")
+	for week in 60:
+		var ids: Array = Ventures.pick(week)
+		_check(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2] and ids == Ventures.pick(week), "three ventures, the same for everybody")
+	_check(Ventures.need("v_kill", 1) == 120 and Ventures.need("v_kill", 4) == 300, "more people, more to do, but less for each")
+	var id: String = _company.crew_of("p0")
+	var crew: Dictionary = _company.crews[id]
+	Ventures.Pursuits.now_override = 86400.0 * 21000
+	crew.renown = 0
+	_company._new_week(id)
+	_check(crew.ventures.size() == 3 and crew.ventures.values().all(func(r: Array) -> bool: return int(r[0]) == 0), "a new week")
+	crew.ventures = {"v_kill": [0, 3], "v_harvest": [0, 10]}
+	for cid: String in ["p0", "p1", "p2", "p5"]:
+		_folk[cid].global_position = Vector3(1480, 2, 20)
+	var foe := Node3D.new()
+	foe.set_script(_foe_script())
+	current_scene.add_child(foe)
+	foe.global_position = Vector3(1480, 2, 20)
+	_journal.note_kill(foe, _folk.p0)
+	_check(int(crew.ventures.v_kill[0]) == 1, "one kill counts once for the company: %s" % crew.ventures)
+	_pair("p0", "p5")
+	_journal.note_kill(foe, _folk.p5)
+	_do("p0", "leave")
+	var at := int(crew.ventures.v_kill[0])
+	_check(at == 2, "and so does one with a friend from outside")
+	var purse := int(crew.credits)
+	crew.ventures.v_kill = [2, 3]
+	_journal.note_kill(foe, _folk.p1)
+	_check(int(crew.ventures.v_kill[0]) == 3 and int(crew.renown) == 100 and int(crew.credits) == purse + 300 * crew.members.size(), "finishing one pays renown and credits: %d, %d" % [crew.renown, crew.credits - purse])
+	_check(_company.crew_level(id) == 2 and Ventures.store_room(2) > Ventures.store_room(1) and Ventures.member_room(2) > Ventures.member_room(1), "a level up makes room")
+	_journal.note_kill(foe, _folk.p1)
+	_check(int(crew.renown) == 100 and int(crew.credits) == purse + 300 * crew.members.size(), "and is paid once")
+	_journal.event(_folk.p2, "contract", "x")
+	_check(int(crew.renown) == 105, "contracts add a little")
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(_company.snapshot()))
+	_company.restore(copy)
+	_check(int(_company.crews[id].renown) == 105 and int(_company.crews[id].ventures.v_kill[0]) == 3, "renown and the week survive a restart")
+	Ventures.Pursuits.now_override += 86400.0 * 7
+	_journal.event(_folk.p2, "scan", "")
+	_check(int(_company.crews[id].week) == Ventures.Pursuits.week() and int(_company.crews[id].renown) == 105, "a new week starts over, renown stays")
+	Ventures.Pursuits.now_override = -1.0
+	foe.queue_free()
 
 
 func _test_saving() -> void:

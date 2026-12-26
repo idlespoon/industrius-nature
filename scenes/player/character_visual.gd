@@ -7,6 +7,7 @@ const Arsenal = preload("res://game/combat/arsenal.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
 const FrontGrip = preload("res://scenes/player/front_grip.gd")
+const SwimLook = preload("res://scenes/player/swim_look.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -226,6 +227,7 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	_drive_action(anim, tree, host, action, loop_action, motion.length() > 0.5)
 	_drive_grip(tree, delta)
 	_drive_locomotion(anim, tree, locomotion, motion, delta)
+	SwimLook.pose(host, locomotion == Movement.LOCO_SWIM, motion.length() > 0.5, delta)
 	_rest_soles(tree, host, locomotion, motion.length(), delta)
 
 

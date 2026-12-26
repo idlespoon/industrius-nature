@@ -183,8 +183,9 @@ func _row(index: int) -> void:
 	var people := _label(words, 11, WARM)
 	var houses := LandingSites.buildings(site_id, index, Fleet.structures.structures)
 	var parked := _ships(index)
-	people.text = "Nobody here yet" if houses + parked == 0 else ", ".join([_count(houses, "building"), _count(parked, "ship")].filter(func(text: String) -> bool: return not text.is_empty()))
-	if houses + parked == 0:
+	var towns := _settlements(index)
+	people.text = "Nobody here yet" if houses + parked + towns.size() == 0 else ", ".join((towns + [_count(houses, "building"), _count(parked, "ship")]).filter(func(text: String) -> bool: return not text.is_empty()))
+	if houses + parked + towns.size() == 0:
 		people.add_theme_color_override("font_color", Color(0.5, 0.85, 0.7))
 	for label: Label in [name_line, land_line, people]:
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -199,6 +200,18 @@ func _row(index: int) -> void:
 	var ore := str(Items.catalog().get_def(Riches.ore_of(site_id)).display_name)
 	for what: String in BARS:
 		_bar(bars, ore if what == "ore" else what.capitalize(), float(one[what]), BARS[what])
+
+
+## The names of settlements that players founded near a landing site.
+func _settlements(index: int) -> Array:
+	if not Fleet.structures.has_method("settlements"):
+		return []
+	var at: Vector3 = _all[index].at
+	var out := []
+	for town: Dictionary in Fleet.structures.settlements(site_id):
+		if Vector2(town.position.x - at.x, town.position.z - at.z).length() < float(town.radius) + 60.0:
+			out.append(str(town.name))
+	return out
 
 
 func _count(many: int, what: String) -> String:
@@ -312,7 +325,7 @@ func _draw() -> void:
 		draw_line(mid + way * (reach + 7.0), mid + way * (reach + (16.0 if k % 9 == 0 else 11.0)), Color(CYAN, 0.5), 1.2, true)
 	for k in 4:
 		_text(mid + Vector2.from_angle(TAU * k / 4.0) * (reach + 28.0), ["E", "S", "W", "N"][k], 14, Color(CYAN, 0.9))
-	for spot: Dictionary in Riches.spots(site_id): # rich ground
+	for spot: Dictionary in Riches.spots(site_id) if Riches.MAP_SHOWS_SPOTS else []: # rich ground
 		draw_circle(mid + (spot.at as Vector2) / (float(PlanetSite.BIOMES[site_id].size) * 0.48) * reach, 5.0, Color(BARS[spot.kind], 0.35 + 0.5 * float(spot.power)))
 	for i in _all.size():
 		var at := _on_map(i)
@@ -323,7 +336,7 @@ func _draw() -> void:
 			draw_arc(at, 21.0, 0, TAU, 40, Color(GOOD, 0.5), 1.4, true)
 		_text(at, str(i) if i > 0 else "B", 15, tone)
 	var key := Vector2(26, size.y - 30.0)
-	for what: String in BARS:
+	for what: String in BARS if Riches.MAP_SHOWS_SPOTS else {}:
 		draw_circle(key, 5.0, BARS[what])
 		var label: String = "Rich in " + what
 		draw_string(_font, key + Vector2(11, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.78, 0.88, 0.94))

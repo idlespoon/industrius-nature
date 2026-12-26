@@ -94,7 +94,7 @@ func _catalog() -> void:
 		for row: Array in Catalog.SAMPLES[type]:
 			var def: Dictionary = registry.get_def(row[0])
 			ok(not def.is_empty(), "%s sample %s exists" % [type, row[0]])
-	ok(Catalog.type_of("sofa").is_empty() and Catalog.ORDER.size() == Catalog.TYPES.size(), "nothing else is a structure")
+	ok(Catalog.type_of("sofa").is_empty() and Catalog.ORDER.size() + Catalog.WORKS.size() == Catalog.TYPES.size(), "nothing else is a structure")
 
 
 ## Every set of rooms has a place of its own inside the play area.

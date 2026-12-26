@@ -46,6 +46,7 @@ var _races := {} # character id -> {puzzle: {...}} progress that is not worth sa
 var _scan_at := {} # character id -> msec
 var _dirty := {}
 var company: Node
+var rifts: Node
 ## Food, drink and small trade over a counter.
 var counters: Node
 var _was_at := {} # character id -> site
@@ -58,6 +59,9 @@ func _ready() -> void:
 	anomalies = Anomalies.new()
 	anomalies.name = "Anomalies"
 	add_child(anomalies)
+	rifts = load("res://net/rifts.gd").new()
+	rifts.name = "Rifts"
+	add_child(rifts)
 	company = load("res://net/company.gd").new()
 	company.name = "Company"
 	add_child(company)
@@ -76,6 +80,8 @@ func _reset() -> void:
 		anomalies.reset()
 	if company != null:
 		company.reset()
+	if rifts != null:
+		rifts.reset()
 	if counters != null:
 		counters._fed.clear()
 
@@ -115,7 +121,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "honors": {}, "meal": {}}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "meal": {}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -199,6 +205,7 @@ func request_state() -> void:
 		_dirty[str(player.character_id)] = true
 		renew_goals(player)
 		anomalies.send_all(int(player.owner_peer_id))
+		rifts.send_to(player)
 
 
 # --- quests --------------------------------------------------------------------------------------
@@ -446,6 +453,8 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 	# Goals of the day are everybody's own work.
 	if not bool(more.get("shared", false)):
 		_pursue(player, cid, state, kind, target, qty, site, more)
+	if kind != "kill":
+		company.note_work(player, kind, qty, more)
 	for qid: String in state.active.keys():
 		var stage := current_stage(state, qid)
 		if stage.is_empty():
@@ -558,10 +567,13 @@ func note_kill(enemy: Node, killer: Node) -> void:
 	var kind := str(enemy.get("kind_id")) if enemy.get("kind_id") != null else ("scavenger" if int(enemy.get("kind")) == 1 else "wildlife")
 	var rank := str(enemy.get("rank_id")) if enemy.get("rank_id") != null else "normal"
 	var at: Vector3 = (enemy as Node3D).global_position
+	var there := []
 	# Everyone who is there shares the credit, so groups do not compete for it.
 	for player in get_tree().get_nodes_in_group("player"):
 		if player == killer or (player as Node3D).global_position.distance_to(at) < 40.0 or company.together(player, killer):
 			event(player, "kill", kind, 1, {"rank": rank, "site": Galaxy.site_at(at)})
+			there.append(player)
+	company.note_kill(there, rank)
 
 
 ## Called with what one swing yields. Returns the extra pieces a better tool brings.
@@ -759,7 +771,7 @@ func _look_around() -> void:
 		var ship: Dictionary = Fleet.ship_at(at)
 		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
 		if not site.is_empty() and site != str(_was_at.get(cid, "")) and anomalies.here.get(site, {}).has("at") and not bool(anomalies.here[site].done):
-			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
+			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press {scan} to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
 		_was_at[cid] = site
 		if not system.is_empty() and not state.systems.has(system):
 			state.systems.append(system)
@@ -819,7 +831,7 @@ func _find(player: Node, id: String) -> bool:
 			for entry: Array in spec.get("loot", []):
 				give(player, str(entry[0]), int(entry[1]))
 				got.append("%s x%d" % [Story.item_name(str(entry[0])), int(entry[1])])
-			_tell(cid, "found", str(spec.title), "The grabber brings up %s." % ", ".join(got) if not got.is_empty() else "Added to your codex (J)")
+			_tell(cid, "found", str(spec.title), "The grabber brings up %s." % ", ".join(got) if not got.is_empty() else "Added to your codex ({quests})")
 			event(player, "use", id)
 		"cache":
 			player.server_add_xp(90)
@@ -840,7 +852,7 @@ func _find(player: Node, id: String) -> bool:
 		var needs := str(spec.get("needs", ""))
 		if not kind in ["echo", "cache"] and (needs.is_empty() or state_of(str(mate.character_id)).found.has(needs)):
 			if _find(mate, id) and kind != "landmark":
-				_tell(str(mate.character_id), "found", str(spec.title), "%s found it. It is in your codex (J)." % company._name_of(cid))
+				_tell(str(mate.character_id), "found", str(spec.title), "%s found it. It is in your codex ({quests})." % company._name_of(cid))
 	return true
 
 
@@ -925,7 +937,7 @@ func use_spot(player: Node, id: String) -> void:
 				_show(player, id, str(spec.locked), [], "Sealed")
 				return
 			_find(player, id)
-			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex (J)")
+			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex ({quests})")
 
 
 func _count_found(state: Dictionary, kind: String) -> int:
@@ -1291,7 +1303,7 @@ func _sign(player: Node, who: String, id: String) -> void:
 	if not _is_board(who) or state.contracts.has(id) or state.contract_done.has(id):
 		return
 	if state.contracts.size() >= MAX_CONTRACTS:
-		_show(player, who, "You already carry %d contracts. Finish or drop one first (J)." % MAX_CONTRACTS, [_choice(who, "back", "", "Back")])
+		_show(player, who, "You already carry %d contracts. Finish or drop one first ({quests})." % MAX_CONTRACTS, [_choice(who, "back", "", "Back")])
 		return
 	for job: Dictionary in Contracts.offers(who, int(player.level)):
 		if str(job.id) != id:
@@ -1611,8 +1623,8 @@ func scan(player: Node3D) -> Array:
 	var here := player.global_position
 	var site := Galaxy.site_at(here)
 	var reach := scan_reach(state, player.inventory)
-	var echoes := []
-	for id: String in spots:
+	var echoes: Array = rifts.echoes(player)
+	for id: String in spots if not rifts.up_here(here) else {}:
 		var spec: Dictionary = Story.SPOTS[id]
 		if str(spec.site) != site or state.found.has(id) or not is_instance_valid(spots[id]):
 			continue
@@ -1624,7 +1636,7 @@ func scan(player: Node3D) -> Array:
 		var close := gap < reach * 0.55
 		echoes.append({"at": spots[id].global_position if close else here + (spots[id].global_position - here).normalized() * reach * 0.55, "near": close, "gap": snappedf(gap, 1.0), "label": str(spec.kind).capitalize() if close else "Faint signal"})
 	var loose: Dictionary = anomalies.here.get(site, {})
-	if loose.has("at") and not bool(loose.done):
+	if loose.has("at") and not bool(loose.done) and not rifts.up_here(here):
 		echoes.append({"at": loose.at, "near": true, "gap": snappedf(here.distance_to(loose.at), 1.0), "label": "Anomaly, level %d" % int(anomalies.SITES[site].level)})
 	if not site.is_empty():
 		var far := true
@@ -1921,7 +1933,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1957,6 +1969,11 @@ func waypoints(inventory: InventoryGrid) -> Array:
 					var spot: Dictionary = anomalies.here[site]
 					if spot.has("at") and not bool(spot.done) and str(do.target) in ["", site]:
 						out.append({"site": site, "at": (spot.at as Vector3) + Vector3(0, 3.0, 0), "label": "Anomaly"})
+			"rift", "vault":
+				for site: String in anomalies.here:
+					var door: Dictionary = anomalies.here[site]
+					if rifts.door_open(site) or door.has("at") and not bool(door.done):
+						out.append({"site": site, "at": (door.at as Vector3) + Vector3(0, 3.0, 0), "label": "Door to a rift" if rifts.door_open(site) else "Anomaly"})
 			"ride":
 				_add_vehicle(out, str(do.target), str(do.title))
 			"land":

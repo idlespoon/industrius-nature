@@ -16,5 +16,14 @@ func _initialize() -> void:
 			ship.upgrades.decks = 2
 			root.get_node("Fleet")._broadcast()
 			continue
+		if text == "blade":
+			var one: Node = get_nodes_in_group("player")[0]
+			one.server_grant_item("arc_blade_azure", 1)
+			for uid: String in one.inventory.items:
+				if one.inventory.items[uid].item.def_id == "arc_blade_azure":
+					one.hotbar[0] = uid
+					one.equipped_uid = uid
+			one._sync_loadout_to_owner()
+			continue
 		var at := text.split_floats(" ")
 		root.get_node("Fleet").move_player(get_nodes_in_group("player")[0], Vector3(at[0], at[1], at[2]), 0.0)

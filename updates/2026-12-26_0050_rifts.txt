@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Rifts. Calm an anomaly and a door stays open for a while. Behind it is a dungeon for one to five players, with a keeper at the end.
+added: Rift rooms change from one rift to the next, with fights, a ring to hold and a riddle of lamps.

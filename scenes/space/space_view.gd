@@ -719,7 +719,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	_place_camera(data)
 	if picker.visible and (str(data.mode) != Fleet.FLYING or Fleet.landable(data).is_empty()):
 		picker.close() # the ship has been moved meanwhile
-	var busy := map.visible or picker.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	var busy := map.visible or picker.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
 	var roll := 0.0
 	var boost := false
 	var firing := false
