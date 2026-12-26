@@ -44,8 +44,9 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
-	await RenderingServer.frame_post_draw
+	# Without a window nothing is ever drawn, so waiting for it would never end.
 	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
 
 
@@ -86,6 +87,9 @@ func _run() -> void:
 		me.request_select_class.rpc_id(1, "trooper")
 		await wait(1.0)
 		me.get_node("LoadoutPanel").close_panel()
+	if DisplayServer.get_name() == "headless":
+		me.set_meta("live_check", true)
+		me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
 	view = current_scene.get_node_or_null("SpaceView")
 	print("at ", me.global_position, " ship ", ship())
 	var parts := OS.get_environment("TOUR")

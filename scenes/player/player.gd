@@ -3025,7 +3025,8 @@ func _can_fit_stance(stance_id: int) -> bool:
 
 
 func _setup_social_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	# Tests that play without a window ask for the panels anyway.
+	if DisplayServer.get_name() == "headless" and not OS.has_environment("HEADLESS_PLAY"):
 		return
 	_chat = ChatOverlayScript.new()
 	_chat.name = "ChatOverlay"

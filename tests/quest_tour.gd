@@ -227,7 +227,7 @@ func _fight(site: String) -> void:
 		most = maxi(most, count)
 		if foe != null:
 			var eye: Vector3 = root.get_camera_3d().global_position
-			var way := foe.global_position + Vector3.UP * 0.9 - eye
+			var way := _chest(foe) - eye
 			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
 			if pictures < 2 and near < 16.0:
 				pictures += 1
@@ -375,7 +375,7 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 		if not foes.is_empty():
 			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 			Input.action_release("move_forward")
-			var way: Vector3 = foes[0].global_position + Vector3.UP * 0.9 - root.get_camera_3d().global_position
+			var way: Vector3 = _chest(foes[0]) - root.get_camera_3d().global_position
 			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
 			Input.action_press("attack")
 			await wait(0.4)
@@ -383,6 +383,9 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 			if is_instance_valid(foes[0]):
 				var seen: Array = tried.get(foes[0], [0, INF])
 				var left: float = foes[0].health.current
+				if Time.get_ticks_msec() > _said + 6000:
+					_said = Time.get_ticks_msec()
+					print("at foe ", foes[0].get("kind_id"), " ", foes[0].get("rank_id"), " hp ", snappedf(left, 1.0), " at ", snappedf(foes[0].global_position.distance_to(me.global_position), 0.1), " m, of ", foes.size(), ", own hp ", me._health.current, " cells ", me.inventory.count_def("energy_cell"), " magazine ", me.magazine)
 				tried[foes[0]] = [0 if left < float(seen[1]) else int(seen[0]) + 1, left]
 			last = me.global_position + Vector3.UP * 9.0
 			stop += 400 # fighting is not dawdling
@@ -416,8 +419,11 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 	return false
 
 
+var _said := 0
+
+
 func _sees(foe: Node3D) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.6, foe.global_position + Vector3.UP * 0.9, 1)
+	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.6, _chest(foe), 1)
 	return me.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -511,6 +517,9 @@ func _do_quest(qid: String) -> bool:
 				await wait(1.0)
 				await shot("core_made")
 				continue
+			_quest = qid
+			_do = i
+			_stage = int(journal.mine.active[qid].stage)
 			await _do_job(do)
 			await wait(0.8)
 			print("at %s: %s, %s %s" % [qid, do.title, journal.mine.active.get(qid), _clock()])
@@ -526,6 +535,12 @@ func _do_quest(qid: String) -> bool:
 	await shot("done_" + qid)
 	_shut()
 	return journal.mine.done.has(qid)
+
+
+# What _do_job is working on.
+var _quest := ""
+var _stage := 0
+var _do := 0
 
 
 func _shut() -> void:
@@ -550,6 +565,23 @@ func _do_job(do: Dictionary) -> void:
 			await _speak_to(str(do.to))
 			await press("Hand over")
 			_shut()
+		"scan":
+			var site := str(do.site)
+			var base: Vector3 = Galaxy.SITES[site].at
+			for off: Vector2 in [Vector2(0, 22), Vector2(48, 0), Vector2(-48, 0), Vector2(0, -50), Vector2(50, 50), Vector2(-50, 50)]:
+				if not journal.mine.active.has(_quest) or int(journal.mine.active[_quest].stage) != _stage or journal.mine.active[_quest].have[_do] >= int(do.need):
+					break
+				await _reach(site, func() -> Vector3: return Vector3(base.x + off.x, current_scene.ground_height(site, base.x + off.x, base.z + off.y), base.z + off.y), 6.0)
+				journal.request_scan.rpc_id(1)
+				await wait(4.5)
+		"anomaly":
+			for site: String in ["cinder", "rustfall", "frosthollow", "glowmire"]:
+				if not journal.mine.active.has(_quest) or int(journal.mine.active[_quest].stage) != _stage:
+					break
+				if not await _go_site(site) or not journal.anomalies.here.get(site, {}).has("at") or bool(journal.anomalies.here[site].done):
+					continue
+				if await _reach(site, func() -> Vector3: return journal.anomalies.here[site].at, 9.0):
+					await _fight(site)
 		"solve":
 			await _solve(target)
 			_shut()
@@ -1072,7 +1104,7 @@ func _hunt(enough: Callable, seconds: float) -> void:
 				foe = enemy
 		if foe == null:
 			return
-		var way: Vector3 = foe.global_position + Vector3.UP * 0.9 - root.get_camera_3d().global_position
+		var way: Vector3 = _chest(foe) - root.get_camera_3d().global_position
 		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
 		if near > 24.0:
 			Input.action_press("move_forward")
@@ -1083,3 +1115,46 @@ func _hunt(enough: Callable, seconds: float) -> void:
 			await wait(0.5)
 			Input.action_release("attack")
 			await wait(0.05)
+
+
+## Where to aim. A skitter is only 70 cm tall.
+func _chest(foe: Node3D) -> Vector3:
+	if foe.get("_def") == null or foe.get("_hover") == null:
+		return foe.global_position + Vector3.UP * 0.9
+	return foe.global_position + Vector3.UP * (float(foe._hover) + float(foe._def.height) * float(foe._size) * 0.5)
+
+
+## The quests for people a faction trusts, and what their traders sell to them. QUESTS picks which ones.
+func part_trust() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty() and not (journal.mine.rep as Dictionary).is_empty(), 8.0)
+	await wait(1.5)
+	print("at standing ", journal.mine.rep, " credits ", me.credits)
+	var crafting: GDScript = load("res://game/quests/crafting.gd")
+	for who: String in ["dax", "sable", "quill"]:
+		var want := ""
+		var best := -1
+		for row: Array in crafting.SHOPS[{"dax": "compact", "sable": "freehold", "quill": "wayfinders"}[who]]:
+			if str(row[0]).begins_with("gear:"):
+				want = str(row[0]).get_slice(":", 1)
+				best = int(row[1])
+				break
+		if want.is_empty() or not await _speak_to(who):
+			note(false, "%s sells no gear" % who)
+			continue
+		var had: int = me.inventory.count_def(want)
+		await press("Show me what you sell")
+		await shot("shop_" + who)
+		var title := str(root.get_node("ItemCatalog").get_def(want).display_name)
+		for choice: Dictionary in me._dialogue._payload.get("choices", []):
+			print("at shop ", who, ": ", choice.label)
+			if title in str(choice.label):
+				me._dialogue._on_choice(str(choice.id))
+				await wait(0.8)
+				break
+		note(me.inventory.count_def(want) > had, "bought %s from %s, listed at %d, credits left %d %s" % [title, who, best, me.credits, _clock()])
+		_shut()
+	for qid: String in (OS.get_environment("QUESTS") if OS.has_environment("QUESTS") else "thirty_percent,blank_spaces").split(","):
+		if not journal.mine.done.has(qid):
+			await _do_quest(qid)
