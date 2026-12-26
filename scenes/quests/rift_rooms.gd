@@ -207,6 +207,10 @@ func _build_art() -> void:
 		var room: Dictionary = plan.rooms[i] if i < plan.rooms.size() else plan.vault
 		var color: Color = {"boss": Color(1.0, 0.4, 0.35), "vault": Color(1.0, 0.85, 0.5), "hold": Color(0.75, 0.5, 1.0)}.get(str(room.kind), mood)
 		_light(room.at + Vector3(0, 3.9, 0), color.lerp(Color.WHITE, 0.35), 3.2, 8.0 + 3.0 * maxi(room.size.x, room.size.y) * 0.6)
+		var half := Vector3(room.size.x, 0, room.size.y) * Layout.CELL * 0.5 - Vector3(0.3, 0, 0.3)
+		for side in [-1.0, 1.0]:
+			_glow_bar(room.at + Vector3(half.x * side, Layout.HEIGHT - 0.2, 0), Vector3(0.08, 0.08, half.z * 2.0), color)
+			_glow_bar(room.at + Vector3(0, Layout.HEIGHT - 0.2, half.z * side), Vector3(half.x * 2.0, 0.08, 0.08), color)
 		if room.way != Vector2i.ZERO:
 			var door := Layout.doorway(room, room.way)
 			var side := Vector3(absi(room.way.y), 0, absi(room.way.x))
@@ -217,7 +221,7 @@ func _build_art() -> void:
 		field.mesh = BoxMesh.new()
 		field.mesh.size = Vector3(3.9, 4.9, 0.08)
 		field.position.y = Layout.HEIGHT * 0.5
-		field.material_override = Art.tint(Color(0.75, 0.3, 1.0, 0.45), 1.6)
+		field.material_override = Art.tint(Color(0.6, 0.25, 0.9, 0.3), 0.45)
 		gate.add_child(field)
 	# Looks like the wall beside it, unless somebody listens.
 	var false_wall := Node3D.new()
@@ -399,7 +403,7 @@ func _say_line() -> void:
 	_say = Label.new()
 	_say.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_say.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_say.position.y = 52
+	_say.position.y = 14
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_say.add_theme_font_size_override("font_size", 15)
 	_say.add_theme_color_override("font_color", Color(0.9, 0.84, 1.0))
