@@ -775,6 +775,7 @@ func at_spot(id: String) -> bool:
 			continue
 		await fend_off()
 		await go(spot.global_position, 2.2, 80.0)
+		say("%s is at %s, stopped at %s" % [id, spot.global_position, me.global_position])
 		var way := spot.global_position - me.global_position
 		look(atan2(-way.x, -way.z), -0.1)
 		await wait(0.5)

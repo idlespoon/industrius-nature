@@ -78,7 +78,7 @@ func _load_world() -> void:
 	if _preview != null:
 		_preview.pause(true)
 	_loading.value = 0.0
-	_loading.visible = Session.mode == "menu"
+	_loading.visible = true
 
 
 func _process(_delta: float) -> void:
