@@ -399,7 +399,7 @@ func part_base() -> void:
 	await _walk([pad + Vector3(0, 0, 17)])
 	var plan := [
 		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(7, 0, 5), 30, 5], ["solar_array", Vector3(-6, 0, -3), 0, 0],
-		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 5), 0, 0], ["cargo_stack", Vector3(1, 0, -5), 15, 2],
+		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 1), 0, 0], ["cargo_stack", Vector3(4.5, 0, -5), 15, 2],
 		["sofa", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
 	]
 	await _walk([site])
