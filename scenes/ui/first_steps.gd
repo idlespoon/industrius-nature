@@ -1,10 +1,14 @@
 extends CanvasLayer
 
 ## Walks a new player through their first minutes, one line at a time. Each step ends when the player has
-## done it, so nobody has to press "next". Finished steps are remembered on this computer.
+## done it, so nobody has to press "next". Finished steps are remembered on this computer. Somebody who plays on
+## without doing a step is not held back by it, an experienced character sees none of this, and H hides it.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const CONFIG_SECTION := "first_steps"
+## A step that the player has gone past stays this long.
+const PATIENCE := 40.0
+const EXPERIENCED := 5
 
 ## key: what to press. done: checked every half second.
 var _steps: Array[Dictionary] = [
@@ -27,6 +31,7 @@ var _count: Label
 var _at := 0
 var _left := 0.0
 var _hold := 0.0
+var _shown := 0.0
 var _last_spot := Vector3.INF
 var _walked := 0.0
 var _bag_seen := false
@@ -69,6 +74,10 @@ func _ready() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.apply_label(_text, 14)
 	box.add_child(_text)
+	var hide := Label.new()
+	hide.text = "H  hide this guide"
+	UiTheme.apply_label(hide, 11, UiTheme.MUTED)
+	box.add_child(hide)
 	var cfg := ConfigFile.new()
 	if cfg.load(Session.settings_path()) == OK:
 		_at = clampi(int(cfg.get_value(CONFIG_SECTION, _who(), 0)), 0, _steps.size())
@@ -92,16 +101,29 @@ func _process(delta: float) -> void:
 		_hold -= delta
 		return
 	_left -= delta
+	_shown += delta if visible else 0.0
 	if _left > 0.0:
 		return
 	_left = 0.5
+	if _knows_the_game():
+		_go_to(_steps.size())
+		return
 	# Things done early count, so their steps are skipped when their turn comes.
 	var reached := _at
 	while reached < _steps.size() and (_steps[reached].done as Callable).call():
 		reached += 1
-	if reached == _at:
-		return
-	_at = reached
+	if reached == _at and _shown > PATIENCE:
+		for later in range(_at + 1, _steps.size()):
+			if (_steps[later].done as Callable).call():
+				reached = _at + 1
+				break
+	if reached != _at:
+		_go_to(reached)
+
+
+func _go_to(step: int) -> void:
+	_at = step
+	_shown = 0.0
 	AudioHooks.play_ui("ui_confirm")
 	var cfg := ConfigFile.new()
 	cfg.load(Session.settings_path())
@@ -109,6 +131,20 @@ func _process(delta: float) -> void:
 	cfg.save(Session.settings_path())
 	_hold = 0.8
 	_show_step()
+
+
+func _knows_the_game() -> bool:
+	return int(_player.get("level")) >= EXPERIENCED
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.physical_keycode != KEY_H or not visible or _at >= _steps.size():
+		return
+	var build: Node = _player.get("_build")
+	if build == null or not bool(build.get("active")): # H repairs while building
+		_go_to(_steps.size())
+		get_viewport().set_input_as_handled()
 
 
 func _show_step() -> void:

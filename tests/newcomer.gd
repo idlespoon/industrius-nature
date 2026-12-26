@@ -1143,3 +1143,65 @@ func part_homevisit() -> void:
 	await use_here(at + Vector3(0, 1.4, -0.5), at + Vector3(0, 0, -2.2))
 	note(await until(func() -> bool: return me.global_position.y < 300.0, 4.0), "went outside again, at %s" % me.global_position)
 	await shot("left_home")
+
+
+## Walks out to the nearest enemies, uses every power on them and fights with the class weapon.
+func part_powers() -> void:
+	await part_outside()
+	for at: Vector2 in [Vector2(2, 60), Vector2(0, 40), Vector2(0, 20), Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -128)]:
+		if _closest_foe(22.0) != null:
+			break
+		await go(Vector3(at.x, 0, at.y), 3.0, 40.0)
+	var foe := _closest_foe(40.0)
+	note(foe != null, "met an enemy, %s at %s, I am at %s, %d enemies known" % [foe, foe.global_position if foe else "nowhere", me.global_position, get_nodes_in_group("enemy").size()])
+	if foe == null:
+		return
+	var kit: Node = me._kit
+	var keys := [KEY_Q, KEY_6, KEY_7]
+	for i in 3:
+		foe = _closest_foe(60.0)
+		if foe != null:
+			await go(foe.global_position, 9.0, 10.0)
+			_face(foe)
+		await wait(0.3)
+		var flux: float = kit.flux
+		await tap(keys[i])
+		await wait(0.35)
+		await shot("power_%d" % (i + 1))
+		note(kit.cooldowns[i] > 0.0, "power %d %s works, flux %.0f to %.0f" % [i + 1, kit.power(i).get("title", kit.power(i).get("id", "?")), flux, kit.flux])
+		await wait(1.6)
+	var began := Time.get_ticks_msec()
+	var blade: bool = str(kit.held().get("kind", "")) in ["blade", "melee", "saber", "staff", "maul"] or not kit.held().has("magazine")
+	foe = _closest_foe(60.0)
+	var pictured := false
+	while foe != null and is_instance_valid(foe) and foe.health.current > 0.0 and me.is_alive() and Time.get_ticks_msec() - began < 45000:
+		var far := foe.global_position.distance_to(me.global_position)
+		if far > (2.0 if blade else 14.0):
+			await walk_to(foe.global_position, 0.5, 1.8 if blade else 12.0)
+		_face(foe)
+		await press("attack", 0.2)
+		if not pictured and far < (2.5 if blade else 15.0):
+			pictured = true
+			await shot("fighting")
+		if not blade and me.magazine <= 0:
+			await press("reload")
+			await wait(1.0)
+	var won: bool = foe == null or not is_instance_valid(foe) or foe.health.current <= 0.0
+	note(won and me.is_alive(), "beat it with %s in %.0f s, health %d of %d" % [kit.held().get("id", me.hotbar), (Time.get_ticks_msec() - began) / 1000.0, me._health.current, me._health.max_health])
+
+
+func _closest_foe(reach: float) -> Node3D:
+	var best: Node3D = null
+	for each: Node3D in get_nodes_in_group("enemy"):
+		if each.get("health") == null or each.health.current <= 0.0:
+			continue
+		var far := each.global_position.distance_to(me.global_position)
+		if far < reach and (best == null or far < best.global_position.distance_to(me.global_position)):
+			best = each
+	return best
+
+
+func _face(foe: Node3D) -> void:
+	var eye: Vector3 = root.get_camera_3d().global_position
+	var way := foe.global_position + Vector3.UP * 0.7 - eye
+	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
