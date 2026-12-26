@@ -407,7 +407,7 @@ func _view() -> void:
 			prop("Prop_Crate_Large" if i % 3 or i % 2 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
 			if i % 2:
 				prop("Prop_Crate_Large", Vector3(x, 1.5, z), 90.0 + i * 2.0)
-		for z in [13.5, 28.0, 42.0]:
+		for z in [13.5, 28.0, 38.5]:
 			tube(Vector3(side * 58.2, 0, z), 0.1, 3.4, steel, 0.8, true, 8)
 			ball(Vector3(side * 58.2, 3.5, z), 0.2, paint(AMBER, 4.0))
 			light(Vector3(side * 57.6, 3.3, z), AMBER, 1.8, 9.0)
@@ -437,15 +437,15 @@ func _hall() -> void:
 	# Seats and planters, so that waiting looks like something people still do.
 	var soil := paint(Color(0.13, 0.08, 0.05), 0.0, 0.0, 1.0)
 	for side in [-1.0, 1.0]:
-		var bed := Vector3(side * 11.6, 0, -8.2)
-		block(bed + Vector3(0, 0.35, 0), Vector3(2.2, 0.7, 4.6), pale)
-		block(bed + Vector3(0, 0.71, 0), Vector3(1.9, 0.04, 4.3), soil, 0, false)
+		var bed := Vector3(side * 7.5, 0, -5.7) # under the front windows, clear of the crates of the station itself
+		block(bed + Vector3(0, 0.35, 0), Vector3(4.6, 0.7, 1.8), pale)
+		block(bed + Vector3(0, 0.71, 0), Vector3(4.3, 0.04, 1.5), soil, 0, false)
 		for i in 5:
-			art(["Bush_1", "Plant_1", "Grass_1", "Bush_3", "Plant_3"][i], pose(bed + Vector3(-0.3 + (i % 2) * 0.6, 0.7, -1.7 + i * 0.85), i * 70.0, 0.45))
-		art("Tree_Light_2", pose(bed + Vector3(0, 0.6, 0.2), side * 40.0, 0.4))
-		light(bed + Vector3(-side * 0.6, 2.6, 0), Color(0.7, 1.0, 0.85), 1.6, 6.0)
+			art(["Bush_1", "Plant_1", "Grass_1", "Bush_3", "Plant_3"][i], pose(bed + Vector3(-1.7 + i * 0.85, 0.7, -0.25 + (i % 2) * 0.5), i * 70.0, 0.45))
+		art("Tree_Light_2", pose(bed + Vector3(0.2, 0.6, 0), side * 40.0, 0.4))
+		light(bed + Vector3(0, 2.6, -0.6), Color(0.7, 1.0, 0.85), 1.6, 6.0)
 		for i in 3:
-			prop("Prop_Chair", Vector3(side * 7.4, 0, -9.6 + i * 1.3), side * 90.0)
+			prop("Prop_Chair", Vector3(side * 7.4, 0, -10.4 + i * 1.3), side * 90.0)
 	for spec in [["Prop_Crate_Tarp", 12.6, -12.6, 20.0], ["Prop_Barrel2_Closed", 13.0, -14.2, 0.0], ["Prop_Locker", -13.4, -12.0, 90.0], ["Prop_Locker", -13.4, -13.1, 90.0]]:
 		prop(spec[0], Vector3(spec[1], 0, spec[2]), spec[3])
 	person("Pell", "M_Suit", Vector3(-5.6, 0, -12.6), -150, "Arrivals clerk", {"lines": [
