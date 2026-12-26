@@ -12,6 +12,7 @@ const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
 const Teleporters = preload("res://net/teleporters.gd")
 const Clock = preload("res://game/clock.gd")
+const Structures = preload("res://net/structures.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
 ## Metres a second. Slower falls are jumps and steps; beyond the second one there was nothing to land on.
@@ -47,6 +48,7 @@ var combat: Node
 var signals: Node
 var homes: Node
 var teleporters: Node
+var structures: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _fall_check := 0.0
@@ -70,6 +72,9 @@ func _ready() -> void:
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
 	teleporters.setup(self)
+	structures = Structures.new()
+	structures.setup(self)
+	add_child(structures)
 	set_physics_process(false)
 
 
@@ -81,6 +86,7 @@ func start(galaxy_world: Node3D) -> void:
 	signals.reset()
 	homes.reset()
 	teleporters.reset()
+	structures.start(world)
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -91,6 +97,7 @@ func stop() -> void:
 	world = null
 	ships.clear()
 	combat.reset()
+	structures.stop()
 	set_physics_process(false)
 
 
@@ -300,6 +307,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	combat.sync_peer(peer_id)
 	signals.sync_peer(peer_id)
 	homes.sync_peer(peer_id)
+	structures.sync_peer(peer_id)
 	if mine.is_empty():
 		tell(peer_id, "Every ship berth is taken.")
 		return
@@ -309,7 +317,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	else:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
-		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0
+		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
 		if (slot >= 0 and not ships.has(slot)) or no_home:
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
@@ -381,6 +389,9 @@ func _remote(peer_id: int) -> bool:
 ## Every fixed control in a ship or on its hull ends up here, on the server.
 func use_console(slot: int, action: String, peer_id: int) -> void:
 	var player := player_of(peer_id)
+	if player != null and (action == "land_office" or slot >= Structures.SLOT_BASE):
+		structures.use(player, slot, action)
+		return
 	if player != null and (action == "home" or slot >= Homes.SLOT_BASE):
 		homes.use(player, slot, action)
 		return
@@ -709,6 +720,8 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 			if at.distance_to(aim) < 9.0:
 				pads.append({"entity_id": "", "def_id": "deck", "role": "foundation", "position": at, "yaw": 0, "size": Vector3(2, 0.25, 2)})
 		return {"base_y": deck.y - 0.25, "pads": pads}
+	if structures.up_here(aim):
+		return structures.build_zone(aim)
 	if absf(aim.y - Homes.ALTITUDE) < 20.0:
 		return homes.build_zone(aim)
 	var site := Galaxy.site_at(aim)
@@ -737,12 +750,17 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 func place_owner(at: Vector3) -> String:
 	if not active:
 		return ""
+	var rooms: int = structures.index_at(at)
+	if rooms >= 0:
+		return str(structures.structures[rooms].owner)
 	var home: int = homes.index_at(at)
 	return str(homes.homes[home].owner) if home >= 0 else str(ship_at(at).get("owner", ""))
 
 
 ## A crew may furnish a ship together. Homes are open to strangers, so only their owner furnishes them.
 func guest_problem(character_id: String, at: Vector3) -> String:
+	if active and structures.index_at(at) >= 0:
+		return "" if structures.level(structures.index_at(at), character_id) >= Structures.HELPER else "Only the owner and trusted helpers can furnish this place."
 	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
 		return "Only the owner can furnish this home."
 	return ""
@@ -775,8 +793,12 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 				if absf(spot.z - door) < 1.5 + size.z * 0.5:
 					return "Keep the doorway clear."
 		return ""
+	if structures.up_here(at):
+		return structures.build_problem(def, at)
 	if absf(at.y - Homes.ALTITUDE) < 20.0:
 		return homes.build_problem(def, at)
+	if structures.covers(at):
+		return "A structure stands there."
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
 		return "Keep the landing pads clear."
 	return ""

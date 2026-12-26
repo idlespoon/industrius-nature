@@ -268,7 +268,7 @@ func home_rooms(index: int) -> Node3D:
 
 func open_service(action: String, state: Dictionary) -> void:
 	if _view != null:
-		_view.services.open(action, state)
+		(_view.land if action in _view.StructurePanel.PANELS else _view.services).open(action, state)
 
 
 func open_star_map(slot: int) -> void:

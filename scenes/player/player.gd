@@ -457,7 +457,8 @@ func _process(_delta: float) -> void:
 		_hud.set_harvest_progress(progress, harvest_left > 0.0)
 	_refresh_held_visual()
 	CharacterVisual.align_held(self)
-	if is_local_owner() and locomotion in [1, 3, 4]:
+	# Keys also steer ships and vehicles, so only real walking on the ground is heard.
+	if is_local_owner() and locomotion in [1, 3, 4] and held_by.is_empty() and riding == null and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.6:
 		AudioHooks.play_footstep(locomotion == 3, global_position)
 
 
