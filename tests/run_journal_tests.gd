@@ -45,6 +45,7 @@ func _run() -> void:
 	_test_levels()
 	_test_core_can_be_finished()
 	_test_ammo_market()
+	_test_case()
 	_test_spare_gear()
 	_test_bells()
 	await _test_many_drops()
@@ -879,3 +880,59 @@ func _test_spare_gear() -> void:
 			for need: Dictionary in recipe.inputs:
 				parts += int(Crafting.VALUES.get(str(need.def_id), 0)) * int(need.qty)
 			_check(_journal.gear_price(Items.catalog().make_instance(made, 1)) <= parts, "%s sells for %d, its parts for %d" % [made, _journal.gear_price(Items.catalog().make_instance(made, 1)), parts])
+
+
+## The materials case: in, out, full, paying a machine and handing over from it. Nothing appears or gets lost.
+func _test_case() -> void:
+	var cid := str(_player.character_id)
+	var state: Dictionary = _state()
+	state["case"] = {}
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_player.inventory.add_or_stack(Items.catalog().make_instance("iron_ore", 20))
+	_player.inventory.add_or_stack(Items.catalog().make_instance("pulse_pistol", 1))
+	_journal.use_case(_player, "stow")
+	_check(_player.inventory.count_def("iron_ore") == 0 and int(state["case"].iron_ore) == 20, "materials go into the case")
+	_check(_player.inventory.count_def("pulse_pistol") == 1, "a pistol is not a material")
+	_journal.use_case(_player, "stow", "pulse_pistol")
+	_check(not state["case"].has("pulse_pistol"), "even when asked for by name")
+	state["case"].iron_ore = _journal.case_room(state) - 5
+	_player.inventory.add_or_stack(Items.catalog().make_instance("iron_ore", 20))
+	_journal.use_case(_player, "stow")
+	_check(int(state["case"].iron_ore) == _journal.case_room(state) and _player.inventory.count_def("iron_ore") == 15, "what does not fit stays in the bag")
+	_check(not _journal.spend(_player, "iron_ore", 5000) and _journal.held(_player, "iron_ore") == _journal.case_room(state) + 15, "too much is refused whole")
+	_check(_journal.spend(_player, "iron_ore", 20) and _player.inventory.count_def("iron_ore") == 0 and int(state["case"].iron_ore) == _journal.case_room(state) - 5, "the bag pays first")
+	_journal.use_case(_player, "take", "iron_ore")
+	_check(_player.inventory.count_def("iron_ore") == 20 and int(state["case"].iron_ore) == _journal.case_room(state) - 25, "a stack comes back")
+	# A furnace takes one ore from the machine, the rest from its maker.
+	var furnace: Node3D = null
+	for node: Node3D in get_nodes_in_group("production_station"):
+		if str(node.station_type) == "furnace":
+			furnace = node
+	_player.global_position = furnace.global_position + Vector3(1, 0, 0)
+	state["case"] = {"iron_ore": 4, "charcoal": 9, "wood": 9}
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	var production: Node = root.get_node("Production")
+	var before: int = furnace.queue.size()
+	var recipe: Dictionary = root.get_node("RecipeRegistry").recipes_for_station("furnace")[0]
+	var need := {}
+	for entry: Dictionary in recipe.inputs:
+		need[str(entry.def_id)] = int(entry.qty)
+		state["case"][str(entry.def_id)] = int(entry.qty)
+	var said: Dictionary = production.submit_job(furnace, int(_player.owner_peer_id), str(recipe.id), "case_1")
+	_check(bool(said.ok) and furnace.queue.size() == before + 1, "a job starts from the case alone: %s" % said)
+	_check(need.keys().all(func(id: String) -> bool: return not state["case"].has(id)), "and it is paid for")
+	said = production.submit_job(furnace, int(_player.owner_peer_id), str(recipe.id), "case_2")
+	_check(not bool(said.ok), "a second one has nothing left to use")
+	furnace.queue.clear()
+	# Full bag: the finished part goes to the case instead of staying in the machine.
+	var bag := []
+	while _player.inventory.add_or_stack(Items.catalog().make_instance("sealed_cargo", 1)) == null and bag.size() < 200:
+		bag.append(1)
+	while _player.inventory.add_or_stack(Items.catalog().make_instance("frag_grenade", 1)) == null and bag.size() < 900:
+		bag.append(1)
+	furnace.output_inventory.from_dict({"width": 8, "height": 6, "items": []})
+	furnace.output_inventory.add_or_stack(Items.catalog().make_instance("lumen_gel", 2))
+	said = production.take(furnace, int(_player.owner_peer_id), "output", furnace.output_inventory.items.keys()[0])
+	_check(bool(said.ok) and int(state["case"].get("lumen_gel", 0)) + _player.inventory.count_def("lumen_gel") == 2 and furnace.output_inventory.count_def("lumen_gel") == 0, "a full bag does not hold up the machine: %s" % said)
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_check(_journal.fresh_state().has("case") and cid != "", "new characters have a case")

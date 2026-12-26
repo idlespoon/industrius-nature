@@ -97,7 +97,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": ""}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -245,7 +245,7 @@ func _enter_stage(cid: String, qid: String, at: int) -> void:
 				"craft":
 					var player := _player_of(cid)
 					if player != null and str(do.target) == "resonance_core":
-						count = player.inventory.count_def(target)
+						count = held(player, target)
 			have.append(mini(count, int(do.need)))
 	state.active[qid] = {"stage": at, "have": have}
 
@@ -940,8 +940,8 @@ func _menu(player: Node, who: String) -> Array:
 			var do: Dictionary = stage.do[i]
 			if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[i]) >= int(do.need):
 				continue
-			var held: int = player.inventory.count_def(str(do.target))
-			if held >= int(do.need):
+			var carried := held(player, str(do.target))
+			if carried >= int(do.need):
 				out.append(_choice(who, "give", "%s:%d" % [qid, i], "Hand over %d %s" % [int(do.need), Story.item_name(str(do.target))]))
 	for qid: String in Story.QUESTS:
 		if str(Story.QUESTS[qid].get("giver", "")) == who and offered(state, qid):
@@ -1100,7 +1100,7 @@ func _hand_over(player: Node, who: String, qid: String, index: int) -> void:
 	var do: Dictionary = steps[index]
 	if str(do.type) != "bring" or not _same(str(do.to), who) or int(state.active[qid].have[index]) >= int(do.need):
 		return
-	if not player.inventory.consume_def(str(do.target), int(do.need)):
+	if not spend(player, str(do.target), int(do.need)):
 		return
 	state.active[qid].have[index] = int(do.need)
 	player._push_inventory()
@@ -1445,6 +1445,134 @@ func _receive_scan(from: Vector3, reach: float, echoes: Array) -> void:
 	scanned.emit(from, reach, echoes)
 
 
+# --- the materials case --------------------------------------------------------------------------
+
+## Every maker carries a case for crafting materials, apart from the bag. Machines draw from both.
+func case_room(state: Dictionary) -> int:
+	return 100 + 50 * Crafting.rank(int(state.get("craft_xp", 0)))
+
+
+func _case_of(player: Node) -> Dictionary:
+	var state := state_of(str(player.character_id))
+	if not state.has("case"):
+		state["case"] = {}
+	return state["case"]
+
+
+## Bag and case together. On a client only the own case is known.
+func held(player: Node, def_id: String) -> int:
+	var inside: Dictionary = _case_of(player) if _is_server() else mine.get("case", {})
+	return int(player.inventory.count_def(def_id)) + int(inside.get(def_id, 0))
+
+
+## Takes from the bag first, then from the case. All or nothing.
+func spend(player: Node, def_id: String, qty: int) -> bool:
+	if qty <= 0 or held(player, def_id) < qty:
+		return false
+	var from_bag := mini(qty, int(player.inventory.count_def(def_id)))
+	if from_bag > 0 and not player.inventory.consume_def(def_id, from_bag):
+		return false
+	if qty > from_bag:
+		var inside := _case_of(player)
+		inside[def_id] = int(inside[def_id]) - (qty - from_bag)
+		if int(inside[def_id]) <= 0:
+			inside.erase(def_id)
+		_touch(str(player.character_id))
+	player._push_inventory()
+	player._mark_persist_dirty()
+	return true
+
+
+## Puts materials from the bag into the case and returns how many went in. The rest stays where it is.
+func stow(player: Node, def_id: String) -> int:
+	var moved := _case_takes(player, def_id, int(player.inventory.count_def(def_id)))
+	if moved <= 0 or not player.inventory.consume_def(def_id, moved):
+		return 0
+	var inside := _case_of(player)
+	inside[def_id] = int(inside.get(def_id, 0)) + moved
+	return moved
+
+
+func _case_takes(player: Node, def_id: String, qty: int) -> int:
+	if not Crafting.VALUES.has(def_id):
+		return 0
+	return clampi(case_room(state_of(str(player.character_id))) - int(_case_of(player).get(def_id, 0)), 0, qty)
+
+
+## A finished material goes straight from a machine into the case when the bag is full.
+func stow_item(player: Node, item: ItemInstance) -> int:
+	if item == null:
+		return 0
+	var moved := _case_takes(player, item.def_id, item.quantity)
+	if moved > 0:
+		var inside := _case_of(player)
+		inside[item.def_id] = int(inside.get(item.def_id, 0)) + moved
+		player._mark_persist_dirty()
+		_touch(str(player.character_id))
+	return moved
+
+
+## A machine takes what lies in it, then what its maker carries. All or nothing.
+func pay_inputs(player: Node, grid: InventoryGrid, inputs: Array) -> bool:
+	for entry: Dictionary in inputs:
+		if int(entry.qty) <= 0 or grid.count_def(str(entry.def_id)) + held(player, str(entry.def_id)) < int(entry.qty):
+			return false
+	for entry: Dictionary in inputs:
+		var ready := mini(int(entry.qty), grid.count_def(str(entry.def_id)))
+		if ready > 0:
+			grid.consume_def(str(entry.def_id), ready)
+		if int(entry.qty) > ready:
+			spend(player, str(entry.def_id), int(entry.qty) - ready)
+	return true
+
+
+const REFUSALS := {"ingredients": "Materials are missing.", "queue_full": "Eight jobs are waiting already.", "unauthorized": "Come closer to the machine."}
+
+
+func explain_refusal(player: Node, reason: String, recipe_id: String) -> void:
+	if player == null or not active:
+		return
+	var cid := str(player.character_id)
+	var why := recipe_block(state_of(cid), recipe_id)
+	_tell(cid, "info", "Cannot start that", why if reason == "skill" and not why.is_empty() else str(REFUSALS.get(reason, "The machine will not take that job.")))
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_case(what: String, def_id: String) -> void:
+	var player := _sender()
+	if player != null:
+		use_case(player, what, def_id)
+
+
+func use_case(player: Node, what: String, def_id := "") -> void:
+	var cid := str(player.character_id)
+	match what:
+		"stow":
+			var moved := 0
+			for id: String in (Crafting.VALUES.keys() if def_id.is_empty() else [def_id]):
+				moved += stow(player, id)
+			_tell(cid, "info", "Materials case", "%d materials put away." % moved if moved > 0 else "Nothing to put away, or no room left for it.")
+		"take":
+			var inside := _case_of(player)
+			var def: ItemDef = Items.catalog().get_def(def_id)
+			if int(inside.get(def_id, 0)) <= 0 or def == null:
+				return
+			var part := mini(int(inside[def_id]), def.max_stack)
+			var left: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(def_id, part))
+			var out := part - (left.quantity if left != null else 0)
+			if out <= 0:
+				_tell(cid, "info", "Materials case", "No room in your bag.")
+				return
+			inside[def_id] = int(inside[def_id]) - out
+			if int(inside[def_id]) <= 0:
+				inside.erase(def_id)
+		_:
+			return
+	player._push_inventory()
+	player._mark_persist_dirty()
+	_touch(cid)
+
+
 @rpc("any_peer", "reliable", "call_remote")
 func request_use(def_id: String) -> void:
 	var player := _sender()
@@ -1549,7 +1677,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			var have := int(mine.active[qid].have[i])
 			var complete := have >= int(do.need)
 			if str(do.type) == "bring" and not complete:
-				have = mini(int(do.need), inventory.count_def(str(do.target)))
+				have = mini(int(do.need), inventory.count_def(str(do.target)) + int((mine.get("case", {}) as Dictionary).get(str(do.target), 0)))
 			var icon := ""
 			var item: ItemDef = Items.catalog().get_def(str(do.target))
 			if item != null:
@@ -1582,7 +1710,7 @@ func waypoints(inventory: InventoryGrid) -> Array:
 			"solve":
 				_add_waypoint(out, str(do.get("spot", "")), str(do.title))
 			"bring":
-				if inventory.count_def(str(do.target)) >= int(do.need):
+				if inventory.count_def(str(do.target)) + int((mine.get("case", {}) as Dictionary).get(str(do.target), 0)) >= int(do.need):
 					_add_waypoint(out, str(do.to), str(do.title))
 			"race":
 				for course: Node3D in get_tree().get_nodes_in_group("race_course"):

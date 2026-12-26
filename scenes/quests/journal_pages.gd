@@ -157,6 +157,7 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 		row.add_child(_button("Use", func() -> void:
 			Journal.request_use.rpc_id(1, def_id)
 			panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)))
+	_case(panel, body, state)
 	_text(body, "Blueprints", 13, UiTheme.ACCENT)
 	for id: String in Crafting.BLUEPRINTS:
 		var known: bool = state.blueprints.has(id)
@@ -168,6 +169,32 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 		for entry: Array in row["in"]:
 			parts.append("%d %s" % [int(entry[1]), Story.item_name(str(entry[0]))])
 		_text(body, "%s  (%s: %s)%s" % [Story.item_name(str(row.out[0])), str(row.station_type).capitalize(), ", ".join(parts), "" if why.is_empty() else "  " + why], 12, UiTheme.TEXT if why.is_empty() else UiTheme.MUTED)
+
+
+## The materials case: what is inside, how much fits, and a way in and out.
+static func _case(panel: Node, body: VBoxContainer, state: Dictionary) -> void:
+	var inside: Dictionary = state.get("case", {})
+	var again := func() -> void: panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)
+	var head := HBoxContainer.new()
+	body.add_child(head)
+	_text(head, "Materials case. Holds %d of each material, and more with every rank. Machines and people who ask for materials take from it." % Journal.case_room(state), 12, UiTheme.ACCENT)
+	head.add_child(_button("Store all", func() -> void:
+		Journal.request_case.rpc_id(1, "stow", "")
+		again.call()))
+	if inside.is_empty():
+		_text(body, "Empty.", 12, UiTheme.MUTED)
+		return
+	var grid := HFlowContainer.new()
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	body.add_child(grid)
+	for def_id: String in Crafting.VALUES:
+		if int(inside.get(def_id, 0)) > 0:
+			var out := _button("%s x%d" % [Story.item_name(def_id), int(inside[def_id])], func() -> void:
+				Journal.request_case.rpc_id(1, "take", def_id)
+				again.call())
+			out.tooltip_text = "Take a stack back into your bag"
+			grid.add_child(out)
 
 
 static func _text(parent: Node, text: String, size: int, color: Color) -> Label:

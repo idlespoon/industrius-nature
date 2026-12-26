@@ -89,9 +89,12 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		return _fail("energy")
 	var free_craft := player.has_method("server_dev_cheat_active") and bool(player.server_dev_cheat_active())
 	if not free_craft:
-		if not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
+		if Journal.active:
+			if not Journal.pay_inputs(player, station.input_inventory, recipe.get("inputs", [])):
+				return _fail("ingredients")
+		elif not _has_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
-		if not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
+		elif not _consume_inputs(station.input_inventory, recipe.get("inputs", [])):
 			return _fail("ingredients")
 	elif free_craft:
 		print("Development free craft peer %d recipe %s" % [peer_id, recipe_id])
@@ -146,6 +149,12 @@ func take(station: Node, peer_id: int, bin: String, item_uid: String, x: int = -
 		result = source.transfer_auto(player.inventory, item_uid, quantity)
 	else:
 		result = source.transfer_at(player.inventory, item_uid, x, y, quantity)
+	if not bool(result.get("ok", false)) and x < 0 and Journal.active and bin == "output":
+		var item: ItemInstance = source.get_item(item_uid)
+		var moved: int = Journal.stow_item(player, item)
+		if moved > 0:
+			source.consume_def(item.def_id, moved)
+			result = {"ok": true, "reason": "case", "moved": moved}
 	if not bool(result.get("ok", false)):
 		return _fail(str(result.get("reason", "transfer")))
 	player._push_inventory()
