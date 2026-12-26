@@ -6,6 +6,7 @@ const ALIEN_SKIN := preload("res://scenes/enemies/alien_skin.gdshader")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
+const Lunge = preload("res://scenes/combat/lunge.gd")
 const WINDUP := 0.45
 const LOB_SEC := 1.1
 const STOMP_SEC := 0.95
@@ -41,7 +42,10 @@ var _leap_rest := 3.0
 var _leap_way := Vector3.ZERO
 var _size := 1.0
 var _hover := 0.0
+var _float_at := INF # the height a flyer keeps its feet at
+var _float_wait := 0
 var _windup := -1.0
+var _blow_way := Vector3.FORWARD
 var _strafe := 1.0
 var _strafe_left := 0.0
 var _clip_left := 0.0
@@ -99,6 +103,25 @@ func combat_body() -> Dictionary:
 
 func knock_share() -> float:
 	return float(_def.get("knock", 1.0)) * float(_trait.get("knock", 1.0)) / _size
+
+
+func poise_size() -> float:
+	return Tempo.enemy_poise(float(_def.hp), rank_id)
+
+
+## A stagger breaks off whatever it was about to do.
+func server_stagger(sec: float) -> void:
+	super(sec * float(Tempo.RANK_STAGGER.get(rank_id, 1.0)))
+	_windup = -1.0
+	_striking = false
+	_leap_left = 0.0
+	_tell(show_stagger)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func show_stagger() -> void:
+	_play(["HitRecieve", "HitReact", "Hit", "HitRecieve_2", "RecieveHit"], false)
+	Fx.sparks(self, _muzzle(), Color(1.0, 0.95, 0.7), 14, 1.2)
 
 
 ## A warding elite protects everyone around it but not itself, so it should fall first.
@@ -240,7 +263,7 @@ func _process(delta: float) -> void:
 		var hand := (gun.get_parent() as Node3D).global_position
 		var facing := _visual.global_basis.orthonormalized()
 		var blade: bool = str(Arsenal.weapon(str(_def.gun)).kind) == "blade"
-		gun.global_transform = Transform3D(facing * (Basis(Vector3.RIGHT, -0.9) if blade else Basis(Vector3.UP, -PI * 0.5)), hand + facing * Vector3(0, 0.02, -0.06))
+		gun.global_transform = Transform3D(facing * (Basis(Vector3.RIGHT, Lunge.blade_angle(_visual)) if blade else Basis(Vector3.UP, -PI * 0.5)), hand + facing * Vector3(0, 0.02, -0.06))
 		gun.visible = state != "dead"
 
 
@@ -277,7 +300,10 @@ func _update_ai(delta: float) -> void:
 		velocity = _leap_way if _leap_left < float(_jump.sec) * 0.6 else Vector3(0, velocity.y, 0)
 		_fall(delta)
 		return
-	_face(flat)
+	# Just before a blow it stops turning, so that a step aside works.
+	if _windup < 0.0 or style != "melee" or _windup > Tempo.ENEMY_AIM_LOCK:
+		_face(flat)
+		_blow_way = flat.normalized()
 	if style == "melee" and not _jump.is_empty() and _leap_rest <= 0.0 and _windup < 0.0 and sees and dist > float(_jump.near) and dist < float(_jump.far) and absf(to_target.y) < 3.0:
 		_leap()
 		return
@@ -298,8 +324,8 @@ func _update_ai(delta: float) -> void:
 	elif dist <= attack_range and sees and _attack_cd <= 0.0:
 		state = "attack"
 		_attack_cd = attack_cooldown * randf_range(0.85, 1.2)
-		_windup = WINDUP if style != "melee" else (0.42 if float(_def.hp) >= 150.0 else 0.28)
-		_tell(show_windup)
+		_windup = WINDUP if style != "melee" else Tempo.enemy_wind(float(_def.hp) * (2.0 if rank_id == "boss" else 1.0))
+		_tell(show_windup.bind(_windup))
 	elif style == "melee":
 		state = "chase"
 		velocity = flat.normalized() * move_speed if dist > attack_range * 0.7 else Vector3.ZERO
@@ -411,6 +437,7 @@ func show_landing(at: Vector3) -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func show_broken() -> void:
+	Lunge.stop(_visual)
 	rings.clear()
 	Fx.word(self, _muzzle() + Vector3.UP * 0.8, "INTERRUPTED", Color(0.6, 0.9, 1.0))
 
@@ -504,7 +531,46 @@ func _wander(delta: float, home: float) -> void:
 
 
 func _fall(delta: float) -> void:
+	if _hover > 0.0:
+		_float_wait -= 1
+		if _float_wait <= 0:
+			_float_wait = 6
+			_float_at = _float_height()
+		velocity.y = clampf((_float_at - global_position.y) * 4.0, -5.0, 4.0) if _float_at < INF else maxf(velocity.y - 19.6 * delta, -8.0)
+		return
 	velocity.y = -1.0 if is_on_floor() else velocity.y - 19.6 * delta
+
+
+## A flyer keeps its distance to the ground, and comes down for doors and low ceilings. INF where there is no ground.
+func _float_height() -> float:
+	var space := get_world_3d().direct_space_state
+	var wide := float(_def.radius) * _size
+	var tall := maxf(float(_def.height) * _size, wide * 2.0)
+	var middle := global_position + Vector3.UP * (_hover + tall * 0.5)
+	var ahead := Vector3(velocity.x, 0.0, velocity.z).limit_length(1.0) * (wide + 0.8)
+	# One that bites comes down to its prey.
+	var near := str(_def.style) == "melee" and is_instance_valid(_target) and global_position.distance_to(_target.global_position) < attack_range * 1.6 + _hover
+	var high := _hover * (0.35 if near else 1.0)
+	var free := -INF
+	var under := INF
+	for spot: Vector3 in [Vector3.ZERO, ahead]:
+		# Looks from low down, where a door is open, if something stands in the way up there.
+		var from := middle + spot
+		if spot != Vector3.ZERO and not CombatRays.clear_line(space, middle, from):
+			from.y = global_position.y + maxf(0.6, tall * 0.5)
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (_hover + 12.0), 1))
+		if down.is_empty():
+			continue
+		var ground: float = down.position.y
+		var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(down.position + Vector3.UP * 0.05, down.position + Vector3.UP * (_hover + tall + 0.3), 1))
+		var room: float = INF if up.is_empty() else up.position.y - ground
+		if room < high + tall + 0.25:
+			under = minf(under, ground - _hover + maxf(0.15, room - tall - 0.25))
+		else:
+			free = maxf(free, ground - _hover + high)
+	if under < INF:
+		return under
+	return free if free > -INF else INF
 
 
 func _face(direction: Vector3) -> void:
@@ -528,7 +594,7 @@ func _strike(style: String) -> void:
 	match style:
 		"melee":
 			var to_target := _target.global_position - global_position
-			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0:
+			if Vector2(to_target.x, to_target.z).length() <= attack_range * 1.25 and absf(to_target.y) < 3.0 and _blow_way.dot(Vector3(to_target.x, 0.0, to_target.z).normalized()) > Tempo.ENEMY_FACING:
 				_hurt(_target, attack_damage)
 			_tell(show_shot.bind(PackedVector3Array(), "melee"))
 		"lob":
@@ -575,6 +641,13 @@ func _hurt(target: Node3D, amount: float) -> void:
 	var kit := target.get_node_or_null("Kit")
 	if kit and str(_def.style) != "melee" and kit.turn_shot(self, amount):
 		return
+	var body := target.get_node_or_null("Motion")
+	if body != null and body.invulnerable():
+		return
+	if kit and str(_def.style) == "melee" and target.get("riding") == null:
+		amount = kit.fight.meet(self, amount)
+		if amount <= 0.0:
+			return
 	if target.has_method("server_receive_damage"):
 		target.server_receive_damage(amount, 0)
 		if trait_id == "leeching" and health.alive:
@@ -656,10 +729,20 @@ func _on_died() -> void:
 
 
 @rpc("authority", "unreliable", "call_remote")
-func show_windup() -> void:
-	_play(["Attack", "Bite_Front", "Headbutt", "Punch", "Shoot", "Gun_Shoot", "Sword_Slash", "Idle_Gun_Shoot", "Punch_Right"], false)
+func show_windup(sec: float = 0.4) -> void:
+	_play(["Sword_Slash"] if str(_def.style) == "melee" and _has_any(["Sword_Slash"]) else ["Attack", "Bite_Front", "Headbutt", "Punch", "Shoot", "Gun_Shoot", "Sword_Slash", "Idle_Gun_Shoot", "Punch_Right"], false)
 	if str(_def.style) != "melee":
 		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius), _def.color, 0.16)
+		return
+	# People have a swing of their own and only lean into it. Machines throw the whole body.
+	Lunge.play(_visual, sec, float(_def.radius) * _size, 0.6 if _has_any(["Sword_Slash", "Punch"]) else 1.0)
+	# The swing is stretched so that it lands with the blow, and a glint warns when it is about to.
+	if _anim != null and _anim.is_playing():
+		_anim.speed_scale = clampf(_anim.current_animation_length * 0.5 / maxf(sec, 0.1), 0.4, 1.6)
+		_clip_left = sec + 0.3
+	await get_tree().create_timer(maxf(0.05, sec - Tempo.ENEMY_AIM_LOCK - 0.12)).timeout
+	if is_inside_tree() and state != "dead":
+		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius) * _size, Color(1.0, 0.85, 0.5), clampf(0.06 + 0.1 * float(_def.radius) * _size, 0.08, 0.2))
 
 
 @rpc("authority", "unreliable", "call_remote")
@@ -715,7 +798,8 @@ func _go_off(at: Vector3) -> void:
 		return
 	for node in get_tree().get_nodes_in_group("player"):
 		var gap := (node as Node3D).global_position.distance_to(at)
-		if gap < FUSE_M and node.is_alive():
+		var body := node.get_node_or_null("Motion")
+		if gap < FUSE_M and node.is_alive() and (body == null or not body.invulnerable()):
 			node.server_receive_damage(attack_damage * 2.0 * lerpf(1.0, 0.4, gap / FUSE_M), 0)
 	for other in get_tree().get_nodes_in_group("enemy"):
 		if other != self and other.health.alive and other.global_position.distance_to(at) < FUSE_M:
@@ -744,6 +828,7 @@ func show_death() -> void:
 	var at := _muzzle()
 	Fx.burst(self, at, _def.color, 1.2 + float(_def.radius) * _size)
 	Fx.sound("explosionCrunch_003", at, 0.0)
+	Lunge.stop(_visual)
 	_play(["Death", "TurnOff", "Idle_Hit_Backwards"], false, true)
 	if _anim == null or not _has_any(["Death", "TurnOff"]):
 		_visual.create_tween().tween_property(_visual, "scale", Vector3.ONE * 0.01, 0.35)
@@ -784,6 +869,7 @@ func _play(names: Array, loop: bool, force: bool = false) -> void:
 		return
 	var animation := _anim.get_animation(clip)
 	animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	_anim.speed_scale = 1.0
 	if not loop:
 		_anim.stop(true)
 		_clip_left = minf(animation.length, 1.2)

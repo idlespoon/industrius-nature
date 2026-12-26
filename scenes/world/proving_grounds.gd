@@ -3,6 +3,7 @@ extends "res://scenes/world/test_range.gd"
 ## A combat arena with every kind of enemy, cover and a quiet middle. Start it with --world proving.
 
 const Encounter = preload("res://scenes/enemies/encounter.gd")
+const Climbing = preload("res://scenes/player/climbing.gd")
 const CAMPS: Array[Dictionary] = [
 	{"name": "CampDrones", "at": Vector3(0, 0, -26), "level": 1, "members": ["watcher", "watcher", "stinger"]},
 	{"name": "CampAliens", "at": Vector3(-32, 0, -20), "level": 1, "members": ["skitter", "skitter", "skitter", "gnasher", "drifter_moth"]},
@@ -41,25 +42,35 @@ func _build_enemies() -> void:
 		camp.wake_range = 55.0
 		add_child(camp)
 	for i in COVER.size():
-		var wall := StaticBody3D.new()
-		wall.name = "Cover%d" % i
-		wall.position = COVER[i] + Vector3.UP * 0.75
-		wall.rotation.y = i * 0.7
-		var size := Vector3(3.6, 1.5, 0.8)
-		var shape := CollisionShape3D.new()
-		shape.shape = BoxShape3D.new()
-		(shape.shape as BoxShape3D).size = size
-		wall.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = BoxMesh.new()
-		(mesh.mesh as BoxMesh).size = size
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.22, 0.25, 0.29)
-		material.metallic = 0.5
-		material.roughness = 0.5
-		mesh.material_override = material
-		wall.add_child(mesh)
-		add_child(wall)
+		_block("Cover%d" % i, COVER[i], Vector3(3.6, 1.5, 0.8), i * 0.7)
+	# To try climbing: something to vault, something to pull up to, something too high, and a tower with a ladder.
+	_block("ClimbLow", Vector3(10, 0, 22), Vector3(3.0, 0.9, 0.6))
+	_block("ClimbRock", Vector3(16, 0, 22), Vector3(3.4, 1.6, 3.4))
+	_block("ClimbShelf", Vector3(28, 0, 22), Vector3(3.6, 2.6, 3.6))
+	_block("ClimbHigh", Vector3(4, 0, 22), Vector3(4.0, 3.2, 0.4))
+	_block("ClimbTower", Vector3(22, 0, 22), Vector3(3.6, 3.6, 3.6))
+	Climbing.add_ladder(self, "TowerLadder", Vector3(22, 0, 23.86), 0.0, 3.6)
+
+
+func _block(title: String, at: Vector3, size: Vector3, turn: float = 0.0) -> void:
+	var wall := StaticBody3D.new()
+	wall.name = title
+	wall.position = at + Vector3.UP * size.y * 0.5
+	wall.rotation.y = turn
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = size
+	wall.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = BoxMesh.new()
+	(mesh.mesh as BoxMesh).size = size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.22, 0.25, 0.29)
+	material.metallic = 0.5
+	material.roughness = 0.5
+	mesh.material_override = material
+	wall.add_child(mesh)
+	add_child(wall)
 
 
 ## The settlement's pale floor glares here, and nobody builds in an arena.

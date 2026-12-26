@@ -8,7 +8,9 @@ extends RefCounted
 ## Each wave is [what must be left of the wave before it, 0 to 1, who comes, how far out they start, and from where
 ## when it is not the middle]. Whoever falls off a ledge or wanders away comes back in that way.
 
-const GUARDS := {
+const Origins = preload("res://game/quests/origins.gd")
+
+static var GUARDS := {
 	"cart": {"site": "industria", "spot": "ind_cart", "level": 1, "reach": 9.0, "delay": 5.0, "title": "Hob's cart", "text": "Something under the cart has noticed you.",
 		"waves": [[1.0, ["skitter", "skitter"], 4.0], [0.5, ["skitter", "skitter"], 6.0]]},
 	"vents": {"site": "industria", "spot": "ind_order", "woken": "ind_order", "at": Vector2(8.8, -151.6), "y": 1.2, "level": 1, "reach": 14.0, "delay": 4.0, "title": "The dead station", "text": "Claws, in the walls.",
@@ -35,6 +37,10 @@ const CHOICES := {
 	},
 }
 const CHOICE_AMMO := {"energy_cell": 120, "scatter_shell": 30, "rail_slug": 20}
+
+
+static func _static_init() -> void:
+	Origins.add_to(GUARDS, Origins.GUARDS)
 
 
 static func choices(qid: String, class_id: String) -> Array:

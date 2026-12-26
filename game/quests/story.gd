@@ -14,6 +14,7 @@ const FACTIONS := {
 	"wayfinders": {"name": "Wayfinders", "color": Color(0.72, 0.52, 1.0), "note": "Explorers and archivists. They would rather know than own."},
 }
 const SpaceSignals = preload("res://net/space_signals.gd")
+const Origins = preload("res://game/quests/origins.gd")
 ## Roads that the marker follows, because the straight way leads into a hillside. From the outpost to the dead station.
 const ROADS := {
 	"industria": [
@@ -46,7 +47,7 @@ const REP_GIFT := {"compact": "Your materials case holds twice as much, and ever
 const SHARDS := ["shard_industria", "shard_cinder", "shard_rustfall", "shard_frost", "shard_glow"]
 
 ## Characters this system adds. "anchor" is where a place made by hand wants them, "at" is used without one.
-const NPCS := {
+static var NPCS := {
 	"oriel": {"name": "Oriel Tann", "role": "Wayfinder pathkeeper", "faction": "wayfinders", "site": "cinder", "anchor": "giver", "at": Vector2(9, 2), "yaw": 180, "look": "F_Adventurer",
 		"greet": "Listen. No wind up here, no weather, nothing alive. And still the pylons hum when a ship comes down."},
 	"dax": {"name": "Dax Brannock", "role": "Compact mine foreman", "faction": "compact", "site": "cinder", "anchor": "vendor", "at": Vector2(-9, 3), "yaw": 180, "look": "M_Worker",
@@ -81,7 +82,7 @@ const NPCS := {
 }
 
 ## Talk about the world. Shown under quests in every conversation.
-const TOPICS := {
+static var TOPICS := {
 	"quartermaster": [
 		["What was the Quiet?", "Forty years back every relay in the Lattice stopped in the same second. No distress call, no blast. My mother was on a call to her sister on Rustfall. She kept the handset her whole life, in case it finished the sentence."],
 		["What is there to do here?", "Cut timber, break rock, feed the furnace, and make something worth having at the bench. Once your hands stop shaking, there's a contract board. After that you've got a ship and a whole sky. Go and use them."]],
@@ -106,7 +107,7 @@ const TOPICS := {
 	"bastian": [["What can you see from here?", "Where the streets were meant to go on. All the way to the edge of the light."], ["Is the lift safe?", "Count the cars. One of them has no lamps, and it only ever goes up."]],
 }
 
-const CODEX := {
+static var CODEX := {
 	"rift_1": {"title": "A list on the wall", "group": "Behind the doors", "text": "Scratched into the metal, in one hand: the names of a repair crew, five of them. Then the same five again, and again, four hundred times. The last lines are shorter. The last line of all says: 'We think it learned the corridor from us. It keeps the parts we remember.'"},
 	"rift_2": {"title": "A cup, still warm", "group": "Behind the doors", "text": "A shelf, a cup, a folded coat with a Compact badge that was retired sixty years ago. A note under the cup: 'If the walls are different when you wake up, do not run. They are only trying to be somewhere you know. Tell them about a room you liked.'"},
 	"rift_3": {"title": "What the keepers keep", "group": "Behind the doors", "text": "'We called it a guard. It is not guarding the chest. It stands with its back to the last door, and it has done so since the ship went quiet. Whatever is on the other side, it does not want us to be polite and open it.'"},
@@ -180,7 +181,7 @@ const CODEX := {
 
 ## Things in the world. kind: terminal (read), shard, pylon, crystal, lock, relay, cache, echo, landmark, board, marker.
 ## "hidden" ones never get a map marker: the scanner or a sharp eye finds them.
-const SPOTS := {
+static var SPOTS := {
 	# Letters in the hidden rooms under the hand-made places. They belong to one secret story.
 	"cin_room": {"site": "cinder", "kind": "room", "anchor": "vault", "at": Vector2(66, 30), "title": "A letter in Station Three", "codex": "room_cinder", "hidden": true},
 	"rus_room": {"site": "rustfall", "kind": "room", "anchor": "landmark_3", "at": Vector2(-60, 60), "title": "A letter by the water", "codex": "room_rustfall", "hidden": true},
@@ -367,7 +368,7 @@ const PUZZLES := {
 		"solved": "Green, green, green. Far down the tunnel, one after another, the signals change for the first time in forty years."},
 }
 
-const QUESTS := {
+static var QUESTS := {
 	# ----- main story -----
 	"wake_up": {"title": "A Cold Start", "kind": "main", "auto": true, "finish": "quartermaster",
 		"summary": "You woke aboard your own ship with no work, no name anyone knows and a full tank. Mara, the quartermaster of Industria, is said to help newcomers.",
@@ -739,6 +740,15 @@ const QUESTS := {
 		"done": "Inside the last one is a note: 'If you found them all, you are the crew I was looking for. Shame about the timing.'",
 		"reward": {"xp": 1200, "credits": 1200, "rep": {"freehold": 200}, "items": [["fuel_cell", 4]]}},
 }
+
+
+## Missions of the class worlds are written in origins.gd.
+static func _static_init() -> void:
+	Origins.add_to(NPCS, Origins.PEOPLE)
+	Origins.add_to(TOPICS, Origins.TOPICS)
+	Origins.add_to(CODEX, Origins.CODEX)
+	Origins.add_to(SPOTS, Origins.SPOTS)
+	Origins.add_to(QUESTS, Origins.QUESTS)
 
 
 static func spots_of(kind: String) -> Array[String]:

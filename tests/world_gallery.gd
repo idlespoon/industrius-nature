@@ -3,7 +3,8 @@ extends SceneTree
 ## Pictures of whole worlds without a server, from where a player would stand.
 ##   SITES=vesper_w0,nocturne OUT=C:/pictures godot --path . -s tests/world_gallery.gd
 ## VIEWS=7_yard,5_side takes only these.
-## AT="hall:0 1.7 -5:0 3 -20;..." takes these instead: name, where from and where to, seen from the middle of the site.
+## AT="hall:0 1.7 -5:0 3 -20;..." takes these instead: name, where from and where to, seen from the middle of the site. A name that begins with g_
+## counts the heights from the ground.
 ## Then a yard, the screen to choose a landing site, and with MAP=1 the star map.
 
 var out := ""
@@ -65,6 +66,9 @@ func _run() -> void:
 			for one: String in OS.get_environment("AT").split(";", false):
 				var from := one.get_slice(":", 1).split_floats(" ")
 				var to := one.get_slice(":", 2).split_floats(" ")
+				if one.begins_with("g_"): # heights above the ground
+					from[1] += world.ground_height(site, galaxy.SITES[site].at.x + from[0], galaxy.SITES[site].at.z + from[2])
+					to[1] += world.ground_height(site, galaxy.SITES[site].at.x + to[0], galaxy.SITES[site].at.z + to[2])
 				spots.append([one.get_slice(":", 0), galaxy.SITES[site].at + Vector3(from[0], from[1], from[2]), galaxy.SITES[site].at + Vector3(to[0], to[1], to[2]), -1.0])
 		var only := OS.get_environment("VIEWS")
 		for spot: Array in spots:

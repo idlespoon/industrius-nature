@@ -754,8 +754,8 @@ func _gear_row(parent: Node, item: ItemInstance, empty: String, action: String, 
 		_sure = ""
 		_build())
 	_text(words, Quality.title(item), 13, Quality.color(item.traits))
-	var facts := Array(Arsenal.describe(item.def_id)).filter(func(line: String) -> bool: return not line.contains("N to wear"))
-	_text(words, ", ".join(facts.slice(1, mini(3, facts.size()))), 11, UiTheme.MUTED)
+	var facts := Array(Arsenal.describe(item.def_id)).filter(func(line: String) -> bool: return not line.contains("to wear"))
+	_text(words, ", ".join(facts.slice(1, mini(4, facts.size()))), 11, UiTheme.MUTED)
 	if not action.is_empty():
 		var button := _button(action)
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
