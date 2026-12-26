@@ -10,6 +10,7 @@ const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
+const Wilds = preload("res://net/wilds.gd")
 const Teleporters = preload("res://net/teleporters.gd")
 const Clock = preload("res://game/clock.gd")
 const Structures = preload("res://net/structures.gd")
@@ -47,6 +48,7 @@ var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
 var homes: Node
+var wilds: Node
 var teleporters: Node
 var structures: Node
 var _next_name := 0
@@ -68,6 +70,10 @@ func _ready() -> void:
 	homes.name = "Homes"
 	add_child(homes)
 	homes.setup(self)
+	wilds = Wilds.new()
+	wilds.name = "Wilds"
+	add_child(wilds)
+	wilds.setup(self)
 	teleporters = Teleporters.new()
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
@@ -85,6 +91,7 @@ func start(galaxy_world: Node3D) -> void:
 	combat.reset()
 	signals.reset()
 	homes.reset()
+	wilds.reset()
 	teleporters.reset()
 	structures.start(world)
 	set_physics_process(true)
@@ -271,6 +278,8 @@ func restore(saved: Array) -> void:
 		data["shield"] = clampf(float(entry.get("shield", 0.0)), 0.0, max_shield(data))
 		if str(data.site).is_empty():
 			data.mode = FLYING
+		elif not wilds.open(str(data.site)):
+			_put_in_orbit(data)
 		ships[slot] = data
 	ships_changed.emit()
 
@@ -297,6 +306,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	if _remote(peer_id):
 		_receive_clock.rpc_id(peer_id, Clock.now())
 	var cid := str(player.character_id)
+	wilds.sync_peer(peer_id)
 	var mine := ship_of(cid)
 	if mine.is_empty():
 		var label := str(player.display_name).get_slice("#", 0).strip_edges()
@@ -318,7 +328,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
 		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
-		if (slot >= 0 and not ships.has(slot)) or no_home:
+		if (slot >= 0 and not ships.has(slot)) or no_home or (player.global_position.z > 5000.0 and player.global_position.y < 600.0): # an uncharted world is another one by now
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
@@ -727,6 +737,8 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 	var site := Galaxy.site_at(aim)
 	if site.is_empty():
 		return {"problem": "There is nothing to build on here."}
+	if Galaxy.is_wild(site):
+		return {"problem": "This world has no land office. You can't build on uncharted worlds."}
 	if str(Galaxy.SITES[site].kind) == "station":
 		return {"problem": "Meridian security does not allow building here."}
 	if str(Galaxy.SITES[site].kind) == "valley" or world == null:
@@ -917,6 +929,8 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 			if body_id.is_empty():
 				return "Nothing to land on nearby. Fly closer to a planet or station."
 			var site := str(Galaxy.body(str(data.system), body_id).site)
+			if not wilds.open(site):
+				return "Four other expeditions hold every landing beacon. Wait in orbit until one leaves."
 			var pad := _free_pad(site, int(data.slot))
 			if pad < 0:
 				return "Every landing pad at %s is taken." % Galaxy.SITES[site].name
@@ -998,6 +1012,7 @@ func _physics_process(delta: float) -> void:
 		step_ship(ships[slot], delta)
 	combat.step(delta)
 	signals.step(delta)
+	wilds.step(delta)
 	_fall_check -= delta
 	if _fall_check <= 0.0:
 		_fall_check = 0.25
@@ -1204,6 +1219,8 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 	if float(data.hp) > 0.0:
 		return
 	data.hp = max_hp(data) * 0.35
+	if not wilds.open(str(data.last_site)):
+		data.last_site = Galaxy.HOME_SITE
 	data.site = data.last_site
 	data.system = str(Galaxy.SITES[str(data.site)].system)
 	data.course = ""

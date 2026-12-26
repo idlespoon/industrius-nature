@@ -43,6 +43,7 @@ var headless := true
 var _zones := {} # name -> {node, at, reach, jobs, batches}
 var _zone := ""
 var shells := [] ## Every building that can be walked into: {box, zone}.
+var stalls := [] ## Where the market stalls stand: {at, yaw}. Nothing big may stand in one.
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
@@ -1090,6 +1091,7 @@ func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: A
 	var foot := on(x, z)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var wood := paint(Color(0.26, 0.16, 0.1), 0.0, 0.0, 0.9)
+	stalls.append({"at": foot, "yaw": yaw})
 	for sx in [-1.7, 1.7]:
 		bar(foot + turn * Vector3(sx, 0, 1.2), foot + turn * Vector3(sx, 2.5, 1.2), 0.1, wood)
 		bar(foot + turn * Vector3(sx, 0, -1.2), foot + turn * Vector3(sx, 3.1, -1.2), 0.1, wood)

@@ -5,6 +5,7 @@ uniform vec3 wall : source_color = vec3(0.07, 0.075, 0.1);
 uniform vec3 warm : source_color = vec3(1.0, 0.72, 0.42);
 uniform vec3 cool : source_color = vec3(0.45, 0.8, 1.0);
 uniform float glow = 1.6;
+uniform vec3 street : source_color = vec3(0.55, 0.3, 0.75); // what the signs throw on the lowest floors
 uniform float share = 0.38;
 uniform vec2 pane = vec2(1.9, 3.3);
 varying vec3 at;
@@ -53,5 +54,6 @@ void fragment() {
 		col *= 1.0 - 0.35 * (1.0 - blur) * smoothstep(0.46, 0.49, f.y);
 		ROUGHNESS = mix(0.6, 0.12, mask);
 	}
+	EMISSION += street * (0.35 + col * 2.0) * 0.16 * exp(-max(at.y, 0.0) * 0.16) * (0.75 + 0.5 * hash(floor(vec3(at.x, 0.0, at.z) * 0.12)));
 	ALBEDO = col;
 }

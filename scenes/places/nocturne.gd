@@ -516,7 +516,7 @@ func _lift() -> void:
 		"There was a city on the day side as well. Same plan, same streets. We were meant to be the spare."]}, "Idle")
 	anchor("noc_lift", LIFT + Vector3(-5.0, 0, 15.0), 180)
 	# Halfway: a ring of floor round the cable, with the whole city under it.
-	zone("Halfway", STOP, 60.0)
+	zone("Halfway", STOP, 125.0)
 	for i in 12:
 		var way := TAU * (i + 0.5) / 12.0
 		var out := Vector3(cos(way), 0, sin(way))
@@ -548,7 +548,7 @@ func _lift() -> void:
 # --- over the roofs ------------------------------------------------------------------------------
 
 func _roofs() -> void:
-	zone("Roofs", Vector3(10, 31, -54), 110.0)
+	zone("Roofs", Vector3(10, 31, -54), 150.0)
 	var a := Vector3(-17, 34, -54)
 	var b := Vector3(17, 30, -54)
 	var c := Vector3(37.5, 29, -54)
@@ -829,6 +829,7 @@ func _yard() -> void:
 	solid_round(foot, 0.8, 8.0)
 	light(foot + Vector3(-11, 8.4, -15), Color(1.0, 0.85, 0.7), 5.0, 18.0)
 	ball(foot + Vector3(-11, 9.0, -15), 0.35, paint(Color(1.0, 0.85, 0.7), 5.0))
+	clear_way([Vector2(50, 58), Vector2(62, 78), Vector2(72, 80)], 7.0)
 	camp("YardDogs", on(76, 80, 0.4), ["watcher", "strider", "watcher"], 6, 7.0)
 	cache("BreakersBox", on(83.5, 79.0), -90, "Open the breaker's box", [["scrap_metal", 14], ["steel_component", 4], ["machine_frame", 1]])
 	resource("scrap_pile", on(70, 90), 20)
@@ -1156,4 +1157,4 @@ func _life() -> void:
 	flight("Dispatcher", Vector3(-420, 120, 170), Vector3(420, 105, -90), 95.0, 34.0, 10.0, 3.0)
 	sky = {"sound": "rain", "every": 480.0, "lasts": 150.0, "offset": 40.0, "wind": Vector3(1.2, -15.0, 0.8), "color": Color(0.7, 0.75, 1.0, 0.32), "grains": 2600, "grain": Vector2(0.016, 0.62), "thick": 1.6, "always": 0.45,
 		"haze": Color(0.2, 0.12, 0.28),
-		"fixed": {"dir": Vector3(0.35, 0.8, -0.48).normalized(), "disc": 0.0, "sun": 0.42, "sun_color": Color(0.85, 0.6, 1.0), "ambient_color": Color(0.5, 0.45, 0.72)}}
+		"fixed": {"dir": Vector3(0.35, 0.8, -0.48).normalized(), "disc": 0.0, "sun": 0.8, "sun_color": Color(0.8, 0.66, 1.0), "ambient_color": Color(0.62, 0.56, 0.9), "ambient": 2.1}}
