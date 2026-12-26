@@ -141,7 +141,7 @@ func mine() -> Dictionary:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	fleet = root.get_node("Fleet")
-	await _join("Nova" if role == "host" else "Rook")
+	await _join("Nova" if role == "host" else OS.get_environment("GUEST_NAME") if OS.has_environment("GUEST_NAME") else "Rook")
 	if me != null:
 		for part in parts.split(","):
 			await call("part_" + part)
@@ -226,7 +226,7 @@ func part_aboard() -> void:
 func part_cheat() -> void:
 	me.request_dev_cheat.rpc_id(1)
 	await wait(1.5)
-	note(me.dev_cheat == (OS.get_environment("CHEATS") == "yes"), "free building is %s from %s: %s" % ["on" if me.dev_cheat else "off", OS.get_environment("JOIN_ADDRESS"), me._hud._toast.text])
+	note(me.dev_cheat == (OS.get_environment("CHEATS") == "yes"), "free building is %s from %s: %s" % ["on" if me.dev_cheat else "off", OS.get_environment("JOIN_ADDRESS"), me._hud._toast.text if me._hud != null else ""])
 
 
 func pieces_aboard() -> int:

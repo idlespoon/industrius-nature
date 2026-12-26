@@ -220,7 +220,7 @@ func _ready() -> void:
 			if mark.is_in_group("keep_clear"):
 				var at: Vector3 = to_local(mark.global_position)
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
-	_clear.append_array(preload("res://scenes/world/planet_courses.gd").clear_spots(site_id))
+	_clear.append_array(preload("res://scenes/world/open_ground.gd").clear_spots(site_id))
 	await _place_props()
 	built = true
 	if _shown:
