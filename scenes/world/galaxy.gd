@@ -11,6 +11,7 @@ const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const PodStation = preload("res://scenes/space/pod_station.gd")
 const PodPath = preload("res://game/pod_path.gd")
+const LandingSites = preload("res://game/landing_sites.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const HomeInterior = preload("res://scenes/homes/home_interior.gd")
@@ -87,7 +88,7 @@ func add_site(id: String) -> void:
 			site.finished.connect(_add_beacon.bind(site))
 		else:
 			site.add_child(PodStation.make(id, true, site.transform.affine_inverse() * pad_pose(id, 0), str(Galaxy.SITES[id].name)))
-	for pad in Galaxy.pads(id) if not PodPath.on else (0 if kind == "wild" else 1):
+	for pad in (LandingSites.BEACON_PADS if kind == "wild" else Galaxy.pads(id)) if not PodPath.on else (0 if kind == "wild" else 1): # scenes/places/wild.gd makes the others
 		site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
 	if kind == "planet":
 		_add_vehicles(site)
@@ -226,10 +227,10 @@ func cargo_hold(slot: int) -> Node3D:
 
 
 func pad_position(site: String, pad: int) -> Vector3:
-	if sites.has(site):
+	if sites.has(site) and not Galaxy.is_wild(site):
 		return sites[site].position + sites[site].pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0)
 	if Galaxy.is_wild(site): # nobody here has built it, but it is where it is
-		return (Galaxy.SITES[site].at as Vector3) + PlanetSite.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
+		return (Galaxy.SITES[site].at as Vector3) + LandingSites.pad_spot(site, pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
 	return VALLEY_PADS[clampi(pad, 0, VALLEY_PADS.size() - 1)]
 
 

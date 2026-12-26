@@ -8,6 +8,17 @@ var _opened := false
 var _tx := false
 var _tx_ops: Array[Dictionary] = []
 
+## With this on, a thread of its own puts the files on the disk, one after the other and in the order they were saved, so that
+## the game never waits for the disk. Each file is still written beside the old one and then takes its place, and a
+## group still goes through the journal, so a crash leaves the state before or after a save and never half of it.
+var in_background := false
+var _writer: Thread
+var _wake := Semaphore.new()
+var _lock := Mutex.new()
+var _jobs: Array[Dictionary] = [] # {path, data}, and no data for a file that goes away
+var _waiting := {} # path -> what was saved last, until it is on the disk; null for a file that goes away
+var _closing := false
+
 
 func open(root_path: String) -> Error:
 	close()
@@ -31,6 +42,7 @@ func open(root_path: String) -> Error:
 func close() -> void:
 	if _tx:
 		rollback_transaction()
+	_stop_writer()
 	_opened = false
 	_root = ""
 	_tx_ops.clear()
@@ -44,6 +56,13 @@ func get_document(collection: String, id: String) -> Dictionary:
 	if not _opened:
 		return {}
 	var path := _doc_path(collection, id)
+	_lock.lock()
+	var waits := _waiting.has(path)
+	var text := JSON.stringify(_waiting[path]) if waits and _waiting[path] != null else ""
+	_lock.unlock()
+	if waits:
+		var fresh: Variant = JSON.parse_string(text) if not text.is_empty() else null
+		return fresh if fresh is Dictionary else {}
 	_recover_doc(path)
 	if not FileAccess.file_exists(path):
 		return {}
@@ -64,7 +83,7 @@ func put_document(collection: String, id: String, data: Dictionary) -> Error:
 	if _tx:
 		_tx_ops.append({"op": "put", "collection": collection, "id": id, "data": payload})
 		return OK
-	return _atomic_write(_doc_path(collection, id), payload)
+	return _write(_doc_path(collection, id), payload)
 
 
 func delete_document(collection: String, id: String) -> Error:
@@ -74,6 +93,8 @@ func delete_document(collection: String, id: String) -> Error:
 		_tx_ops.append({"op": "delete", "collection": collection, "id": id})
 		return OK
 	var path := _doc_path(collection, id)
+	if in_background:
+		return _write(path, null)
 	if not FileAccess.file_exists(path):
 		return OK
 	var err := DirAccess.remove_absolute(path)
@@ -84,6 +105,7 @@ func list_ids(collection: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	if not _opened:
 		return out
+	finish_writing()
 	var dir_path := "%s/%s" % [_root, collection]
 	var dir := DirAccess.open(dir_path)
 	if dir == null:
@@ -115,7 +137,7 @@ func commit_transaction() -> Error:
 		return ERR_UNCONFIGURED
 	var journal := {"schema": SCHEMA_VERSION, "ops": _tx_ops.duplicate(true)}
 	var jpath := "%s/_journal.json" % _root
-	var jerr := _atomic_write(jpath, journal)
+	var jerr := _write(jpath, journal)
 	if jerr != OK:
 		_tx = false
 		_tx_ops.clear()
@@ -123,17 +145,16 @@ func commit_transaction() -> Error:
 	for op in _tx_ops:
 		var err := OK
 		if str(op.get("op", "")) == "put":
-			err = _atomic_write(_doc_path(str(op.collection), str(op.id)), op.data)
+			err = _write(_doc_path(str(op.collection), str(op.id)), op.data)
 		elif str(op.get("op", "")) == "delete":
 			var path := _doc_path(str(op.collection), str(op.id))
-			if FileAccess.file_exists(path):
-				err = DirAccess.remove_absolute(path)
+			err = _write(path, null)
 		if err != OK:
 			# Leave journal for recovery; abort in-memory tx state.
 			_tx = false
 			_tx_ops.clear()
 			return err
-	DirAccess.remove_absolute(jpath)
+	_write(jpath, null)
 	_tx = false
 	_tx_ops.clear()
 	return OK
@@ -223,3 +244,73 @@ func _atomic_write(path: String, data: Dictionary) -> Error:
 	if FileAccess.file_exists(bak):
 		DirAccess.remove_absolute(bak)
 	return OK
+
+
+## Saves a file now, or hands it to the writer. No data means that the file goes away.
+func _write(path: String, data: Variant) -> Error:
+	if not in_background:
+		return _put_on_disk(path, data)
+	_lock.lock()
+	_jobs.append({"path": path, "data": data})
+	_waiting[path] = data
+	_lock.unlock()
+	if _writer == null:
+		_closing = false
+		_writer = Thread.new()
+		_writer.start(_write_on)
+	_wake.post()
+	return OK
+
+
+func _put_on_disk(path: String, data: Variant) -> Error:
+	if data != null:
+		return _atomic_write(path, data)
+	return DirAccess.remove_absolute(path) if FileAccess.file_exists(path) else OK
+
+
+func _write_on() -> void:
+	while true:
+		_wake.wait()
+		_lock.lock()
+		var job: Dictionary = _jobs[0] if not _jobs.is_empty() else {}
+		var done := _closing and _jobs.is_empty()
+		_lock.unlock()
+		if done:
+			return
+		if job.is_empty():
+			continue
+		# A disk that is full or a file somebody else holds: the save stays here and is tried again, and nothing overtakes it.
+		var tries := 0
+		while _put_on_disk(job.path, job.data) != OK:
+			tries += 1
+			if tries % 10 == 1:
+				push_error("Persist: %s could not be written, trying again" % job.path)
+			if _closing and tries >= 20:
+				break
+			OS.delay_msec(250)
+		_lock.lock()
+		_jobs.pop_front()
+		if not _jobs.any(func(other: Dictionary) -> bool: return other.path == job.path):
+			_waiting.erase(job.path)
+		_lock.unlock()
+
+
+## Waits until everything saved so far is on the disk.
+func finish_writing() -> void:
+	while _writer != null:
+		_lock.lock()
+		var left := _jobs.size()
+		_lock.unlock()
+		if left == 0:
+			return
+		OS.delay_msec(1)
+
+
+func _stop_writer() -> void:
+	if _writer == null:
+		return
+	_closing = true
+	_wake.post()
+	_writer.wait_to_finish()
+	_writer = null
+	_closing = false

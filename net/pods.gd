@@ -533,7 +533,7 @@ func _descend(data: Dictionary) -> void:
 	var found := find_spot(site, near, room_of(data), int(data.slot))
 	if found.is_empty():
 		hold(data, site)
-		fleet._event(data, "docked", "No room to land there. In orbit above %s, pods leave from the airlock." % Galaxy.SITES[site].name)
+		fleet._event(data, "docked", "No level ground for a ship there. In orbit above %s, a pod from the airlock takes you to the landing site." % Galaxy.SITES[site].name)
 	else:
 		data.merge({"site": site, "pad": 0, "course": "", "spot": found.spot, "turn": found.turn}, true)
 		fleet._set_mode(data, fleet.LANDING, fleet.LAND_SEC)
