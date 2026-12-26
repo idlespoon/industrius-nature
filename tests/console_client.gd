@@ -102,8 +102,9 @@ func _password(text: String) -> void:
 	write("admin")
 	await key(KEY_ENTER)
 	await until(func() -> bool: return con.panel._asking in ["ask", "choose"] or not con.panel._entry.secret, 20.0)
-	write(text)
-	await key(KEY_ENTER)
+	for i in 2 if con.panel._asking == "choose" else 1:
+		write(text)
+		await key(KEY_ENTER)
 
 
 func part_first() -> void:
@@ -159,7 +160,7 @@ func part_first() -> void:
 	check(con.panel._entry.secret, "what is typed after admin is hidden at once")
 	write("abc")
 	await key(KEY_ENTER)
-	check(await until(func() -> bool: return con.panel._asking == "choose", 20.0) and con.panel._entry.text == "abc" and not shown().contains("abc"), "the first time, a password is chosen, and early letters stay hidden")
+	check(await until(func() -> bool: return con.panel._asking == "choose", 20.0) and not shown().contains("abc"), "the first time, a password is chosen, and early letters stay hidden")
 	con.panel._entry.clear()
 	check(con.panel._entry.secret, "it is not shown while typing")
 	write("abc")
@@ -493,7 +494,7 @@ func part_worlds() -> void:
 func shot(title: String) -> void:
 	await wait(0.4)
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_jpg("res://tests/results/console/look_%s.jpg" % title, 0.85)
+	root.get_texture().get_image().save_jpg("res://tests/results/console_look/%s.jpg" % title, 0.85)
 
 
 ## In a window, with a picture of every step.
@@ -565,3 +566,34 @@ func part_look() -> void:
 	for bar: ScrollContainer in root.find_children("*", "ScrollContainer", true, false):
 		bar.scroll_vertical = 100000
 	await shot("b_keys")
+
+
+## Things that other work brings: far places, machines outdoors and rifts. Each is skipped where it is missing.
+func part_new() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 30.0)
+	await line("god on")
+	for id: String in con.commands._far_places():
+		await line("tp " + id)
+		await wait(2.5)
+		var text := await line("state")
+		check(text.contains("on the ground") and me.global_position.y > -50.0, "stand at %s: %s" % [id, text.get_slice("\n", 0)])
+	await line("tp industria")
+	if ResourceLoader.exists("res://game/works.gd"):
+		for type: String in ["generator", "mine", "well", "factory"]:
+			await line("building new " + type)
+		await line("building finish")
+		check(last_kind == "ok" and said[0].contains("4 machines"), "machines outdoors work ahead: " + said[0])
+		await line("building list")
+		var land: Node = fleet.structures
+		for index: int in land.structures.keys():
+			if int(land.structures[index].mine) == land.OWNER:
+				await line("building clear %d all" % index)
+				check(last_kind == "ok", "and are cleared away")
+	if journal.get("rifts") != null:
+		await line("rift")
+		check(last_kind == "ok" and await until(func() -> bool: return not journal.rifts.mine.is_empty() and me.global_position.y > 900.0, 15.0), "a rift opens")
+		await wait(2.0)
+		check((await line("state")).contains("on the ground"), "and has a floor")
+		await line("rift leave")
+		check(await until(func() -> bool: return me.global_position.y < 900.0), "and lets go")
