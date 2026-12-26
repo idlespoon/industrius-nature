@@ -102,6 +102,7 @@ func _test_network_motion() -> void:
 		last = shown.position
 	_check(steps > 35, "the enemy moves on most frames, moved on %d of 60" % steps)
 	_check(worst < 0.17, "no enemy step is a full update jump, worst %.3f m" % worst)
+	_test_uneven_updates(shown)
 	source.sync_enemy_death.rpc(source.position)
 	source.sync_enemy.rpc(source.position, "chase", 45.0, true, 3, 0.0)
 	for i in 10:
@@ -136,6 +137,33 @@ func _test_network_motion() -> void:
 	await _test_resting_position(host, client, mine)
 	client_peer.close()
 	server_peer.close()
+
+
+## Updates sent every 50 ms arrive up to 40 ms late. The enemy must keep walking instead of stopping between them.
+func _test_uneven_updates(shown: Node3D) -> void:
+	shown.set_process(false)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var arrivals := []
+	for i in 160:
+		arrivals.append([i * 0.05 + rng.randf() * 0.04, Vector3(i * 0.18, 0, 0)])
+	var time := 0.0
+	var frames := 0
+	var still := 0
+	var fastest := 0.0
+	while not arrivals.is_empty():
+		time += 1.0 / 60.0
+		while not arrivals.is_empty() and float(arrivals[0][0]) <= time:
+			shown._receive_pose(arrivals.pop_front()[1], 0.0)
+		var before: float = shown.global_position.x
+		shown._process(1.0 / 60.0)
+		if time > 2.0:
+			frames += 1
+			var speed: float = (shown.global_position.x - before) * 60.0
+			still += int(speed < 0.9)
+			fastest = maxf(fastest, speed)
+	_check(still <= frames / 50 and fastest < 7.2, "uneven updates still look like walking at 3.6 m/s: %d of %d frames nearly still, fastest %.1f m/s" % [still, frames, fastest])
+	shown.set_process(true)
 
 
 ## The server stops while its last snapshots still look late to the client. The client must settle on it anyway.
