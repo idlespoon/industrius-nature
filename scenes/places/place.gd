@@ -53,6 +53,8 @@ static var _paints := {}
 const AHEAD := 80.0
 static var _kept := {} # path -> model that has been loaded
 static var _paths := {} # piece -> path
+static var _fetch_frame := -1
+static var _fetch_until := 0 # shared by every place and person, in milliseconds
 
 
 func _ready() -> void:
@@ -123,23 +125,18 @@ func _tend(delta: float) -> void:
 				data.ready = true
 
 
-## Models come off the disk in the background, so that arriving somewhere does not stop the game.
-## needs holds paths: false until asked for. Loaded ones are kept, and leave the list.
+## Models come off the disk a few at a time, a little each frame, so that arriving somewhere does not stop the game
+## for long. Not in the background: the game once stopped for good while other code was loading models too.
+## needs holds the paths still wanted. Loaded ones are kept, and leave the list.
 static func _fetch(needs: Dictionary) -> void:
+	if _fetch_frame != Engine.get_process_frames():
+		_fetch_frame = Engine.get_process_frames()
+		_fetch_until = Time.get_ticks_msec() + BUDGET_MS
 	for path: String in needs.keys():
-		if _kept.has(path): # another zone got there first
-			needs.erase(path)
-			continue
-		if not needs[path]:
-			needs[path] = true
-			if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
-				needs.erase(path)
-			continue
-		var state := ResourceLoader.load_threaded_get_status(path)
-		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			continue
-		if state == ResourceLoader.THREAD_LOAD_LOADED:
-			_kept[path] = ResourceLoader.load_threaded_get(path)
+		if not _kept.has(path) and ResourceLoader.exists(path):
+			if Time.get_ticks_msec() >= _fetch_until:
+				return
+			_kept[path] = load(path)
 		needs.erase(path)
 
 
