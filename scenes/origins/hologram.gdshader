@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_add, unshaded, cull_back, depth_draw_always, shadows_disabled;
+render_mode blend_mix, unshaded, cull_back, depth_draw_always, shadows_disabled;
 
 // A body of light: bright at its rim, drawn in fine lines that climb, and torn into bands when it falls apart.
 uniform vec3 tint : source_color = vec3(1.0, 0.5, 0.2);
@@ -29,7 +29,7 @@ void fragment() {
 	float lines = mix(0.8, 0.55 + 0.45 * smoothstep(0.25, 0.75, abs(fract(at.y * 34.0 - TIME * 0.7) - 0.5) * 2.0), near);
 	float sweep = smoothstep(0.93, 1.0, fract(at.y * 0.45 - TIME * 0.33));
 	float torn = step(gone * 1.05, roll(floor(at.y * 26.0) + floor(at.x * 9.0)));
-	float light = (0.10 + rim * 0.95 + sweep * 0.35) * lines;
-	ALBEDO = mix(tint, vec3(1.0), clamp(flash * 0.75 + rim * 0.15, 0.0, 1.0)) * (1.0 + flash * 1.4);
+	float light = (0.22 + rim * 0.95 + sweep * 0.35) * lines;
+	ALBEDO = mix(tint, vec3(1.0), clamp(flash * 0.75 + rim * 0.15, 0.0, 1.0)) * (1.35 + flash * 1.4);
 	ALPHA = clamp(light + flash * 0.35, 0.0, 1.0) * torn * (1.0 - gone * 0.6);
 }
