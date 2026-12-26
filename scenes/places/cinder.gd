@@ -181,6 +181,7 @@ func _stores() -> void:
 	var band := ["WallBand_Straight", "TopSimple_Straight"]
 	var shell := ["WallBand_Straight", "TopPlates_Straight"]
 	var shell_pipes := ["WallPipe_Straight", "TopCables_Straight"]
+	zone("StoresHall", from + Vector3(8, 2, 4), 230.0) # the building itself, seen from afar; what stands inside comes later
 	hall(from, Vector2i(4, 2), ["Platform_Metal2", "Platform_DarkPlates"], "Platform_DarkPlates", {
 		"N": [band, pipes, pipes, band], "S": [band, band, band, band], "W": ["door", band], "E": [band, "door"]}, {
 		"N": [shell, shell_pipes, shell_pipes, shell], "S": [shell, shell, shell_pipes, shell], "W": ["door", shell], "E": [shell, "door"]},

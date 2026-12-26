@@ -14,6 +14,7 @@ const Art = preload("res://game/art.gd")
 const Clock = preload("res://game/clock.gd")
 const Tenants = preload("res://game/tenants.gd")
 const Tenant = preload("res://scenes/structures/tenant.gd")
+const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
@@ -696,6 +697,9 @@ func keep_clear(site: String) -> Array:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
+	if fleet.world != null:
+		for stop: Vector3 in OpenGround.stops(fleet.world, site):
+			out.append([stop, 6.0, "Vehicle deliveries stop here. Move a little."])
 	if site == Galaxy.HOME_SITE:
 		var road := Curve2D.new()
 		for i in VALLEY_ROAD.size():

@@ -10,9 +10,9 @@ const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
-const Structures = preload("res://net/structures.gd")
 const Teleporters = preload("res://net/teleporters.gd")
 const Clock = preload("res://game/clock.gd")
+const Structures = preload("res://net/structures.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 
 ## Metres a second. Slower falls are jumps and steps; beyond the second one there was nothing to land on.
@@ -47,8 +47,8 @@ var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
 var homes: Node
-var structures: Node
 var teleporters: Node
+var structures: Node
 var _next_name := 0
 var _sync_left := 0.0
 var _fall_check := 0.0
@@ -68,13 +68,13 @@ func _ready() -> void:
 	homes.name = "Homes"
 	add_child(homes)
 	homes.setup(self)
-	structures = Structures.new()
-	structures.setup(self)
-	add_child(structures)
 	teleporters = Teleporters.new()
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
 	teleporters.setup(self)
+	structures = Structures.new()
+	structures.setup(self)
+	add_child(structures)
 	set_physics_process(false)
 
 
@@ -85,8 +85,8 @@ func start(galaxy_world: Node3D) -> void:
 	combat.reset()
 	signals.reset()
 	homes.reset()
-	structures.start(world)
 	teleporters.reset()
+	structures.start(world)
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -857,6 +857,10 @@ func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: boo
 	var data := piloted_by(peer_id)
 	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
 		return
+	# Standing on a pad the controls are dead until the launch.
+	if str(data.mode) in [DOCKED, LANDING]:
+		data.merge({"stick": Vector3.ZERO, "throttle": 0.0, "boost": false, "firing": false}, true)
+		return
 	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
 	data.input_msec = Time.get_ticks_msec()
 	data.boost = boost
@@ -1276,7 +1280,7 @@ func _send_motion() -> void:
 		var data: Dictionary = ships[slot]
 		if str(data.mode) == DOCKED:
 			continue
-		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer])
+		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer, data.boost])
 	if not packed.is_empty():
 		_receive_motion.rpc(packed)
 
@@ -1295,6 +1299,7 @@ func _receive_motion(packed: Array) -> void:
 		data.shield = row[6]
 		data.fuel = row[7]
 		data.timer = row[8]
+		data.boost = row[9]
 
 
 func _on_peer_left(peer_id: int) -> void:
