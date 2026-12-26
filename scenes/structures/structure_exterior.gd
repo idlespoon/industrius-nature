@@ -15,7 +15,7 @@ const STAIRS_LONG := 16.0
 const STAIRS_FALL := 0.62 # down for every metre forward
 const STAIRS_SINK := 1.5 # the flight runs on into the ground, so no edge is left to trip over
 const STEEL := Color(0.13, 0.15, 0.18)
-const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0), "work": Color(0.5, 0.9, 1.0)}
+const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0), "work": Color(0.5, 0.9, 1.0), "town": Color(0.4, 1.0, 0.85)}
 
 var index := 0
 var type := "cabin"
@@ -80,6 +80,8 @@ func dress(paint: int, title: String) -> void:
 static func make_art(parent: Node3D, what: String) -> Node3D:
 	if str(Catalog.spec(what).kind) == "work":
 		return load("res://scenes/structures/works_exterior.gd").make_art(parent, what)
+	if str(Catalog.spec(what).kind) == "town":
+		return load("res://scenes/structures/town_exterior.gd").make_art(parent, what)
 	var root := Node3D.new()
 	root.name = "Art"
 	parent.add_child(root)

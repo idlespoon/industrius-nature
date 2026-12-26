@@ -100,6 +100,8 @@ func isle(label: String, middle: Vector3, radius: float, seed_value: int, root :
 	zone(label, middle, 170.0)
 	for i in int(radius * 2.4):
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 0.8) * radius
+		if (middle + Vector3(way.x, 0, way.y)).distance_to(FALLS + Vector3(-3.6, 0, 6.4)) < 3.5:
+			continue # Sister Alba stands here
 		art(["Grass_1", "Grass_2", "Grass_3", "Bush_1"][i % 4], pose(middle + Vector3(way.x, -0.03, way.y), rng.randf() * 360.0, rng.randf_range(0.3, 0.65)), Color.WHITE, 0.0, false)
 
 
@@ -414,7 +416,7 @@ func _harp() -> void:
 		if i in [4, 5]:
 			continue
 		block(at + Vector3(0, 0.28, 0), Vector3(2.4, 0.56, 0.8), stone, 90.0 - rad_to_deg(way))
-	person("Lorne Bask", "M_Casual_2", HARP + Vector3(3.2, 0, 1.4), 200, "Tuning the Harp", {"lines": [
+	person("Lorne Bask", "M_Farmer", HARP + Vector3(3.2, 0, 1.4), 200, "Tuning the Harp", {"lines": [
 		"She plays by herself. I only loosen what she tightens.",
 		"There is a pattern in it. Thirteen strings, and one of them never sounds. I took it down and weighed it. It is not brass. It is not anything.",
 		"Whoever built this did not build it for music. It is a gauge. It tells you if the isles are sinking. They are, by the way. A finger every hundred years."]}, "Interact")
@@ -554,7 +556,7 @@ func _falls() -> void:
 	block(FALLS + Vector3(-7.4, 0.6, 1.0), Vector3(1.6, 1.2, 2.6), stone, 12)
 	block(FALLS + Vector3(-7.4, 1.24, 1.0), Vector3(1.2, 0.05, 2.0), paint(Color(0.5, 0.95, 1.0), 1.8), 12, false)
 	light(FALLS + Vector3(-7.0, 2.0, 1.0), Color(0.5, 0.95, 1.0), 1.4, 7.0)
-	sign_text("| | | | | | | | | | | | .", FALLS + Vector3(-6.55, 0.7, 1.18), 102, 0.3, Color(0.5, 0.95, 1.0))
+	sign_text("| | | | | | | | | | | | .", FALLS + Vector3(-6.59, 0.62, 0.83), 102, 0.22, Color(0.5, 0.95, 1.0))
 	person("Sister Alba", "F_SciFi", FALLS + Vector3(-3.6, 0, 6.4), 150, "Counts the drops", {"lines": [
 		"The water comes out of the stone. The stone gets it from the clouds. The clouds get it from the water. I have been trying to find the beginning for nine years.",
 		"Twelve marks and a dot. It is on every isle, if you dig. Twelve that hold, one that listens. You have been to the Harp? Then you know which one is quiet."]}, "Idle_Neutral")
@@ -695,7 +697,7 @@ func _heart() -> void:
 
 func _life() -> void:
 	walker("F_Casual", [[-8.0, -6.0, 5], [-10.4, -20.0, 6], [-9.0, -29.0, 4], [0.0, -33.0, 7], [10.0, -28.0, 5], [10.6, -18.0], [7.6, -6.5, 7, "Interact", 0]])
-	walker("M_Casual_Hoodie", [[0.0, 4.0, 6], [0.4, -7.6, 5], [11.6, -14.6], [12.0, -26.0, 6], [27.0, -30.0, 6], [27.5, -42.0], [8.0, -42.0, 7]])
+	walker("M_Farmer", [[0.0, 4.0, 6], [0.4, -7.6, 5], [11.6, -14.6], [12.0, -26.0, 6], [27.0, -30.0, 6], [27.5, -42.0], [8.0, -42.0, 7]])
 	walker("M_Adventurer", [[-24.0, 4.0, 8], [-9.0, 2.0, 4], [22.0, 4.0, 9], [4.0, 6.0]])
 	walker("F_Punk", [[0.0, -46.0, 5], [0.0, -53.0, 9, "Idle_Neutral", 0], [-11.0, -42.0, 5], [-26.0, -41.0, 6], [-11.4, -40.0]])
 	critters("puff", -4, -38, 5, 14.0, Color(0.95, 0.93, 0.88), Color(0.95, 0.6, 0.3), 0.8, 0.9, 5.0)

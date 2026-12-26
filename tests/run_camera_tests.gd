@@ -59,6 +59,7 @@ func _initialize() -> void:
 		var site: Node3D = Site.new()
 		site.setup(id)
 		site.position = Vector3.ZERO
+		site._ground_mesh()
 		site._build_ground()
 		var holder := Node3D.new()
 		root.add_child(holder)

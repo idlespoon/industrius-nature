@@ -1,0 +1,3 @@
+build: 0.2.0a
+changed: Wells, mines, generators and factories look and sound like real machines: pump beams swing, drills turn, belts carry ore, engines smoke.
+fixed: The star map now marks worlds where you have built something.

@@ -1,5 +1,7 @@
 extends "res://tests/structure_tour.gd"
 
+const LandingSites = preload("res://game/landing_sites.gd")
+
 ## A new player with a new ship, from star to star: find a system that the fuel allows, jump, fly to a world on
 ## autopilot, land, walk out, look for ground to build on, board and leave again. tests/voyage.sh runs it.
 ## VOYAGE is how many systems to see, VOYAGE_HALF 0 or 1 goes to the western or the eastern stars first.
@@ -53,9 +55,10 @@ func part_voyage() -> void:
 		var site := str(systems[next].bodies[body].site)
 		seen[next] = site
 		fleet.request_flight.rpc_id(1, "course", body)
+		var pick: int = seen.size() % 8 if fleet.Galaxy.is_wild(site) else 0 # each time another landing site
 		var close := await until(func() -> bool: return fleet.landable(ship()) == body, 100.0)
 		if close:
-			fleet.request_flight.rpc_id(1, "land", "")
+			fleet.request_flight.rpc_id(1, "land", str(pick) if pick > 0 else "")
 		if not close or not await until(func() -> bool: return ship().mode == "docked", 30.0):
 			note(false, "landed on %s in %s (%s, hull %d): %s" % [body, next, ship().mode, ship().hp, said()])
 			continue
@@ -67,12 +70,22 @@ func part_voyage() -> void:
 			return
 		var out_at := Time.get_ticks_msec()
 		while me.global_position.y > 1000.0 and Time.get_ticks_msec() - out_at < 20000:
+			# On a busy computer the server may have put the player back a few steps: walk up again, as anybody would.
+			if me.global_position.distance_to(origin + door) > 1.6:
+				print("at the airlock once more, put back to %s" % (me.global_position - origin))
+				await _walk([origin + door])
+			print("at the airlock on this screen: %s" % me.global_position)
 			use_mine("Airlock")
 			await wait(1.0)
 		var waited := (Time.get_ticks_msec() - out_at) / 1000.0
 		await wait(1.0)
 		var pad: Vector3 = current_scene.pad_position(site, int(ship().pad))
 		note(me.global_position.distance_to(pad) < 12.0, "%s: stands beside the ship on %s after %.1f s at the airlock" % [next, site, waited])
+		if pick > 0:
+			var there: Dictionary = LandingSites.of(site)[pick]
+			var mid: Vector3 = fleet.Galaxy.SITES[site].at
+			note(LandingSites.of_pad(int(ship().pad)) == pick and (me.global_position - mid - there.at).length() < 32.0, "%s: came down at landing site %d, %s" % [site, pick, there.name])
+			note(absf(me.global_position.y - float(there.at.y)) < 1.2, "%s: the ground there is where the map says, %.2f and %.2f" % [site, me.global_position.y, there.at.y])
 		var ground := "a settled world"
 		if fleet.Galaxy.is_wild(site):
 			var spot: Dictionary = land().find_spot("cabin", me.global_position)
@@ -86,6 +99,7 @@ func part_voyage() -> void:
 				print("at the hatch once more, at %s" % me.global_position)
 			await _walk([pad + Vector3(0, 0, 16 * way), pad + Vector3(0, 0, 5 * way)])
 			await wait(0.3)
+			print("at the hatch on this screen: %s" % me.global_position)
 			use_mine("Hatch")
 			if await until(func() -> bool: return me.global_position.y > 1000.0, 4.0):
 				break

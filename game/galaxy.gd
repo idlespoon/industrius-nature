@@ -167,6 +167,8 @@ static func is_wild(site: String) -> bool:
 
 
 static func pads(site: String) -> int:
+	if is_wild(site): # as in game/landing_sites.gd
+		return PADS_PER_SITE + 2 * Frontier.PLOTS
 	return int(SITES.get(site, {}).get("pads", PADS_PER_SITE))
 
 

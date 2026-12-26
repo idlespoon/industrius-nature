@@ -32,7 +32,7 @@ func _run() -> void:
 	falls.set_physics_process(false)
 	falls.salvage_paid.connect(func(_peer: int, crates: int, credits: int) -> void: _paid.append([crates, credits]))
 	var grounds: Array = falls._grounds()
-	_check(grounds.size() == 7, "things fall on seven worlds (%d)" % grounds.size())
+	_check(grounds.size() == 8, "things fall on eight worlds (%d)" % grounds.size())
 	for terminal: Node3D in grounds:
 		var key := str(terminal.key)
 		_check(vehicles._host.has_node("Raiders_" + key), "%s has a camp for raiders" % key)
