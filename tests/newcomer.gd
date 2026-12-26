@@ -488,7 +488,7 @@ func choose(words: String) -> bool:
 	var panel: Node = me._dialogue
 	var choices: Array = panel._visible_choices()
 	for i in choices.size():
-		if str(choices[i].label).begins_with(words):
+		if str(choices[i].label).begins_with(words) or str(choices[i].get("tag", "")).begins_with(words):
 			await tap(KEY_1 + i)
 			await wait(0.5)
 			return true

@@ -91,6 +91,8 @@ func _refresh() -> void:
 	for choice in _visible_choices():
 		var button := Button.new()
 		button.text = "%d  %s" % [index, str(choice.get("label", "Continue"))]
+		if not str(choice.get("tag", "")).is_empty():
+			button.text += "   (%s)" % str(choice.tag)
 		UiTheme.apply_button(button)
 		button.pressed.connect(_on_choice.bind(str(choice.get("id", ""))))
 		_choices.add_child(button)

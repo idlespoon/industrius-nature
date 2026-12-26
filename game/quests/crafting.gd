@@ -118,6 +118,9 @@ const VALUES := {
 	"fastener": 2, "steel_component": 15, "machine_frame": 72, "copper_coil": 18, "steel_ingot": 15, "lunite_ore": 6, "lunite_ingot": 16,
 	"cobalt_ore": 7, "cobalt_ingot": 18, "cryo_crystal": 12, "lumen_resin": 10, "alloy_plate": 40, "power_cell": 48, "cryo_lens": 56, "lumen_gel": 55, "fuel_cell": 20,
 	"titanium_ore": 3, "silica": 1, "crude_oil": 1, "raw_gas": 1, "refined_fuel": 2, "polymer": 6, "silicon_wafer": 8, "titanium_ingot": 8,
+	"sunroot": 4, "ashbean": 5, "rustgourd": 7, "rimeberry": 7, "lampfruit": 11, "brineleaf": 5, "nightcap": 8, "fossil_shard": 9,
+	"seed_sunroot": 1, "seed_ashbean": 1, "seed_rustgourd": 1, "seed_rimeberry": 1, "seed_lampfruit": 2, "seed_brineleaf": 1, "seed_nightcap": 1,
+	"meal_root_mash": 14, "meal_ash_stew": 24, "meal_harbour_broth": 24, "meal_stuffed_gourd": 26, "meal_rime_tart": 32, "meal_lantern_curry": 42, "meal_midnight_noodles": 34, "meal_surveyors_hash": 38, "meal_seven_skies": 80,
 }
 
 
@@ -152,7 +155,7 @@ static func tool_bonus(def_id: String) -> int:
 
 
 static func install() -> void:
-	for data: Dictionary in ITEMS:
+	for data: Dictionary in ITEMS + load("res://game/quests/homestead.gd").items():
 		Items.catalog().register_def(ItemDef.from_dict(data))
 	preload("res://items/variety.gd").install(Items.catalog())
 	for data: Dictionary in RESOURCES:

@@ -9,7 +9,7 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const STEPS := [0, 20, 60, 130, 240, 400, 620, 900, 1250, 1700]
 const MASTERIES := {
 	"mining": {"title": "Mining", "items": ["stone", "iron_ore", "copper_ore", "lunite_ore", "cobalt_ore", "cryo_crystal"]},
-	"foraging": {"title": "Foraging", "items": ["wood", "wildlife_hide", "lumen_resin"]},
+	"foraging": {"title": "Foraging", "items": ["wood", "wildlife_hide", "lumen_resin", "sunroot", "ashbean", "rustgourd", "rimeberry", "lampfruit", "brineleaf", "nightcap"]},
 	"salvaging": {"title": "Salvaging", "items": ["scrap_metal", "scavenger_parts"]},
 }
 ## The skill with the scanner. It grows with scans in new places and with samples.

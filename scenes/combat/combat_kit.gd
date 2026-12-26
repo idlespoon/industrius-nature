@@ -182,11 +182,11 @@ func _buff_sum(key: String) -> float:
 func refresh_totals() -> void:
 	_totals = Arsenal.armor_totals(worn)
 	_bonus = Talents.bonuses(player.skill_ranks) if player else {}
-	if player != null and Journal.counters != null:
-		_add_bonus(_bonus, {"bonus": Journal.counters.bonus_for(player)})
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	if player:
+		_add_bonus(_bonus, {"bonus": Journal.homestead.bonus_for(player)})
 	_add_bonus(_bonus, {"bonus": Relics.set_bonus(Arsenal.set_pieces(worn))})
 	for id: String in modules_on:
 		for i in int(modules.get(id, 0)):

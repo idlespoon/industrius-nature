@@ -1,0 +1,2 @@
+build: 0.2.0a
+none: scripts that take pictures of the water and the rifts for checking
