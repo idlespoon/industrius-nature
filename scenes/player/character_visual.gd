@@ -503,11 +503,18 @@ static func _build_animations(model: Node, role: String) -> AnimationPlayer:
 	return player
 
 
+## Retargeting every clip takes a third of a second, so characters with the same bones share one set.
+## Nothing may change a clip after this.
+static var _libraries := {} # path of the skeleton -> AnimationLibrary
+
+
 static func _load_ual_library(model: Node, _player: AnimationPlayer) -> AnimationLibrary:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	var skeleton_path := "Skeleton3D"
 	if skeleton:
 		skeleton_path = str(model.get_path_to(skeleton))
+	if _libraries.has(skeleton_path):
+		return _libraries[skeleton_path]
 	var library := AnimationLibrary.new()
 	var loaded_any := false
 	for source_id in [AnimationRegistry.UAL1, AnimationRegistry.UAL2]:
@@ -534,6 +541,7 @@ static func _load_ual_library(model: Node, _player: AnimationPlayer) -> Animatio
 		return null
 	_add_grip_pose(library, CLIP_GRIP_TOOL, CLIP_MELEE)
 	_add_grip_pose(library, CLIP_GRIP_GUN, CLIP_FIREARM_IDLE)
+	_libraries[skeleton_path] = library
 	return library
 
 
