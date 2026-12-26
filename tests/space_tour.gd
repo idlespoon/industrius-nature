@@ -383,6 +383,20 @@ func part_home() -> void:
 	current_scene.get_node("Residences_industria").request_interact.rpc_id(1)
 	note(await until(func() -> bool: return view.services.visible, 4.0), "the residence panel opened")
 	await shot("home_panel")
+	# Real clicks on the tabs, there and back.
+	for title: String in ["Visit", "Your home"]:
+		var tab: Button = view.services._tabs.get_children().filter(func(b: Node) -> bool: return b.text == title)[0]
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.position = root.get_final_transform() * tab.get_global_rect().get_center()
+		press.global_position = press.position
+		for down: bool in [true, false]:
+			press = press.duplicate()
+			press.pressed = down
+			Input.parse_input_event(press)
+			await wait(0.1)
+		await wait(0.2)
+		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s" % title)
 	view.services.order_home("buy")
 	var bought := await until(func() -> bool: return homes.homes.size() == 1, 4.0)
 	note(bought, "bought a studio, %s" % view.services.state.said)

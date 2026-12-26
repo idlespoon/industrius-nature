@@ -81,7 +81,8 @@ func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
 func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
 	var button: Button = view.map._button(parent, text)
 	button.disabled = not enabled
-	button.pressed.connect(what)
+	# After the click is dealt with, because most buttons rebuild the list they are in.
+	button.pressed.connect(what, CONNECT_DEFERRED)
 	return button
 
 
