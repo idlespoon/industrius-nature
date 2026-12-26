@@ -24,6 +24,7 @@ const ENEMY_WAVES := [0.05, 0.5]
 const SITES := {
 	"cinder": {"danger": 1.0, "level": 3, "wave": ["watcher", "watcher", "strider"], "goods": "lunite_ore"},
 	"rustfall": {"danger": 1.4, "level": 6, "wave": ["raptor", "raptor", "raider_gunner"], "goods": "cobalt_ore"},
+	"nocturne": {"danger": 1.6, "level": 7, "wave": ["syndicate_trooper", "syndicate_trooper", "watcher"], "goods": "cobalt_ore"},
 	"frosthollow": {"danger": 1.8, "level": 9, "wave": ["gnasher", "gnasher", "drifter_moth"], "goods": "cryo_crystal"},
 	"glowmire": {"danger": 2.3, "level": 13, "wave": ["void_adept", "gnasher", "gnasher:elite"], "goods": "lumen_resin"},
 }
