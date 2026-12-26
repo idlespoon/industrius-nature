@@ -4,6 +4,7 @@ const Talents = preload("res://game/combat/talents.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
+const Winds = preload("res://game/winds.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
@@ -1193,6 +1194,15 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 	_hurt_at = Time.get_ticks_msec()
 	_health.apply_damage(_kit.absorb(mitigated), source_id)
 	_kit.hear("player_hurt", global_position)
+	_push_stats()
+
+
+## Harm from within, such as heat or bad air: neither armour nor a shield keeps it out.
+func server_suffer(amount: float) -> void:
+	if not multiplayer.is_server() or not is_alive() or amount <= 0.0:
+		return
+	_hurt_at = Time.get_ticks_msec()
+	_health.apply_damage(amount, 0)
 	_push_stats()
 
 
@@ -2984,6 +2994,7 @@ func _predict_local(delta: float) -> void:
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
 func _swim(result: Dictionary, leap: bool, delta: float) -> void:
+	Winds.carry(get_tree(), global_position, velocity, _wish, result, _jump_held, get_physics_process_delta_time())
 	var depth := Water.depth(get_tree(), global_position)
 	if depth < Water.WADE_DEPTH:
 		return

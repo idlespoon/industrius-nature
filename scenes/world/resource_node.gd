@@ -244,7 +244,19 @@ func _spawn_drop(def_id: String, qty: int) -> void:
 
 
 func _sync_state() -> void:
-	sync_resource.rpc(durability, depleted, visible)
+	if not Fleet.active or not Fleet.Galaxy.is_wild(Fleet.Galaxy.site_at(global_position)):
+		sync_resource.rpc(durability, depleted, visible)
+		return
+	sync_resource(durability, depleted, visible)
+	for peer: int in Fleet.wilds.peers_at(global_position): # the others have not built this world
+		sync_resource.rpc_id(peer, durability, depleted, visible)
+
+
+## Tells one player who comes late.
+func sync_to(peer: int) -> void:
+	var def: ResourceDef = GameData.get_resource(resource_id)
+	if depleted or def != null and durability < def.max_durability:
+		sync_resource.rpc_id(peer, durability, depleted, visible)
 
 
 @rpc("authority", "reliable", "call_local")

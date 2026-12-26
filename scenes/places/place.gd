@@ -42,7 +42,6 @@ const SOLID := {
 	"SolarPanel_Structure": Vector3(4.0, 2.0, 4.0), "Rover_1": Vector3(3.6, 3.4, 5.0), "Rover_2": Vector3(3.6, 3.4, 6.4), "Rover_Round": Vector3(4.0, 4.0, 3.6),
 }
 
-const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
 ## Heights of the boards and tops one can put things on. tests/run_clip_tests.gd compares them with the models.
 const TOPS := {
 	"Prop_Shelves_WideTall": [0.48, 1.21, 1.94], "Prop_Shelves_ThinTall": [0.48, 1.21, 1.94], "Prop_Shelves_WideShort": [0.48, 1.21], "Prop_Shelves_ThinShort": [0.48, 1.21],
@@ -50,6 +49,7 @@ const TOPS := {
 }
 ## Things that lie on furniture. Whoever stands in a shelf or on a desk is put down on the nearest board of it.
 const LOOSE := ["Prop_Mug", "Prop_Screen", "Prop_Ammo_Closed", "Prop_Ammo_Small", "Prop_Mine", "Prop_Barrel2_Closed", "Prop_HealthPack_Tube", "Prop_Syringe", "Prop_Clamp", "Pickup_Jar"]
+const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
 
 var site: Node3D
 var headless := true

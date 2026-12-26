@@ -28,7 +28,7 @@ func _initialize() -> void:
 	ok(OS.has_environment("ALL_ART"), "ALL_ART is set, or there is nothing to look at")
 	_tops()
 	for id: String in Galaxy.SITES:
-		if ResourceLoader.exists("res://scenes/places/%s.tscn" % id) and (wanted.is_empty() or wanted.has(id)):
+		if wanted.has(id) and Galaxy.is_wild(id) or ResourceLoader.exists("res://scenes/places/%s.tscn" % id) and (wanted.is_empty() or wanted.has(id)):
 			await _check(id)
 	ok(checks > (60 if wanted.is_empty() else 12), "there was something to look at")
 	print("%s run_clip_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
@@ -93,9 +93,13 @@ func _hits(near: Array, from: Vector3, to: Vector3) -> Dictionary:
 
 
 func _check(id: String) -> void:
+	if Galaxy.is_wild(id):
+		Galaxy.put(id, Galaxy.Frontier.SPOTS[0])
 	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
 	site.setup(id)
 	root.add_child(site)
+	if Galaxy.is_wild(id):
+		await site.finished
 	var places: Node3D = site.get_node("Places")
 	places.set_process(false)
 	var things := [] # {id, name, box, parts, home}

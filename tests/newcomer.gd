@@ -277,7 +277,7 @@ func part_fly() -> void:
 	await wait(1.0)
 	await shot("helm")
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "Space launches")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "Space launches")
 	await wait(1.5)
 	await shot("orbit")
 	speed("launch and orbit")

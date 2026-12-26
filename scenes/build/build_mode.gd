@@ -138,6 +138,9 @@ func current_id() -> String:
 	return ids[clampi(piece_index, 0, ids.size() - 1)]
 
 
+var _steps := 0.0 # length of the stairs of a structure in the preview
+
+
 func _process(_delta: float) -> void:
 	if active:
 		_update_preview()
@@ -167,10 +170,16 @@ func _update_preview() -> void:
 	_preview.global_position = last_position
 	_preview.rotation_degrees.y = yaw
 	var size: Vector3 = def.get("size", Vector3.ONE)
+	_steps = float(plan.get("steps", 0.0))
 	_show_preview_model(def, size)
 	_snap_mark.global_position = last_position + Vector3(0.0, size.y * 0.5 + 0.15, 0.0)
 	_snap_mark.visible = str(def.get("role", "")) != "structure"
 	_show_bar(def)
+	# Mines and wells: how rich the ground is. Players choose the spot by it.
+	if def.has("structure") and _finish_line != null:
+		var says: String = Fleet.structures.works.says(str(def.structure), last_position)
+		if not says.is_empty():
+			_finish_line.text += "     " + says
 
 
 func _aim_point() -> Vector3:
@@ -275,6 +284,8 @@ func _show_preview_model(def: Dictionary, size: Vector3) -> void:
 		# The real look in the chosen finish, with a tint that says whether it fits.
 		var piece: Node3D = FurnitureModels.show_piece(_preview, def)
 		FurnitureModels.paint(piece, finish)
+		if str(def.role) == "structure":
+			load("res://scenes/structures/structure_exterior.gd").show_stairs(piece, str(def.structure), _steps)
 		for mesh: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
 			mesh.material_overlay = _overlay()
 		return
