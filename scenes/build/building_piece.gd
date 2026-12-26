@@ -15,6 +15,8 @@ var door_locked := false
 var built_unix := 0
 var role := ""
 var finish := 0
+## Up to when the piece has been emptied, for planters, solar panels, drills and med kits.
+var worked_unix := 0
 
 var _body: StaticBody3D
 var _shape: CollisionShape3D
@@ -48,6 +50,7 @@ func apply_spawn(data: Dictionary) -> void:
 	door_locked = bool(data.get("door_locked", door_locked))
 	built_unix = int(data.get("built_unix", built_unix))
 	finish = int(data.get("finish", finish))
+	worked_unix = int(data.get("worked_unix", worked_unix))
 	position = Vector3(float(data.get("x", position.x)), float(data.get("y", position.y)), float(data.get("z", position.z)))
 	var def: Dictionary = BuildingRegistry.get_def(def_id)
 	role = str(def.get("role", ""))
@@ -72,6 +75,7 @@ func snapshot() -> Dictionary:
 		"door_locked": door_locked,
 		"built_unix": built_unix,
 		"finish": finish,
+		"worked_unix": worked_unix,
 		"x": global_position.x,
 		"y": global_position.y,
 		"z": global_position.z,
@@ -429,5 +433,12 @@ func _prompt() -> String:
 	if role == "storage" or role == "station":
 		return "Use %s" % title
 	if role == "decor":
+		if not (def.get("makes", []) as Array).is_empty():
+			return "Collect from %s" % title
+		match str(def.get("does", "")):
+			"rest":
+				return "Rest in %s" % title
+			"heal":
+				return "Use %s" % title
 		return "Use %s" % title if BuildingRegistry.is_equipment(def_id) else title
 	return "Inspect %s  %d/%d" % [title, int(health), int(max_health)]

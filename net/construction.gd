@@ -247,6 +247,13 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 		if facility != null and facility.has_method("_open_for"):
 			facility._open_for(peer_id)
 		return
+	var def: Dictionary = BuildingRegistry.get_def(str(piece.def_id))
+	if not (def.get("makes", []) as Array).is_empty():
+		_tell(player, collect(player, piece))
+		return
+	if str(def.get("does", "")) != "":
+		_tell(player, _comfort(player, piece, str(def.does)))
+		return
 	var line := "%s  health %d/%d  owner %s  %s" % [
 		str(BuildingRegistry.get_def(str(piece.def_id)).get("display_name", piece.def_id)),
 		int(piece.health),
@@ -255,6 +262,50 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 		str(piece.permission_mode),
 	]
 	_tell(player, line)
+
+
+## Empties a planter, a solar panel or a drill into the bag. What does not fit stays in the machine.
+func collect(player: Node, piece: Node) -> String:
+	if not piece.can_modify(_character(player)):
+		return "This belongs to somebody else."
+	var makes: Array = BuildingRegistry.get_def(str(piece.def_id)).makes
+	var ore: String = Furnishings.DRILL_ORE.get(Fleet.Galaxy.site_at(piece.global_position), "iron_ore")
+	var made: String = ore if str(makes[0]) == "ore" else str(makes[0])
+	var now := int(Time.get_unix_time_from_system())
+	var due: Dictionary = Furnishings.ready(makes, maxi(int(piece.worked_unix), int(piece.built_unix)), now)
+	if int(due.qty) <= 0:
+		return "Nothing is ready yet. Come back in %d min." % ceili(float(due.wait) / 60.0)
+	var item: ItemInstance = Items.catalog().make_instance(made, int(due.qty))
+	var title: String = Items.catalog().get_def(made).display_name
+	var leftover: ItemInstance = player.inventory.add_or_stack(item)
+	var kept := 0 if leftover == null else int(leftover.quantity)
+	if kept >= int(due.qty):
+		return "Your bag is full."
+	# Whatever stayed behind counts as made already.
+	piece.worked_unix = int(due.since) - ceili(float(kept) / float(makes[1])) * int(makes[2])
+	_push_inventory(player)
+	_commit(player)
+	return "Collected %d %s." % [int(due.qty) - kept, title]
+
+
+## A bunk or a med kit.
+func _comfort(player: Node, piece: Node, what: String) -> String:
+	var health: Health = player.get("_health")
+	if health == null or not health.alive:
+		return ""
+	var now := int(Time.get_unix_time_from_system())
+	if what == "rest":
+		return player.server_rest()
+	var left: int = maxi(int(piece.worked_unix), int(piece.built_unix)) + Furnishings.MED_KIT_SECONDS - now
+	if left > 0:
+		return "The med kit is empty. It refills in %d s." % left
+	if health.current >= health.max_health:
+		return "You are in good health."
+	health.current = minf(health.max_health, health.current + Furnishings.MED_KIT_HEALS)
+	piece.worked_unix = now
+	player._push_stats()
+	Persist.mark_world_dirty()
+	return "The med kit patches you up."
 
 
 func dismantle_local(peer_id: int, entity_id: String, request_id: String) -> Dictionary:
