@@ -6,13 +6,14 @@ extends RefCounted
 const Works = preload("res://game/works.gd")
 const Catalog = preload("res://game/structure_catalog.gd")
 const Market = preload("res://game/market.gd")
+const Crafting = preload("res://game/quests/crafting.gd")
 const Clock = preload("res://game/clock.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const BASE := 200 # numbers below this are for buildings with rooms
 const LIMIT := 240
 
 var land: Node # net/structures.gd
-static var _known := {} # recipe id -> recipe, or {} when a factory may not run it
+static var _known := {} # recipe id -> recipe a factory may run
 var seen := {} # index -> [state, pieces in store], what players were told last
 
 
@@ -87,7 +88,10 @@ func _title(item: String) -> String:
 ## The recipe a factory may run, or {}. Nothing that could be bought, made and sold again with a gain.
 static func recipe(id: String) -> Dictionary:
 	if not _known.has(id):
-		_known[id] = _allowed(id)
+		var found := _allowed(id)
+		if found.is_empty():
+			return {}
+		_known[id] = found
 	return _known[id]
 
 
@@ -99,16 +103,23 @@ static func _allowed(id: String) -> Dictionary:
 	var cost := 0.0
 	for need: Dictionary in found.inputs:
 		cost += float(need.qty) * _worth(str(need.def_id))
-	if Market.SUPPLIES.has(str(made.def_id)) and Market.supply_sell_price(str(made.def_id)) * int(made.qty) > cost:
+	if pays(str(made.def_id)) * int(made.qty) > cost:
 		return {}
 	return found
 
 
-## What somebody pays for a piece at least: the market's price, or that of its cheapest ingredients.
+## The most anybody pays for a piece: markets or traders.
+static func pays(item: String) -> int:
+	return maxi(Market.supply_sell_price(item) if Market.SUPPLIES.has(item) else 0, int(Crafting.VALUES.get(item, 0)))
+
+
+## The least somebody pays for a piece: at a market, with a trader who likes them, or for its ingredients.
 static func _worth(item: String, deep := 0) -> float:
-	if Market.SUPPLIES.has(item):
-		return float(Market.SUPPLIES[item])
-	var best := INF
+	var best := float(Market.SUPPLIES.get(item, INF))
+	for faction: String in Crafting.SHOPS:
+		for row: Array in Crafting.SHOPS[faction]:
+			if str(row[0]) == item:
+				best = minf(best, float(row[1]) * 0.8)
 	for id: String in RecipeRegistry.all_ids():
 		var other: Dictionary = RecipeRegistry.get_recipe(id)
 		if deep > 4 or str(other.outputs[0].def_id) != item:
@@ -182,6 +193,12 @@ func show(player: Node3D, data: Dictionary) -> Dictionary:
 				else:
 					wanted += float(Works.NEEDS[str(unit.type)])
 	out.power = [given, wanted]
+	if str(data.type) == "factory":
+		out.locked = {}
+		for one: Dictionary in all_recipes():
+			var why := _locked(player, one)
+			if not why.is_empty():
+				out.locked[str(one.id)] = why
 	return out
 
 
@@ -235,8 +252,9 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 			var wanted := recipe(id)
 			if wanted.is_empty():
 				return "It cannot make that."
-			if int(player.level) < int(wanted.min_level):
-				return "You need level %d for that." % int(wanted.min_level)
+			var why := _locked(player, wanted)
+			if not why.is_empty():
+				return why
 			if value < 1 or value > Works.BATCH_LIMIT:
 				return "Between 1 and %d at a time." % Works.BATCH_LIMIT
 			if str(work.recipe) != id:
@@ -267,6 +285,14 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 			work.inputs.clear()
 			return "Order stopped. The materials are with the finished goods."
 	return ""
+
+
+## Why this player cannot order something yet: the same ranks and blueprints as at a workbench.
+func _locked(player: Node3D, wanted: Dictionary) -> String:
+	if int(player.level) < int(wanted.min_level):
+		return "You need level %d for that." % int(wanted.min_level)
+	var journal := land.get_node_or_null("/root/Journal")
+	return str(journal.block_for(str(player.character_id), str(wanted.id))) if journal != null and journal.active else ""
 
 
 func _to_bag(player: Node3D, item: String, many: int) -> int:

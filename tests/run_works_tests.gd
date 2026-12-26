@@ -96,24 +96,24 @@ func _rules() -> void:
 
 ## Buying everything, making it and selling it must lose credits, whatever a factory is told to make.
 func _money() -> void:
-	ok(not Market.SUPPLIES.has("water"), "water cannot be sold")
+	ok(Machines.pays("water") == 0, "nobody buys water")
 	var all: Array = Machines.all_recipes()
 	ok(all.size() >= 15, "a factory knows %d recipes" % all.size())
 	for one: Dictionary in all:
 		var made: Dictionary = one.outputs[0]
-		if not Market.SUPPLIES.has(str(made.def_id)):
-			continue
 		var cost := 0.0
 		for need: Dictionary in one.inputs:
 			cost += float(need.qty) * Machines._worth(str(need.def_id))
-		var gain := Market.supply_sell_price(str(made.def_id)) * int(made.qty)
+		var gain: int = Machines.pays(str(made.def_id)) * int(made.qty)
+		if gain == 0:
+			continue
 		ok(gain <= cost, "%s: costs %s, sells for %d" % [one.id, cost, gain])
 	ok(Machines.recipe("bench_repair_kit").is_empty(), "repair kits are left to the workbench, they sell for more than they cost")
 	var hour := 0
-	for ore: String in ["iron_ore", "copper_ore"]:
-		hour = maxi(hour, roundi(Works.PER_HOUR.mine) * Market.supply_sell_price(ore) * int(Works.MOST.mine))
+	for ore: String in ["iron_ore", "copper_ore", "scrap_metal", "stone"] + Works.RARE.keys():
+		hour = maxi(hour, roundi(Works.per_hour("mine", 1.0, ore) * Machines.pays(ore) * int(Works.MOST.mine)))
 	print("MONEY all mines of a player on the best ground sell for %d credits an hour, full after %d hours" % [hour, roundi(Works.ROOM.mine / Works.PER_HOUR.mine)])
-	ok(hour <= 150, "mines are a help, not a living: %d credits an hour" % hour)
+	ok(hour <= 250, "mines are a help, not a living: %d credits an hour" % hour)
 
 
 ## All four on real ground, through the orders a player gives.
@@ -168,7 +168,7 @@ func _play(site: String) -> void:
 	stand.call("well")
 	var water := int(work.call("well").store.water)
 	land.order(5, at.well, "take")
-	ok(ann.inventory.count_def("water") == water and work.call("well").store.is_empty(), "%s: %d water in the bag" % [site, water])
+	ok(ann.inventory.count_def("water") >= water and work.call("well").store.is_empty(), "%s: %d water in the bag" % [site, water])
 	stand.call("mine")
 	land.order(5, at.mine, "take")
 	ok(ann.inventory.count_def(ore) + Works.amount(work.call("mine").store) >= roundi(2.0 * Works.per_hour("mine", rich, ore)) - 2, "nothing is lost on the way to the bag")

@@ -191,6 +191,9 @@ func _list_works(data: Dictionary) -> void:
 		var made: Dictionary = one.outputs[0]
 		var needs := ", ".join((one.inputs as Array).map(func(need: Dictionary) -> String: return "%d %s" % [int(need.qty), _title_of(str(need.def_id))]))
 		var row := _row("%s   x%d" % [_title_of(str(made.def_id)), int(made.qty)], "%s and %d water. %d seconds each." % [needs, Works.COOLANT, roundi(float(one.duration_sec) * Works.SLOWER)])
+		if (now.get("locked", {}) as Dictionary).has(str(one.id)):
+			_text(row, str(now.locked[str(one.id)]), 13, SOFT)
+			continue
 		for many: int in [10, 50, 200]:
 			_button(row, str(many), ask.bind("make", str(one.id), many))
 
