@@ -19,6 +19,40 @@ static func sound(file: String, at: Vector3, loud: float = 0.0, reach: float = 9
 	audio._play_spatial_id(SOUNDS + file + ".ogg", at, audio.spatial_volume_db + loud, reach)
 
 
+## What to play where tools/arms/make_sounds.pl has not been run, by the first word of the name.
+const OLDER := {
+	"shot": "laserSmall_000", "reload": "impactMetal_001", "empty": "impactMetal_004", "hit": "impactMetal_002", "blade": "forceField_001", "swing": "laserRetro_001",
+	"power": "forceField_000", "throw": "laserRetro_001", "blast": "explosionCrunch_000", "mine": "computerNoise_000", "shield": "forceField_002", "dome": "forceField_001",
+	"sentry": "laserSmall_002", "rig": "thrusterFire_000",
+}
+static var _takes := {} # how many takes each sound has
+static var _last_take := {}
+
+
+## Plays one of the takes of a combat sound, never the same one twice in a row.
+static func cue(name: String, at: Vector3, loud: float = 0.0, reach: float = 60.0) -> void:
+	if not shown():
+		return
+	var count := takes(name)
+	if count == 0:
+		sound(str(OLDER.get(name.get_slice("_", 0), "")), at, loud, reach)
+		return
+	var pick := randi_range(1, count)
+	if count > 1 and pick == int(_last_take.get(name, 0)):
+		pick = pick % count + 1
+	_last_take[name] = pick
+	sound("arms/%s_%d" % [name, pick], at, loud, reach)
+
+
+static func takes(name: String) -> int:
+	if not _takes.has(name):
+		var count := 0
+		while ResourceLoader.exists(SOUNDS + "arms/%s_%d.ogg" % [name, count + 1]):
+			count += 1
+		_takes[name] = count
+	return _takes[name]
+
+
 static func glow(color: Color, energy: float = 3.0, alpha: float = 1.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

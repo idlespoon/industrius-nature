@@ -175,6 +175,27 @@ static func weapon(def_id: String) -> Dictionary:
 	return WEAPONS.get(def_id, {})
 
 
+## How a gun is handled, for its reload and empty sounds.
+static func handling(w: Dictionary) -> String:
+	return {"scatter_shell": "shell", "nova_core": "heavy", "rail_slug": "rail"}.get(str(w.get("ammo", "")), "cell")
+
+
+## What a shot or blow sounds like where it lands.
+static func landing(def_id: String) -> String:
+	var w := weapon(def_id)
+	if def_id.begins_with("arc_blade") or def_id == "arc_staff":
+		return "blade_hit"
+	if str(w.get("kind", "")) == "blade":
+		return "hit_arc" if def_id == "shock_baton" else ("hit_blunt" if w.has("knock") else "hit_sharp")
+	if float(w.get("slow", 0.0)) > 0.0:
+		return "hit_ice"
+	if float(w.get("burn", 0.0)) > 0.0:
+		return "hit_fire"
+	if w.has("chain"):
+		return "hit_arc"
+	return "hit_heavy" if float(w.get("damage", 0.0)) > 40.0 else "hit_bolt"
+
+
 ## How an item looks in hand: its own model, or the one an older item borrows.
 static func look(def_id: String) -> Dictionary:
 	return WEAPONS.get(def_id, LOOKS.get(def_id, {}))

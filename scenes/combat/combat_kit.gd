@@ -436,11 +436,11 @@ func fx_rig(what: String) -> void:
 		"burst":
 			Fx.flash(self, feet + Vector3.UP * 0.8, tint, 0.3)
 			Fx.sparks(self, feet + Vector3.UP * 0.6, tint, 9, 0.9)
-			Fx.sound("thrusterFire_002", feet, -4.0, 40.0)
+			Fx.cue("power_dash", feet, -5.0, 40.0)
 		_:
 			Fx.ring(self, feet, tint, 0.9, 0.25)
 			Fx.sparks(self, feet, tint, 6, 0.6)
-			Fx.sound("thrusterFire_000", feet, -8.0, 30.0)
+			Fx.cue("rig_jump", feet, -7.0, 30.0)
 
 
 var _trail_at := 0
@@ -806,7 +806,7 @@ func reload() -> bool:
 		return false
 	player._attack_cd = RELOAD_SECONDS / (1.0 + _buff_sum("rate") + mod("reload"))
 	player._play_action("reload")
-	fx_sound.rpc("impactMetal_001", player._muzzle(), -4.0)
+	fx_cue.rpc("reload_" + Arsenal.handling(Arsenal.weapon(def.id)), player._muzzle(), -5.0, 30.0)
 	player._push_inventory()
 	player._push_stats()
 	return true
@@ -822,7 +822,7 @@ func _shoot(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
 			if Time.get_ticks_msec() > _dry_told and player.inventory.count_def(def.ammo_def) <= 0:
 				_dry_told = Time.get_ticks_msec() + 15000
 				_tell("Out of ammo: %s. Any market sells it, and you can make it in your bag." % Items.catalog().get_def(def.ammo_def).display_name)
-			AudioHooks.play("dry_fire", player._muzzle())
+			fx_cue.rpc("empty_" + Arsenal.handling(w), player._muzzle(), -6.0, 20.0)
 			player._push_stats()
 		return
 	_drop_cloak()
@@ -952,6 +952,7 @@ func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 		return
 	struck.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
+	fx_cue.rpc(Arsenal.landing(def.id), _middle(struck[0]), -3.0, 45.0)
 	var most := struck.size() if w.has("sweep") else 2
 	for i in mini(most, struck.size()):
 		var opts := _effects(w, (struck[i].global_position - player.global_position).normalized())
@@ -1009,6 +1010,7 @@ func _throw(item: String, w: Dictionary, aim: Vector3, turn: float) -> void:
 		shot.mine = true
 		shot.life = 90.0
 		shot.velocity = dir * 6.0 + Vector3.UP * 2.0
+	fx_cue.rpc("mine_arm" if w.has("mine") else "throw", from, -5.0, 30.0)
 	_launch_shot(shot)
 
 
@@ -1609,7 +1611,7 @@ func spawn_deployable(id: int, kind: String, at: Vector3, time: float, color: Co
 	node.top_level = true
 	add_child(node)
 	node.global_position = at
-	Fx.sound("forceField_001" if kind == "dome" else "impactMetal_003", at)
+	Fx.cue("dome_up" if kind == "dome" else "sentry_up", at, -2.0)
 
 
 # --- Armor and class -----------------------------------------------------------------------------
@@ -2046,7 +2048,13 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 	var w := Arsenal.weapon(def_id)
 	var from := _held_muzzle(def_id)
 	Fx.flash(self, from, w.color, 0.1 if not w.has("pellets") else 0.2)
-	Fx.sound(str(w.sound), from, -3.0 if w.has("auto") else 1.0)
+	if Fx.takes("shot_" + def_id) > 0:
+		Fx.cue("shot_" + def_id, from, -5.0 if w.has("auto") else -1.0, 90.0 if float(w.damage) < 40.0 else 140.0)
+	else:
+		Fx.sound(str(w.sound), from, -3.0 if w.has("auto") else 1.0)
+	var hits := landed.find(1)
+	if hits >= 0:
+		Fx.cue(Arsenal.landing(def_id), ends[hits], -8.0, 40.0)
 	for i in ends.size():
 		if str(w.get("style", "")) == "rail":
 			Fx.line(self, from, ends[i], w.color, 0.045, 0.55)
@@ -2062,26 +2070,47 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
-	var glows := def_id.begins_with("arc_")
-	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
+	var name := "blade_swing" if BladeLight.is_light(def_id) else ("swing_heavy" if float(Arsenal.weapon(def_id).get("cooldown", 0.0)) > 0.7 else "swing_light")
+	Fx.cue(name, player._muzzle(), -5.0, 35.0)
 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_line(from: Vector3, to: Vector3, color: Color) -> void:
 	Fx.bolt(self, from, to, color)
 	Fx.impact(self, to, color)
-	Fx.sound("laserSmall_002", from, -5.0)
+	Fx.cue("sentry_shot", from, -8.0, 50.0)
 
 
 @rpc("authority", "reliable", "call_remote")
 func fx_blast(at: Vector3, color: Color, radius: float) -> void:
 	Fx.burst(self, at, color, radius)
-	Fx.sound("explosionCrunch_00%d" % (randi() % 5), at, 4.0, 160.0)
+	Fx.cue("blast_ice" if color.b > 0.9 and color.r > 0.55 and color.g > 0.8 else "blast", at, 3.0, 160.0)
 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_sound(file: String, at: Vector3, loud: float) -> void:
 	Fx.sound(file, at, loud)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_cue(name: String, at: Vector3, loud: float, reach: float) -> void:
+	Fx.cue(name, at, loud, reach)
+
+
+## The server has no speakers. Whatever it wants heard goes to everybody who is near enough.
+func hear(event: String, at: Vector3) -> void:
+	AudioHooks.play(event, at)
+	if not multiplayer.is_server():
+		return
+	for node in get_tree().get_nodes_in_group("player"):
+		var peer := int(node.owner_peer_id)
+		if multiplayer.get_peers().has(peer) and (node as Node3D).global_position.distance_to(at) < 90.0:
+			fx_event.rpc_id(peer, event, at)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_event(event: String, at: Vector3) -> void:
+	AudioHooks.play(event, at)
 
 
 @rpc("authority", "unreliable", "call_remote")
@@ -2094,7 +2123,7 @@ func fx_shield(broken: bool) -> void:
 	tween.tween_callback(ball.queue_free)
 	if broken:
 		Fx.sparks(self, at, Color(0.35, 0.8, 1.0), 14, 1.2)
-	Fx.sound("forceField_00%d" % (randi() % 5), at, -4.0 if not broken else 2.0)
+	Fx.cue("shield_break" if broken else "shield_hit", at, 0.0 if broken else -7.0, 45.0)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -2110,7 +2139,7 @@ func fx_blade(def_id: String, end: Vector3, time: float) -> void:
 	var hold := player.find_child("HeldItem", true, false) as Node3D
 	if hold:
 		hold.visible = false
-	Fx.sound("forceField_002", from, 0.0)
+	Fx.cue("blade_swing", from, 0.0)
 	var spin := blade.create_tween().set_loops()
 	spin.tween_method(func(turn: float) -> void: blade.global_basis = Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, PI * 0.5), 0.0, TAU, 0.18)
 	var path := blade.create_tween()
@@ -2129,65 +2158,64 @@ func fx_power(kind: String, at: Vector3, along: Vector3, spots: PackedVector3Arr
 	match kind:
 		"arc":
 			Fx.lightning(self, at, spots[0], color, 0.18)
-			Fx.sound("laserRetro_003", at, -3.0)
+			Fx.cue("power_arc", at, -4.0)
 		"lightning":
 			var last := from
 			for spot in spots:
 				Fx.lightning(self, last, spot, color)
 				last = spot
 			Fx.light(self, from, color, 6.0, 12.0, 0.35)
-			Fx.sound("laserRetro_002", at, 3.0)
-			Fx.sound("lowFrequency_explosion_000", at, -4.0)
+			Fx.cue("power_lightning", at, 2.0, 120.0)
 		"grip":
 			Fx.lightning(self, from, spots[0], color, 0.5)
 			Fx.ring(self, spots[0], color, 1.3, 2.0)
-			Fx.sound("lowFrequency_explosion_001", at, 0.0)
+			Fx.cue("power_grip", at)
 		"push", "pull":
 			Fx.cone(self, at, along.normalized(), color, along.length(), kind == "pull")
-			Fx.sound("lowFrequency_explosion_00%d" % (0 if kind == "push" else 1), at, 3.0)
+			Fx.cue("power_" + kind, at, 2.0, 80.0)
 		"wave":
 			Fx.ring(self, at + Vector3.UP * 0.15, color, along.x, 0.45)
 			Fx.ring(self, at + Vector3.UP * 0.6, color, along.x * 0.8, 0.55)
 			Fx.sparks(self, at + Vector3.UP * 0.3, color, 24, along.x * 0.7)
 			Fx.light(self, at + Vector3.UP, color, 7.0, along.x * 1.8, 0.4)
-			Fx.sound("explosionCrunch_002", at, 2.0)
+			Fx.cue("power_wave", at, 1.0, 100.0)
 		"heal":
 			Fx.motes(self, at, color, 0.7)
-			Fx.sound("forceField_003", at, -2.0)
+			Fx.cue("power_heal", at, -4.0, 40.0)
 		"heal_area":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.7)
 			Fx.motes(self, at, color, along.x * 0.8, 50)
 			for spot in spots:
 				Fx.motes(self, spot, color, 0.6, 16)
-			Fx.sound("forceField_004", at, 0.0)
+			Fx.cue("power_heal", at, -1.0)
 		"buff":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.6, 0.4)
 			Fx.motes(self, at, color, 0.6, 18)
-			Fx.sound("forceField_000", at, 0.0)
+			Fx.cue("power_buff", at, -2.0)
 		"dash":
 			for i in 5:
 				Fx.line(self, at + Vector3(0, 0.3 + i * 0.3, 0), at + Vector3(0, 0.3 + i * 0.3, 0) + along * 4.0, color, 0.02, 0.3)
 			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.8, 0.35)
-			Fx.sound("thrusterFire_000", at, 0.0)
+			Fx.cue("power_dash", at, -2.0)
 		"scan":
 			Fx.ring(self, at + Vector3.UP * 0.4, color, along.x, 1.1)
-			Fx.sound("forceField_001", at, 0.0)
+			Fx.cue("power_scan", at, -4.0)
 		"guard":
 			Fx.flash(self, at, color, 0.25)
 			Fx.sparks(self, at, color, 10, 0.8)
-			Fx.sound("impactMetal_00%d" % (randi() % 5), at, 0.0)
+			Fx.cue("blade_turn", at, -2.0)
 		"mark":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.9)
-			Fx.sound("computerNoise_000", at, 2.0)
+			Fx.cue("power_mark", at, -3.0)
 		"beam":
 			Fx.line(self, at + Vector3.UP * 60.0, at, color, 0.5, 0.4)
-			Fx.sound("laserLarge_001", at, 6.0, 200.0)
+			Fx.cue("power_beam", at, 5.0, 200.0)
 		"cyclone":
 			for i in 4:
 				var turn := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0 + randf())
 				Fx.line(self, at + turn * 1.0, at + turn.rotated(Vector3.UP, 0.9) * along.x, color, 0.05, 0.4)
 			Fx.ring(self, at, color, along.x, 0.4)
-			Fx.sound("forceField_00%d" % (randi() % 5), at, 0.0)
+			Fx.cue("power_cyclone", at)
 		"singularity":
 			var core := Fx._place(self, Fx._unit_ball(), Fx.glow(Color(0.02, 0.0, 0.01), 1.0))
 			(core.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
@@ -2202,10 +2230,10 @@ func fx_power(kind: String, at: Vector3, along: Vector3, spots: PackedVector3Arr
 				grow.tween_interval(0.45)
 			grow.tween_callback(core.queue_free)
 			Fx.light(self, at, color, 9.0, along.x * 1.5, 3.6)
-			Fx.sound("lowFrequency_explosion_001", at, 6.0, 160.0)
+			Fx.cue("power_singularity", at, 4.0, 160.0)
 		"supply":
 			Fx.motes(self, at, color, 0.5, 14)
-			Fx.sound("forceField_003", at, -6.0)
+			Fx.cue("power_supply", at, -6.0, 30.0)
 
 
 @rpc("authority", "unreliable", "call_remote")

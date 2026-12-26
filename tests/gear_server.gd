@@ -28,6 +28,10 @@ func _run() -> void:
 		kit.companions.append(Companions.make(id))
 	kit._push_state(true)
 	print("GEAR given")
+	while is_instance_valid(kit):
+		kit.hear("player_hurt", kit.player.global_position)
+		kit.hear("dry_fire", kit.player.global_position)
+		await create_timer(4.0).timeout
 
 
 func _process(_delta: float) -> bool:

@@ -38,6 +38,13 @@ func _run() -> void:
 	# The free starting armor has its own check. These start from bare stats.
 	_kit.worn = {}
 	_kit._gear_changed()
+	await _checks()
+	print("OK" if _failures == 0 else "FAIL %d" % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+## The other half is in run_arms_fights_tests.gd, so that neither takes long.
+func _checks() -> void:
 	await _test_classes()
 	await _test_guns()
 	await _test_blades()
@@ -47,14 +54,6 @@ func _run() -> void:
 	_test_saving()
 	_test_growth()
 	_test_newcomer()
-	await _test_camp()
-	await _test_traits()
-	await _test_reactions()
-	await _test_relics()
-	await _test_city()
-	await _test_blade_light()
-	print("OK" if _failures == 0 else "FAIL %d" % _failures)
-	quit(0 if _failures == 0 else 1)
 
 
 func _test_data() -> void:
