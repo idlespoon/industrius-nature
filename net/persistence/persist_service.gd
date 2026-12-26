@@ -385,6 +385,7 @@ func load_world_into_scene(scene_root: Node) -> void:
 	# Ships first: their cargo holds and the decks people built on must exist before what is in them.
 	if Fleet and Fleet.active:
 		Fleet.restore(state.get("ships", []))
+		Fleet.homes.restore(state.get("homes", []))
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	Vehicles.restore(state.get("vehicles", []))
@@ -480,6 +481,7 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"buildings": buildings,
 		"settlement": settlement,
 		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
+		"homes": Fleet.homes.snapshots() if Fleet and Fleet.active else [],
 		"vehicles": Vehicles.capture(),
 		"races": Vehicles.records.duplicate(true),
 		"garage": Vehicles.owned.duplicate(true),

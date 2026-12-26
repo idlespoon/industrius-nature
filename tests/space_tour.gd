@@ -366,6 +366,63 @@ func part_ride() -> void:
 
 
 ## Flies to the system's belt, mines a rock and fights the raiders there, all through the pilot's own controls.
+## Buys a home at the first pad, enlarges and paints it, furnishes it and walks out again.
+func part_home() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var homes: Node = fleet.homes
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 100.0, 6.0), "walked out")
+	var door: Vector3 = current_scene.residence_door("industria")
+	await _walk([door - Vector3(1.6, 0, 0)])
+	look(-PI * 0.5, -0.1)
+	await wait(0.4)
+	await shot("home_door")
+	current_scene.get_node("Residences_industria").request_interact.rpc_id(1)
+	note(await until(func() -> bool: return view.services.visible, 4.0), "the residence panel opened")
+	await shot("home_panel")
+	view.services.order_home("buy")
+	var bought := await until(func() -> bool: return homes.homes.size() == 1, 4.0)
+	note(bought, "bought a studio, %s" % view.services.state.said)
+	if not bought:
+		return
+	var index: int = homes.homes.keys()[0]
+	view.services.order_home("enter")
+	note(await until(func() -> bool: return homes.index_at(me.global_position) == index, 4.0), "went up")
+	view.services.close()
+	await wait(1.5)
+	look(0.0, -0.1)
+	await wait(0.5)
+	await shot("home_studio")
+	var at: Vector3 = homes.origin(index)
+	var build := root.get_node("Construction")
+	var before: int = build.piece_records().size()
+	for row: Array in [["sofa", Vector3(-3.5, 0, -7), 90, 6], ["computer", Vector3(4.5, 0, -5), 270, 0], ["hab_dome", Vector3(0, 0, -7), 0, 0]]:
+		build.request_place.rpc_id(1, row[0], at.x + row[1].x, at.y, at.z + row[1].z, float(row[2]), "home-" + str(row[0]), int(row[3]))
+		await wait(0.4)
+	note(build.piece_records().size() == before + 2, "furnished it, and a dome does not fit: %d placed" % (build.piece_records().size() - before))
+	view.services.order_home("trim", 1)
+	await wait(1.0)
+	view.services.close()
+	note(int(homes.homes[index].trim) == 1, "painted the walls, %s" % view.services.state.said)
+	look(0.5, -0.15)
+	await wait(0.6)
+	await shot("home_graphite")
+	view.services.order_home("size", 1)
+	await wait(1.0)
+	note(view.services.visible, "the panel answers inside")
+	await shot("home_inside_panel")
+	view.services.close()
+	look(2.6, -0.2)
+	await wait(0.6)
+	await shot("home_door_side")
+	print("at home ", homes.homes[index], " ", view.services.state.said, " ", view.services.state.credits)
+	use("Home_%d/Door" % index)
+	note(await until(func() -> bool: return me.global_position.y < 100.0, 4.0), "back outside at %s" % me.global_position)
+
+
 ## Hangs a print in a fresh ship, then builds a small base outside.
 func part_base() -> void:
 	me.request_dev_cheat.rpc_id(1)

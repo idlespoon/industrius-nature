@@ -256,6 +256,12 @@ func _process(delta: float) -> void:
 		if inside != null:
 			inside.set_art_visible(other == slot)
 			inside.visible = other == slot and not (chase and piloting())
+	var home: int = Fleet.homes.index_at(me.global_position)
+	for index: int in Fleet.homes.homes:
+		var rooms: Node3D = world.home_rooms(index)
+		if rooms != null:
+			rooms.set_art_visible(index == home)
+			rooms.visible = index == home
 	var data := ship()
 	if place == "ship" and not data.is_empty():
 		_follow(data, delta)
