@@ -16,6 +16,7 @@ var _then := 0
 var _keep := false
 var _next_shot := 0
 var _taped := 0
+var _step := 0
 
 
 func _initialize() -> void:
@@ -50,13 +51,15 @@ func _watch() -> void:
 	if camera == null or _part.is_empty():
 		_then = 0
 		return
-	if _then > 0:
+	if _then > 0 and Engine.get_physics_frames() != _step:
 		var took := (now - _then) / 1000.0
 		_frames.append(took)
 		if _camera_last.is_finite() and took > 1.0:
 			_speeds.append(camera.global_position.distance_to(_camera_last) / took * 1000.0)
-	_camera_last = camera.global_position
-	_then = now
+	if _then == 0 or Engine.get_physics_frames() != _step:
+		_step = Engine.get_physics_frames()
+		_camera_last = camera.global_position
+		_then = now
 	if _keep and now > _next_shot:
 		_next_shot = now + 125000
 		await RenderingServer.frame_post_draw

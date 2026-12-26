@@ -7,7 +7,7 @@ const Galaxy = preload("res://game/galaxy.gd")
 
 const WORLDS := {
 	"saffra": {
-		"swell": 80.0, "rocks": 7, "plants": 15, "track_color": Color(0.5, 0.36, 0.22),
+		"swell": 80.0, "rocks": 7, "plants": 15, "track_color": Color(0.64, 0.54, 0.4),
 		"places": [
 			{"id": "windbreak", "name": "Windbreak", "at": Vector2(560, -640), "flat": 44.0, "terminal": Vector2(-20, 14)},
 			{"id": "saltglass", "name": "Saltglass Works", "at": Vector2(-820, -540), "flat": 50.0, "terminal": Vector2(8, 14)},

@@ -67,7 +67,7 @@ func _run() -> void:
 		var data: Dictionary = homes.structures[index]
 		print("PLAY house at %s, its door at %s" % [found.position - _site.position, homes.door_point(data) - _site.position])
 	var way := Vector2(330, 0)
-	root.get_node("Vehicles").spawn_vehicle("scout_rover", _on(OUT + Vector2(-9, 2), 0.7), atan2(-way.x, -way.y))
+	root.get_node("Vehicles").spawn_vehicle("scout_rover", _on(OUT + Vector2(10, -16), 0.7), atan2(-way.x, -way.y))
 	while root.multiplayer.get_peers().has(me.owner_peer_id if is_instance_valid(me) else -1):
 		await create_timer(1.0).timeout
 		if is_instance_valid(me):
