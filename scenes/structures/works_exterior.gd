@@ -66,8 +66,9 @@ func dress(paint: int, _title: String) -> void:
 		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_label.pixel_size = 0.0045
 		_label.font_size = 40
-		_label.outline_size = 10
-		_label.modulate = TINT[type].lightened(0.4)
+		_label.outline_size = 22 # dark enough before yellow steel
+		_label.outline_modulate = Color(0.03, 0.05, 0.07, 0.95)
+		_label.modulate = TINT[type].lightened(0.7)
 		_label.position = Vector3(0, 2.75, Catalog.half(type).y - 0.4)
 		_label.visibility_range_end = 22.0
 		add_child(_label)

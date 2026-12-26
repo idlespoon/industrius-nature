@@ -136,8 +136,15 @@ func _person(role: String, who: Dictionary) -> Node3D:
 	plate.outline_size = 9
 	plate.modulate = Color(1.0, 0.9, 0.72)
 	plate.position.y = 2.15
-	plate.visibility_range_end = 18.0
+	plate.visibility_range_end = 8.0
 	holder.add_child(plate)
+	# From further away only the job, in larger letters.
+	var job: Label3D = plate.duplicate()
+	job.text = "Guard" if role.begins_with("guard") else str(Towns.STAFF[role].title)
+	job.pixel_size = 0.007
+	job.visibility_range_begin = 8.0
+	job.visibility_range_end = 24.0
+	holder.add_child(job)
 	return holder
 
 
@@ -288,6 +295,25 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		for i in 6:
 			var strip := Metal._part(root, Vector3(side * 3.45, 2.98, -2.0 + i * 0.56), Vector3(2.9, 0.05, 0.56), color if i % 2 == 0 else Color(0.8, 0.78, 0.72), 0.0)
 			strip.rotation.z = side * 0.18
+		# What it is, readable from the ramp, a cloth edge and a wall behind.
+		Metal._part(root, Vector3(side * 3.45, 2.5, 1.1), Vector3(1.9, 0.5, 0.07), Color(0.14, 0.16, 0.19))
+		var words := Label3D.new()
+		words.text = "SHOP" if side < 0.0 else "BANK"
+		words.font_size = 72
+		words.outline_size = 0
+		words.pixel_size = 0.0052
+		words.modulate = Color(1.0, 0.8, 0.5) if side < 0.0 else Color(0.6, 0.88, 1.0)
+		words.position = Vector3(side * 3.45, 2.5, 1.145)
+		root.add_child(words)
+		for i in 5:
+			Metal._part(root, Vector3(side * 3.45 + (i - 2) * 0.58, 2.84 + side * (i - 2) * 0.58 * 0.18, 1.06), Vector3(0.58, 0.3, 0.04), color if i % 2 == 0 else Color(0.8, 0.78, 0.72), 0.0)
+		Metal._part(root, Vector3(side * 5.03, 1.35, -0.6), Vector3(0.08, 2.6, 3.3), Color(0.42, 0.33, 0.25) if side < 0.0 else Color(0.33, 0.38, 0.43), 0.0 if side < 0.0 else 0.4)
+		if side > 0.0: # the door of the safe
+			Metal._tube(root, Vector3(4.98, 1.45, -0.7), Vector3(4.8, 1.45, -0.7), 0.55, Color(0.55, 0.58, 0.62))
+			Metal._tube(root, Vector3(4.8, 1.45, -0.7), Vector3(4.74, 1.45, -0.7), 0.4, Color(0.4, 0.43, 0.47))
+			for i in 3:
+				var spoke := Vector3(0, cos(i * PI / 3.0), sin(i * PI / 3.0)) * 0.27
+				Metal._tube(root, Vector3(4.68, 1.45, -0.7) - spoke, Vector3(4.68, 1.45, -0.7) + spoke, 0.028, Color(0.85, 0.68, 0.3))
 		_lamp(root, Vector3(side * 2.25, 2.62, -0.6), Vector3(0.05, 0.06, 2.4), Color(1.0, 0.82, 0.5) if side < 0.0 else Color(0.5, 0.85, 1.0))
 		var light := OmniLight3D.new()
 		light.position = Vector3(side * 2.9, 2.3, -0.6)
@@ -336,8 +362,26 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		root.add_child(warm)
 	# A low wall with a lamp shows each guard's post.
 	for side: float in [-1.0, 1.0]:
-		Metal._part(root, Vector3(side * 4.1, 0.5, half.y - 0.45), Vector3(1.5, 0.9, 0.3), Color(0.33, 0.37, 0.4))
-		_lamp(root, Vector3(side * 4.1, 0.99, half.y - 0.45), Vector3(1.3, 0.06, 0.12), teal)
+		var post := Vector3(side * 4.1, 0.05, half.y - 0.45)
+		for wing: float in [-1.0, 0.0, 1.0]: # an armoured shield in three parts
+			var turn := Basis(Vector3.UP, wing * 0.55)
+			var middle := post + Vector3(wing * 0.86, 0, -absf(wing) * 0.13)
+			var wide := 1.2 if wing == 0.0 else 0.62
+			Metal._part(root, middle + Vector3(0, 0.06, 0), Vector3(wide, 0.12, 0.34), Color(0.2, 0.22, 0.25)).basis = turn
+			Metal._part(root, middle + Vector3(0, 0.55, 0), Vector3(wide, 0.92, 0.1), Color(0.4, 0.44, 0.47)).basis = turn * Basis(Vector3.RIGHT, -0.16)
+			Metal._part(root, middle + Vector3(0, 0.5, 0.09), Vector3(wide * 0.8, 0.12, 0.06), Color(0.85, 0.6, 0.15)).basis = turn * Basis(Vector3.RIGHT, -0.16)
+			Metal._part(root, middle + Vector3(0, 1.02, -0.08), Vector3(wide + 0.04, 0.08, 0.16), Color(0.2, 0.22, 0.25)).basis = turn
+		_lamp(root, post + Vector3(0, 1.08, -0.08), Vector3(1.0, 0.05, 0.08), teal)
+		_model(root, Art.ESSENTIALS + "Prop_Ammo_Closed.gltf", 0.55, post + Vector3(side * 0.55, 0, -1.25))
+		var watch := OmniLight3D.new()
+		watch.position = post + Vector3(-side * 0.7, 2.3, 0.9)
+		watch.light_color = Color(1.0, 0.88, 0.7)
+		watch.light_energy = 1.3
+		watch.omni_range = 4.5
+		watch.distance_fade_enabled = true
+		watch.distance_fade_begin = 40.0
+		root.add_child(watch)
+	_join(root, what)
 	return root
 
 
@@ -346,12 +390,13 @@ static func _turned(root: Node3D, file: String, longest: float, at: Vector3, yaw
 		Art.place_sized(root, Art.ESSENTIALS + file, longest, at, yaw)
 
 
-static var _banner: ShaderMaterial
+static var _banners := {}
 
 
-static func _cloth() -> ShaderMaterial:
-	if _banner == null:
-		_banner = ShaderMaterial.new()
+static func _cloth(color := CLOTH) -> ShaderMaterial:
+	if not _banners.has(color):
+		var _banner := ShaderMaterial.new()
+		_banners[color] = _banner
 		_banner.shader = Shader.new()
 		_banner.shader.code = """shader_type spatial;
 render_mode cull_disabled;
@@ -373,5 +418,5 @@ void fragment() {
 	ROUGHNESS = 0.9;
 }
 """
-		_banner.set_shader_parameter("cloth", CLOTH)
-	return _banner
+		_banner.set_shader_parameter("cloth", color)
+	return _banners[color]

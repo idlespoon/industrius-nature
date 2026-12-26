@@ -69,6 +69,10 @@ static func areas(land: Node, eye: Vector3, reach: float) -> Array[Dictionary]:
 		_add(found, eye, reach, spot, Catalog.half(str(data.type)), turn)
 		if str(data.type) == "settlement": # its ramp
 			_add(found, eye, reach, spot + Basis(Vector3.UP, turn).z * (Catalog.half("settlement").y + 0.8), Vector2(2.2, 0.8), turn)
+		elif float(data.steps) <= 0.0 and Exterior.ramp(float(data.ground)).y > 0.0 and not land.bare(str(data.type)):
+			var long := (0.3 - float(data.ground)) * 1.0
+			for x: float in Exterior._ramps(str(data.type)):
+				_add(found, eye, reach, spot + Basis(Vector3.UP, turn) * Vector3(x, 0, Catalog.half(str(data.type)).y + long), Vector2(1.7, long), turn)
 		if float(data.get("steps", 0.0)) > 0.0:
 			var stairs: Array = land._stairs(str(data.type), spot, Basis(Vector3.UP, turn), float(data.steps))
 			_add(found, eye, reach, stairs[0], stairs[1], turn)
