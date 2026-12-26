@@ -278,7 +278,8 @@ static func _button(text: String, pressed: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	UiTheme.apply_button(button)
-	button.pressed.connect(pressed)
+	# After the click is dealt with, because most buttons rebuild the page they are on.
+	button.pressed.connect(pressed, CONNECT_DEFERRED)
 	return button
 
 

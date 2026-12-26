@@ -24,6 +24,7 @@ var _held_bin := ""
 var _held_item: ItemInstance
 var _feedback: Label
 var _missing_count := 0
+var _shown := 0 # what the recipe cards were built from
 var _progress: ProgressBar
 var _progress_label: Label
 var _queue_now: Label
@@ -142,9 +143,14 @@ func _refresh_project() -> void:
 
 
 func _rebuild_recipes(station: Node) -> void:
-	_clear_recipes()
-	_recipe_box.add_child(_case_row(station))
 	var needle := _filter.text.strip_edges().to_lower()
+	# Dozens of cards take a while to build, and most changes do not touch them.
+	var now_shown := _shown_state(station, needle)
+	if now_shown == _shown and _recipe_box.get_child_count() > 0:
+		return
+	_clear_recipes()
+	_shown = now_shown
+	_recipe_box.add_child(_case_row(station))
 	var missing_lines: PackedStringArray = []
 	for recipe in RecipeRegistry.recipes_for_station(str(station.station_type)):
 		var recipe_id := str(recipe.id)
@@ -199,6 +205,16 @@ func _case_row(station: Node) -> Control:
 			station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "%s_%s" % [_tx(), uid]))
 	row.add_child(take)
 	return row
+
+
+func _shown_state(station: Node, needle: String) -> int:
+	var state := [str(station.get_path()) if station.is_inside_tree() else "", needle, station.output_inventory.items.is_empty()]
+	for recipe in RecipeRegistry.recipes_for_station(str(station.station_type)):
+		state.append(_recipe_ready(station, recipe))
+		state.append(_recipe_locked(recipe))
+		for entry in recipe.get("inputs", []):
+			state.append(_have(station, str(entry.get("def_id", ""))))
+	return hash(state)
 
 
 func _recipe_title(recipe: Dictionary) -> String:
@@ -302,7 +318,7 @@ func _make_recipe_card(station: Node, recipe: Dictionary, ready: bool, locked: b
 	craft.disabled = locked
 	craft.tooltip_text = title.tooltip_text
 	UiTheme.apply_button(craft)
-	craft.pressed.connect(func() -> void: _start_recipe(recipe_id))
+	craft.pressed.connect(func() -> void: _start_recipe(recipe_id), CONNECT_DEFERRED)
 	header.add_child(craft)
 	if Journal.active and ready and not locked and _runs_possible(station, recipe) >= 5:
 		var many := Button.new()
@@ -592,6 +608,7 @@ func _clear_hold() -> void:
 
 
 func _clear_recipes() -> void:
+	_shown = 0
 	for child in _recipe_box.get_children():
 		child.queue_free()
 
