@@ -696,7 +696,9 @@ func edge_of(site: String) -> float:
 	var size := 0.0
 	var zone: Node = fleet.world.sites.get(site)
 	for part: Node in ([zone] + zone.get_children() if zone != null else []):
-		if part.has_method("rim"): # a round world
+		var square := float(part.get_script().get_script_constant_map().get("SIZE", 0.0)) if part.get_script() != null else 0.0
+		var wide: Variant = part.get("size")
+		if part.has_method("rim") and (square <= 0.0 or typeof(wide) == TYPE_FLOAT and wide > square): # a round world
 			_edge[site] = float(part.call("rim")) - 40.0
 			_round[site] = true
 			return _edge[site]
@@ -924,6 +926,8 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	var spot: Vector3 = found.position
 	data.site = Galaxy.site_at(spot)
 	_put_at(data, found)
+	if _wild(str(data.site)):
+		_standing[str(data.site)] = true
 	if _wild(str(data.site)) and fleet.get("wilds") != null and fleet.wilds.has_method("keep_version"):
 		fleet.wilds.keep_version(str(data.site))
 	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
@@ -974,7 +978,7 @@ func _settle(site: String) -> void:
 	var moved := false
 	for index: int in structures.keys():
 		var data: Dictionary = structures[index]
-		if str(data.site) != site:
+		if str(data.site) != site or outside_of(index) != null: # that one was just built
 			continue
 		var spot := at(data)
 		structures.erase(index) # not in its own way
@@ -1066,14 +1070,17 @@ func leave(player: Node3D, index: int) -> void:
 func go_to_door(player: Node3D, index: int, turned := 0.0) -> void:
 	var data: Dictionary = structures[index]
 	var peer_id := int(player.owner_peer_id)
-	if not standing(data):
-		var wilds: Node = fleet.get("wilds")
+	var wilds: Node = fleet.get("wilds")
+	# Players build only the world they are at, so theirs may still be missing when the server has it.
+	var there := func() -> bool:
+		return standing(structures[index]) and (not _wild(str(structures[index].site)) or not wilds.has_method("has_built") or wilds.has_built(peer_id, str(structures[index].site)))
+	if not there.call():
 		if wilds == null or not wilds.open(str(data.site)):
 			_to_ship(player, "There is no way down to %s right now. You are back aboard your ship." % Galaxy.SITES[str(data.site)].name)
 			return
 		fleet.tell(peer_id, "The door opens in a moment.")
 		var until := Time.get_ticks_msec() + 15000
-		while is_instance_valid(player) and structures.has(index) and not standing(structures[index]):
+		while is_instance_valid(player) and structures.has(index) and not there.call():
 			if Time.get_ticks_msec() > until:
 				_to_ship(player, "The door is stuck. You are back aboard your ship.")
 				return
@@ -1372,11 +1379,11 @@ func _lend_to_company(cid: String, data: Dictionary, lend: bool) -> String:
 
 func _pack(player: Node3D, index: int) -> String:
 	var data: Dictionary = structures[index]
+	if not standing(data):
+		return "Its world is out of reach right now. Go there first."
 	var problem := pack_problem(index)
 	if not problem.is_empty():
 		return problem
-	if not standing(data):
-		return "Its world is out of reach right now. Go there first."
 	if not (data.tenant as Dictionary).is_empty() and Tenants.rent(data.tenant, Clock.now()) > 0:
 		return "Take the rent out of the box first."
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)

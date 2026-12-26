@@ -36,6 +36,12 @@ class Actor extends Node3D:
 	func _push_credits() -> void:
 		pass
 
+	func is_alive() -> bool:
+		return true
+
+	func server_suffer(_amount: float) -> void:
+		pass
+
 	func _mark_persist_dirty() -> void:
 		pass
 
@@ -51,6 +57,13 @@ func ok(good: bool, text: String) -> void:
 
 
 func _initialize() -> void:
+	await _start()
+	await _parts()
+	print("%s %s checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", get_script().resource_path.get_file().get_basename(), checks, failed])
+	quit(1 if failed else 0)
+
+
+func _start() -> void:
 	await process_frame
 	fleet = root.get_node("Fleet")
 	land = fleet.structures
@@ -59,6 +72,9 @@ func _initialize() -> void:
 	root.add_child(world)
 	for i in 30:
 		await physics_frame
+
+
+func _parts() -> void:
 	_catalog()
 	_slots()
 	await _ground()
@@ -66,9 +82,6 @@ func _initialize() -> void:
 	await _rocks()
 	await _tenants()
 	await _life()
-	await _uncharted()
-	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
-	quit(1 if failed else 0)
 
 
 func _catalog() -> void:
@@ -92,7 +105,7 @@ func _slots() -> void:
 		land.structures[index] = data
 	for index: int in land.structures:
 		var spot: Vector3 = land.inside_point(index)
-		if land.index_at(spot) != index or Galaxy.site_at(spot) != str(land.structures[index].site) or not Galaxy.PLAY_BOUNDS.has_point(spot) or Galaxy.ship_slot_at(spot) >= 0 or fleet.homes.index_at(spot) >= 0:
+		if land.index_at(spot) != index or Galaxy.site_at(spot) != (Galaxy.HOME_SITE if land._wild(str(land.structures[index].site)) else str(land.structures[index].site)) or not Galaxy.PLAY_BOUNDS.has_point(spot) or Galaxy.ship_slot_at(spot) >= 0 or fleet.homes.index_at(spot) >= 0:
 			ok(false, "structure %d has rooms of its own" % index)
 	land.structures.clear()
 
@@ -100,6 +113,8 @@ func _slots() -> void:
 ## There is room for a small and for the largest structure near the pads of every world.
 func _ground() -> void:
 	for site: String in Galaxy.SITES:
+		if land._wild(site):
+			continue # see _uncharted()
 		var pad: Vector3 = world.pad_position(site, 0)
 		if str(Galaxy.SITES[site].kind) == "station":
 			ok(not str(land.survey("cabin", pad + Vector3(20, 0, 20), 0).problem).is_empty(), "nothing is built on the station")
@@ -166,6 +181,8 @@ func _walk_up(index: int) -> bool:
 	walker.collision_layer = 0
 	walker.floor_max_angle = deg_to_rad(45.0)
 	walker.floor_snap_length = 0.4
+	if absf(base.x) > 9000.0:
+		walker.safe_margin = 0.005 # so far out the usual 0.001 is less than the numbers can tell apart
 	var shape := CollisionShape3D.new()
 	shape.shape = CapsuleShape3D.new()
 	shape.shape.radius = 0.35
@@ -183,7 +200,7 @@ func _walk_up(index: int) -> bool:
 			var way := goal - walker.global_position
 			way.y = 0.0
 			way = way.normalized() * 5.0
-			walker.velocity = Vector3(way.x, walker.velocity.y - 0.4 if not walker.is_on_floor() else -0.5, way.z)
+			walker.velocity = Vector3(way.x, walker.velocity.y - 0.4 if not walker.is_on_floor() else 0.0, way.z)
 			walker.move_and_slide()
 			ticks += 1
 			if ticks % 40 == 0:
@@ -237,7 +254,7 @@ func _edges() -> void:
 	print("WALK %d squares, %s to %s" % [walk.size(), box.position, box.end])
 	# Nothing stands at or past the edge of any world, and no door opens onto it.
 	for site: String in Galaxy.SITES:
-		if str(Galaxy.SITES[site].kind) == "station":
+		if str(Galaxy.SITES[site].kind) == "station" or land._wild(site):
 			continue
 		var middle: Vector3 = Galaxy.SITES[site].at
 		var edge: float = land.edge_of(site)
@@ -575,78 +592,6 @@ func _hall(ann: Actor, bob: Actor, economy: Node) -> void:
 	var pieces: int = land.pieces_in(index).size()
 	company.act(ann, "crew_leave")
 	ok(str(data.crew).is_empty() and land.structures.has(index) and land.level(index, "ann") == 3 and land.pieces_in(index).size() == pieces, "when the company ends, the owner keeps the hall and everything in it")
-
-
-## A house on an uncharted world: the world closes, opens somewhere else, and the house is there again.
-func _uncharted() -> void:
-	var wilds: Node = fleet.get("wilds")
-	if wilds == null:
-		print("No uncharted worlds in this build")
-		return
-	land.structures.clear()
-	land.refresh()
-	var sites: Array = Galaxy.SITES.keys().filter(func(id: String) -> bool: return str(Galaxy.SITES[id].kind) == "wild")
-	for site: String in sites.slice(0, 4):
-		ok(wilds.open(site), "%s opens" % site)
-		ok(await _built(site), "%s is built" % site)
-		_map(site)
-		await _climb(site)
-		var middle: Vector3 = Galaxy.SITES[site].at
-		var found: Dictionary = land.find_spot("cabin", world.pad_position(site, 0))
-		ok(not found.is_empty(), "%s has room for a cabin" % site)
-		if found.is_empty():
-			continue
-		var ann := Actor.new(2, "wanda")
-		world.add_child(ann)
-		var index: int = land.raise("wanda", "Wanda", "cabin", found, 2)
-		await physics_frame
-		var data: Dictionary = land.structures[index]
-		var room: Vector3 = land.origin(index)
-		ok(land.at(data).distance_to(found.position) < 0.01 and Vector3(data.x, data.y, data.z).distance_to(found.position - middle) < 0.01, "%s: kept from the middle of the world" % site)
-		ok(land.outside_of(index) != null and land.inside_of(index) != null, "%s: outside and rooms are there" % site)
-		land.enter(ann, index)
-		ok(land.index_at(ann.global_position) == index and land.site_for(ann.global_position) == site, "%s: somebody inside counts as being on that world" % site)
-		var place: int = wilds.open_worlds.find_key(site)
-		wilds._close(place)
-		land._watch()
-		await physics_frame
-		ok(land.outside_of(index) == null and land.inside_of(index) != null and land.structures.has(index), "%s closed: the house is out of the way, its rooms stay" % site)
-		ok(land.origin(index) == room and land.index_at(ann.global_position) == index, "%s closed: whoever is inside stays inside" % site)
-		ok(str(land.order(2, index, "pack")).begins_with("Its world") and land.structures.has(index), "%s closed: nothing is packed" % site)
-		var blob: Array = land.snapshots()
-		land.restore(blob)
-		data = land.structures[index]
-		ok(str(data.site) == site and land.inside_of(index) != null, "%s closed: saved and loaded" % site)
-		# Others take its place, so it opens somewhere else.
-		var others: Array = sites.slice(-1)
-		wilds.open(others[0])
-		land.leave(ann, index)
-		ok(await _built(site), "%s opens again for somebody who leaves the house" % site)
-		for i in 90:
-			await physics_frame
-		ok(land.standing(data) and land.outside_of(index) != null, "%s: the house stands again" % site)
-		ok(Galaxy.SITES[site].at != middle, "%s: in another place, %s" % [site, Galaxy.SITES[site].at])
-		ok(land.at(data).distance_to(Galaxy.SITES[site].at + found.position - middle) < 0.3, "%s: on the same spot of the world" % site)
-		ok(ann.global_position.distance_to(land.door_point(data)) < 0.5, "%s: and they are in front of their door" % site)
-		# The ground has changed since, as a later build might do.
-		data.y = float(data.y) + 9.0
-		land._settle(site)
-		ok(absf(land.at(data).y - found.position.y) < 0.6, "%s: a house in the air comes down to the ground" % site)
-		land.structures.erase(index)
-		land.refresh()
-		ann.free()
-		for one: int in wilds.open_worlds.keys():
-			wilds._close(one)
-		await physics_frame
-
-
-func _built(site: String) -> bool:
-	for i in 1200:
-		var node: Node = world.sites.get(site)
-		if node != null and node.built:
-			return true
-		await physics_frame
-	return false
 
 
 func _shop(ann: Actor, bob: Actor, economy: Node) -> void:
