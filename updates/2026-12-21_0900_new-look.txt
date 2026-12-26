@@ -1,0 +1,2 @@
+build: 0.1.0b
+changed: One new look for every panel and the display.

@@ -29,6 +29,7 @@ const BUDGET_MS := 7
 const SOLID := {
 	"Prop_Crate": Vector3(1.6, 1.5, 1.5), "Prop_Crate_Large": Vector3(3.5, 1.5, 1.5), "Prop_Crate_Tarp": Vector3(1.7, 1.6, 1.7),
 	"Prop_Crate_Tarp_Large": Vector3(3.2, 1.6, 1.7), "Prop_Desk_L": Vector3(2.2, 0.9, 2.2), "Prop_Desk_Large": Vector3(4.0, 1.0, 2.0),
+	"Prop_Chair": Vector3(1.1, 1.6, 0.9),
 	"Prop_Desk_Medium": Vector3(2.8, 0.9, 1.0), "Prop_Desk_Small": Vector3(2.1, 0.9, 1.0), "Prop_Barrel1": Vector3(0.7, 1.1, 0.6),
 	"Prop_Barrel2_Closed": Vector3(0.5, 0.8, 0.5), "Prop_Locker": Vector3(1.0, 2.7, 0.5), "Prop_GunRack": Vector3(1.2, 1.3, 0.9),
 	"Prop_Shelves_WideTall": Vector3(2.0, 2.7, 0.5), "Prop_Shelves_ThinTall": Vector3(1.4, 2.7, 0.5), "Prop_Shelves_WideShort": Vector3(2.0, 1.2, 0.5),
@@ -392,7 +393,14 @@ func ball(middle: Vector3, radius: float, material: Material) -> void:
 
 
 ## A bar from one point to another, such as a pipe, cable or beam.
-func bar(from: Vector3, to: Vector3, thick: float, material: Material) -> void:
+func bar(from: Vector3, to: Vector3, thick: float, material: Material, blocks := false) -> void:
+	if blocks:
+		var line := (to - from).normalized()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(thick, thick, from.distance_to(to))
+		shape.transform = Transform3D(Basis.looking_at(line, Vector3.RIGHT if absf(line.y) > 0.95 else Vector3.UP), (from + to) * 0.5)
+		_solids.add_child(shape)
 	job(func(data: Dictionary) -> void:
 		var along := to - from
 		var up := Vector3.RIGHT if absf(along.normalized().y) > 0.95 else Vector3.UP
@@ -1054,11 +1062,12 @@ func skin(frame: Transform3D, stations: Array, from: float, to: float, sides: in
 
 
 ## A curved beam: part of an ellipse in the plane of frame's Z and Y.
-func arc(frame: Transform3D, tall: float, wide: float, from: float, to: float, thick: float, material: Material, taper := 1.0, steps := 10) -> void:
+## With blocks, the part below head height stops people. What is above stays soft, because floors may cross it.
+func arc(frame: Transform3D, tall: float, wide: float, from: float, to: float, thick: float, material: Material, taper := 1.0, steps := 10, blocks := false) -> void:
 	for i in steps:
 		var a := deg_to_rad(lerpf(from, to, float(i) / steps))
 		var b := deg_to_rad(lerpf(from, to, float(i + 1) / steps))
-		bar(frame * Vector3(0, sin(a) * tall, cos(a) * wide), frame * Vector3(0, sin(b) * tall, cos(b) * wide), thick * lerpf(1.0, taper, float(i) / steps), material)
+		bar(frame * Vector3(0, sin(a) * tall, cos(a) * wide), frame * Vector3(0, sin(b) * tall, cos(b) * wide), thick * lerpf(1.0, taper, float(i) / steps), material, blocks and maxf(sin(a), sin(b)) * tall < 3.4)
 
 
 ## A thick-walled desert house. Nobody is home, but there is light in the windows.

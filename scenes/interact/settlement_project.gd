@@ -287,7 +287,7 @@ func _open_for(peer_id: int) -> void:
 	elif completed:
 		line = "Industrial Outpost complete. Reward: %d XP." % XP_REWARD
 	else:
-		line += "  Press J for the quest list and the chest supply counts."
+		line += "  Press {quests} for the quest list and the chest supply counts."
 	if player.has_method("client_build_message"):
 		if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer) and peer_id != multiplayer.get_unique_id():
 			player.client_build_message.rpc_id(peer_id, line)

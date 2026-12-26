@@ -1,0 +1,2 @@
+build: 0.0.8
+added: A start menu where you enter a friend's address, and a Windows version to hand to friends.

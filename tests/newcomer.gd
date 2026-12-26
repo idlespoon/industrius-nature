@@ -161,7 +161,7 @@ func _join(who: String) -> void:
 			button.pressed.emit()
 			await wait(0.4)
 			await shot("credits")
-			current_scene._credits.visible = false
+			current_scene._show_page("")
 	var menu := current_scene
 	menu._name.text = who
 	menu._port.text = port
@@ -415,7 +415,7 @@ func part_return() -> void:
 	var before := _state()
 	say("before leaving " + str(before))
 	me._menu._disconnect()
-	await wait(3.0)
+	await wait(float(OS.get_environment("STAYS")) if OS.has_environment("STAYS") else 3.0)
 	await _join("Nova" if role == "host" else "Rook")
 	if me == null:
 		return

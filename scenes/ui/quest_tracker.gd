@@ -73,7 +73,7 @@ func apply_quest(quest: Dictionary) -> void:
 		_list.add_child(_row(objective))
 	if open.size() > MAX_ROWS:
 		var more := Label.new()
-		more.text = "and %d more  [J]" % (open.size() - MAX_ROWS)
+		more.text = "and %d more  [{quests}]" % (open.size() - MAX_ROWS)
 		UiTheme.apply_label(more, 11, UiTheme.MUTED)
 		_list.add_child(more)
 

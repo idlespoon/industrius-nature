@@ -144,6 +144,7 @@ func _ready() -> void:
 	var session := get_node_or_null("/root/Session")
 	if session != null:
 		apply_volumes(float(session.get("sfx_volume")), float(session.get("music_volume")), float(session.get("ambience_volume")))
+		session.left_game.connect(leave_world)
 	if _can_audibly_play():
 		call_deferred("_start_world_audio")
 
@@ -263,6 +264,17 @@ func spawn_world_emitter(event_id: String, at: Vector3, volume_db: float = -16.0
 	emitter.play()
 	_world_emitters.append(emitter)
 	return emitter
+
+
+## The world is gone, and with it everything that sounded in it. Music goes on, the menu picks its own.
+func leave_world() -> void:
+	clear_world_emitters()
+	for player in _sfx_players:
+		player.stop()
+	for player in _spatial_players:
+		player.stop()
+	if _ambience != null:
+		_ambience.stop()
 
 
 func clear_world_emitters() -> void:

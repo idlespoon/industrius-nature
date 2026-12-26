@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Homes on every world to buy, enlarge, paint and furnish, and to show to visitors.
+fixed: Looking at the edge of the valley no longer freezes the game.

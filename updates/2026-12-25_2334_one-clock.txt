@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: The same time of day for everybody in a game.
+changed: Enemies keep moving evenly when the connection is slow.
+fixed: Coming back shows the class and powers you had.
+fixed: Anyone who falls out of the world is brought back.

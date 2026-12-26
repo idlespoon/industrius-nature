@@ -1,0 +1,3 @@
+build: 0.0.3
+added: An inventory that takes shape and size into account, items lying in the world, credits and trading between players.
+fixed: Hotkeys in the inventory, and items that went missing when dropped.
