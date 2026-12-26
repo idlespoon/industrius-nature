@@ -37,7 +37,7 @@ const LOOKS := {
 static func hour() -> float:
 	if OS.has_environment("DAY_HOUR"): # for pictures and tests
 		return fposmod(float(OS.get_environment("DAY_HOUR")), 24.0)
-	return hour_at(Time.get_unix_time_from_system())
+	return hour_at(preload("res://game/clock.gd").now())
 
 
 static func hour_at(seconds: float) -> float:
