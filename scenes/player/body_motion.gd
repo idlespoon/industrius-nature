@@ -1,0 +1,362 @@
+extends SkeletonModifier3D
+
+## Runs after the animation and fits the body to the ground and to what it is doing: the feet stand on slopes, steps
+## and rocks and stay where they were put down, the hips follow, and the back leans, bends or limps.
+## Only drawn and heard. Nothing here moves the character itself.
+
+const Movement = preload("res://net/movement.gd")
+const Motion = preload("res://scenes/player/motion.gd")
+
+const WORLD_MASK := 1
+## Beyond this from the camera nobody sees where a foot stands.
+const NEAR := 26.0
+const HEARD := 20.0
+const LEGS := [["thigh_l", "calf_l", "foot_l", "ball_l"], ["thigh_r", "calf_r", "foot_r", "ball_r"]]
+const SPINE := ["spine_01", "spine_02", "spine_03"]
+## A sole this close to the ground carries weight, and one this far up no longer does.
+const TOUCH := 0.03
+const LIFTED := 0.055
+## How far a planted foot may lag behind the animation before it lets go.
+const HOLD_STANDING := 0.17
+const HOLD_RUNNING := 0.24
+const HOLD_TURN := 0.55
+const STEP_SEC := 0.26
+const STEP_HIGH := 0.08
+const REACH_UP := 0.55
+const REACH_DOWN := 0.55
+const MOST_DROP := 0.42
+const MOST_TILT := 0.6
+
+## Tests set this, so that everything runs without a camera.
+static var force := false
+
+## What the legs do, set by character_visual.gd every frame.
+var grounded := false
+var speed := 0.0
+var velocity := Vector3.ZERO
+## How far the legs are turned away from the chest.
+var hip := 0.0
+## Another animation has the whole body.
+var busy := false
+var flags := 0
+var crouched := false
+var phase := 0.0
+
+var host: Node3D
+var visual: Node3D
+## Emitted when a foot comes down: 0 left, 1 right, where, on what, and how hard from 0 to 1.
+signal stepped(side: int, at: Vector3, ground: Object, force_share: float)
+
+var _bones := [] # [thigh, calf, foot, ball] for each leg
+var _spine: Array[int] = []
+var _pelvis := -1
+var _ankle_rest := 0.1
+var _ball_rest := 0.015
+var _feet := [{}, {}]
+var _on := 0.0
+var _drop := 0.0
+var _ride := 0.0
+var _last_y := NAN
+var _last_yaw := 0.0
+var _last_velocity := Vector3.ZERO
+var _lean := Vector2.ZERO # forward and to the right
+var _stand := 0.0 # how much of the guarded posture
+var _tired := 0.0
+var _loaded := 0.0
+var _hurt := 0.0
+var _breath := 0.0
+var _query := PhysicsRayQueryParameters3D.new()
+var _slip := 0.0 # for tests: how far the planted feet slid in the last frame
+
+
+static func ensure(skeleton: Skeleton3D, character: Node3D, body: Node3D) -> SkeletonModifier3D:
+	var made: SkeletonModifier3D = skeleton.get_node_or_null("BodyMotion")
+	if made == null:
+		made = load("res://scenes/player/body_motion.gd").new()
+		made.name = "BodyMotion"
+		made.host = character
+		made.visual = body
+		skeleton.add_child(made)
+		skeleton.move_child(made, 0)
+	return made
+
+
+func _setup(skeleton: Skeleton3D) -> bool:
+	if not _bones.is_empty():
+		return true
+	_pelvis = skeleton.find_bone("pelvis")
+	for names: Array in LEGS:
+		var leg := []
+		for bone: String in names:
+			leg.append(skeleton.find_bone(bone))
+		if -1 in leg or _pelvis < 0:
+			active = false
+			return false
+		_bones.append(leg)
+	for bone: String in SPINE:
+		if skeleton.find_bone(bone) >= 0:
+			_spine.append(skeleton.find_bone(bone))
+	_ankle_rest = skeleton.get_bone_global_rest(_bones[0][2]).origin.y
+	_ball_rest = skeleton.get_bone_global_rest(_bones[0][3]).origin.y
+	_query.collision_mask = WORLD_MASK
+	if host is CollisionObject3D:
+		_query.exclude = [(host as CollisionObject3D).get_rid()]
+	_last_yaw = visual.rotation.y
+	return true
+
+
+func _process_modification_with_delta(delta: float) -> void:
+	var skeleton := get_skeleton()
+	if skeleton == null or delta <= 0.0 or not is_instance_valid(host) or not is_instance_valid(visual) or not _setup(skeleton):
+		return
+	delta = minf(delta, 0.1)
+	var camera := get_viewport().get_camera_3d()
+	var far := INF if camera == null else camera.global_position.distance_to(host.global_position)
+	if (far > NEAR and not force) or not visual.is_visible_in_tree():
+		_on = 0.0
+		_last_y = NAN
+		return
+	_on = move_toward(_on, 1.0 if grounded else 0.0, delta * (7.0 if grounded else 9.0))
+	_feel(delta)
+	var world := skeleton.global_transform
+	var body := visual.global_basis.orthonormalized()
+	var floor_y := host.global_position.y
+	# The feet of the animation, before the hips move them.
+	var ankles: Array[Transform3D] = []
+	var balls: Array[Vector3] = []
+	for leg: Array in _bones:
+		ankles.append(world * skeleton.get_bone_global_pose(leg[2]))
+		balls.append(world * skeleton.get_bone_global_pose(leg[3]).origin)
+	_bend(skeleton, world, body)
+	if _on <= 0.001:
+		_feet[0].erase("lock")
+		_feet[1].erase("lock")
+		_drop = 0.0
+		_ride = 0.0
+		return
+	var goals: Array[Transform3D] = []
+	var low := 0.0
+	for side in 2:
+		var goal := _place(side, ankles[side], balls[side], floor_y, delta)
+		goals.append(goal)
+		low = minf(low, goal.origin.y - ankles[side].origin.y) if side > 0 else goal.origin.y - ankles[side].origin.y
+	# In a run both feet leave the ground, and the hips keep their own line.
+	var share := lerpf(1.0, 0.55, clampf((speed - 3.0) / 4.0, 0.0, 1.0))
+	_drop = lerpf(_drop, clampf(low * share, -MOST_DROP, 0.12), 1.0 - exp(-12.0 * delta))
+	var sink := (_drop + _ride) * _on - _stand * 0.055 * _on
+	var into := world.affine_inverse()
+	var pelvis := skeleton.get_bone_global_pose(_pelvis)
+	pelvis.origin += into.basis * Vector3(0.0, sink, 0.0)
+	skeleton.set_bone_global_pose(_pelvis, pelvis)
+	for side in 2:
+		var goal := goals[side]
+		goal.origin = ankles[side].origin.lerp(goal.origin, _on)
+		goal.basis = Basis(ankles[side].basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), _on)).scaled(ankles[side].basis.get_scale())
+		_solve_leg(skeleton, _bones[side], into * goal, into.basis * (-body.z))
+
+
+## Follows speed, turning and tiredness, each at its own pace.
+func _feel(delta: float) -> void:
+	var y := host.global_position.y
+	if is_nan(_last_y):
+		_last_y = y
+		_last_velocity = velocity
+	# The capsule climbs a step in one go. The body takes a moment longer.
+	var jump := y - _last_y - velocity.y * delta
+	_last_y = y
+	if grounded and absf(jump) > 0.07 and absf(jump) < 0.8 and absf(jump) > speed * delta * 1.3:
+		_ride -= jump
+		for foot: Dictionary in _feet:
+			foot.rise = float(foot.get("rise", 0.0)) - jump
+	_ride = clampf(_ride * exp(-11.0 * delta), -0.45, 0.45)
+	var yaw := visual.global_rotation.y
+	var turning := clampf(wrapf(yaw - _last_yaw, -PI, PI) / delta, -8.0, 8.0)
+	_last_yaw = yaw
+	var body := visual.global_basis.orthonormalized()
+	var push := (velocity - _last_velocity) / delta
+	_last_velocity = velocity
+	push = push.limit_length(26.0)
+	var wanted := Vector2.ZERO
+	if grounded:
+		var ahead := velocity.dot(-body.z)
+		wanted.x = push.dot(-body.z) * 0.011 + maxf(ahead - 5.0, 0.0) * 0.022
+		wanted.y = push.dot(body.x) * 0.008 - turning * clampf(ahead, 0.0, 8.0) * 0.007
+		var normal := Vector3.UP
+		if host is CharacterBody3D and (host as CharacterBody3D).is_on_floor():
+			normal = (host as CharacterBody3D).get_floor_normal()
+		else:
+			normal = _feet[0].get("normal", Vector3.UP)
+		if speed > 0.4 and normal.y > 0.5:
+			# Into the hill going up, back on the heels going down.
+			var rise := -normal.dot(-body.z) / normal.y
+			wanted.x += clampf(rise * 0.3, -0.12, 0.26)
+	wanted = wanted.clamp(Vector2(-0.24, -0.2), Vector2(0.36, 0.2))
+	_lean = _lean.lerp(wanted, 1.0 - exp(-7.0 * delta))
+	_stand = move_toward(_stand, 1.0 if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
+	_tired = move_toward(_tired, 1.0 if (flags & Motion.TIRED) != 0 else 0.0, delta * 0.9)
+	_loaded = move_toward(_loaded, 1.0 if (flags & Motion.LOADED) != 0 else 0.0, delta * 1.5)
+	_hurt = move_toward(_hurt, 1.0 if (flags & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
+	_breath = fmod(_breath + delta * lerpf(1.6, 5.5, _tired), TAU)
+
+
+## Leans and bends the back and the hips.
+func _bend(skeleton: Skeleton3D, world: Transform3D, body: Basis) -> void:
+	var share := 0.0 if busy or not grounded else 1.0
+	var forward := (_lean.x + _stand * 0.07 + _loaded * 0.15 + _tired * (0.13 + 0.035 * sin(_breath)) + _hurt * 0.11) * share
+	var side := _lean.y * share
+	# With a bad leg the body falls towards it each time it carries the weight.
+	var limp := _hurt * share * clampf(speed, 0.0, 1.0) * maxf(0.0, sin(phase * TAU))
+	side -= limp * 0.07 + _hurt * 0.03 * share
+	if crouched:
+		forward *= 0.4
+	var into := world.basis.orthonormalized().inverse()
+	var right := into * body.x
+	var ahead := into * (-body.z)
+	var up := into * Vector3.UP
+	if absf(forward) + absf(side) + limp + absf(hip) < 0.002:
+		return
+	# Forwards is a turn around the right side that takes the head to the front.
+	var pelvis := skeleton.get_bone_global_pose(_pelvis)
+	pelvis.basis = Basis(right, -forward * 0.3) * Basis(ahead, side * 0.45) * pelvis.basis
+	pelvis.origin += (body.x * side * 0.35 - Vector3.UP * limp * 0.05) * world.basis
+	skeleton.set_bone_global_pose(_pelvis, pelvis)
+	var parts := maxi(_spine.size(), 1)
+	for bone in _spine:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(up, -hip / parts) * Basis(right, -forward * 0.7 / parts) * Basis(ahead, side * 0.55 / parts) * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
+
+
+## Decides where one foot goes in the world.
+func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta: float) -> Transform3D:
+	var foot: Dictionary = _feet[side]
+	var lift := minf(ankle.origin.y - floor_y - _ankle_rest, ball.y - floor_y - _ball_rest)
+	var moving := speed > 0.25 or busy
+	var shift := Vector3.ZERO
+	var spot := ball
+	var arc := 0.0
+	var down: bool = foot.get("down", false)
+	if moving:
+		foot.erase("step")
+		if not down and lift < TOUCH:
+			down = true
+			foot.lock = ball
+			foot.hold = 1.0
+			if float(foot.get("air", 0.0)) > 0.07:
+				foot.sound = true
+		elif down and lift > LIFTED:
+			down = false
+		foot.air = 0.0 if down else float(foot.get("air", 0.0)) + delta
+		if foot.has("lock"):
+			var gap: Vector3 = foot.lock - ball
+			gap.y = 0.0
+			var most := lerpf(HOLD_STANDING, HOLD_RUNNING, clampf(speed / 6.0, 0.0, 1.0))
+			if gap.length() > most:
+				# Dragged along rather than let go, so that nothing jumps.
+				gap = gap.limit_length(most)
+				_slip = (foot.lock - ball - gap).length()
+				foot.lock = ball + gap
+			foot.hold = move_toward(float(foot.hold), 1.0 if down else 0.0, delta * (30.0 if down else 9.0))
+			shift = gap * float(foot.hold)
+			if not down and float(foot.hold) <= 0.0:
+				foot.erase("lock")
+	else:
+		# Standing. A foot stays until the body has moved or turned too far away from it, then it steps after it.
+		var other: Dictionary = _feet[1 - side]
+		var turn := ankle.basis.get_euler().y
+		if not foot.has("lock"):
+			foot.lock = ball
+		if not foot.has("yaw") or not foot.has("still"):
+			foot.yaw = turn
+			foot.still = true
+		var away: Vector3 = foot.lock - ball
+		away.y = 0.0
+		if away.length() > 1.0:
+			foot.lock = ball
+			away = Vector3.ZERO
+		if not foot.has("step") and not other.has("step") and (away.length() > HOLD_STANDING * 0.6 or absf(wrapf(turn - float(foot.yaw), -PI, PI)) > HOLD_TURN * 0.6):
+			foot.step = 0.0
+		if foot.has("step"):
+			foot.step = float(foot.step) + delta / STEP_SEC
+			var t := smoothstep(0.0, 1.0, minf(float(foot.step), 1.0))
+			shift = away * (1.0 - t)
+			arc = sin(minf(float(foot.step), 1.0) * PI) * STEP_HIGH
+			ankle.basis = Basis(Vector3.UP, wrapf(float(foot.yaw) - turn, -PI, PI) * (1.0 - t)) * ankle.basis
+			if foot.step >= 1.0:
+				foot.erase("step")
+				foot.lock = ball
+				foot.yaw = turn
+				foot.sound = true
+		else:
+			shift = away
+			ankle.basis = Basis(Vector3.UP, wrapf(float(foot.yaw) - turn, -PI, PI)) * ankle.basis
+		down = arc <= 0.0
+		foot.air = 0.0
+	if moving:
+		foot.erase("still")
+	foot.down = down
+	spot += shift
+	var hit := _ground(spot, floor_y)
+	var normal: Vector3 = foot.get("normal", Vector3.UP)
+	var under := 0.0
+	if not hit.is_empty():
+		under = clampf((hit.position as Vector3).y - floor_y, -REACH_DOWN, REACH_UP)
+		normal = normal.slerp(hit.normal, 1.0 - exp(-16.0 * delta)) if normal.dot(hit.normal) > -0.9 else hit.normal
+		foot.ground = hit.collider
+	# A foot in the air already looks for where it will land. It rises quickly and sinks slowly.
+	var was := float(foot.get("rise", under))
+	var rate := 26.0 if under > was else (18.0 if down else 11.0)
+	foot.rise = lerpf(was, under, 1.0 - exp(-rate * delta))
+	foot.normal = normal
+	if foot.get("sound", false):
+		foot.sound = false
+		stepped.emit(side, Vector3(spot.x, floor_y + under, spot.z), foot.get("ground"), clampf(speed / Movement.SPRINT_SPEED, 0.1, 1.0))
+	var out := ankle
+	out.origin += shift + Vector3.UP * (float(foot.rise) + arc)
+	# The sole lies on the ground as far as the foot carries weight.
+	var flat := 1.0 - clampf((lift + arc) / 0.16, 0.0, 1.0)
+	var axis := Vector3.UP.cross(normal)
+	if flat > 0.0 and axis.length() > 0.01:
+		var tilt := minf(Vector3.UP.angle_to(normal), MOST_TILT) * flat
+		out.basis = Basis(axis.normalized(), tilt) * out.basis
+		# The ankle is above the sole, so tilting moves it, and the ball must stay where it was.
+		var arm := ankle.origin - ball
+		out.origin += Basis(axis.normalized(), tilt) * arm - arm
+	return out
+
+
+func _ground(at: Vector3, floor_y: float) -> Dictionary:
+	_query.from = Vector3(at.x, floor_y + REACH_UP, at.z)
+	_query.to = Vector3(at.x, floor_y - REACH_DOWN, at.z)
+	var hit := host.get_world_3d().direct_space_state.intersect_ray(_query)
+	if hit.is_empty() or not (hit.position as Vector3).is_finite() or (hit.normal as Vector3).y < 0.35:
+		return {}
+	return hit
+
+
+## Bends the hip and the knee so that the ankle arrives at its goal. The knee keeps pointing the way it did.
+func _solve_leg(skeleton: Skeleton3D, leg: Array, goal: Transform3D, ahead: Vector3) -> void:
+	var hip_pose := skeleton.get_bone_global_pose(leg[0])
+	var knee := skeleton.get_bone_global_pose(leg[1])
+	var ankle := skeleton.get_bone_global_pose(leg[2])
+	var a := hip_pose.origin.distance_to(knee.origin)
+	var b := knee.origin.distance_to(ankle.origin)
+	var way := goal.origin - hip_pose.origin
+	var reach := clampf(way.length(), absf(a - b) + 0.02, (a + b) * 0.998)
+	if way.length() < 0.001:
+		return
+	way = way.normalized()
+	var bend := knee.origin - (hip_pose.origin + ankle.origin) * 0.5
+	# A straight leg has no side of its own.
+	bend = bend + ahead * 0.03
+	bend -= way * bend.dot(way)
+	if bend.length() < 0.0001:
+		return
+	var along := (a * a - b * b + reach * reach) / (2.0 * reach)
+	var bent := hip_pose.origin + way * along + bend.normalized() * sqrt(maxf(0.0, a * a - along * along))
+	var end := hip_pose.origin + way * reach
+	var upper := Quaternion((knee.origin - hip_pose.origin).normalized(), (bent - hip_pose.origin).normalized())
+	var lower := Quaternion((ankle.origin - knee.origin).normalized(), (end - bent).normalized())
+	skeleton.set_bone_global_pose(leg[0], Transform3D(Basis(upper) * hip_pose.basis, hip_pose.origin))
+	skeleton.set_bone_global_pose(leg[1], Transform3D(Basis(lower) * knee.basis, bent))
+	skeleton.set_bone_global_pose(leg[2], Transform3D(goal.basis, end))

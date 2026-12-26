@@ -10,6 +10,7 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 const CombatKit = preload("res://scenes/combat/combat_kit.gd")
 const CombatControl = preload("res://scenes/combat/combat_control.gd")
 const GearVisual = preload("res://scenes/player/gear_visual.gd")
+const Motion = preload("res://scenes/player/motion.gd")
 
 @export var locomotion := 0
 @export var model_id := "regular_male"
@@ -24,6 +25,10 @@ const GearVisual = preload("res://scenes/player/gear_visual.gd")
 @export var gear_look := ""
 @export var combat_flags := 0
 @export var move_scale := 1.0
+## Bits of motion.gd: ready to fight, tired, wounded, loaded. Set on the server.
+@export var motion_flags := 0
+## What the body does besides walking, such as a dodge. See motion.gd.
+@export var motion_act := 0
 
 const HARVEST_SECONDS := 2.4
 ## Clip length and the moment the tool lands, measured from the Quaternius clips.
@@ -63,6 +68,8 @@ var _jump := false
 var _sprint := false
 var _jump_held := false
 var _gait := Movement.GAIT_JOG
+## How fast the walking key walks, set with the mouse wheel.
+var _walk_pace := Movement.WALK_SPEED if Movement.weighty else 3.2
 var _stance := Movement.STANCE_STAND
 var _applied_stance := Movement.STANCE_STAND
 var _climb := false
@@ -129,6 +136,7 @@ var endurance := 1
 var magazine := 0
 var _health: Health
 var _kit: CombatKit
+var _motion: Motion
 const REST_AFTER_HURT_MS := 10000
 var _hurt_at := -REST_AFTER_HURT_MS
 var _inv_ui: CanvasLayer
@@ -217,6 +225,9 @@ func _ready() -> void:
 	_kit = CombatKit.new()
 	_kit.name = "Kit"
 	add_child(_kit)
+	_motion = Motion.new()
+	_motion.name = "Motion"
+	add_child(_motion)
 	_ensure_capsule()
 	_build_body()
 	_build_animations()
@@ -291,12 +302,14 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		if _health and _health.alive:
 			_climb = _detect_climb()
+			_motion.sense(delta)
+			_motion.tick(delta)
 			_stance = _resolved_stance(_stance)
 			var result: Dictionary = Movement.step(
-				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
+				velocity, _wish, _yaw, _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 			)
 			_swim(result)
-			velocity = _kit.steer(result.velocity, delta)
+			velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
@@ -305,7 +318,7 @@ func _physics_process(delta: float) -> void:
 			_apply_stance_shape()
 			move_and_slide()
 			_try_step_up()
-			$Visual.rotation.y = _yaw
+			_motion.turn(delta)
 			locomotion = int(result.locomotion)
 		return
 	if is_local_owner():
@@ -331,6 +344,12 @@ func _input(event: InputEvent) -> void:
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton and event.pressed and Input.is_action_pressed("walk") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var turn := int(event.button_index == MOUSE_BUTTON_WHEEL_UP) - int(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+		if turn != 0:
+			_walk_pace = clampf(_walk_pace + turn * 0.3, Movement.WALK_SLOWEST, Movement.WALK_FASTEST)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		if handle_cancel():
 			get_viewport().set_input_as_handled()
@@ -479,7 +498,7 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 		return
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
-	var input := [Movement.clamp_wish(wish_x, wish_y), jump, sprint, yaw, clampi(gait, Movement.GAIT_WALK, Movement.GAIT_SPRINT), clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE), jump_held]
+	var input := [Movement.clamp_wish(wish_x, wish_y), jump, sprint, yaw, clampi(gait & 15, Movement.GAIT_WALK, Movement.GAIT_SPRINT), clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE), jump_held, gait >> 4]
 	if riding != null:
 		_inputs.clear()
 		_use_input(input)
@@ -509,7 +528,7 @@ func _next_input() -> void:
 
 
 func _same_keys(input: Array) -> bool:
-	return input[0].is_equal_approx(_wish) and not input[1] and input[2] == _sprint and input[4] == _gait and input[5] == _stance and input[6] == _jump_held
+	return input[0].is_equal_approx(_wish) and not input[1] and input[2] == _sprint and input[4] == _gait and input[5] == _stance and input[6] == _jump_held and input[7] == _motion.taken
 
 
 func _use_input(input: Array) -> void:
@@ -518,6 +537,7 @@ func _use_input(input: Array) -> void:
 	_sprint = input[2]
 	_yaw = input[3]
 	_gait = input[4]
+	_motion.take_wish(int(input[7]))
 	_stance = input[5]
 	_jump_held = input[6]
 	if input[1] and not busy:
@@ -542,7 +562,7 @@ func _send_local_input(delta: float) -> void:
 	var sample := _read_input(delta)
 	_wish = Movement.clamp_wish(sample.x, sample.y)
 	_jump = sample.z > 0.5
-	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait, _stance, _jump_held)
+	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait | (_motion.wish_code() << 4), _stance, _jump_held)
 
 
 ## While typing or in the menu no key moves the player, neither here nor on the server.
@@ -589,9 +609,12 @@ func _read_input(delta: float) -> Vector4:
 		_gait = Movement.GAIT_WALK
 	else:
 		_gait = Movement.GAIT_JOG
+	var wish := Movement.clamp_wish(Input.get_axis("move_left", "move_right"), Input.get_axis("move_forward", "move_back"))
+	if _gait == Movement.GAIT_WALK:
+		wish *= _walk_pace / Movement.WALK_FASTEST
 	return Vector4(
-		Input.get_axis("move_left", "move_right"),
-		Input.get_axis("move_forward", "move_back"),
+		wish.x,
+		wish.y,
 		1.0 if jump else 0.0,
 		1.0 if _sprint else 0.0
 	)
@@ -2855,10 +2878,8 @@ func _keep_local_pose() -> void:
 	if visual == null:
 		return
 	_diag_visual_disp = visual.position.y
-	if absf(angle_difference(visual.rotation.y, _predicted_yaw)) <= 0.35:
-		visual.rotation.y = _predicted_yaw
-	else:
-		_predicted_yaw = visual.rotation.y
+	# The server's turn is a moment old, and this side works out the same one.
+	visual.rotation.y = _predicted_yaw
 
 
 ## The spot nearest to a place on the way this player has come since a moment ago. Forgets everything older.
@@ -2921,21 +2942,22 @@ func _predict_local(delta: float) -> void:
 	if harvest_left > 0.0:
 		_wish = Vector2.ZERO
 	_climb = _detect_climb()
+	_motion.tick(delta)
 	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
-		velocity, _wish, _sample_yaw(), _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
+		velocity, _wish, _sample_yaw(), _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 	)
 	_swim(result)
-	velocity = _kit.steer(result.velocity, delta)
+	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
 	move_and_slide()
 	_try_step_up()
-	$Visual.rotation.y = _yaw
+	_motion.turn(delta)
 	locomotion = int(result.locomotion)
 	_applied_stance = _stance
 	_apply_stance_shape()
 	_predicted = global_position
-	_predicted_yaw = _yaw
+	_predicted_yaw = $Visual.rotation.y
 	_have_prediction = true
 	_trail.append(_predicted)
 	_trail_msec.append(Time.get_ticks_msec())

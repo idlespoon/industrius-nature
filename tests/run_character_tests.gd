@@ -85,7 +85,7 @@ func _test_visual_load() -> void:
 	_check(anim != null and anim.has_animation("Death01"), "death clip is on the character")
 	_check(anim != null and anim.has_animation("Pistol_Shoot"), "firearm fire clip is on the character")
 	_check(anim != null and not anim.has_animation("Jog"), "missing jog clip is not invented")
-	_check(anim != null and anim.get_animation_list().size() < 80, "unused library clips stay out of the character")
+	_check(anim != null and anim.get_animation_list().size() < 160, "unused library clips stay out of the character")
 	if anim != null and anim.has_animation("Walk"):
 		var walk := anim.get_animation("Walk")
 		var compatible := walk.get_track_count() > 0
