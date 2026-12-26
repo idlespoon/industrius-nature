@@ -322,7 +322,7 @@ func _build_controls_page() -> VBoxContainer:
 		"Alt  Free cursor",
 		"Esc  Menu",
 		"F3  Debug overlay",
-		"F9  Free build and free craft",
+		"~  Admin console, for testing (the key left of 1)",
 	]
 	for line in lines:
 		var label := Label.new()

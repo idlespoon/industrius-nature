@@ -12,7 +12,7 @@ This is an interim playtest system. It is not production authentication. Anyone 
 
 Packaged servers reject the development spawn path unless started with `--allow-dev-auth`. That flag is for local automated tests and source-tree development. Do not enable it on a server reachable by the internet.
 
-This 0.1.0c.R3 playtest server accepts F9, which toggles free build and free craft for that player. The mode stays off until the player presses F9. Start the server with `--no-dev-cheats` to disable the hotkey. Do not leave the hotkey enabled on a server reachable by the internet.
+A playtest server has an admin console (`~`). Every line typed there is checked, run and logged on the server, and only for players who proved that they know the admin password. The password is chosen on the computer that hosts. Only a salted hash is kept, in `admin_password.cfg` in the game's user folder there, and the password never travels over the network. After five wrong tries an address has to wait, longer each time. Test tools without the console, such as F10 and the class test calls, work for players on the hosting computer and for admins. Start the server with `--no-dev-cheats` to switch all of it off. Do not leave test tools on for a server reachable by the internet.
 
 ## Version check
 

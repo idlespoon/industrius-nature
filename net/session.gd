@@ -311,7 +311,6 @@ func _ready() -> void:
 	_bind_key("class_menu", KEY_N)
 	_bind_key("craft_menu", KEY_I)
 	_bind_key("pickup_object", KEY_F)
-	_bind_key("dev_cheat", KEY_F9)
 	_bind_key("settlement_menu", KEY_O)
 	_bind_key("star_map", KEY_M)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -371,7 +370,7 @@ func start_server() -> Error:
 	set_process(exit_when_empty)
 	print("Server listening on UDP port %d (all interfaces)" % port)
 	print("Build %s protocol %d" % [BuildInfo.VERSION, BuildInfo.PROTOCOL])
-	print("Free build and craft hotkey %s" % ("enabled" if dev_cheats else "disabled"))
+	print("Test tools and admin console %s" % ("enabled" if dev_cheats else "disabled"))
 	return OK
 
 
@@ -448,8 +447,19 @@ static func playtest_cheats_enabled(parsed: Dictionary, allow_auth: bool, templa
 func cheat_sender_allowed(peer_id: int) -> bool:
 	if not dev_cheats or peer_id <= 1:
 		return false
-	if not cheats_here_only:
+	if _is_here(peer_id):
 		return true
+	# Somebody on another computer has to know the admin password.
+	var console := get_node_or_null("/root/DevConsole")
+	return not cheats_here_only and console != null and console.is_admin(peer_id)
+
+
+## Who may try the admin password at all.
+func admin_may_ask(peer_id: int) -> bool:
+	return dev_cheats and peer_id > 1 and (not cheats_here_only or _is_here(peer_id))
+
+
+func _is_here(peer_id: int) -> bool:
 	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	return net == null or (net.get_peer(peer_id) != null and is_loopback(net.get_peer(peer_id).get_remote_address()))
 

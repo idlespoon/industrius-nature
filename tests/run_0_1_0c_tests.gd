@@ -182,7 +182,7 @@ func _test_ui_scripts() -> void:
 	_check(load("res://scenes/npc/town_npc.gd") != null, "town NPC script loads")
 	var theme = load("res://scenes/ui/ui_theme.gd")
 	_check(theme.glass_panel_style() != null, "shared glass panel style exists")
-	_check(InputMap.has_action("dev_cheat"), "free build and free craft hotkey is bound")
+	_check(not InputMap.has_action("dev_cheat"), "the old F9 key is gone")
 	var session_script := load("res://net/session.gd")
 	_check(session_script.playtest_cheats_enabled({"server": true, "dev_cheats": false, "no_dev_cheats": false}, true, false, false), "a playtest server enables free build and craft by default")
 	_check(not session_script.playtest_cheats_enabled({"server": false, "dev_cheats": false, "no_dev_cheats": false}, true, true, false), "a playtest client does not enable the server cheat gate")
