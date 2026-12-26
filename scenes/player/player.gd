@@ -74,8 +74,10 @@ var _predicted_yaw := 0.0
 var _settle_until_msec := 0
 var _strikes_played := 0
 var _have_prediction := false
+var _trail_speed := 0.0
 var _trail := PackedVector3Array() # where this player was in the last moments, and when
 var _trail_msec := PackedInt64Array()
+var _trail_until_msec := 0
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
@@ -1089,6 +1091,11 @@ func _setup_hud() -> void:
 	_refresh_hud()
 
 
+## How much of a planet's "heat", "cold" or "toxic" air the suit keeps out, from 0 to 1.
+func hazard_guard(kind: String) -> float:
+	return _kit.Modules.guard(_kit.modules, _kit.modules_on, kind)
+
+
 func is_alive() -> bool:
 	return _health != null and _health.alive
 
@@ -1174,14 +1181,14 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 	var mitigated := maxf(0.0, amount - float(endurance) * 0.5)
 	_hurt_at = Time.get_ticks_msec()
 	_health.apply_damage(_kit.absorb(mitigated), source_id)
-	AudioHooks.play("player_hurt", global_position)
+	_kit.hear("player_hurt", global_position)
 	_push_stats()
 
 
 func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return
-	AudioHooks.play("player_die", global_position)
+	_kit.hear("player_die", global_position)
 	Vehicles.server_leave(owner_peer_id, true)
 	await get_tree().create_timer(2.0).timeout
 	global_position = _respawn_at
@@ -1204,16 +1211,16 @@ func request_attack(aim_point: Vector3 = Vector3.INF) -> void:
 	_attack_cd = def.attack_cooldown
 	if def.equip_slot != "tool" and def.equip_slot != "firearm":
 		_play_action("attack" if def.equip_slot == "melee" else "punch")
-		AudioHooks.play("weapon_melee", global_position)
+		_kit.hear("weapon_melee", global_position)
 	if def.equip_slot == "firearm":
 		if magazine <= 0:
 			# Empty click — cue reload instead of silently failing.
-			AudioHooks.play("dry_fire", _muzzle())
+			_kit.hear("dry_fire", _muzzle())
 			_push_stats()
 			return
 		magazine -= 1
 		_play_action("shoot")
-		AudioHooks.play(str(SHOT_EVENTS.get(def.id, "shot_pistol")), _muzzle())
+		_kit.hear(str(SHOT_EVENTS.get(def.id, "shot_pistol")), _muzzle())
 		_hitscan(def, aim_point)
 		_push_stats()
 		return
@@ -1232,7 +1239,7 @@ func request_reload() -> void:
 		return
 	if not _autoload_magazine():
 		return
-	AudioHooks.play("reload", global_position)
+	_kit.hear("reload", global_position)
 	_play_action("reload")
 	_push_inventory()
 	_push_stats()
@@ -1306,7 +1313,7 @@ func _melee_hit(def: ItemDef) -> void:
 		best = enemy
 	if best:
 		best.server_receive_damage(def.damage + float(strength), owner_peer_id)
-		AudioHooks.play("weapon_hit", best.global_position)
+		_kit.hear("weapon_hit", best.global_position)
 		return
 	for node2 in get_tree().get_nodes_in_group("resource_node"):
 		if node2.has_method("can_reach") and node2.can_reach(global_position):
@@ -1327,7 +1334,7 @@ func _try_tool_harvest(def: ItemDef) -> void:
 			best = node
 	if best == null:
 		_play_action("punch")
-		AudioHooks.play("weapon_melee", global_position)
+		_kit.hear("weapon_melee", global_position)
 		_melee_hit(def)
 		return
 	_begin_harvest(best)
@@ -1426,7 +1433,7 @@ func _hitscan(def: ItemDef, aim_point: Vector3) -> void:
 	if enemy == null:
 		return
 	enemy.server_receive_damage(def.damage + float(strength) * 0.5, owner_peer_id)
-	AudioHooks.play("weapon_hit", enemy.global_position)
+	_kit.hear("weapon_hit", enemy.global_position)
 
 
 func _consume_ammo(def_id: String, amount: int) -> void:
@@ -2817,8 +2824,12 @@ func _keep_local_pose() -> void:
 	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
-		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
-		limit = maxf(limit, speed * rtt_s + 0.12)
+		# Jumps and falls trail too, and a dash still trails for a round trip after it has ended.
+		var speed := maxf(velocity.length(), 0.1)
+		if speed >= _trail_speed or now > _trail_until_msec:
+			_trail_speed = speed
+			_trail_until_msec = now + int(rtt_s * 1000.0) + 100
+		limit = maxf(limit, _trail_speed * rtt_s + 0.12)
 	# The server is a moment behind. If it is where this player just was, both agree and nothing has to move.
 	if err > IDLE_CORRECT_M:
 		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)

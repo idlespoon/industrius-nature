@@ -50,6 +50,11 @@ const SITES := {
 		"at": Vector3(7500, 0, 0), "seed": 433, "danger": "High",
 		"note": "Violet jungle that lights itself at dusk. Little of it has been catalogued.",
 	},
+	"nocturne": {
+		"name": "Nocturne City", "system": "veil", "body": "nocturne", "kind": "planet", "biome": "city",
+		"at": Vector3(9900, 0, 0), "seed": 909, "danger": "Medium",
+		"note": "A city on the side of its world that never sees the sun. It rains. Everything is for sale, memories too.",
+	},
 	"meridian": {
 		"name": "Meridian Station", "system": "kestrel", "body": "meridian", "kind": "station",
 		"at": Vector3(8400, 0, 0), "danger": "None",
@@ -103,9 +108,18 @@ const SYSTEMS := {
 			"pelagos_belt": {"name": "Salt Line", "kind": "belt", "at": Vector3(2700, 250, -3400), "radius": 480.0, "ore": "iron_ore", "rocks": 22},
 		},
 	},
+	"veil": {
+		"name": "Veil", "star": Vector2(-7.4, 1.6), "star_color": Color(1.0, 0.45, 0.42), "nebula": Color(0.2, 0.05, 0.22),
+		"danger": "Contested", "pirates": 3,
+		"bodies": {
+			"nocturne": {"name": "Nocturne", "kind": "planet", "at": Vector3(400, -200, -3100), "radius": 640.0, "colors": [Color(0.05, 0.06, 0.12), Color(0.13, 0.12, 0.22), Color(0.95, 0.5, 0.75)], "clouds": 0.45, "air": Color(0.55, 0.4, 1.0), "site": "nocturne"},
+			"umbra": {"name": "Umbra", "kind": "gas", "at": Vector3(4300, 900, -8000), "radius": 1400.0, "colors": [Color(0.22, 0.08, 0.2), Color(0.45, 0.16, 0.3), Color(0.12, 0.05, 0.16)], "clouds": 0.0, "air": Color(1.0, 0.45, 0.7), "rings": true, "site": ""},
+			"veil_belt": {"name": "Lantern Drift", "kind": "belt", "at": Vector3(-2600, 150, -3300), "radius": 540.0, "ore": "copper_ore", "rocks": 26},
+		},
+	},
 }
 
-const SYSTEM_ORDER := ["halcyon", "kestrel", "vesper", "tidewater", "ashmere"]
+const SYSTEM_ORDER := ["halcyon", "kestrel", "vesper", "tidewater", "ashmere", "veil"]
 
 const PADS_PER_SITE := 4
 

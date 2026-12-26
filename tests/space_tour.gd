@@ -790,7 +790,7 @@ func part_trap() -> void:
 
 ## Visits every star system and lands once in each. Needs SERVER=pilot_server, because no tank lasts that long.
 func part_circuit() -> void:
-	for system: String in ["kestrel", "vesper", "ashmere", "tidewater", "halcyon"]:
+	for system: String in (["kestrel", "vesper", "ashmere", "tidewater", "veil", "halcyon"] if OS.get_environment("TOUR_SYSTEMS").is_empty() else Array(OS.get_environment("TOUR_SYSTEMS").split(","))):
 		var began := Time.get_ticks_msec()
 		if ship().mode == "docked":
 			if int(ship().pilot) == 0:
