@@ -6,6 +6,8 @@ extends "res://scenes/places/place.gd"
 ## Everything that decides something draws from rng in a fixed order, so all computers build the same place.
 
 const Frontier = preload("res://game/frontier.gd")
+const LandingSites = preload("res://game/landing_sites.gd")
+const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Day = preload("res://scenes/places/day.gd")
 
@@ -58,6 +60,8 @@ func _build() -> void:
 	metal = weathered(Color(0.36, 0.37, 0.4), Color(0.34, 0.2, 0.13), 0.5, 0.55, 0.12)
 	glow = paint(look.glow, 2.6)
 	_plots = Frontier.plots(site.site_id)
+	for yard in Frontier.yards(site.site_id):
+		_plots.append(Vector3(yard.x, yard.y, yard.z + 2.0))
 	for plot in _plots:
 		clear(plot.x, plot.y, plot.z)
 	Day.more[site.site_id] = Frontier.looks(spec, look)
@@ -88,6 +92,7 @@ func _build() -> void:
 			clear(at.x + way.x, at.z + way.y, 6.0)
 			await site.breathe()
 	_signpost()
+	await _yards()
 	if bool(spec.trader):
 		_trader()
 	if not calm:
@@ -171,22 +176,48 @@ func _signpost() -> void:
 		sign_text(text, at + turn * Vector3(1.55, 0, -0.05), yaw + 180.0, 0.2, Color(1.0, 0.9, 0.7))
 
 
+## Two pads, a mast with a light and the name of the place at every landing site away from the beacon.
+func _yards() -> void:
+	var all: Array = LandingSites.of(site.site_id)
+	for i in range(1, all.size()):
+		var at: Vector3 = all[i].at
+		for pad: int in LandingSites.pads_of(i):
+			var high: float = site.PAD_HEIGHT
+			site.add_child(LandingPad.make("Pad_%d" % pad, LandingSites.pad_spot(site.site_id, pad) + Vector3(0, high, 0), high))
+			await site.breathe()
+		zone("Yard%d" % i, at, 170.0)
+		var foot := on(at.x, at.z - 14.0)
+		tube(foot - Vector3(0, 0.4, 0), 0.12, 7.4, metal, 0.7, true, 8)
+		tube(foot + Vector3(0, 7.0, 0), 0.26, 0.4, glow, 0.8, false, 10)
+		light(foot + Vector3(0, 7.0, 0), look.glow, 2.0, 14.0, false, true)
+		block(foot + Vector3(0, 2.3, 0.14), Vector3(4.6, 0.9, 0.1), metal, 0, false)
+		sign_text("%d  %s" % [i, str(all[i].name).to_upper()], foot + Vector3(0, 2.3, 0.21), 0, 0.34, Color(1.0, 0.9, 0.7))
+		sign_text("%d  %s" % [i, str(all[i].name).to_upper()], foot + Vector3(0, 2.3, 0.07), 180, 0.34, Color(1.0, 0.9, 0.7))
+
+
 ## Rocks everywhere, and the smaller plants, drawn in batches square by square.
 func _strew() -> void:
-	var tone: Color = look.rock_tint
+	# Weathered stones in the colour of the cliffs: a big one now and then, with smaller ones that broke off it.
+	var tone: Color = (look.rock_tint as Color).lerp(look.steep, 0.35).lightened(0.12)
+	var home := Vector2.ZERO
 	for i in 330:
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(42.0, 150.0) if i % 5 == 0 else _anywhere(120.0)
-		var piece: String = look.rocks[rng.randi() % (look.rocks as Array).size()]
-		var big := piece.contains("Large")
-		var size := rng.randf_range(0.6, 2.2) if big else rng.randf_range(0.3, 1.4)
+		var big := i % 6 == 0
+		var piece: String = "Rock_Big_%d" % rng.randi_range(1, 2) if big else "Rock_Medium_%d" % rng.randi_range(1, 4)
+		var size := rng.randf_range(0.7, 2.4) if big else rng.randf_range(0.35, 1.5)
+		if not big and i % 6 < 4 and home != Vector2.ZERO:
+			way = home + (way - home).normalized() * rng.randf_range(4.0, 13.0)
 		var turn := rng.randf() * 360.0
 		var wide := Solids.reach(piece) * size
 		if not _free(way) or (big and way.length() < 90.0) or _plots.any(func(one: Vector3) -> bool: return Vector2(one.x, one.y).distance_to(way) < one.z + wide):
 			continue
+		if big:
+			home = way
+		var foot := _rest(way, wide * 0.7)
+		if foot == Vector3.INF:
+			continue
 		_tile(way, 420.0)
-		var foot := on(way.x, way.y, -0.3)
-		art(Art.NATURE + piece + ".gltf", pose(foot, turn, size), tone)
-		Solids.add_rock(_solids, piece, pose(foot, turn, size))
+		art(piece, pose(foot, turn, size), tone)
 		clear(way.x, way.y, wide * 0.8) # what there is to gather keeps out of it
 		await site.breathe()
 	if (look.plants as Array).is_empty():
@@ -205,6 +236,18 @@ func _strew() -> void:
 		if tree:
 			solid_round(foot, 0.35 * size, 3.0)
 		await site.breathe()
+
+
+## Where a stone this wide lies without a gap under it, or INF where the ground is too steep to hold one.
+func _rest(way: Vector2, wide: float) -> Vector3:
+	var middle: float = site.height(way.x, way.y)
+	var low := middle
+	for k in 6:
+		var at := way + Vector2.from_angle(TAU * k / 6.0) * wide
+		low = minf(low, site.height(at.x, at.y))
+	if middle - low > wide * 0.8:
+		return Vector3.INF
+	return Vector3(way.x, low - 0.06 * wide, way.y)
 
 
 func _yaw_to_pads(at: Vector3) -> float:
@@ -717,7 +760,7 @@ func _fauna() -> void:
 	if int(kind.beasts) > 1:
 		for i in rng.randi_range(3, 5):
 			var over := _anywhere(20.0)
-			flock(Vector3(over.x, site.height(over.x, over.y) + rng.randf_range(18, 40), over.y), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(14.0, 28.0), Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
+			flock(Vector3(over.x, site.height(over.x, over.y) + rng.randf_range(18, 40), over.y), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(0.9, 2.2), Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
 	if str(spec.wild) == "dunes":
 		var from := Vector2.from_angle(rng.randf() * TAU) * 100.0
 		var to := from.rotated(rng.randf_range(0.4, 0.6))

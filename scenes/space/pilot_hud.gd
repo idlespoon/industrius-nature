@@ -125,7 +125,11 @@ func _draw() -> void:
 	elif not target.is_empty() and str(Fleet.signals.found[target].kind) != "":
 		_center(Vector2(mid.x, line), "[{pickup_object}]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
 	elif not near.is_empty():
-		_center(Vector2(mid.x, line), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
+		var there := str(Galaxy.body(str(data.system), near).site)
+		if Galaxy.is_wild(there):
+			_center(Vector2(mid.x, line), "[{build_lock}]  CHOOSE A LANDING SITE ON %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
+		else:
+			_center(Vector2(mid.x, line), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
 		_center(Vector2(mid.x, line), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
 	_keys([["Mouse", "Steer"], ["{move_forward} {move_back}", "Throttle"], ["{move_left} {move_right}", "Roll"], ["{sprint}", "Boost"], ["{attack}", "Fire"], ["{jump}", "Stop"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])

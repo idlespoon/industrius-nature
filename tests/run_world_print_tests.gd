@@ -5,14 +5,14 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/run_world_print_tests.gd
 
 const PRINTS := {
-	"halcyon_w0": [63035210, 31672308, 52447080], # toxic, 1544 things
-	"halcyon_w1": [54667171, 42155418, 7824315], # fungal, 1261 things
-	"halcyon_w2": [41776389, 2613258, 3013307], # scorched, 1710 things
-	"kestrel_w1": [52046455, 45322700, 37099814], # dunes, 1667 things
-	"kestrel_w2": [42775851, 20980631, 32400826], # husk, 1216 things
-	"vesper_w2": [17484210, 18127715, 64813611], # glacial, 1206 things
-	"vesper_w3": [2270149, 14432743, 30132000], # shard, 1866 things
-	"lumen_w1": [18582526, 18487705, 54772493], # verdant, 1366 things
+	"halcyon_w0": [59445270, 31672308, 57906599], # toxic, 1253 things
+	"halcyon_w1": [29424972, 42155418, 46204159], # fungal, 1226 things
+	"halcyon_w2": [29457662, 2613258, 32061155], # scorched, 1313 things
+	"kestrel_w1": [50052110, 45322700, 7030555], # dunes, 1261 things
+	"kestrel_w2": [45470176, 20980631, 12173713], # husk, 1085 things
+	"vesper_w2": [18598641, 18127715, 55534191], # glacial, 951 things
+	"vesper_w3": [28389424, 14432743, 21678239], # shard, 1480 things
+	"lumen_w1": [24186907, 18487705, 53339866], # verdant, 1318 things
 }
 
 var Galaxy: GDScript

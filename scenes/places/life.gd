@@ -6,6 +6,7 @@ extends Node3D
 
 const SoundBox = preload("res://scenes/places/sound_box.gd")
 const Day = preload("res://scenes/places/day.gd")
+const Ambience = preload("res://scenes/places/ambience.gd")
 const NEAR := 85.0 ## People and animals further from the camera than this do not move and are not drawn.
 const WALK := 1.35
 const RUN := 3.3
@@ -22,6 +23,7 @@ var _grit: GPUParticles3D
 var _bed: AudioStreamPlayer
 var _gale: AudioStreamPlayer
 var _bed_wanted := {}
+var _ambience: Ambience
 var _sheltered := 0.0
 var _shelter_check := 0.0
 var _call_wait := 6.0
@@ -582,6 +584,11 @@ func _sound(here: bool, delta: float) -> void:
 			player.play()
 		elif player.volume_db <= -58.0 and player.playing:
 			player.stop()
+	if _ambience == null:
+		_ambience = Ambience.new()
+		_ambience.setup(place.site_name(), place.site.spec if "spec" in place.site else {})
+		add_child(_ambience)
+	_ambience.play(here, 1.0 - Day.light(), storm, 1.0 if below else _sheltered, loud, delta)
 	_call_wait -= delta
 	if here and not below and _call_wait < 0.0 and not _birds.is_empty():
 		_call_wait = _rng.randf_range(7.0, 20.0)

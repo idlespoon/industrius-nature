@@ -349,6 +349,10 @@ func _streets() -> void:
 		lamp(x, -33.2, AMBER, 5.0)
 	for x in [-34.0, -12.0, 12.0, 34.0, 56.0]:
 		lamp(x, 5.5, Color(0.75, 0.88, 1.0), 5.0)
+	for i in 4: # the side streets and the back street
+		lamp(-57.2, -16.0 - i * 19.0, AMBER.lerp(Color.WHITE, 0.3), 5.0)
+		lamp(57.2, -16.0 - i * 19.0, Color(0.7, 0.85, 1.0), 5.0)
+		lamp(-40.0 + i * 26.0, -92.8, PINK.lerp(Color.WHITE, 0.55), 5.0)
 	# Steam from under the street.
 	for spot in [Vector3(3.5, 0.6, -25), Vector3(-4.0, 0.6, -58), Vector3(24, 0.6, -40), Vector3(-30, 0.6, -38)]:
 		tube(spot - Vector3(0, 0.6, 0), 0.6, 0.07, steel, 1.0, false, 12)
