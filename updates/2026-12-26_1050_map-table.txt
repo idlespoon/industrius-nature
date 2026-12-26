@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: The map table in the cockpit shows the worlds of the system you are in, with their names, and your ship moving among them.
+changed: The pilot seat is a padded seat with belts and arm rests, and the pilot sits in it with empty hands for others aboard.
+fixed: Walls no longer poke through each other beside the doors inside ships, and no gap beside the cockpit window shows the outside.

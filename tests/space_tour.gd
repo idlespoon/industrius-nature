@@ -1464,3 +1464,44 @@ func part_voyage() -> void:
 	view.chase = true
 	await wait(1.0)
 	await shot("vo_there_out")
+
+
+## The cockpit from places of its own, in the light of the real game, and the pilot as others aboard see them.
+func part_cockpit() -> void:
+	var origin: Vector3 = root.get_node("Fleet").origin(ship())
+	var cam := Camera3D.new()
+	cam.near = 0.03
+	root.get_node("Fleet").get_parent().add_child(cam)
+	var views: Dictionary = load("res://tests/cockpit_stage.gd").VIEWS
+	var mine := root.get_viewport().get_camera_3d()
+	for view: String in views:
+		cam.fov = views[view][2]
+		cam.position = origin + (views[view][0] as Vector3)
+		cam.look_at(origin + (views[view][1] as Vector3))
+		cam.make_current()
+		await wait(0.5)
+		await shot("real_" + view)
+	for spot: Array in [[Vector3(0.8, 1.8, -4.5), Vector3(-2.6, 1.6, -8.4)], [Vector3(-2.5, 1.8, -3.5), Vector3(-2.4, 1.8, -8.0)], [Vector3(1.0, 1.8, -10.5), Vector3(-2.0, 1.6, -8.0)], [Vector3(0, 1.8, -3.0), Vector3(3.0, 1.8, -8.0)], [Vector3(-0.8, 1.8, 0.0), Vector3(3.0, 1.8, 4.0)], [Vector3(-0.5, 1.8, 7.0), Vector3(-3.0, 1.8, 4.0)]]:
+		cam.fov = 70.0
+		cam.position = origin + (spot[0] as Vector3)
+		cam.look_at(origin + (spot[1] as Vector3))
+		await wait(0.5)
+		await shot("door_%d" % int(spot[0].z * -10.0))
+	mine.make_current()
+	await _walk_to(origin, [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)])
+	use("PilotSeat")
+	note(await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 3.0), "took the pilot seat")
+	var see := func() -> void: # as the others aboard do
+		me.get_node("Visual").visible = true
+		cam.make_current()
+	RenderingServer.frame_pre_draw.connect(see)
+	var spots := {"side": [Vector3(1.9, 1.5, -12.9), Vector3(0, 0.9, -12.7)], "front": [Vector3(-1.0, 1.6, -13.9), Vector3(0, 1.0, -12.6)], "behind": [Vector3(0.9, 1.9, -10.6), Vector3(0, 1.0, -12.8)], "hole": [Vector3(0.6, 2.0, -7.2), Vector3(-5.0, 2.0, -10.6)]}
+	for spot: String in spots:
+		cam.fov = 60.0
+		cam.position = origin + (spots[spot][0] as Vector3)
+		cam.look_at(origin + (spots[spot][1] as Vector3))
+		await wait(1.0)
+		await shot("pilot_" + spot)
+	RenderingServer.frame_pre_draw.disconnect(see)
+	mine.make_current()
+	cam.queue_free()

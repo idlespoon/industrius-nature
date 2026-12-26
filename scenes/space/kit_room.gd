@@ -63,8 +63,13 @@ func room(from: Vector2, cells: Vector2i, floors: Array, ceiling: String, sides:
 	var size := Vector2(cells) * CELL
 	if closed_ends:
 		for side: String in ["W", "E"]:
-			for z: float in [0.06, size.y - 0.06]:
-				var beside: Variant = (sides[side] as Array)[0 if z < 1.0 else -1]
+			var ends := [[0.06, sides[side][0]], [size.y - 0.06, sides[side][-1]]]
+			for i in range(1, cells.y): # and where a straight wall meets a leaning one
+				if str(sides[side][i]) != str(sides[side][i - 1]):
+					ends.append([i * CELL, "Window"])
+			for end: Array in ends:
+				var z := float(end[0])
+				var beside: Variant = end[1]
 				var deep := 0.95 if beside == null or "Window" in str(beside) else 2.4 # longer, but not in view of a window
 				var plate := MeshInstance3D.new()
 				plate.mesh = BoxMesh.new()
@@ -84,7 +89,7 @@ func room(from: Vector2, cells: Vector2i, floors: Array, ceiling: String, sides:
 	root.add_child(probe)
 
 
-func light(at: Vector3, color: Color, energy: float, reach: float) -> void:
+func light(at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = at
 	light.light_color = color
@@ -94,3 +99,4 @@ func light(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 60.0
 	root.add_child(light)
+	return light
