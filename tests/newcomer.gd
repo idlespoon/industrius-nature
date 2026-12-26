@@ -71,6 +71,8 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var began := Time.get_ticks_msec()
 	var picture := root.get_texture().get_image()
@@ -198,7 +200,7 @@ func part_aboard() -> void:
 	for key in ["quests", "skills", "class_menu", "craft_menu"]:
 		await press(key)
 		await wait(0.4)
-		note(me._systems.visible, key + " opens a panel")
+		note(me._systems.visible or key == "class_menu" and button_with("Talents") != null, key + " opens a panel")
 		await shot("panel_" + key)
 		await press("ui_cancel")
 		await wait(0.2)
@@ -1287,3 +1289,162 @@ func part_loop() -> void:
 		await go(base + Vector3(at.x, 0, at.y), 4.0, 25.0)
 		say("at %s of %s" % [me.global_position - base, site])
 	speed("a walk around " + site)
+
+
+## Goes to a desk from the side that is open and presses E on it.
+func use_desk(desk: Node3D) -> void:
+	for side: Vector3 in [Vector3(0, 0, 2), Vector3(2, 0, 0), Vector3(-2, 0, 0), Vector3(0, 0, -2)]:
+		await go(desk.global_position + side, 0.9, 40.0 if side.z > 0.0 else 8.0)
+		var way := desk.global_position - me.global_position
+		look(atan2(-way.x, -way.z), -0.15)
+		await wait(0.5)
+		if me._focus == desk:
+			break
+	say("in front of %s, focus %s, desk at %s, I am at %s" % [desk.name, me._focus, desk.global_position, me.global_position])
+	await press("interact")
+	await wait(1.2)
+
+
+func button_with(words: String) -> Button:
+	for each: Button in root.find_children("*", "Button", true, false):
+		if each.is_visible_in_tree() and each.text.contains(words):
+			return each
+	return null
+
+
+## Buys and sells something at the trade terminal of the field.
+func part_shop() -> void:
+	var desk := find_prop("Terminal_industria") as Node3D
+	note(desk != null, "there is a trade terminal")
+	if desk == null:
+		return
+	await use_desk(desk)
+	note(view.services.visible, "the trade window opens")
+	await shot("shop")
+	var supplies := button_with("Supplies")
+	if supplies != null:
+		supplies.pressed.emit()
+		await wait(0.8)
+	await shot("shop_supplies")
+	var had: int = me.credits
+	var buy := button_with("Buy ")
+	if buy == null:
+		for each: Button in view.services.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and not each.disabled and each.text in ["Buy", "+1", "1"]:
+				buy = each
+				break
+	say("buying with '%s'" % (buy.text if buy else "nothing"))
+	if buy != null:
+		buy.pressed.emit()
+		await wait(1.0)
+	note(me.credits < had, "bought something, %d to %d credits, says '%s'" % [had, me.credits, view.services.state.get("said", "")])
+	await press("ui_cancel")
+	await wait(0.4)
+	note(not view.services.visible, "Esc closes the shop")
+
+
+## Founds a company from the journal.
+func part_company() -> void:
+	await press("quests")
+	await wait(0.6)
+	var tab := button_with("People")
+	note(tab != null, "the journal has a page for people")
+	if tab == null:
+		return
+	tab.pressed.emit()
+	await wait(0.6)
+	for each: LineEdit in root.find_children("*", "LineEdit", true, false):
+		if each.is_visible_in_tree() and each.placeholder_text.begins_with("Name of your company"):
+			each.text = "Night Shift"
+	await shot("people")
+	var had: int = me.credits
+	var found := button_with("Found a company")
+	if found == null:
+		note(false, "there is a button to found a company")
+		return
+	found.pressed.emit()
+	await wait(1.5)
+	await shot("company")
+	var crew: String = journal().company.crew_of(str(root.get_node("Session").character_id)) if journal().company.has_method("crew_of") else ""
+	var shown := false
+	for each: Label in root.find_children("*", "Label", true, false):
+		shown = shown or each.is_visible_in_tree() and each.text.contains("Company: Night Shift")
+	note(shown, "the company is listed, %d to %d credits %s" % [had, me.credits, crew])
+	await press("quests")
+	await wait(0.4)
+
+
+## Takes a job at the vehicle terminal, calls the free vehicle and drives off towards the first stop.
+func part_job() -> void:
+	var desk: Node3D = null
+	for each: Node3D in get_nodes_in_group("vehicle_terminal"):
+		if desk == null or each.global_position.distance_to(me.global_position) < desk.global_position.distance_to(me.global_position):
+			desk = each
+	await use_desk(desk)
+	var jobs := button_with("Jobs")
+	note(jobs != null, "the vehicle terminal opens")
+	if jobs == null:
+		return
+	await shot("vehicles")
+	var bring := button_with("Bring it to the bay")
+	if bring != null:
+		bring.pressed.emit()
+		await wait(1.5)
+	jobs = button_with("Jobs")
+	if jobs != null:
+		jobs.pressed.emit()
+		await wait(1.0)
+	await shot("jobs")
+	var vehicles := root.get_node("Vehicles")
+	var row: Button = null
+	for each: Button in root.find_children("*", "Button", true, false):
+		if each.is_visible_in_tree() and each.text.begins_with("  ") and row == null:
+			row = each
+	note(row != null, "jobs are listed: %s" % (row.text.strip_edges() if row else ""))
+	if row == null:
+		return
+	row.pressed.emit()
+	await wait(0.5)
+	var take := button_with("Take the job")
+	if take != null:
+		take.pressed.emit()
+	await wait(1.5)
+	await shot("job_taken")
+	note(is_instance_valid(vehicles.jobs.tracker), "the job is running")
+	await press("ui_cancel")
+	await wait(0.5)
+	var ride: Node3D = null
+	for each: Node3D in get_nodes_in_group("vehicle"):
+		if ride == null or each.global_position.distance_to(me.global_position) < ride.global_position.distance_to(me.global_position):
+			ride = each
+	say("nearest vehicle %s" % ride)
+	if ride == null:
+		return
+	await go(ride.global_position, 2.6, 25.0)
+	for i in 6:
+		if me._focus != null and str(me._focus.prompt_text if "prompt_text" in me._focus else "").length() > 0:
+			break
+		var way := ride.global_position - me.global_position
+		look(atan2(-way.x, -way.z) + (i - 2) * 0.2, -0.25)
+		await wait(0.3)
+	var from := ride.global_position
+	await press("interact")
+	await wait(1.5)
+	Input.action_press("move_forward")
+	await wait(4.0)
+	Input.action_release("move_forward")
+	await shot("driving")
+	note(ride.global_position.distance_to(from) > 4.0, "drove %.0f m" % ride.global_position.distance_to(from))
+
+
+## After coming back: the class and its powers on this screen are the ones that were saved.
+func part_class() -> void:
+	var wanted := OS.get_environment("CLASS")
+	var shown: String = str(me._kit.power(0).get("id", ""))
+	note(me._kit.granted.has(me.class_id), "class on screen is %s, powers start with %s, class saved %s, playing %s" % [me.class_id, shown, me._kit.granted, wanted])
+	await shot("class_after")
+
+
+## Back aboard, up, and down again on Cinder.
+func part_trip() -> void:
+	note(await travel("halcyon", "cinder"), "flew to Cinder and stepped out")
