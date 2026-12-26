@@ -777,4 +777,6 @@ func _life() -> void:
 	critters("shell", 60, 70, 6, 20.0, shell, Color(0.62, 0.5, 0.3), 1.0, 0.7, 5.0)
 	flock(Vector3(-40, 46, -70), 9, 42.0, 1.5, Color(0.16, 0.08, 0.06), "kite", 8.0, 4.0)
 	flock(Vector3(60, 38, 30), 6, 34.0, 1.3, Color(0.2, 0.1, 0.07), "kite", 7.0, 4.0)
+	flight("Dispatcher", Vector3(-420, 90, -160), Vector3(420, 105, 90), 230.0, 27.0, 60.0, 3.0)
+	flight("Spitfire", Vector3(330, 65, 260), Vector3(-330, 80, -240), 150.0, 11.0, 10.0, 2.0)
 	sky = {"sound": "wind", "every": 600.0, "lasts": 170.0, "wind": Vector3(17, 0.4, 6), "color": Color(0.9, 0.58, 0.34, 0.5), "grains": 1500, "grain": Vector2(0.03, 0.8), "thick": 11.0}

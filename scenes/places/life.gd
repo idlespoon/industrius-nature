@@ -14,6 +14,8 @@ var storm := 0.0 ## 0 is calm, 1 the worst of it.
 var _people: Array[Dictionary] = []
 var _animals: Array[Dictionary] = []
 var _birds: Array[Dictionary] = []
+var _flights: Array[Dictionary] = []
+var _vents: Array[Dictionary] = []
 var _grit: GPUParticles3D
 var _bed: AudioStreamPlayer
 var _gale: AudioStreamPlayer
@@ -46,11 +48,21 @@ func _ready() -> void:
 			node.position = _ground(spec.at.x + way.x, spec.at.y + way.y)
 			node.rotation.y = _rng.randf() * TAU
 			_animals.append({"node": node, "spec": spec, "goal": node.position, "wait": _rng.randf_range(0.5, 7.0), "speed": 0.0, "step": _rng.randf() * 9.0})
+	for spec: Dictionary in place.flights:
+		_flights.append({"spec": spec, "node": null, "wanted": {place.path_of(spec.model): false}})
+	for spec: Dictionary in place.geysers:
+		_vents.append({"spec": spec, "node": _make_vent(spec), "on": false})
 	for spec: Dictionary in place.flocks:
 		_birds.append({"spec": spec, "many": _flock_mesh(spec)})
 
 
 func _process(delta: float) -> void:
+	var began := Time.get_ticks_msec()
+	_live(delta)
+	place._slow("life", "", began)
+
+
+func _live(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var here := camera != null and is_visible_in_tree()
 	_sound(here, delta)
@@ -67,6 +79,10 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	for one in _birds:
 		_fly(one, now)
+	for one in _flights:
+		_pass(one)
+	for one in _vents:
+		_vent(one)
 
 
 ## The ground, or a floor laid on it.
@@ -352,7 +368,9 @@ func _weather(camera: Camera3D, eye: Vector3, delta: float) -> void:
 	_grit.position = eye - (spec.wind as Vector3) * 0.5 + Vector3(0, 2, 0)
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
 	if air != null and air.fog_enabled and eye.y > -20.0:
-		air.fog_density *= 1.0 + float(spec.thick) * storm * (0.45 if _sheltered > 0.5 else 1.0)
+		# Never so thick that somebody 25 m away is hard to see: fights go on in this.
+		var thick := air.fog_density * (1.0 + float(spec.thick) * storm * (0.45 if _sheltered > 0.5 else 1.0))
+		air.fog_density = maxf(air.fog_density, minf(thick, 0.02))
 		air.fog_sky_affect = storm * 0.9
 		if _air != air:
 			_air = air
@@ -449,3 +467,104 @@ func _sound(here: bool, delta: float) -> void:
 			voice.finished.connect(voice.queue_free)
 			add_child(voice)
 			voice.play()
+
+
+# --- things that come round by the clock ---------------------------------------------------------
+
+static func _into(spec: Dictionary) -> float:
+	if OS.has_environment("LIFE_PASS"): # for pictures
+		return float(OS.get_environment("LIFE_PASS")) * float(spec.get("seconds", spec.get("lasts", 1.0)))
+	return fmod(Time.get_unix_time_from_system() + float(spec.offset), float(spec.every))
+
+
+func _voice(label: String, at: Vector3, volume: float, reach: float, pitch := 1.0) -> void:
+	var stream := SoundBox.fetch(label)
+	if stream == null:
+		return
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = stream
+	voice.pitch_scale = pitch
+	voice.unit_size = reach * 0.12
+	voice.max_distance = reach
+	voice.volume_db = AudioManager.ambience_volume_db + volume
+	voice.position = at
+	voice.finished.connect(voice.queue_free)
+	add_child(voice)
+	voice.play()
+
+
+## A ship that crosses the sky, or a pod that is thrown along a rail and out of sight.
+func _pass(one: Dictionary) -> void:
+	var spec: Dictionary = one.spec
+	var into := _into(spec)
+	var going := into < float(spec.seconds)
+	if one.node == null:
+		load("res://scenes/places/place.gd")._fetch(one.wanted)
+		if one.wanted.is_empty():
+			one.node = Node3D.new()
+			add_child(one.node)
+			place.Art.place(one.node, place.path_of(spec.model), Transform3D(Basis(Vector3.UP, deg_to_rad(float(spec.turn))).scaled(Vector3.ONE * float(spec.size)), Vector3.ZERO))
+			var glow := OmniLight3D.new()
+			glow.light_color = spec.color
+			glow.light_energy = 6.0
+			glow.omni_range = 16.0 * float(spec.size)
+			one.node.add_child(glow)
+			one.node.visible = false
+		return
+	if going and not one.node.visible:
+		_voice(spec.sound, spec.from, 16.0, 260.0)
+	one.node.visible = going
+	if not going:
+		return
+	var t := into / float(spec.seconds)
+	if spec.thrown:
+		t *= t
+	var from: Vector3 = spec.from
+	var to: Vector3 = spec.to
+	one.node.position = from.lerp(to, t) + Vector3(0, 0.0 if spec.thrown else -14.0 * sin(PI * t), 0)
+	one.node.basis = Basis.looking_at(to - from)
+
+
+func _make_vent(spec: Dictionary) -> GPUParticles3D:
+	var node := GPUParticles3D.new()
+	node.amount = 420
+	node.lifetime = 2.6
+	node.emitting = false
+	node.position = spec.at
+	node.visibility_aabb = AABB(Vector3(-10, -2, -10), Vector3(20, 34, 20))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var how := ParticleProcessMaterial.new()
+	how.direction = Vector3.UP
+	how.spread = 5.0
+	how.initial_velocity_min = float(spec.tall) * 0.8
+	how.initial_velocity_max = float(spec.tall) * 1.15
+	how.gravity = Vector3(1.0, -8.0, 0.5)
+	how.scale_min = 0.6
+	how.scale_max = 1.6
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.25))
+	grow.add_point(Vector2(1, 1.0))
+	var grown := CurveTexture.new()
+	grown.curve = grow
+	how.scale_curve = grown
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.1, 0.6, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.75), Color(0.9, 0.97, 1.0, 0.4), Color(0.9, 0.97, 1.0, 0.0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	how.color_ramp = ramp
+	node.process_material = how
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 1.3
+	quad.material = load("res://scenes/places/place.gd")._mote_material(0.0)
+	node.draw_pass_1 = quad
+	add_child(node)
+	return node
+
+
+func _vent(one: Dictionary) -> void:
+	var on := _into(one.spec) < float(one.spec.lasts)
+	if on and not one.on:
+		_voice("hiss", one.spec.at, 12.0, 90.0, _rng.randf_range(0.85, 1.1))
+	one.on = on
+	one.node.emitting = on

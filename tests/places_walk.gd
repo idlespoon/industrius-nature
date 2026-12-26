@@ -6,6 +6,7 @@ extends "res://tests/space_tour.gd"
 ## Routes a player will take, as x,z spots from the middle of the site.
 const ROUTES := {
 	"cinder": [["pads to the camp", 2.0, Vector2(-15, 12), [Vector2(-15, 2), Vector2(-4, 4), Vector2(0, -8)]],
+		["to the mass driver", 0.0, Vector2(20, -48), [Vector2(30, -57), Vector2(33, -61)], 1.5],
 		["array road", 0.0, Vector2(50, 10), [Vector2(61, 9), Vector2(70, -8)], 1.5],
 		["array to the hatch", 0.0, Vector2(68, 30), [Vector2(70, 40), Vector2(76, 40)], 1.5],
 		["through the split star", 0.0, Vector2(-5, 50), [Vector2(-4, 58), Vector2(4, 70), Vector2(4, 86), Vector2(4, 101)], 1.2],
@@ -17,6 +18,7 @@ const ROUTES := {
 		["to the buried ship", 0.0, Vector2(-4, 50), [Vector2(-8, 66), Vector2(-20, 80), Vector2(-22, 83)], 1.5]],
 	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
 		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)], 2.0],
+		["to the warm pools", 0.0, Vector2(48, 20), [Vector2(50, 46), Vector2(54, 58), Vector2(62, 68)], 1.5],
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]],
 		["to the drill lift", 0.0, Vector2(-54, 44), [Vector2(-66, 50), Vector2(-74, 55)], 1.5]],

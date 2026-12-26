@@ -49,6 +49,8 @@ var _look := 0.0
 var walkers: Array[Dictionary] = []
 var herds: Array[Dictionary] = []
 var flocks: Array[Dictionary] = []
+var flights: Array[Dictionary] = []
+var geysers: Array[Dictionary] = []
 var sky := {}
 static var _templates := {}
 static var _paints := {}
@@ -1166,3 +1168,14 @@ func critters(kind: String, x: float, z: float, count: int, roam: float, color: 
 ## Things that fly in wide rounds. call is a sound from sound_box.gd.
 func flock(at: Vector3, count: int, reach: float, wide: float, color: Color, call_name: String, speed := 9.0, beat := 7.0, glow := 1.0) -> void:
 	flocks.append({"at": at, "count": count, "reach": reach, "wide": wide, "color": color, "call": call_name, "speed": speed, "beat": beat, "glow": glow})
+
+
+## A ship that passes over every so many seconds, by the clock. from and to are far apart and out of sight.
+## thrown: starts slowly and goes faster and faster, like something that leaves a rail.
+func flight(model: String, from: Vector3, to: Vector3, every: float, seconds: float, offset := 0.0, size := 1.0, turn := 180.0, color := Color(0.6, 0.85, 1.0), sound := "engine", thrown := false) -> void:
+	flights.append({"model": model, "from": from, "to": to, "every": every, "seconds": seconds, "offset": offset, "size": size, "turn": turn, "color": color, "sound": sound, "thrown": thrown})
+
+
+## Water that goes up by the clock.
+func geyser(at: Vector3, every: float, lasts: float, offset: float, tall: float) -> void:
+	geysers.append({"at": at, "every": every, "lasts": lasts, "offset": offset, "tall": tall})

@@ -38,7 +38,7 @@ static func loops(label: String) -> bool:
 static func work(label: String) -> PackedByteArray:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(label)
-	var seconds: float = {"wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0}.get(label, 1.1)
+	var seconds: float = {"wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0, "engine": 14.0, "hiss": 8.0, "launch": 3.0}.get(label, 1.1)
 	var count := int(seconds * RATE)
 	var fade := RATE if loops(label) else 0 # the end runs into the beginning
 	var out := PackedFloat32Array()
@@ -76,6 +76,18 @@ static func work(label: String) -> PackedByteArray:
 				var breath := fmod(t, 4.0)
 				var push := sin(PI * breath / 1.4) if breath < 1.4 else (0.7 * sin(PI * (breath - 1.8) / 1.7) if breath > 1.8 and breath < 3.5 else 0.0)
 				v = band * push * 0.16 + 0.05 * sin(TAU * 60.0 * t)
+			"engine": # something heavy going over
+				var u := t / seconds
+				slow += (0.02 + 0.05 * sin(PI * u)) * (hiss - slow)
+				v = (slow * 2.2 + 0.22 * sin(TAU * (74.0 * t - 1.1 * t * t)) + 0.1 * sin(TAU * (148.0 * t - 2.2 * t * t))) * pow(sin(PI * u), 1.6)
+			"hiss":
+				var u := t / seconds
+				slow += 0.3 * (hiss - slow)
+				v = slow * 0.6 * minf(u * 12.0, 1.0) * pow(1.0 - u, 0.8)
+			"launch": # coils, one after the other, and then the pod is gone
+				var rise := minf(t / 1.7, 1.0)
+				slow += 0.08 * (hiss - slow)
+				v = 0.3 * sin(TAU * (60.0 * t + 130.0 * minf(t, 1.7) * minf(t, 1.7))) * rise * (1.0 if t < 1.7 else exp(-(t - 1.7) * 9.0)) + (slow * 3.0 * exp(-(t - 1.7) * 3.0) if t > 1.7 else 0.0)
 			"kite": # a long falling cry
 				var u := t / seconds
 				v = 0.4 * sin(TAU * (1500.0 * t - 330.0 * t * t) + 3.0 * sin(TAU * 11.0 * t)) * sin(PI * minf(u * 1.4, 1.0))
