@@ -440,7 +440,7 @@ func part_saga() -> void:
 	if me.global_position.z < -130.0 and me.global_position.y < 1000.0:
 		for point: Vector2 in [Vector2(-8.5, -156), Vector2(-6, -155), Vector2(-2.2, -153.4), Vector2(0, -152.2), Vector2(0, -147.6), Vector2(0, -140)]:
 			await _road(Vector3(point.x, 0, point.y), 0.8)
-	for qid: String in ["dead_station", "cinder_song", "meridian_price", "red_ledger", "ice_remembers", "last_relay"]:
+	for qid: String in ["dead_station", "cinder_song", "meridian_price", "red_ledger", "ice_remembers", "last_relay", "the_answer"]:
 		if journal.mine.done.has(qid):
 			continue
 		if not await _do_quest(qid):
@@ -494,8 +494,17 @@ func _do_quest(qid: String) -> bool:
 			if int(journal.mine.active[qid].have[i]) >= int(do.need):
 				continue
 			if str(do.type) == "craft":
-				print("at %s needs crafting next, which this tour does not do %s" % [qid, _clock()])
-				return false
+				if OS.get_environment("SERVER") != "core_server":
+					print("at %s needs crafting next, run with SERVER=core_server %s" % [qid, _clock()])
+					return false
+				if not await _go_site("industria") or not await _reach("industria", func() -> Vector3: return Vector3(-20.0, 0, 83), 2.5):
+					note(false, "could not get to the workshop %s" % _clock())
+					return false
+				if not await _make(str(do.target), int(do.need)):
+					return false
+				await wait(1.0)
+				await shot("core_made")
+				continue
 			await _do_job(do)
 			await wait(0.8)
 			print("at %s: %s, %s %s" % [qid, do.title, journal.mine.active.get(qid), _clock()])
@@ -760,3 +769,68 @@ func _find_way(goal: Vector3, near: float) -> bool:
 		if on_track and await _road(goal, near, true, 9.0):
 			return true
 	return false
+
+
+# --- making something from the ground up, at the machines in the first town ---
+
+var _craft_runs := 0
+
+
+func _make(item: String, count: int, depth := 0) -> bool:
+	var known: Node = root.get_node("RecipeRegistry")
+	var recipe := {}
+	for id: String in known.all_ids():
+		if str(known.get_recipe(id).outputs[0].def_id) == item:
+			recipe = known.get_recipe(id)
+			break
+	if recipe.is_empty() or depth > 8:
+		note(false, "%d %s are missing and cannot be made" % [count, item])
+		return false
+	var runs := ceili(float(count) / int(recipe.outputs[0].qty))
+	for need: Dictionary in recipe.inputs:
+		var short: int = int(need.qty) * runs - me.inventory.count_def(str(need.def_id))
+		if short > 0 and not await _make(str(need.def_id), short, depth + 1):
+			return false
+	# Making one part can use up another part's materials.
+	for need: Dictionary in recipe.inputs:
+		var short: int = int(need.qty) * runs - me.inventory.count_def(str(need.def_id))
+		if short > 0 and not await _make(str(need.def_id), short, depth + 1):
+			return false
+	var station: Node3D = null
+	for node: Node3D in get_nodes_in_group("production_station"):
+		if str(node.station_type) == str(recipe.station_type) and (station == null or node.global_position.distance_to(me.global_position) < station.global_position.distance_to(me.global_position)):
+			station = node
+	if station == null or not await _road(station.global_position, 2.4, true, 20.0) and not station.can_reach(me.global_position):
+		note(false, "could not reach a %s, at %s" % [recipe.station_type, me.global_position])
+		return false
+	while runs > 0:
+		var batch := mini(runs, 3)
+		var goal: int = me.inventory.count_def(item) + batch * int(recipe.outputs[0].qty)
+		for need: Dictionary in recipe.inputs:
+			var left: int = int(need.qty) * batch
+			while left > 0:
+				var before: int = me.inventory.count_def(str(need.def_id))
+				for uid: String in me.inventory.items:
+					var it: Object = me.inventory.items[uid].item
+					if str(it.def_id) == str(need.def_id):
+						station.request_deposit.rpc_id(1, uid, -1, -1, mini(left, it.quantity), "")
+						break
+				if not await until(func() -> bool: return me.inventory.count_def(str(need.def_id)) < before, 3.0):
+					note(false, "%s does not take %s for %s: %s" % [station.name, need.def_id, item, me._status_text() if me.has_method("_status_text") else ""])
+					return false
+				left -= before - me.inventory.count_def(str(need.def_id))
+		for i in batch:
+			_craft_runs += 1
+			station.request_start.rpc_id(1, str(recipe.id), "tour_%d" % _craft_runs)
+		var stop := Time.get_ticks_msec() + int((float(recipe.duration_sec) * batch + 12.0) * 1000.0)
+		while me.inventory.count_def(item) < goal and Time.get_ticks_msec() < stop:
+			for uid: String in station.output_inventory.items.keys():
+				station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "")
+			await wait(0.5)
+		if me.inventory.count_def(item) < goal:
+			note(false, "%s x%d never came out of the %s, block '%s' %s" % [item, batch, station.name, journal.recipe_block(journal.mine, str(recipe.id)), _clock()])
+			await shot("stuck_" + item)
+			return false
+		runs -= batch
+	print("at made %s, run %d %s" % [item, _craft_runs, _clock()])
+	return true

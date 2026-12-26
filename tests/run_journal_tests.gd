@@ -45,6 +45,7 @@ func _run() -> void:
 	_test_levels()
 	_test_core_can_be_finished()
 	_test_ammo_market()
+	_test_spare_gear()
 	_test_bells()
 	await _test_many_drops()
 	await _test_camps()
@@ -851,3 +852,30 @@ func _test_bells() -> void:
 	_check(_state().found.has("bells") and _state().done.has("seven_bells"), "three phrases solve it and finish the mystery")
 	_speak("glo_choir")
 	_check(_state().codex.has("bell_word"), "the word is in the codex")
+
+
+## Traders take spare weapons and armor, never what is in hand, and never for more than the parts are worth.
+func _test_spare_gear() -> void:
+	var economy: Node = root.get_node("Economy")
+	var peer := int(_player.owner_peer_id)
+	var spare: ItemInstance = load("res://game/combat/quality.gd").make("armor_nomad_legs", 2)
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_player.inventory.add_or_stack(spare)
+	var held: ItemInstance = Items.catalog().make_instance("pulse_rifle", 1)
+	_player.inventory.add_or_stack(held)
+	_player.hotbar[0] = held.uid
+	_check(_journal._spare_gear(_player).map(func(i: ItemInstance) -> String: return i.uid) == [spare.uid], "only spare gear is for sale")
+	var purse: int = economy.credits_of(peer)
+	_journal._sell_gear(_player, "dax", held.uid)
+	_journal._sell_gear(_player, "dax", spare.uid)
+	_journal._sell_gear(_player, "dax", spare.uid)
+	_check(economy.credits_of(peer) == purse + _journal.gear_price(spare) and _player.inventory.get_item(held.uid) != null, "sold once for %d, the rifle stays" % _journal.gear_price(spare))
+	var known: Node = root.get_node("RecipeRegistry")
+	for id: String in known.all_ids():
+		var recipe: Dictionary = known.get_recipe(id)
+		var made := str(recipe.outputs[0].def_id)
+		if _journal._is_gear(made):
+			var parts := 0
+			for need: Dictionary in recipe.inputs:
+				parts += int(Crafting.VALUES.get(str(need.def_id), 0)) * int(need.qty)
+			_check(_journal.gear_price(Items.catalog().make_instance(made, 1)) <= parts, "%s sells for %d, its parts for %d" % [made, _journal.gear_price(Items.catalog().make_instance(made, 1)), parts])
