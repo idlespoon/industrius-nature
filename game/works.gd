@@ -11,6 +11,8 @@ const MOST := {"generator": 2, "well": 3, "mine": 3, "factory": 2} # per owner
 const FUEL := {"wood": 6.0, "charcoal": 15.0} # minutes a generator runs on one piece at full load
 const FUEL_ROOM := 2880.0 # minutes
 const PER_HOUR := {"well": 40.0, "mine": 40.0} # on the best ground
+const RARE := {"cobalt_ore": 0.4, "lunite_ore": 0.3, "cryo_crystal": 0.3, "lumen_resin": 0.3} # rare ores come up more slowly
+const LEAST := {"well": 0.25, "mine": 0.15} # what the poorest ground gives
 const ROOM := {"well": 200, "mine": 240}
 const STOCK_ROOM := 400 # pieces of material a factory holds, and as many finished ones
 const SLOWER := 4.0 # a factory takes this much longer for a piece than somebody at a workbench, but never rests
@@ -38,6 +40,11 @@ static func richness(site: String, x: float, z: float) -> Dictionary:
 ## What a mine digs up at a point: one kind of ore, from its vein.
 static func ore_of(rich: Dictionary) -> String:
 	return "iron_ore" if float(rich.vein) > 0.62 else "copper_ore" if float(rich.vein) > 0.42 else "stone"
+
+
+## Pieces an hour at full power.
+static func per_hour(type: String, rich: float, ore: String) -> float:
+	return float(PER_HOUR.get(type, 0.0)) * rich * (float(RARE.get(ore, 1.0)) if type == "mine" else 1.0)
 
 
 static func amount(stock: Dictionary) -> int:
@@ -140,7 +147,7 @@ static func _work(unit: Dictionary, seconds: float, recipes: Callable) -> void:
 			work.made = 0.0
 		return
 	var item := "water" if str(unit.type) == "well" else str(unit.ore)
-	work.made = float(work.made) + seconds / 3600.0 * float(PER_HOUR[str(unit.type)]) * float(unit.rich)
+	work.made = float(work.made) + seconds / 3600.0 * per_hour(str(unit.type), float(unit.rich), str(unit.ore))
 	var got := mini(floori(float(work.made)), int(ROOM[str(unit.type)]) - amount(work.store))
 	if got > 0:
 		work.store[item] = int(work.store.get(item, 0)) + got

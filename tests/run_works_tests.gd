@@ -139,6 +139,7 @@ func _play(site: String) -> void:
 		await physics_frame
 		ok(index >= Machines.BASE and land.outside_of(index) != null and land.inside_of(index) == null, "%s: a %s stands there, without rooms" % [site, type])
 		ok(land.owner_problem("ann", type).is_empty(), "%s: another %s is allowed" % [site, type])
+	print("SAYS %s well: %s. mine: %s" % [site, land.works.says("well", land.at(land.structures[at.well])), land.works.says("mine", land.at(land.structures[at.mine]))])
 	ok(land.owner_problem("ann").is_empty(), "machines do not count as buildings")
 	var stand := func(type: String) -> void: ann.global_position = land.door_point(land.structures[at[type]])
 	var work := func(type: String) -> Dictionary: return land.structures[at[type]].work
@@ -161,7 +162,7 @@ func _play(site: String) -> void:
 	back.call(2.0)
 	var rich: float = land.structures[at.mine].rich
 	var ore: String = land.structures[at.mine].ore
-	ok(absi(int(work.call("mine").store.get(ore, 0)) - roundi(80.0 * rich)) <= 2, "%s: the mine dug %s in two hours, ground %.2f, %s" % [site, work.call("mine").store, rich, work.call("mine").state])
+	ok(absi(int(work.call("mine").store.get(ore, 0)) - roundi(2.0 * Works.per_hour("mine", rich, ore))) <= 2, "%s: the mine dug %s in two hours, ground %.2f, %s" % [site, work.call("mine").store, rich, work.call("mine").state])
 	ok(int(work.call("well").store.get("water", 0)) > 5, "%s: the well has %s" % [site, work.call("well").store])
 	# Taking it.
 	stand.call("well")
@@ -170,7 +171,7 @@ func _play(site: String) -> void:
 	ok(ann.inventory.count_def("water") == water and work.call("well").store.is_empty(), "%s: %d water in the bag" % [site, water])
 	stand.call("mine")
 	land.order(5, at.mine, "take")
-	ok(ann.inventory.count_def(ore) + Works.amount(work.call("mine").store) >= roundi(80.0 * rich) - 2, "nothing is lost on the way to the bag")
+	ok(ann.inventory.count_def(ore) + Works.amount(work.call("mine").store) >= roundi(2.0 * Works.per_hour("mine", rich, ore)) - 2, "nothing is lost on the way to the bag")
 	var bag: int = ann.inventory.count_def(ore)
 	ok(bag > 0, "%s: %d %s in the bag" % [site, bag, ore])
 	# An order for the factory.

@@ -51,6 +51,15 @@ func _uncharted() -> void:
 		var others: Array = sites.slice(-1)
 		wilds.open(others[0])
 		land.leave(ann, index)
+		if wilds.has_method("has_built"):
+			for i in 1200:
+				if land._world_ready(site):
+					break
+				await physics_frame
+			for i in 30:
+				await physics_frame
+			ok(land.index_at(ann.global_position) == index, "%s: nobody is moved out before their own game has the world" % site)
+			wilds._has[7] = {site: true} # and now it has
 		ok(await _built(site), "%s opens again for somebody who leaves the house" % site)
 		for i in 90:
 			await physics_frame

@@ -176,7 +176,7 @@ func _list_works(data: Dictionary) -> void:
 	_row("Power", "Needs %d. Around here %d is given and %d needed." % [int(Works.NEEDS[type]), int(now.power[0]), int(now.power[1])])
 	if type != "factory":
 		var item := "water" if type == "well" else str(now.ore)
-		_row("%d %s an hour" % [roundi(float(Works.PER_HOUR[type]) * float(now.rich)), _title_of(item)], "This spot is %d%% as rich as the best. Holds up to %d." % [roundi(float(now.rich) * 100.0), int(Works.ROOM[type])])
+		_row("%d %s an hour" % [roundi(Works.per_hour(type, float(now.rich), str(now.ore))), _title_of(item)], "This spot is %d%% as rich as the best. Holds up to %d." % [roundi(float(now.rich) * 100.0), int(Works.ROOM[type])])
 		return
 	var recipe: Dictionary = Machines.recipe(str(now.recipe)) if not str(now.recipe).is_empty() else {}
 	if not recipe.is_empty() and int(now.left) > 0:

@@ -45,9 +45,9 @@ func ground(type: String, point: Vector3) -> Dictionary:
 		rich = Works.richness(site, away.x, away.z)
 		ore = Works.ore_of(rich)
 	if type == "mine":
-		return {"rich": clampf(float(rich.get("ore", 0.5)), 0.05, 1.0), "ore": ore}
+		return {"rich": clampf(float(rich.get("ore", 0.5)), Works.LEAST.mine, 1.0), "ore": ore}
 	if type == "well":
-		return {"rich": clampf(float(rich.get("water", 0.5)), 0.05, 1.0), "ore": ""}
+		return {"rich": clampf(float(rich.get("water", 0.5)), Works.LEAST.well, 1.0), "ore": ""}
 	return {"rich": 1.0, "ore": ""}
 
 
@@ -56,8 +56,27 @@ func says(type: String, point: Vector3) -> String:
 	var here := ground(type, point)
 	if here.is_empty() or not type in ["mine", "well"]:
 		return ""
-	var hour := roundi(float(Works.PER_HOUR[type]) * float(here.rich))
-	return "%d %s an hour here" % [hour, _title("water" if type == "well" else str(here.ore)).to_lower()]
+	var hour := roundi(Works.per_hour(type, float(here.rich), str(here.ore)))
+	return "%d %s an hour here%s" % [hour, _title("water" if type == "well" else str(here.ore)).to_lower(), _richer(type, point, float(here.rich))]
+
+
+## Points the way to the nearest place that is clearly better, so nobody has to try every hill.
+func _richer(type: String, point: Vector3, rich: float) -> String:
+	var path := "res://game/riches.gd"
+	if not ResourceLoader.exists(path):
+		return ""
+	var site: String = Galaxy.site_at(point)
+	var away: Vector3 = point - Galaxy.SITES[site].at
+	var best := INF
+	var way := Vector2.ZERO
+	for spot: Dictionary in load(path).spots(site):
+		var to: Vector2 = spot.at - Vector2(away.x, away.z)
+		if str(spot.kind) == ("water" if type == "well" else "ore") and float(spot.power) > rich + 0.15 and to.length() < best:
+			best = to.length()
+			way = to
+	if best == INF:
+		return ""
+	return ". Richer ground: %d m %s" % [roundi(best / 5.0) * 5, ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"][posmod(roundi(way.angle() / (PI / 4.0)), 8)]]
 
 
 func _title(item: String) -> String:
