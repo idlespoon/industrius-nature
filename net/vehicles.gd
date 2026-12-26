@@ -21,7 +21,7 @@ const Movement = preload("res://net/movement.gd")
 const HOST := "Vehicles"
 const SEND_EVERY := 2
 const PAD_SCAN_SEC := 1.0
-const OPEN_ROAD := 26.0
+const OPEN_ROAD := 45.0
 const MAX_VEHICLES := 72
 ## Longest drop, in metres, from which people may step out of a flyer.
 const SAFE_DROP := 4.0
@@ -440,6 +440,8 @@ func server_leave(peer_id: int, forced: bool = false) -> String:
 	var vehicle := vehicle_of(peer_id)
 	if vehicle == null:
 		return ""
+	if not forced and str(vehicle.def.drive) == "flyer" and not vehicle.grounded:
+		return "Land first."
 	var spot: Vector3 = vehicle.exit_point()
 	if not spot.is_finite():
 		# Resting on a slope or between rocks: step out on top rather than being stuck inside. Never under water.
