@@ -723,13 +723,19 @@ func cache(label: String, at: Vector3, yaw: float, prompt: String, goods: Array,
 			node.seed_item(str(goods[i][0]), int(goods[i][1]), (i % 3) * 3, (i / 3) * 3)
 
 
+## The outfit, or a like one where a copy of the game does not have it yet.
+static func outfit(look: String) -> String:
+	var like: String = {"M_Farmer": "M_Worker", "F_Formal": "F_Suit"}.get(look, "")
+	return look if like.is_empty() or ResourceLoader.exists(WORLDS + "people/" + look + ".gltf") else like
+
+
 ## Someone to talk to. look: a model in worlds/people. talk: {"lines": [...], "topics": {question: answer}}
 func person(label: String, look: String, at: Vector3, yaw: float, role: String, talk: Dictionary, pose_name := "Idle") -> void:
 	var node := Resident.new()
 	node.name = label.validate_node_name().replace(" ", "")
 	node.npc_id = _id(node.name)
 	node.display_name = label
-	node.look = WORLDS + "people/" + look + ".gltf"
+	node.look = WORLDS + "people/" + outfit(look) + ".gltf"
 	node.role = role
 	node.talk = talk
 	node.pose_name = pose_name
@@ -1254,7 +1260,7 @@ static func _clear_sky_shader() -> Shader:
 ## Somebody who goes round and round a way: [x, z] to pass, or [x, z, seconds, pose, yaw] to stop there. Nobody can
 ## talk to them. tools/world/find_way.gd works out a way that is clear.
 func walker(look: String, points: Array, pace := 1.0) -> void:
-	walkers.append({"look": look, "points": points, "pace": pace})
+	walkers.append({"look": outfit(look), "points": points, "pace": pace})
 
 
 ## Small animals round a spot: puff, snail, bot or shell. shy is how fast they run from people, 0 for not at all.

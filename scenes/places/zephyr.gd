@@ -414,7 +414,7 @@ func _harp() -> void:
 		if i in [4, 5]:
 			continue
 		block(at + Vector3(0, 0.28, 0), Vector3(2.4, 0.56, 0.8), stone, 90.0 - rad_to_deg(way))
-	person("Lorne Bask", "M_Casual_2", HARP + Vector3(3.2, 0, 1.4), 200, "Tuning the Harp", {"lines": [
+	person("Lorne Bask", "M_Farmer", HARP + Vector3(3.2, 0, 1.4), 200, "Tuning the Harp", {"lines": [
 		"She plays by herself. I only loosen what she tightens.",
 		"There is a pattern in it. Thirteen strings, and one of them never sounds. I took it down and weighed it. It is not brass. It is not anything.",
 		"Whoever built this did not build it for music. It is a gauge. It tells you if the isles are sinking. They are, by the way. A finger every hundred years."]}, "Interact")
@@ -695,7 +695,7 @@ func _heart() -> void:
 
 func _life() -> void:
 	walker("F_Casual", [[-8.0, -6.0, 5], [-10.4, -20.0, 6], [-9.0, -29.0, 4], [0.0, -33.0, 7], [10.0, -28.0, 5], [10.6, -18.0], [7.6, -6.5, 7, "Interact", 0]])
-	walker("M_Casual_Hoodie", [[0.0, 4.0, 6], [0.4, -7.6, 5], [11.6, -14.6], [12.0, -26.0, 6], [27.0, -30.0, 6], [27.5, -42.0], [8.0, -42.0, 7]])
+	walker("M_Farmer", [[0.0, 4.0, 6], [0.4, -7.6, 5], [11.6, -14.6], [12.0, -26.0, 6], [27.0, -30.0, 6], [27.5, -42.0], [8.0, -42.0, 7]])
 	walker("M_Adventurer", [[-24.0, 4.0, 8], [-9.0, 2.0, 4], [22.0, 4.0, 9], [4.0, 6.0]])
 	walker("F_Punk", [[0.0, -46.0, 5], [0.0, -53.0, 9, "Idle_Neutral", 0], [-11.0, -42.0, 5], [-26.0, -41.0, 6], [-11.4, -40.0]])
 	critters("puff", -4, -38, 5, 14.0, Color(0.95, 0.93, 0.88), Color(0.95, 0.6, 0.3), 0.8, 0.9, 5.0)
