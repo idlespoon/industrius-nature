@@ -196,14 +196,14 @@ func _village() -> void:
 		var to := at - out * 6.2
 		bridge(Vector3(from.x, DECK, from.y), Vector3(to.x, DECK, to.y))
 		var home := at + out * 4.0
-		var yaw := rad_to_deg(atan2(-out.x, -out.y))
+		var yaw := rad_to_deg(atan2(-out.x, -out.y)) + 80.0 # the door looks along the deck; the trunk is right in front
 		var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 		var floor_at := Vector3(home.x, DECK, home.y)
 		tube(floor_at + Vector3(0, 0, 0), 2.1, 2.7, wood, 1.06, true, 10)
 		tube(floor_at + Vector3(0, 2.7, 0), 2.9, 2.0, moss, 0.08, false, 10)
 		block(floor_at + turn * Vector3(0.9, 1.1, 1.75), Vector3(1.0, 2.1, 0.6), dark, yaw, false)
 		block(floor_at + turn * Vector3(-0.8, 1.5, 1.8), Vector3(0.8, 0.7, 0.45), paint(LANTERN, 1.8), yaw, false)
-		sign_text(spec[3], floor_at + turn * Vector3(0, 2.55, 2.2), yaw, 0.26, LANTERN)
+		sign_text(spec[3], floor_at + turn * Vector3(0, 2.55, 2.27), yaw, 0.26, LANTERN)
 		var side_way := Vector2(-out.y, out.x)
 		for side in [-1.0, 1.0]:
 			var post: Vector2 = at + side_way * side * 5.6 - out * 1.0
@@ -215,9 +215,10 @@ func _village() -> void:
 		lantern(Vector3(TREE.x + cos(way) * 7.4, DECK + 4.4 + 0.5 * sin(i * 3.0), TREE.y + sin(way) * 7.4), 0.6 + 0.5 * (i % 3), [LANTERN, LANTERN, TEAL, PINK][i % 4], i % 3 == 0)
 		bar(Vector3(TREE.x + cos(way) * 3.0, DECK + 7.4, TREE.y + sin(way) * 3.0), Vector3(TREE.x + cos(way) * 7.4, DECK + 4.4 + 0.5 * sin(i * 3.0), TREE.y + sin(way) * 7.4), 0.08, bark)
 	# Trading on the middle deck, under the lanterns.
-	for spot in [["Prop_Crate_Tarp", -7.7, -34.8, 20.0], ["Prop_Barrel1", 8.0, -32.8, 0.0], ["Prop_Barrel1", 8.1, -31.9, 0.0], ["Prop_Crate", 6.6, -30.6, 15.0]]:
+	for spot in [["Prop_Crate_Tarp", -7.4, -29.1, 20.0], ["Prop_Barrel1", 8.0, -32.8, 0.0], ["Prop_Barrel1", 8.1, -31.9, 0.0], ["Prop_Crate", 6.6, -30.6, 15.0]]:
 		prop(spot[0], Vector3(spot[1], DECK, spot[2]), spot[3], 0.8)
 	block(Vector3(-6.2, DECK + 0.5, -32.0), Vector3(0.9, 1.0, 3.6), wood)
+	surface(Vector3(-6.2, DECK + 1.0, -32.0), 0.9, 3.6)
 	for i in 4:
 		art(["Plant_1", "Pickup_Jar", "Plant_2", "Prop_HealthPack_Tube"][i], pose(Vector3(-6.2, DECK + [1.0, 1.25, 1.0, 1.1][i], -33.3 + i * 0.9), i * 40.0, [0.25, 0.4, 0.25, 1.4][i]))
 	# Under the decks: ground nobody sleeps on.
@@ -263,7 +264,7 @@ func _rootcellar() -> void:
 	for z in [-1.4, 1.4]:
 		block(door + Vector3(0.3, 1.5, z), Vector3(1.2, 3.2, 0.4), bark)
 	block(door + Vector3(0.46, 1.35, 0), Vector3(0.1, 2.5, 2.2), paint(LANTERN, 0.5), 0, false)
-	lantern(door + Vector3(1.3, 3.1, 0), 0.2)
+	lantern(door + Vector3(1.3, 2.9, 2.0), 0.2)
 	sign_text("THE ROOTCELLAR", door + Vector3(1.05, 3.1, 0), 90, 0.34, LANTERN)
 	passage("RootcellarDoor", door + Vector3(0.6, 1.4, 0), "Go down to the Rootcellar", cellar.on(0, 8.6, 0.15), 0.0, Vector3(1.0, 2.6, 2.4))
 	zone("Rootcellar", CELLAR, 60.0)

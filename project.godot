@@ -40,6 +40,7 @@ Social="*res://net/social.gd"
 Fleet="*res://net/fleet.gd"
 Journal="*res://net/journal.gd"
 Vehicles="*res://net/vehicles.gd"
+DevConsole="*res://net/dev_console.gd"
 
 [display]
 

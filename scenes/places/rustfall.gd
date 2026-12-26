@@ -138,6 +138,7 @@ func _town() -> void:
 	tube(tower + Vector3(0, 10.4, 0), 2.8, 1.1, plate, 0.1, false)
 	for y in [7.5, 9.9]:
 		ring(tower + Vector3(0, y, 0), 2.76, 0.12, steel)
+	block(tower + Vector3(-1.93, 8.8, 1.93), Vector3(3.3, 0.7, 0.1), steel, -45, false)
 	sign_text("SWEET WATER", tower + Vector3(-2.0, 8.8, 2.0), -45, 0.42, CYAN)
 	stand("Rover_2", 47, -2, 70, 1.0, Color(1.0, 0.76, 0.55))
 	motes(Vector3(0, 2.5, -28), Vector3(90, 5, 90), 160, Color(0.95, 0.65, 0.42, 0.3), 0.07, 0.05, 0.9, 0.9, 9.0)
@@ -201,6 +202,7 @@ func _cantina() -> void:
 	# The bar is a wing off some ship.
 	block(from + Vector3(4.0, 0.55, 3.4), Vector3(6.4, 1.1, 0.9), hull)
 	block(from + Vector3(4.0, 1.14, 3.4), Vector3(6.8, 0.1, 1.2), dark, 0, false)
+	surface(from + Vector3(4.0, 1.19, 3.4), 6.8, 1.2)
 	block(from + Vector3(4.0, 0.2, 3.9), Vector3(6.2, 0.06, 0.06), paint(CYAN, 4.0), 0, false)
 	for x in [1.6, 4.0, 6.4]:
 		prop("Prop_Shelves_WideTall", from + Vector3(x, 0, 0.62))
@@ -226,7 +228,7 @@ func _cantina() -> void:
 		"What will it be? We have the brown one and the other brown one.",
 		"The bar? Wing of the Tern. Twelve ships came. Eleven fell. The twelfth turned round, and no one here will drink to her.",
 		"Scavengers say the Dawn still has a warm deck, right down at the bottom. Forty years on. Warm. Think about that while I pour."]}, "Idle_Neutral")
-	person("Lio Marsh", "F_Casual", from + Vector3(10.9, 0, 9.9), -140, "Regular", {"lines": [
+	person("Lio Marsh", "F_Casual", from + Vector3(11.7, 0, 10.5), -140, "Regular", {"lines": [
 		"I walked out west past the salt once. There are ribs out there you could park a hauler in.",
 		"Whatever it was, it died facing the well."]}, "Idle")
 
@@ -316,7 +318,7 @@ func _dawn() -> void:
 			art("Prop_Pod", pose(pod, 7 + (0 if side < 0 else 180)), Color(0.9, 0.75, 0.65))
 			solid_round(pod, 0.9, 4.0)
 	light(frame * Vector3(-21.5, 3.4, 0), Color(0.6, 0.85, 1.0), 2.0, 11.0)
-	prop("Prop_Crate_Large", frame * Vector3(-15.6, 0, 4.4), 60)
+	prop("Prop_Crate_Large", frame * Vector3(-15.6, 0, 3.0), 60)
 	# Broken middle: sand, sky and cables.
 	for spec in [[-7.0, 5.0, -4.0], [-3.0, 7.0, 2.0], [2.6, 6.4, -3.0], [7.0, 5.4, 3.4]]:
 		cable(frame * Vector3(spec[0], spec[1] + 5.0, spec[2]), frame * Vector3(spec[0] + 2.0, spec[1] - 2.4, spec[2] + 1.0), 0.6, 0.08)
@@ -835,7 +837,7 @@ func _lookout() -> void:
 	great_worm(on(118, 86, -5.0), on(78, 124, -5.0), 30.0, 3.7, 200.0, 15.0, 30.0)
 	anchor("rus_worm", middle + turn * Vector3(0, 0.25, 0.4), yaw)
 	cache("CountersBox", middle + turn * Vector3(2.8, 0.22, -1.6), yaw - 90.0, "Open the counter's box", [["ration_pack", 2], ["scrap_metal", 8], ["ammo_rifle", 30], ["repair_kit", 1]])
-	person("Hesper Vale", "F_Adventurer", middle + turn * Vector3(-0.4, 0.22, 2.0), yaw + 180.0, "Counts the worm", {"lines": [
+	person("Hesper Vale", "F_Adventurer", middle + turn * Vector3(0.4, 0.22, 1.9), yaw + 180.0, "Counts the worm", {"lines": [
 		"Every three minutes and a bit. In from the east hole, out by the west one. Forty years and never once late.",
 		"The raiders say it eats ships. It does not. It sleeps in them. Eleven of them, anyway.",
 		"It started the night of the Quiet. Before that it came up when it liked. Now it keeps time. I would very much like to know whose."]}, "Idle_Neutral")

@@ -135,9 +135,11 @@ func _refresh_ships() -> void:
 			hull.setup(slot, hull_id)
 			_ships.add_child(hull)
 		var parked := str(data.mode) == Fleet.DOCKED and Galaxy.SITES.has(str(data.site))
-		hull.position = pad_position(str(data.site), int(data.pad)) if parked else GONE
-		hull.rotation.y = 0.0 if _hatch_side(str(data.site)) > 0.0 else PI
-		hull.visible = parked
+		hull.set_solid(parked)
+		# On its way up or down only players see it, and the outlook moves it.
+		if _view == null or parked or not str(data.mode) in [Fleet.LAUNCHING, Fleet.LANDING] or not Galaxy.SITES.has(str(data.site)):
+			hull.transform = pad_pose(str(data.site), int(data.pad)) if parked else Transform3D(Basis.IDENTITY, GONE)
+			hull.visible = parked
 		hull.set_title(str(data.name))
 		hull.set_finish(int(data.get("paint", 0)))
 		inside.set_finish(int(data.get("trim", 0)))
@@ -145,6 +147,15 @@ func _refresh_ships() -> void:
 	for child in _ships.get_children():
 		if not Fleet.ships.has(int(child.slot)):
 			child.queue_free()
+
+
+func hull(slot: int) -> Node3D:
+	return _ships.get_node_or_null("Hull_%d" % slot)
+
+
+## How a ship stands on a pad: the middle of the deck, and the nose away from what there is to see.
+func pad_pose(site: String, pad: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, 0.0 if _hatch_side(site) > 0.0 else PI), pad_position(site, pad))
 
 
 func interior(slot: int) -> Node3D:
