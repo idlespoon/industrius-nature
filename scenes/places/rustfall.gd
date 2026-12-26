@@ -48,6 +48,7 @@ func _build() -> void:
 	_ridge_and_beacon()
 	_cistern()
 	_twelfth()
+	_life()
 
 
 # --- Sandgate ----------------------------------------------------------------------------------
@@ -759,3 +760,21 @@ func _twelfth() -> void:
 		"My grandmother laid that table the night they came down. Then the radio went quiet, one ship at a time, and nobody was hungry. We dust it. We do not sit.",
 		"They lit the beacon for the other eleven and told the town that we had turned back. It was easier than being asked what we heard.",
 		"What did they hear? Counting. It was a voice counting ships. It got to eleven."]}, "Idle_Neutral")
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("F_Casual", [[-7.0, -21.0, 6, "Interact", 45], [7.0, -21.0, 5, "Interact", -45], [7.0, -35.0, 7, "Interact", -135], [-7.0, -35.0, 5, "Interact", 135]])
+	walker("M_Worker", [[-2.0, 10.0, 8], [-2.0, -14.0], [3.0, -28.0, 4], [2.0, -58.0, 9, "Idle_Neutral", 0], [3.0, -26.5], [2.0, -14.0]], 1.1)
+	walker("M_Adventurer", [[-11.0, -15.0, 9, "Interact", -45], [-29.5, -21.3], [-29.5, -36.8], [-28.0, -40.0, 8], [-10.5, -36.8], [-9.0, -33.0, 5], [-11.0, -18.3], [-11.5, -16.8]])
+	walker("F_Punk", [[14.0, 10.0, 5], [40.0, 12.0, 12, "Idle_Neutral", 180], [13.5, 3.0], [9.0, 1.5], [6.0, 2.0, 7, "Wave"], [10.0, 1.5], [14.5, 3.0], [15.0, 5.5]], 1.15)
+	walker("M_Casual_Hoodie", [[30.0, -28.0, 9], [27.3, -26.3], [10.8, -26.3, 5], [-11.2, -21.3], [-29.7, -21.3], [-30.0, -30.0, 10], [-29.7, -21.3], [16.8, -21.8], [28.3, -26.8]], 0.85)
+	var shell := Color(0.5, 0.26, 0.15)
+	critters("shell", 26, 0, 5, 14.0, shell, Color(0.2, 0.42, 0.42), 0.7, 0.8, 5.5)
+	critters("shell", -48, 30, 6, 16.0, shell, Color(0.62, 0.5, 0.3), 1.0, 0.7, 5.0)
+	critters("shell", -60, -60, 5, 16.0, shell, Color(0.2, 0.42, 0.42), 1.3, 0.6, 4.5)
+	critters("shell", 60, 70, 6, 20.0, shell, Color(0.62, 0.5, 0.3), 1.0, 0.7, 5.0)
+	flock(Vector3(-40, 46, -70), 9, 42.0, 1.5, Color(0.16, 0.08, 0.06), "kite", 8.0, 4.0)
+	flock(Vector3(60, 38, 30), 6, 34.0, 1.3, Color(0.2, 0.1, 0.07), "kite", 7.0, 4.0)
+	sky = {"sound": "wind", "every": 600.0, "lasts": 170.0, "wind": Vector3(17, 0.4, 6), "color": Color(0.9, 0.58, 0.34, 0.5), "grains": 1500, "grain": Vector2(0.03, 0.8), "thick": 11.0}

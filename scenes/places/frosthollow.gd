@@ -58,6 +58,7 @@ func _build() -> void:
 	_lake()
 	_drill()
 	_under_the_drill()
+	_life()
 
 
 ## A drift or a cap of snow: a flattened ball that does not block.
@@ -698,3 +699,20 @@ func _under_the_drill() -> void:
 	light(cave.on(-25.0, 11.5, 2.4), GOLD, 2.2, 9.0)
 	cache("WatchersBox", cave.on(-23.4, 15.8), 200, "Open the watcher's box", [["circuit_board", 6], ["copper_coil", 5], ["steel_component", 6], ["repair_kit", 2]])
 	camp("BoreCrew", cave.on(8.0, -4.0, 0.3), ["syndicate_trooper", "syndicate_trooper", "enforcer"], 9, 4.0)
+
+
+# --- life ----------------------------------------------------------------------------------------
+
+func _life() -> void:
+	walker("F_Worker", [[0.0, 10.0, 6], [0.0, -15.0, 5, "Interact", 0], [4.0, -16.0, 9], [-3.0, -12.0]])
+	walker("M_Casual_Hoodie", [[-11.0, -27.0, 7], [-11.2, -22.3], [-30.7, -22.3], [-36.7, -26.8], [-40.0, -29.0, 6], [-62.0, -35.0, 12, "Idle_Neutral", 90], [-34.2, -25.3], [-30.2, -22.3], [-11.2, -22.3]], 1.1)
+	walker("F_SciFi", [[9.0, -42.0, 6], [13.0, -54.0, 8, "Interact", 0], [13.2, -66.0], [16.0, -78.0, 11, "Idle_Neutral", 0], [11.2, -50.5]])
+	walker("M_Spacesuit", [[30.0, 11.0, 7], [-30.0, 12.0, 7], [-10.3, 7.0], [-4.0, 4.0, 5]], 1.1)
+	var down := Color(0.9, 0.93, 0.98)
+	critters("puff", 20, 2, 5, 13.0, down, Color(0.62, 0.7, 0.85), 0.8, 1.3, 6.0)
+	critters("puff", 48, -16, 6, 15.0, down, Color(0.5, 0.62, 0.8), 1.0, 1.3, 6.0)
+	critters("puff", -46, 26, 6, 16.0, down, Color(0.62, 0.7, 0.85), 1.0, 1.3, 6.0)
+	critters("puff", -30, -70, 6, 18.0, down, Color(0.5, 0.62, 0.8), 1.2, 1.2, 6.0)
+	flock(Vector3(40, 34, -50), 12, 40.0, 1.1, Color(0.95, 0.97, 1.0), "gull", 10.0, 9.0)
+	flock(Vector3(-60, 30, 20), 8, 32.0, 1.0, Color(0.95, 0.97, 1.0), "gull", 9.0, 9.0)
+	sky = {"sound": "wind", "every": 540.0, "lasts": 180.0, "offset": 260.0, "wind": Vector3(-11, -3.0, 5), "color": Color(1.0, 1.0, 1.0, 0.85), "grains": 5000, "grain": Vector2(0.1, 0.1), "thick": 16.0, "haze": Color(0.78, 0.86, 0.92), "always": 0.08}

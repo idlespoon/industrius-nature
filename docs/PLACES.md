@@ -29,3 +29,12 @@ on the server and on every client, with the same node names. Positions are metre
 - `tests/places_walk.sh <port> <site> [routes|doors|people]` starts a real server and one client that walks there.
   `WALK_ROUTE="name"` picks one route.
 - `tools/world/shots.sh <site> <folder> "name:x,y,z>x,y,z;..."` takes pictures from one point towards another.
+
+## Life on the sites
+
+`scenes/places/life.gd` moves what is not part of the game: passers-by, small animals, flocks, weather and the sound
+of the air. It runs on clients only. A site fills it in from `_life()` with `walker`, `critters`, `flock` and `sky`.
+
+- `tools/world/find_way.gd -- <site> "x,z x,z ..."` works out a clear way for a walker.
+- Weather follows the clock, so all players share it. `LIFE_STORM=1` in the environment forces the worst of it.
+- `scenes/places/sound_box.gd` makes the sounds from arithmetic. There are no sound files to install.
