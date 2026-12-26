@@ -13,6 +13,8 @@ const HOLD := Vector3(30, -46, -112)
 const WELL := Vector3(-20, -46, -20)
 const VAULT := Vector2(-92, -40)
 const BONES := Vector2(-112, 28)
+const FIN := Vector2(-22, 88)
+const TWELFTH := Vector3(-40, -46, 74)
 
 var adobe: Material
 var clay: Material
@@ -45,6 +47,7 @@ func _build() -> void:
 	_bones()
 	_ridge_and_beacon()
 	_cistern()
+	_twelfth()
 
 
 # --- Sandgate ----------------------------------------------------------------------------------
@@ -651,3 +654,108 @@ func _cistern() -> void:
 	crystals(cave.on(36, -11.5), 5, 1.5, Color(1.0, 0.45, 0.2), 1.3, 7)
 	cache("DrownedPack", cave.on(33.0, -13.5), -70, "Open the soaked pack", [["copper_coil", 2], ["circuit_board", 3], ["ration_pack", 2], ["iron_plate", 8]])
 	camp("CisternBrood", cave.on(9, 32, 0.3), ["skitter", "skitter", "skitter:elite"], 5, 5.0)
+
+
+# --- The twelfth ship --------------------------------------------------------------------------
+
+## The beacon says eleven. The twelfth did not go far: it came down here, and the dune closed over it.
+func _twelfth() -> void:
+	zone("TwelfthFin", Vector3(FIN.x, 2, FIN.y), 170.0)
+	var ground := on(FIN.x, FIN.y)
+	clear(FIN.x, FIN.y, 11.0)
+	# All that shows is the end of a tail and a hatch the wind keeps clean.
+	for spec in [[Vector3(0, 0.2, 4.6), 5.2, 0.0], [Vector3(-3.4, -0.4, 4.0), 3.0, 38.0], [Vector3(3.4, -0.4, 4.0), 3.0, -38.0]]:
+		var root_at: Vector3 = ground + spec[0]
+		block(root_at + Vector3(0, spec[1] * 0.42, 0.4), Vector3(0.35, spec[1], 2.6), hull, 0, true, Vector3(18, 0, spec[2]))
+		block(root_at + Vector3(0, spec[1] * 0.42, -1.0), Vector3(0.4, spec[1] * 0.9, 0.2), plate, 0, false, Vector3(18, 0, spec[2]))
+	skin(Transform3D(Basis(Vector3.UP, PI * 0.5), ground + Vector3(0, -1.9, 7.0)), [[0.0, 0.8, 1.2, 0.0], [2.5, 2.0, 2.8, 0.0], [6.0, 2.9, 3.9, -0.1], [8.2, 3.1, 4.2, -0.5]], 0, 180, 14, hull, 0.0, 12)
+	var hatch := ground + Vector3(0, 0, -2.4)
+	block(hatch + Vector3(0, 1.1, 0.7), Vector3(2.6, 2.6, 1.2), plate)
+	block(hatch + Vector3(0, 1.1, 0.06), Vector3(1.6, 2.0, 0.1), steel, 0, false)
+	ring(hatch + Vector3(0, 1.2, -0.02), 0.34, 0.09, lamp_paint, Vector3(90, 0, 0))
+	light(hatch + Vector3(0, 1.8, -1.0), LAMP, 1.0, 5.0)
+	sign_text("12", ground + Vector3(-0.25, 3.0, 4.4), -90, 1.0, Color(0.95, 0.9, 0.82), false)
+	passage("TwelfthHatch", hatch + Vector3(0, 1.1, -0.1), "Turn the wheel on the buried hatch", TWELFTH + Vector3(2.0, 0.15, 2.6), -90.0, Vector3(1.8, 2.2, 0.8))
+
+	zone("Twelfth", TWELFTH + Vector3(8, 2, 6), 48.0)
+	var white := Color(1.0, 0.97, 0.92)
+	var padded := ["WallPadded_Straight", "TopPadded_Flat_Straight"]
+	var flat := ["WallAstra_Straight_Flat", "TopPlastic_Straight"]
+	var glazed := ["WallWindow_Straight", "TopWindow_Straight"]
+	var warm := Color(1.0, 0.86, 0.68)
+	# The mess: laid for nine, never sat down to.
+	room(TWELFTH, Vector2i(4, 3), ["Platform_Simple", "Platform_CenterPlate"], "Platform_Simple2", {
+		"N": [padded, flat, padded, padded], "S": [padded, flat, flat, padded], "W": [padded, "door", padded], "E": [flat, "door", flat]}, white, warm, 0.75)
+	var garden := TWELFTH + Vector3(16.4, 0, 0)
+	room(garden, Vector2i(3, 3), ["Platform_Metal2"], "Platform_Simple2", {
+		"N": [padded, flat, padded], "S": [padded, flat, padded], "W": [null, null, null], "E": [glazed, glazed, glazed]}, white, Color(0.8, 0.55, 1.0), 0.7)
+	var bridge := TWELFTH + Vector3(-8.4, 0, 2)
+	room(bridge, Vector2i(2, 2), ["Platform_DarkPlates"], "Platform_DarkPlates", {
+		"N": [flat, flat], "S": [flat, flat], "W": [glazed, glazed], "E": [null, null]}, white, Color(0.5, 0.75, 1.0), 0.6)
+	for x in [-0.2, 16.2]:
+		block(TWELFTH + Vector3(x, 0.01, 6), Vector3(0.6, 0.04, 4), steel, 0, false)
+	# Sand against every window, and a dark skin behind the wall pieces.
+	var sand := weathered(Color(0.62, 0.34, 0.2), Color(0.5, 0.25, 0.14), 0.0, 1.0, 0.2)
+	block(garden + Vector3(12.7, 2.2, 6), Vector3(0.6, 7, 14), sand, 0, false)
+	block(bridge + Vector3(-0.7, 2.2, 4), Vector3(0.6, 7, 10), sand, 0, false)
+	for spec in [[TWELFTH + Vector3(10.3, 2.5, -0.95), Vector3(40, 8, 0.2)], [TWELFTH + Vector3(10.3, 2.5, 12.95), Vector3(40, 8, 0.2)], [TWELFTH + Vector3(10.3, 6.2, 6), Vector3(40, 0.2, 15)]]:
+		block(spec[0], spec[1], dark, 0, false)
+	# Way out.
+	block(TWELFTH + Vector3(2.0, 1.3, 0.42), Vector3(1.6, 2.4, 0.12), steel, 0, false)
+	ring(TWELFTH + Vector3(2.0, 1.4, 0.5), 0.34, 0.09, lamp_paint, Vector3(90, 0, 0))
+	passage("TwelfthOut", TWELFTH + Vector3(2.0, 1.3, 0.6), "Climb out into the sun", hatch + Vector3(0, 0.4, -2.2), 0.0, Vector3(1.8, 2.4, 0.8))
+	# Table for nine.
+	for x in [6.4, 10.4]:
+		prop("Prop_Desk_Large", TWELFTH + Vector3(x, 0, 6), 0, 1.0, white)
+	var cloth := paint(Color(0.55, 0.16, 0.12))
+	block(TWELFTH + Vector3(8.4, 1.02, 6), Vector3(7.7, 0.02, 0.6), cloth, 0, false)
+	var china := paint(Color(0.92, 0.92, 0.88), 0.0, 0.1, 0.25)
+	for i in 9:
+		var side := -1.0 if i < 4 else 1.0
+		var x := 5.4 + i * 2.0 if i < 4 else 5.0 + (i - 4) * 1.7
+		var seat := TWELFTH + Vector3(x, 0, 6 + side * 1.75)
+		art("Prop_Chair", pose(seat, 0.0 if side < 0 else 180.0, 1.0), white)
+		tube(TWELFTH + Vector3(x, 1.01, 6 + side * 0.66), 0.19, 0.025, china, 1.25, false, 20)
+		art("Prop_Mug", pose(TWELFTH + Vector3(x + 0.34, 1.01, 6 + side * 0.55), i * 47.0))
+	for x in [6.4, 8.4, 10.4]:
+		ball(TWELFTH + Vector3(x, 3.1, 6), 0.2, paint(LAMP, 4.0))
+		bar(TWELFTH + Vector3(x, 3.2, 6), TWELFTH + Vector3(x, 4.95, 6), 0.03, dark)
+	light(TWELFTH + Vector3(7.4, 3.15, 6), LAMP, 4.0, 12.0, true)
+	light(TWELFTH + Vector3(2.4, 3.6, 9), warm, 1.6, 8.0)
+	sign_text("WE HEARD ELEVEN SHIPS STOP TALKING.", TWELFTH + Vector3(8.0, 3.0, 0.34), 0, 0.26, Color(1.0, 0.9, 0.7))
+	sign_text("SO WE DID TOO.", TWELFTH + Vector3(8.0, 2.55, 0.34), 0, 0.26, Color(1.0, 0.9, 0.7))
+	for spec in [["Prop_Shelves_WideTall", 14.4, 11.4, 180.0], ["Prop_Shelves_WideTall", 12.2, 11.4, 180.0], ["Prop_Locker", 0.7, 10.6, 90.0], ["Prop_Locker", 0.7, 9.4, 90.0], ["Prop_Barrel2_Closed", 15.2, 1.2, 0.0]]:
+		prop(spec[0], TWELFTH + Vector3(spec[1], 0, spec[2]), spec[3], 1.0, white)
+	# The garden did not stop when they did.
+	var soil := weathered(Color(0.2, 0.12, 0.08), Color(0.3, 0.19, 0.12), 0.0, 1.0, 0.4)
+	for z in [2.0, 10.0]:
+		block(garden + Vector3(6, 0.3, z), Vector3(10.4, 0.6, 2.8), soil)
+		var grow := paint(Color(0.85, 0.5, 1.0), 4.0)
+		block(garden + Vector3(6, 4.7, z), Vector3(9.0, 0.1, 0.35), grow, 0, false)
+		light(garden + Vector3(3.4, 3.9, z), Color(0.85, 0.55, 1.0), 3.0, 8.0)
+		light(garden + Vector3(8.8, 3.9, z), Color(0.85, 0.55, 1.0), 3.0, 8.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for i in 34:
+		var z := 2.0 if i % 2 else 10.0
+		var plant: String = ["Grass_1", "Bush_1", "Plant_1", "Grass_2", "Plant_2", "Bush_2", "Plant_3", "Grass_3"][i % 8]
+		art(plant, pose(garden + Vector3(1.2 + (i / 2) * 0.58, 0.58, z + rng.randf_range(-1.0, 1.0)), rng.randf() * 360.0, rng.randf_range(0.35, 0.75)))
+	art("Tree_Blob_2", pose(garden + Vector3(8.6, 0.5, 10.2), 40, 0.42))
+	art("Tree_Light_1", pose(garden + Vector3(4.2, 0.5, 1.6), 120, 0.42))
+	motes(garden + Vector3(6, 2.4, 6), Vector3(11, 4, 11), 60, Color(0.95, 0.85, 1.0, 0.7), 0.045, 0.06, 0.2, 1.6, 9.0)
+	# The bridge, looking out at the inside of a dune.
+	prop("Prop_Desk_Large", bridge + Vector3(1.6, 0, 4), 90, 1.0, white)
+	for z in [2.6, 5.4]:
+		art("Prop_Chair", pose(bridge + Vector3(3.2, 0, z), -90))
+	art("Prop_HologramMap1", pose(bridge + Vector3(1.6, 1.0, 4), 90, 0.8), Color.WHITE, 1.5)
+	prop("Prop_Computer", bridge + Vector3(5.0, 0, 0.9), 0, 1.0, white)
+	light(bridge + Vector3(3, 2.8, 4), CYAN, 2.6, 9.0)
+	sign_text("DAYS DOWN   14 611", bridge + Vector3(4.0, 3.2, 7.62), 180, 0.34, CYAN)
+	hum("spaceEngineLow_003", TWELFTH + Vector3(8, 2, 6), -14.0, 40.0, 0.6)
+	anchor("rus_twelfth", bridge + Vector3(5.2, 0, 5.6), 90)
+	cache("TwelfthLedger", garden + Vector3(10.8, 0, 6.0), -90, "Open the seed locker", [["ration_pack", 6], ["circuit_board", 5], ["steel_component", 6], ["repair_kit", 2], ["copper_coil", 4]])
+	person("Isolde Marr", "F_Casual", TWELFTH + Vector3(13.6, 0, 3.0), 60, "The tenth", {"lines": [
+		"Oh. You turned the wheel. Nobody has turned the wheel. Please wipe your boots.",
+		"My grandmother laid that table the night they came down. Then the radio went quiet, one ship at a time, and nobody was hungry. We dust it. We do not sit.",
+		"They lit the beacon for the other eleven and told the town that we had turned back. It was easier than being asked what we heard.",
+		"What did they hear? Counting. It was a voice counting ships. It got to eleven."]}, "Idle_Neutral")
