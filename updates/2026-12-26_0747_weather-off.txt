@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: After time off and weather off in the console, rain and dusk really end, also the second time

@@ -99,6 +99,7 @@ func _give_back(view: Node) -> void:
 		sun.light_color = _was.color
 		sun.light_energy = _was.energy
 	_was = {}
+	_put = {} # or the next change here would only remember a part of what was
 	if is_instance_valid(_fall):
 		_fall.queue_free()
 	_fall = null

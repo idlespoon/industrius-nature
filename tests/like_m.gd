@@ -284,8 +284,8 @@ func use_machine(type: String) -> void:
 
 func part_scan() -> void:
 	await login()
-	await type("tp industria")
-	await wait(3.0)
+	await type("tp " + (OS.get_environment("SITES").get_slice(",", 0) if OS.has_environment("SITES") else "industria"))
+	await wait(4.0)
 	await type("prospect crude oil")
 	await wait(3.0)
 	var scanner: Node = get_first_node_in_group("scanner_hud")
@@ -438,8 +438,96 @@ func part_lines() -> void:
 		if line.is_empty():
 			continue
 		number += 1
-		await type(line)
+		var answer := await type(line)
+		if answer.contains("is opening"):
+			await until(func() -> bool: return said.any(func(one: String) -> bool: return one.begins_with("You are at")), 90.0)
+			print("THEN ", " / ".join(said).right(160))
 		frames.clear()
 		await wait(5.0 if line.begins_with("tp ") or line.begins_with("home") or line.begins_with("rift") else 1.5)
 		speed(line)
 		await shot("l%02d_%s" % [number, line.validate_filename().replace(" ", "_")])
+
+
+func part_paint() -> void:
+	await login()
+	await type("credits 5000")
+	await type("ship meridian")
+	await wait(2.0)
+	await type("tp meridian")
+	await wait(4.0)
+	if await at_terminal("/Shipyard"):
+		await tab("paint")
+		await buy("Apply for", "paint")
+		await tab("trim")
+		await buy("Apply for", "interior finish")
+		view.services.close()
+
+
+## Round the best oil of each world: how far the nearest place for each machine is, and what stands in the way.
+func part_room() -> void:
+	await login()
+	for site: String in OS.get_environment("SITES").split(","):
+		await type("tp " + site)
+		await wait(4.0)
+		await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == site, 60.0)
+		await type("prospect crude oil")
+		await wait(2.0)
+		var middle := me.global_position
+		for kind: String in ["pumpjack", "generator", "refinery"]:
+			var tally := {}
+			var places := 0
+			var nearest := INF
+			for ring in range(2, 17):
+				for i in ring * 6:
+					var at := middle + Vector3(cos(i * TAU / (ring * 6)), 0, sin(i * TAU / (ring * 6))) * ring * 3.0
+					var hit := me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 90, at - Vector3.UP * 90, 1))
+					var problem := "no ground" if hit.is_empty() else str(land().survey(kind, hit.position, (i % 4) * 90).problem)
+					tally[problem.left(30)] = int(tally.get(problem.left(30), 0)) + 1
+					if problem.is_empty():
+						nearest = minf(nearest, ring * 3.0)
+						places += 1
+				if ring % 4 == 0:
+					await process_frame
+			print("LINE %s: %s nearest %s m, %d places within 48 m, %s" % [site, kind, nearest, places, tally])
+
+
+## The same place again and again after visits elsewhere: does the game get slower the more of it was seen?
+func part_slower() -> void:
+	await login()
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	for site: String in ["", "industria", "nocturne", "zephyr", "meridian", "tidewater", "cinder", "rustfall", "glowmire", "frosthollow"]:
+		if not site.is_empty():
+			await type("tp " + site)
+			await wait(4.0)
+		await type("tp industria")
+		await wait(4.0)
+		var began := Time.get_ticks_msec()
+		var count := Engine.get_frames_drawn()
+		var work := [0.0, 0.0]
+		for i in 120:
+			await process_frame
+			work[0] += Performance.get_monitor(Performance.TIME_PROCESS)
+			work[1] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		print("LINE after %s: %.0f fps, process %.1f ms, physics %.1f ms, %d nodes, %d draw calls, %d objects, %d MB, gpu %.1f ms" % [site if not site.is_empty() else "nothing", (Engine.get_frames_drawn() - count) * 1000.0 / (Time.get_ticks_msec() - began), work[0] / 0.12, work[1] / 0.12, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576, RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())])
+
+
+## Light and weather twice at the same place: everything has to come back.
+func part_sky() -> void:
+	await login()
+	for site: String in ["industria", "nocturne", "industria"]:
+		await type("tp " + site)
+		await wait(4.0)
+		var sky: Node = null
+		for node: Node in root.find_children("*", "Node", true, false):
+			if node.get_script() != null and str(node.get_script().resource_path).ends_with("dev_sky.gd"):
+				sky = node
+		var air: Environment = view._environment.environment
+		var before := [air.fog_enabled, snappedf(air.fog_density, 0.0001), snappedf(air.ambient_light_energy, 0.01)]
+		for line: String in ["time night", "time off", "weather storm", "weather off", "weather storm", "time noon", "weather off", "time off"]:
+			await type(line)
+			await wait(1.2)
+			if line.ends_with("off"):
+				await shot("sky_%s_%s" % [site, line.replace(" ", "_")])
+		await wait(1.0)
+		var after := [air.fog_enabled, snappedf(air.fog_density, 0.0001), snappedf(air.ambient_light_energy, 0.01)]
+		note(sky != null and sky._was.is_empty() and sky._fall == null and before[0] == after[0] and absf(before[1] - after[1]) < 0.002, "%s: the sky is as before, %s and %s" % [site, before, after])
