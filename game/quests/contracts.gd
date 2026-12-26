@@ -112,7 +112,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 		"survey":
 			var need := rng.randi_range(3, 5)
 			title = "Survey: %d readings" % need
-			summary = "Take %d scanner readings (U) around %s, at least 50 metres apart." % [need, place]
+			summary = "Take %d scanner readings ({scan}) around %s, at least 50 metres apart." % [need, place]
 			do = {"type": "scan", "target": "", "site": site, "need": need, "title": "Survey %s" % place}
 			pay = need * 22.0 * danger
 		"haul":
@@ -132,7 +132,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 		"anomaly":
 			var need := rng.randi_range(1, 2)
 			title = "Containment: %d anomal%s" % [need, "y" if need == 1 else "ies"]
-			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse (U) points the way." % [need, "y" if need == 1 else "ies"]
+			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse ({scan}) points the way." % [need, "y" if need == 1 else "ies"]
 			do = {"type": "anomaly", "target": "", "need": need, "title": "Calm anomalies"}
 			pay = need * 85.0 * danger
 		"salvage":

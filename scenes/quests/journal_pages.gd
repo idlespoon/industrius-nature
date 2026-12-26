@@ -109,7 +109,7 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 	var seen := landmarks.filter(func(id: String) -> bool: return state.found.has(id)).size()
 	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of %d.  Hidden caches %d of %d." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Story.spots_of("echo").size(), Journal._count_found(state, "cache"), Story.spots_of("cache").size()], 12, UiTheme.CYAN)
 	if (state.codex as Array).is_empty():
-		_text(body, "Read old screens, find landmarks and use your scanner (U). What you learn is kept here.", 13, UiTheme.MUTED)
+		_text(body, "Read old screens, find landmarks and use your scanner ({scan}). What you learn is kept here.", 13, UiTheme.MUTED)
 	for group in ["Relay records", "Memory shards", "Mystery", "People", "Places", "History"]:
 		var shown := false
 		for id: String in state.codex:
@@ -131,7 +131,7 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 
 ## Everything a survey pulse has recorded, page by page. What is still missing is only counted.
 static func _catalog(body: VBoxContainer, state: Dictionary) -> void:
-	_text(body, "A survey pulse (U) records creatures, plants and places close to you. Relics lie buried on every world: the scanner finds them, digging brings them up, and they can stand on a shelf at home.", 12, UiTheme.MUTED)
+	_text(body, "A survey pulse ({scan}) records creatures, plants and places close to you. Relics lie buried on every world: the scanner finds them, digging brings them up, and they can stand on a shelf at home.", 12, UiTheme.MUTED)
 	for set_id: String in Homestead.SETS:
 		var all: Array = Homestead.members(set_id)
 		var have: int = Journal.homestead.have(state, set_id)

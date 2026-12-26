@@ -256,7 +256,7 @@ func _berth() -> void:
 		ball(at + Vector3(0, 1.0, 0), 0.09, paint(AMBER, 5.0))
 		art("Prop_Mug", pose(at + Vector3(0.3, 0.87, 0.1), x * 60.0))
 		for side in [-1.0, 1.0]:
-			art("Prop_Chair", pose(at + Vector3(side * 1.25, 0, 0), side * 90.0))
+			prop("Prop_Chair", at + Vector3(side * 1.25, 0, 0), side * 90.0)
 	# Two booths and the wall of ships that did not come back.
 	for z in [6.4, 10.4]:
 		block(BERTH + Vector3(1.0, 0.3, z), Vector3(1.3, 0.6, 3.0), paint(Color(0.3, 0.1, 0.2)))
@@ -413,8 +413,8 @@ func _view() -> void:
 	for x in [-3.0, 3.0]:
 		tube(Vector3(x, 0, 44.6), 0.14, 1.25, steel, 0.8, true, 10)
 		bar(Vector3(x, 1.35, 44.2), Vector3(x - 0.15, 1.6, 45.2), 0.24, pale)
-	art("Prop_Chair", pose(Vector3(-1.0, 0, 43.4), 180))
-	art("Prop_Chair", pose(Vector3(0.6, 0, 43.4), 180))
+	prop("Prop_Chair", Vector3(-1.0, 0, 43.4), 180)
+	prop("Prop_Chair", Vector3(0.6, 0, 43.4), 180)
 	person("Odile Renn", "F_Casual", Vector3(5.6, 0, 43.2), 20, "Watches the ground", {"lines": [
 		"That bright scratch by the terminator? That is the Meridian Dawn. You can see her from up here, if you know which scratch.",
 		"They named the station after her. Or her after the station. My father worked on one and is buried in the other.",
@@ -443,7 +443,7 @@ func _hall() -> void:
 		art("Tree_Light_2", pose(bed + Vector3(0, 0.6, 0.2), side * 40.0, 0.4))
 		light(bed + Vector3(-side * 0.6, 2.6, 0), Color(0.7, 1.0, 0.85), 1.6, 6.0)
 		for i in 3:
-			art("Prop_Chair", pose(Vector3(side * 7.4, 0, -9.6 + i * 1.3), side * 90.0))
+			prop("Prop_Chair", Vector3(side * 7.4, 0, -9.6 + i * 1.3), side * 90.0)
 	for spec in [["Prop_Crate_Tarp", 12.6, -12.6, 20.0], ["Prop_Barrel2_Closed", 13.0, -14.2, 0.0], ["Prop_Locker", -13.4, -12.0, 90.0], ["Prop_Locker", -13.4, -13.1, 90.0]]:
 		prop(spec[0], Vector3(spec[1], 0, spec[2]), spec[3])
 	person("Pell", "M_Suit", Vector3(-5.6, 0, -12.6), -150, "Arrivals clerk", {"lines": [

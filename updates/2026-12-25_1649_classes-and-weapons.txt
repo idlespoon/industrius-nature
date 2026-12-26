@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Ten classes with their own powers, sci-fi guns, energy blades, armor sets, talents and new enemies.

@@ -14,7 +14,7 @@ const DAILY := {
 	"d_harvest": {"title": "Full hands", "text": "Harvest %d of anything", "type": "harvest", "need": 40, "level": 1},
 	"d_craft": {"title": "Busy bench", "text": "Make %d things at a machine", "type": "craft", "need": 12, "level": 1},
 	"d_contract": {"title": "Good for business", "text": "Finish %d contracts", "type": "contract", "need": 2, "level": 2},
-	"d_scan": {"title": "Keep listening", "text": "Take %d scanner readings (U)", "type": "scan", "need": 4, "level": 1},
+	"d_scan": {"title": "Keep listening", "text": "Take %d scanner readings ({scan})", "type": "scan", "need": 4, "level": 1},
 	"d_anomaly": {"title": "Quiet, please", "text": "Calm %d anomaly", "type": "anomaly", "need": 1, "level": 5},
 	"d_rift": {"title": "Behind the door", "text": "Bring down the keeper of %d rift", "type": "rift", "need": 1, "level": 5},
 	"d_salvage": {"title": "Lost and found", "text": "Work %d signals in open space", "type": "salvage", "need": 2, "level": 4},

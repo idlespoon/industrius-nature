@@ -1,0 +1,4 @@
+build: 0.1.1b.R4
+added: A Play button that starts your own world on this PC.
+changed: Slow computers stay connected more easily, and after a crash you can come straight back.
+fixed: Feet rest on the ground, and animations blend into each other.

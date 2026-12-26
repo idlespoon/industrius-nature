@@ -1,0 +1,3 @@
+build: 0.0.7a
+changed: Inventory and stations are compact windows that show your bag, the recipe and the queue together.
+fixed: Dragging items, the size of the bag, and trades that never finished.

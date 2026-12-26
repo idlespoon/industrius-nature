@@ -261,7 +261,7 @@ func _dig(player: Node, cid: String, state: Dictionary, thing: Node) -> void:
 	if fresh:
 		Journal.give(player, relic, 1)
 		player.server_add_xp(40 if known else 150)
-		Journal._tell(cid, "found", str(Data.RELICS[relic][0]), "Put it on show at home: build menu (B), Trophies.")
+		Journal._tell(cid, "found", str(Data.RELICS[relic][0]), "Put it on show at home: build menu ({build}), Trophies.")
 		record(player, [["relics", relic]])
 	else:
 		var shards := randi_range(2, 4)

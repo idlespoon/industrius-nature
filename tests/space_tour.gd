@@ -44,10 +44,10 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
-	# Without a window nothing is ever drawn, so waiting for it would never end.
-	if DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
+	if DisplayServer.get_name() == "headless":
+		return # nothing is drawn, and that signal never comes
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
 
 
 func look(yaw: float, pitch := -0.15) -> void:

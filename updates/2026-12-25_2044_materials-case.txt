@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: A materials case: crafting materials have their own storage, and machines take from it.
+added: Traders buy spare weapons and armor.
+changed: Only the owner can furnish a home or open its vault.
+fixed: Seconds of standstill when walls and rocks came into view.

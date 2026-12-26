@@ -1,0 +1,3 @@
+build: 0.1.0c.R1
+added: Decide who may use and build in your settlement.
+fixed: Machines, items and feet rest on the floor instead of in it.

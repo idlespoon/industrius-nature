@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 			kit.update_aim.rpc_id(1, player._client_aim_point())
 	var weapon := Arsenal.weapon(def.id) if armed else {}
 	var can_aim := str(weapon.get("kind", "")) == "gun" or bool(weapon.get("guard", false)) or (def != null and def.equip_slot == "firearm")
-	var aiming: bool = free and can_aim and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var aiming: bool = free and can_aim and Input.is_action_pressed("aim")
 	if aiming != _aiming:
 		_aiming = aiming
 		kit.set_aiming.rpc_id(1, aiming)

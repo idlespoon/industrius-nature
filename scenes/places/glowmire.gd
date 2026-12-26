@@ -68,7 +68,7 @@ func great_tree(x: float, z: float, radius: float, tall: float, seed_value: int,
 		var way := TAU * i / 7.0 + rng.randf_range(-0.2, 0.2)
 		var turn := Basis(Vector3.UP, -way + PI * 0.5)
 		var reach := radius * rng.randf_range(1.5, 2.1)
-		arc(Transform3D(turn, foot + Vector3(cos(way), 0, sin(way)) * radius * 0.7), radius * 1.5, reach, 96, -6, radius * 0.42, bark, 0.35, 7)
+		arc(Transform3D(turn, foot + Vector3(cos(way), 0, sin(way)) * radius * 0.7), radius * 1.5, reach, 96, -6, radius * 0.42, bark, 0.35, 7, true)
 	for i in 9:
 		var way := TAU * i / 9.0 + rng.randf_range(-0.3, 0.3)
 		var height := tall * rng.randf_range(0.62, 0.95)
@@ -535,7 +535,7 @@ func _dream_room() -> void:
 	tube(DREAM + Vector3(0, 0.4, -1.0), 0.14, 0.8, bark, 1.0, false, 8)
 	tube(DREAM + Vector3(0, 1.18, -1.0), 0.9, 0.08, wood, 1.0, false, 12)
 	for x in [-1.5, 1.5]:
-		art("Prop_Chair", pose(DREAM + Vector3(x, 0.4, -1.0), 90 if x > 0 else -90))
+		prop("Prop_Chair", DREAM + Vector3(x, 0.4, -1.0), 90 if x > 0 else -90)
 		art("Prop_Mug", pose(DREAM + Vector3(x * 0.35, 1.26, -1.0), x * 60.0))
 	lantern(DREAM + Vector3(0, 3.4, -1.0), 0.9)
 	bar(DREAM + Vector3(0, 11.0, -1.0), DREAM + Vector3(0, 3.4, -1.0), 0.03, dark)
