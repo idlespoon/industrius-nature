@@ -98,9 +98,9 @@ func cycle_finish() -> void:
 		finish = (finish + 1) % Furnishings.FINISHES.size()
 
 
-## A ship already has walls and floors, so only furniture and equipment are offered aboard.
+## A ship or a home already has walls and floors, so only furniture and equipment are offered inside.
 func categories() -> PackedStringArray:
-	if _player != null and _player.is_inside_tree() and Fleet and Fleet.active and Galaxy.ship_slot_at(_player.global_position) >= 0:
+	if _player != null and _player.is_inside_tree() and Fleet and Fleet.active and (Galaxy.ship_slot_at(_player.global_position) >= 0 or Fleet.homes.index_at(_player.global_position) >= 0):
 		return PackedStringArray(Furnishings.CATEGORIES.filter(func(c: String) -> bool: return c != "outpost") + ["utility", "industrial"])
 	return BuildingRegistry.categories()
 

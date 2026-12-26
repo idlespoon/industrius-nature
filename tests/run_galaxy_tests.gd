@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_signals()
 	_saving()
 	_building()
+	_homes()
 	_market()
 	_autopilot()
 	fleet.stop()
@@ -182,6 +183,35 @@ func _autopilot() -> void:
 					ticks += 1
 				_check(str(data.course).is_empty(), "autopilot flies from %s to %s in %d s" % [from, to, ticks / 60])
 	data.mode = fleet.DOCKED
+
+
+func _homes() -> void:
+	var homes: Node = fleet.homes
+	homes.restore([
+		{"index": 0, "owner": "ann", "owner_name": "Ann", "site": "cinder", "size": 0, "trim": 2, "open": true},
+		{"index": 9.0, "owner": "bob", "owner_name": "Bob", "site": "cinder", "size": 9, "trim": 99},
+		{"index": 9, "owner": "eve", "site": "cinder"}, {"index": 3, "site": "nowhere"}, {"index": -1, "site": "cinder"}, "junk",
+	])
+	_check(homes.homes.size() == 2 and str(homes.homes[9].owner) == "bob", "broken home records are dropped")
+	_check(int(homes.homes[9].size) == homes.SIZES.size() - 1 and not homes.homes[9].open, "a home record is kept in range")
+	for index in homes.LIMIT:
+		homes.homes[index] = {"index": index, "owner": "x%d" % index, "site": Galaxy.SITES.keys()[index % Galaxy.SITES.size()], "size": 2, "open": false}
+	for index: int in homes.homes:
+		var at: Vector3 = homes.inside_point(index)
+		if homes.index_at(at) != index or Galaxy.site_at(at) != str(homes.homes[index].site) or not Galaxy.PLAY_BOUNDS.has_point(at) or Galaxy.ship_slot_at(at) >= 0:
+			_check(false, "home %d has a place of its own" % index)
+	homes.restore([{"index": 0, "owner": "ann", "owner_name": "Ann", "site": "cinder", "size": 0, "trim": 2, "open": true}])
+	var middle: Vector3 = homes.origin(0) + Vector3(0, 0.5, -7)
+	var chair := {"role": "decor", "size": Vector3.ONE}
+	_check(fleet.build_zone(middle, []).get("pads", []).size() > 0 and fleet.build_problem(chair, middle).is_empty(), "furniture is allowed at home")
+	_check(not fleet.build_problem({"role": "wall", "size": Vector3.ONE}, middle).is_empty(), "walls are refused at home")
+	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(0, 0.5, -1.5)).is_empty(), "the entrance stays clear")
+	_check(not fleet.build_problem(chair, homes.origin(0) + Vector3(9, 0.5, -7)).is_empty(), "a studio ends at its walls")
+	_check(not fleet.build_zone(homes.origin(5) + Vector3(0, 0.5, -7), []).get("problem", "").is_empty(), "nothing can be built where no home is")
+	var saved: Array = JSON.parse_string(JSON.stringify(homes.snapshots()))
+	homes.restore(saved)
+	_check(str(homes.home_of("ann", "cinder").owner_name) == "Ann" and int(homes.homes[0].trim) == 2 and homes.homes[0].open, "a home is saved whole")
+	_check(homes.home_of("ann", "industria").is_empty(), "a home belongs to one world")
 
 
 func _market() -> void:

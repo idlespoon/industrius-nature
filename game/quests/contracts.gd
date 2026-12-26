@@ -151,7 +151,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 	var job := {
 		"id": "job-%s-%d-%d" % [board, slot(), index], "title": title, "kind": "contract", "summary": summary, "finish": finish,
 		"stages": [{"text": summary, "do": [do]}], "done": "Paid in full. Good work travels ahead of you.",
-		"reward": {"credits": int(pay), "xp": roundi(pay * 0.9), "rep": {str(here.faction): 15 + roundi(danger * 5.0)}},
+		"reward": {"credits": int(pay), "xp": roundi(pay * (0.5 + 0.5 * danger)), "rep": {str(here.faction): 15 + roundi(danger * 5.0)}},
 	}
 	if cargo > 0:
 		job["cargo"] = cargo

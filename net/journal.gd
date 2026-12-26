@@ -660,6 +660,10 @@ func _find(player: Node, id: String) -> bool:
 				give(player, str(entry[0]), int(entry[1]))
 			event(player, "use", id)
 			_open_secret(cid, "buried_past")
+		"room":
+			player.server_add_xp(150)
+			event(player, "use", id)
+			_open_secret(cid, "rooms_below")
 		_:
 			player.server_add_xp(30)
 			event(player, "use", id)
@@ -906,6 +910,13 @@ func _menu(player: Node, who: String) -> Array:
 	return out
 
 
+## Said with an offer when the enemies on the way are stronger than whoever is asking.
+func _level_hint(wanted: int, level: int) -> String:
+	if wanted <= level:
+		return ""
+	return "\n\nSuggested level %d. You are level %d. Contracts, side quests and anomalies will get you there." % [wanted, level]
+
+
 func _choice(who: String, verb: String, arg: String, label: String) -> Dictionary:
 	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
 
@@ -958,7 +969,7 @@ func pick(player: Node, choice_id: String) -> void:
 				_show(player, who, str(topics[int(arg)][1]), [back])
 		"ask":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
-				_show(player, who, str(Story.QUESTS[arg].offer), [_choice(who, "take", arg, "I will do it"), back])
+				_show(player, who, str(Story.QUESTS[arg].offer) + _level_hint(int(Story.QUESTS[arg].get("level", 0)), player.level), [_choice(who, "take", arg, "I will do it"), back])
 		"take":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
 				_start(cid, arg)
@@ -1484,6 +1495,35 @@ func waypoints(inventory: InventoryGrid) -> Array:
 				if not str(do.get("site", "")).is_empty():
 					out.append({"site": str(do.site), "label": str(do.title)})
 	return out
+
+
+## The next bend of the road from here to there: {at (flat), left (metres still to walk)}. Empty when straight on is fine.
+func along_road(site: String, from: Vector3, to: Vector3) -> Dictionary:
+	var road: Array = Story.ROADS.get(site, [])
+	var middle: Vector3 = Galaxy.SITES[site].at if Galaxy.SITES.has(site) else Vector3.ZERO
+	var here := Vector2(from.x - middle.x, from.z - middle.z)
+	var there := Vector2(to.x - middle.x, to.z - middle.z)
+	if road.is_empty() or here.distance_to(there) < 30.0:
+		return {}
+	var near := func(spot: Vector2) -> int:
+		var best := 0
+		for i in road.size():
+			if spot.distance_to(road[i]) < spot.distance_to(road[best]):
+				best = i
+		return best
+	var at: int = near.call(here)
+	var last: int = near.call(there)
+	if absi(last - at) < 3:
+		return {}
+	var step := signi(last - at)
+	if here.distance_to(road[at]) < 14.0:
+		at += step
+	if here.distance_to(road[at]) < 9.0:
+		at += step
+	var left := here.distance_to(road[at]) + there.distance_to(road[last])
+	for i in range(at, last, step):
+		left += (road[i] as Vector2).distance_to(road[i + step])
+	return {"at": middle + Vector3(road[at].x, 0, road[at].y), "left": left}
 
 
 func _add_waypoint(out: Array, who: String, label: String) -> void:
