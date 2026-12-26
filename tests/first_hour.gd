@@ -21,7 +21,7 @@ func fight(quiet: float) -> void:
 	var fought := 0
 	var before: float = me._health.current
 	var kinds := {}
-	var trail: Array[Vector3] = []
+	var trail: Array[Vector3] = [me.global_position]
 	_lowest = before
 	_shield_low = me.get_node("Kit").shield
 	_shots = 0
@@ -45,7 +45,7 @@ func fight(quiet: float) -> void:
 			await press("hotbar_1")
 			await wait(0.4)
 		fought += 1
-		if trail.is_empty() or trail[-1].distance_to(me.global_position) > 0.8:
+		if trail[-1].distance_to(me.global_position) > 0.8:
 			trail.append(me.global_position)
 		_lowest = minf(_lowest, me._health.current)
 		_shield_low = minf(_shield_low, me.get_node("Kit").shield)
@@ -262,6 +262,17 @@ func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
 	if goal.distance_to(me.global_position) > 400.0:
 		return false
 	var there: bool = await super(goal, near, seconds)
+	# Stuck on a corner or behind a desk: step aside, hop and try again, as anybody would.
+	for side: float in [1.2, -1.2, 2.4]:
+		if there or not me.is_alive() or me.held_by != "" or me._dialogue.visible or me.global_position.y > 1500.0:
+			break
+		var way := goal - me.global_position
+		way.y = 0.0
+		if way.length() > 40.0:
+			break
+		await press("jump")
+		await walk_to(me.global_position + way.normalized().rotated(Vector3.UP, side) * 2.5, 1.5, 0.5)
+		there = await super(goal, near, 8.0)
 	if not there:
 		say("stopped at %s: held '%s', riding %s, menu %s, talking %s, alive %s, working %.1f" % [me.global_position, me.held_by, me.riding, me._menu.open, me._dialogue.visible, me.is_alive(), me.harvest_left])
 	return there

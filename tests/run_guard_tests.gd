@@ -133,6 +133,11 @@ func _test_guard(id: String) -> void:
 				_hurt(foe, 0.7)
 			_guards.step(0.3)
 		_check(woken or int(state.active[goal[0]].have[0]) == 0, id + " is not won yet")
+	# One of them falls into a hole: it comes back instead of leaving the fight without an end.
+	var lost: Node3D = _foes(id)[0]
+	lost.global_position = place + Vector3(3.0, -12.0, 3.0)
+	_guards.step(0.3)
+	_check(lost.global_position.y > place.y - 5.0, "%s: whoever falls comes back, to %s" % [id, lost.global_position])
 	_drop(id)
 	_guards.step(0.3)
 	_check(not _guards.fights.has(id), id + " is over")
