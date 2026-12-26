@@ -226,7 +226,7 @@ static func _print(id: String) -> StandardMaterial3D:
 		ramp.offsets = PackedFloat32Array([0.0, 0.42, 0.62, 0.85])
 		ramp.colors = PackedColorArray(colors)
 		var texture := NoiseTexture2D.new()
-		texture.noise = noise
+		load("res://game/late_noise.gd").fill(texture, noise)
 		texture.color_ramp = ramp
 		var made := StandardMaterial3D.new()
 		made.albedo_texture = texture

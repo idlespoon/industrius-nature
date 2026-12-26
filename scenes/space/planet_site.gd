@@ -193,6 +193,13 @@ func _ground_material() -> ShaderMaterial:
 	material.set_shader_parameter("vein", biome.vein_power)
 	material.set_shader_parameter("rough", 0.35 if str(spec.biome) == "ice" else 0.95)
 	for bumps in [false, true]:
+		material.set_shader_parameter("detail_normal" if bumps else "noise_tex", _grain(bumps))
+	return material
+
+
+## The fine grain of the ground, the same on every planet.
+static func _grain(bumps: bool) -> NoiseTexture2D:
+	if not _grains.has(bumps):
 		var texture := NoiseTexture2D.new()
 		texture.width = 512
 		texture.height = 512
@@ -203,9 +210,9 @@ func _ground_material() -> ShaderMaterial:
 		var noise := FastNoiseLite.new()
 		noise.frequency = 0.02
 		noise.fractal_octaves = 5
-		texture.noise = noise
-		material.set_shader_parameter("detail_normal" if bumps else "noise_tex", texture)
-	return material
+		load("res://game/late_noise.gd").fill(texture, noise)
+		_grains[bumps] = texture
+	return _grains[bumps]
 
 
 func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope := 0.7) -> Vector3:
@@ -328,6 +335,7 @@ func show_art() -> void:
 
 
 static var _tints := {}
+static var _grains := {} # with bumps or not -> texture
 
 
 static func _tinted(node: Node3D, color: Color) -> void:
