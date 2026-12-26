@@ -35,7 +35,9 @@ From then on, `admin` asks for that password once each time you join. Forgotten?
 | Bugs | `report what is wrong` saves a picture, the place, the build and the last log lines on your computer. `report open` shows the folder. Nothing is sent. |
 | Other | `players`, `find`, `password`, `clear` |
 
-`time` and `weather` only change how the outside looks. The game has no real day or weather yet.
+`time` turns the clock of the game for everybody: on worlds with a day and a night, lamps and people follow. It stands still until `time off`. On other worlds, and for `weather`, only the look changes.
+
+`home [class]` goes to the home world of a class and starts its missions over. `pod up`, `pod down [site]` and `pod skip` ride between the ground and your ship. Both answer that the game does not have them yet where that is so.
 
 Worlds beyond the map are built when somebody goes there, so `tp` and `ship` take a moment longer for them.
 

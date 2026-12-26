@@ -1,0 +1,5 @@
+build: 0.2.0a
+fixed: The time command now turns the game's own day and night, so noon is bright and night lights the lamps on every world that has them.
+added: Type time alone to see how late it is, and time off to let the day go on.
+added: Type home to go to the home world of your class and start its first mission over, once the game has it.
+added: Type pod up, pod down or pod skip to ride a pod between the ground and your ship, once the game has them.

@@ -33,8 +33,14 @@ const LOOKS := {
 }
 
 
+## Set by the admin console for testing, on every computer. Below zero the clock decides.
+static var forced := -1.0
+
+
 ## The time of day from 0 to 24. The sun comes up at 6 and goes down at 18.
 static func hour() -> float:
+	if forced >= 0.0:
+		return fposmod(forced, 24.0)
 	if OS.has_environment("DAY_HOUR"): # for pictures and tests
 		return fposmod(float(OS.get_environment("DAY_HOUR")), 24.0)
 	return hour_at(preload("res://game/clock.gd").now())

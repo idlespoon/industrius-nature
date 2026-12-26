@@ -16,7 +16,9 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const StructureCatalog = preload("res://game/structure_catalog.gd")
+const Day = preload("res://scenes/places/day.gd")
 const WIDE := "res://game/wide_worlds.gd"
+const HOMES := "res://game/class_homes.gd"
 const PAD := "call:console" # these vehicles are the first to go when there are too many
 const MOST_ITEMS := 5000
 const MOST_CREDITS := 100000000
@@ -36,6 +38,8 @@ const LIST := {
 	"take": ["item [count]", "Removes items from your bag.", ["item"], "take iron plate 5"],
 	"credits": ["[amount | set amount]", "Adds credits. A minus takes them away.", [], "credits 500"],
 	"tp": ["place | person | quest | ship | home | back | x y z", "Takes you there. quest goes to the next step of the tracked quest.", ["place"], "tp oriel"],
+	"home": ["[class]", "Your class's home world, with its first mission from the start. With a class, you change to it first.", ["class"], "home vanguard"],
+	"pod": ["[up | down [site] | skip]", "Takes the pod between the ground and your ship. pod skip arrives at once.", ["pod", "site"], "pod down cinder"],
 	"where": ["", "Where you are, with the numbers for tp.", [], "where"],
 	"ship": ["[site]", "Docks your ship at a site. Without a name, tells you about it.", ["site"], "ship cinder"],
 	"systems": ["[name | number]", "Lists every star system. With a name or number, the worlds in it.", ["system"], "systems 2"],
@@ -58,7 +62,7 @@ const LIST := {
 	"kill": ["[metres]", "Defeats every enemy near you, 40 metres if you say nothing.", [], "kill 60"],
 	"vehicle": ["name", "Puts a vehicle in front of you. Boats need water.", ["vehicle"], "vehicle scout_rover"],
 	"despawn": ["", "Takes away the enemies and empty vehicles made here.", [], "despawn"],
-	"time": ["0-24 | dawn | noon | dusk | night | off", "The light outside, for everybody. Only a look.", ["time"], "time dusk"],
+	"time": ["[0-24 | dawn | noon | dusk | night | off]", "The time of day, for everybody. It stands still until time off. Without a word, says how late it is.", ["time"], "time dusk"],
 	"weather": ["clear | fog | rain | storm | snow | off", "The weather outside, for everybody. Only a look.", ["weather"], "weather rain"],
 	"building": ["list | go | new | finish | clear | menu", "Your own buildings. building list, building go 3, building new cabin, building finish [3] ends waiting times, building clear 3 removes an empty one, building clear 3 all also removes what is inside for good, building menu is F10.", ["building_word", "building"], "building new cabin"],
 	"state": ["[person]", "Shows everything about a character: health, speed, stance, weapon and so on.", ["person"], "state"],
@@ -203,6 +207,9 @@ func _names(kind: String) -> Dictionary:
 				out[id] = str(VehicleCatalog.def(id).label)
 		"switch":
 			out = {"on": "on", "off": "off"}
+		"pod":
+			for id: String in ["up", "down", "skip"]:
+				out[id] = id
 		"time":
 			for id: String in TIMES:
 				out[id] = id
@@ -232,6 +239,9 @@ func run(player: Node3D, line: String) -> Dictionary:
 	if not LIST.has(name_) or not has_method("_do_" + name_):
 		var near := _matching(_names("command"), name_)
 		return no("There is no command %s.%s" % [name_, " Did you mean %s?" % " or ".join(near.slice(0, 4)) if not near.is_empty() else " Type help for a list."])
+	# A pod carries on by itself, so nobody may be taken out of it halfway.
+	if name_ in ["tp", "jump", "rift", "home"] and not _ride(player).is_empty():
+		return no("You are in a pod. pod skip arrives at once.")
 	return call("_do_" + name_, player, Array(words.slice(1)))
 
 
@@ -942,6 +952,100 @@ func _do_fuel(player: Node3D, _words: Array) -> Dictionary:
 	return yes("%s is fuelled and repaired." % data.name)
 
 
+# --- home worlds and pods ---------------------------------------------------------------------
+
+func _do_home(player: Node3D, words: Array) -> Dictionary:
+	if not ResourceLoader.exists(HOMES):
+		return no("This version has no home worlds for classes yet.")
+	var class_id := str(player.class_id)
+	if not words.is_empty():
+		var found := _pick(_names("class"), " ".join(words), "class")
+		if found.has("problem"):
+			return no(found.problem)
+		class_id = str(found.id)
+	var home: Dictionary = load(HOMES).home(class_id)
+	if home.is_empty():
+		return no("The %s has no home world yet. These do: %s." % [Abilities.CLASSES[class_id].title, ", ".join(load(HOMES).HOMES.keys())])
+	if class_id != str(player.class_id):
+		_do_class(player, [class_id])
+	# Every mission of the class goes back to its start, and the first one begins again.
+	var cid := str(player.character_id)
+	var state: Dictionary = Journal.state_of(cid)
+	var first := ""
+	for qid: String in Story.QUESTS:
+		var def: Dictionary = Story.QUESTS[qid]
+		if str(def.get("class", "")) != class_id:
+			continue
+		_forget_steps(state, def, 0)
+		state.active.erase(qid)
+		state.done.erase(qid)
+		if bool(def.get("first", false)):
+			first = qid
+	if not first.is_empty():
+		if state.has("path"):
+			state.path = class_id
+		Journal._start(cid, first)
+		state.tracked = first
+	Journal._touch(cid)
+	var site := str(home.site)
+	var ship := _do_ship(player, [site]) if not Fleet.ship_of(cid).is_empty() else yes("")
+	var there := _do_tp(player, [site])
+	if not there.ok:
+		return there
+	return yes("%s\n%s%s" % [there.text, _quest_line(state, first) if not first.is_empty() else "No first mission is written yet.", "" if ship.ok else "\n" + str(ship.text)])
+
+
+## The pod ride somebody is on, or {}.
+func _ride(player: Node3D) -> Dictionary:
+	var pods: Node = Fleet.get("pods")
+	return pods.ride_of(int(player.owner_peer_id)) if pods != null else {}
+
+
+func _do_pod(player: Node3D, words: Array) -> Dictionary:
+	var pods: Node = Fleet.get("pods")
+	if pods == null:
+		return no("This version has no pods yet.")
+	var ship := Fleet.ship_of(str(player.character_id))
+	if ship.is_empty():
+		return no("You have no ship.")
+	var ride := _ride(player)
+	var aboard := Galaxy.ship_slot_at(player.global_position) == int(ship.slot)
+	var what := str(words[0]).to_lower() if not words.is_empty() else "skip" if not ride.is_empty() else "down" if aboard else "up"
+	if what == "skip":
+		if ride.is_empty():
+			return no("You are not in a pod.")
+		if not pods._can_end(ride):
+			return no("The place below is still being made ready. Try again in a moment.")
+		pods._arrive(ride)
+		pods._tell_all()
+		return _arrived(player)
+	if not ride.is_empty():
+		return no("You are in a pod already. pod skip arrives at once.")
+	match what:
+		"up":
+			if aboard:
+				return no("You are aboard already. pod down takes you to the ground.")
+			var site := Galaxy.site_at(player.global_position)
+			var near: Node3D
+			for one: Node3D in pods.stations():
+				if one.get("rider") == null and Galaxy.site_at(one.global_position) == site and (near == null or one.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position)):
+					near = one
+			if near == null:
+				return no("There is no pod station here. tp ship takes you aboard.")
+			_go(player, near.exit_of(0), near.yaw())
+			return yes("You are on your way up.") if pods.ride_up(player, ship) else no("The pod did not take you.")
+		"down":
+			if words.size() > 1:
+				var moved := _do_ship(player, words.slice(1))
+				if not moved.ok:
+					return moved
+			if str(ship.mode) != "orbit":
+				return no("Your ship is not in orbit. pod down cinder takes it there first.")
+			_go(player, player.global_position, 0.0)
+			return yes("You are on your way down to %s." % Galaxy.SITES[str(ship.site)].name) if pods.ride_down(player, ship) else no("The pod did not take you.")
+	return no(help("pod"))
+
+
 # --- quests ------------------------------------------------------------------------------------
 
 func _do_quest(player: Node3D, words: Array) -> Dictionary:
@@ -1287,6 +1391,8 @@ func _do_despawn(_player: Node3D, _words: Array) -> Dictionary:
 # --- sky ---------------------------------------------------------------------------------------
 
 func _do_time(_player: Node3D, words: Array) -> Dictionary:
+	if words.is_empty():
+		return yes("It is %s%s." % [_clock(Day.hour()), ", and stands still until time off" if DevConsole.sky.hour >= 0.0 else ""])
 	var word := str(words[0]).to_lower() if words.size() == 1 else ""
 	var hour := -1.0
 	if TIMES.has(word):
@@ -1297,7 +1403,11 @@ func _do_time(_player: Node3D, words: Array) -> Dictionary:
 			return no("time 0 to 24")
 	elif word != "off":
 		return no("time " + str(LIST.time[0]))
-	return _sky(hour, DevConsole.sky.weather, "The light is as it always was." if hour < 0.0 else "It looks like %02d:%02d outside." % [int(hour) % 24, int(fmod(hour, 1.0) * 60.0)])
+	return _sky(hour, DevConsole.sky.weather, "Time goes on. It is %s." % _clock(Day.hour()) if hour < 0.0 else "It is %s outside now." % _clock(hour))
+
+
+func _clock(hour: float) -> String:
+	return "%02d:%02d" % [int(hour) % 24, int(fmod(hour, 1.0) * 60.0)]
 
 
 func _do_weather(_player: Node3D, words: Array) -> Dictionary:

@@ -47,12 +47,42 @@ func _initialize() -> void:
 	fleet.create_ship("alpha", "Test ship")
 	await physics_frame
 	_key()
+	_time()
+	_homes()
 	_places()
 	_buildings()
 	_machines()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
+
+
+## The game's own clock is what the console turns, so lamps and people follow as well.
+func _time() -> void:
+	var Day: GDScript = load("res://scenes/places/day.gd")
+	ok(run("time night").ok and Day.is_night(), "time night is night for the game itself")
+	ok(run("time").text.contains("00:00"), "time says how late it is")
+	ok(run("time noon").ok and Day.hour() == 12.0 and not Day.is_night(), "time noon after night is day")
+	ok(run("time 24").ok and Day.hour() == 0.0, "24 is midnight")
+	ok(run("time 6:30").ok and Day.hour() == 6.5, "half past six")
+	ok(run("time off").ok and Day.forced < 0.0, "time off gives the clock back")
+
+
+## Every class with a world of its own can go there and begin again, however far it was.
+func _homes() -> void:
+	if not ResourceLoader.exists("res://game/class_homes.gd"):
+		ok(not run("home").ok, "home says that there are none yet")
+		return
+	var homes: Dictionary = load("res://game/class_homes.gd").HOMES
+	var state: Dictionary = root.get_node("Journal").state_of("alpha")
+	for class_id: String in homes:
+		for again in 2:
+			var said := run("home " + class_id)
+			ok(said.ok and str(me.class_id) == class_id, "home %s: %s" % [class_id, said.text])
+			ok(fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), "home %s is on its world" % class_id)
+			var qid := str(state.tracked)
+			ok(state.active.has(qid) and int(state.active[qid].stage) == 0 and str(Story.QUESTS[qid].get("class", "")) == class_id, "home %s starts its first mission: %s" % [class_id, qid])
+			run("quest next")
 
 
 ## The key can be changed like any other.
