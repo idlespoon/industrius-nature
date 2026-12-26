@@ -28,7 +28,9 @@ func _ready() -> void:
 	var length := sqrt(drop * drop + RAMP * RAMP) + 0.6
 	for side in [1.0, -1.0]:
 		var ramp := Transform3D(Basis(Vector3.RIGHT, side * tilt), Vector3(0, -drop * 0.5, side * (WIDTH * 0.5 + RAMP * 0.5)))
-		_box(body, ramp * Transform3D(Basis.IDENTITY, Vector3(0, -0.25, 0)), Vector3(5, 0.5, length), Color(0.2, 0.21, 0.24))
+		_box(body, ramp * Transform3D(Basis.IDENTITY, Vector3(0, -0.25, 0)), Vector3(5, 0.5, length), Color(0.34, 0.35, 0.39))
+		if DisplayServer.get_name() != "headless":
+			_light_ramp(ramp, length)
 	if DisplayServer.get_name() == "headless":
 		return
 	for x in 4:
@@ -48,6 +50,28 @@ func _ready() -> void:
 			light.distance_fade_begin = 50.0
 			add_child(light)
 	_dress()
+
+
+## Glowing edges and a light over the slope, so that the way up is seen at night.
+func _light_ramp(ramp: Transform3D, length: float) -> void:
+	var glow := Art.tint(Color(1.0, 0.72, 0.4), 2.2)
+	for x in [-1.0, 1.0]:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = BoxMesh.new()
+		mesh.mesh.size = Vector3(0.1, 0.04, length - 0.5)
+		mesh.material_override = glow
+		mesh.transform = ramp * Transform3D(Basis.IDENTITY, Vector3(x * 2.38, 0.015, 0))
+		mesh.visibility_range_end = 220.0
+		add_child(mesh)
+	var lamp := OmniLight3D.new()
+	lamp.position = ramp.origin + Vector3(0, 2.4, 0)
+	lamp.light_color = Color(1.0, 0.82, 0.6)
+	lamp.light_energy = 1.1
+	lamp.omni_range = 6.5
+	lamp.light_specular = 0.2
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 40.0
+	add_child(lamp)
 
 
 ## Ribs along the sides, a paved apron where the deck meets the ground, and low lamps at its corners.

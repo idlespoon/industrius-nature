@@ -526,14 +526,14 @@ func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := fa
 
 
 ## A lamp post for streets and paths.
-func lamp(x: float, z: float, color: Color, tall := 4.2) -> void:
+func lamp(x: float, z: float, color: Color, tall := 4.2, energy := 1.8, reach := 11.0) -> void:
 	var foot := on(x, z)
 	var steel := paint(Color(0.13, 0.14, 0.16), 0.0, 0.5, 0.5)
 	tube(foot - Vector3(0, 0.4, 0), 0.22, 0.75, steel, 0.8)
 	tube(foot, 0.07, tall, steel, 0.8, false, 8)
 	tube(foot + Vector3(0, tall - 0.05, 0), 0.34, 0.1, steel, 0.7, false, 12)
 	tube(foot + Vector3(0, tall - 0.22, 0), 0.2, 0.18, paint(color, 4.0), 1.2, false, 12)
-	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0, false, true)
+	light(foot + Vector3(0, tall - 0.5, 0), color, energy, reach, false, true)
 
 
 func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true, wide := INF) -> void:

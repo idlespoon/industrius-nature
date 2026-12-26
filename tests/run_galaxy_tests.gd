@@ -18,6 +18,9 @@ class World extends Node3D:
 		return {"position": Vector3.ZERO, "yaw": 0.0}
 
 
+var part := 0
+var parts := 1
+
 func _check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)
 	if not ok:
@@ -32,7 +35,14 @@ func _run_ship(data: Dictionary, seconds: float) -> void:
 func _initialize() -> void:
 	await process_frame
 	fleet = root.get_node("Fleet")
-	_galaxy()
+	# -- rest is everything but the autopilot, -- 2/8 flies every eighth system from the second on: parts that can run side by side.
+	var words := OS.get_cmdline_user_args()
+	var rest := words.is_empty() or words[0] == "rest"
+	if not rest:
+		part = int(words[0].get_slice("/", 0)) - 1
+		parts = int(words[0].get_slice("/", 1))
+	if rest:
+		_galaxy()
 	var world := World.new()
 	root.add_child(world)
 	world.hold = load("res://scenes/interact/storage_container.tscn").instantiate()
@@ -40,15 +50,17 @@ func _initialize() -> void:
 	fleet.start(world)
 	fleet.set_physics_process(false)
 	_travel()
-	_combat(world)
-	_signals()
-	_raiders()
-	_clock()
-	_saving()
-	_building()
-	_homes()
-	_market()
-	_autopilot()
+	if rest:
+		_combat(world)
+		_signals()
+		_raiders()
+		_clock()
+		_saving()
+		_building()
+		_homes()
+		_market()
+	if not words.has("rest"):
+		_autopilot()
 	fleet.stop()
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
 	quit(1 if failed else 0)
@@ -200,7 +212,9 @@ func _saving() -> void:
 ## The autopilot finds its way between any two places of a system, planets in the way or not.
 func _autopilot() -> void:
 	var data: Dictionary = fleet.ship_of("ann")
-	for system: String in Galaxy.SYSTEMS:
+	var all: Array = Galaxy.SYSTEMS.keys()
+	for i in range(part, all.size(), parts):
+		var system: String = all[i]
 		var ids: Array = Galaxy.SYSTEMS[system].bodies.keys()
 		for from: String in ids:
 			for to: String in ids:

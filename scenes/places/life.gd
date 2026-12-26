@@ -547,6 +547,9 @@ func _make_grit(spec: Dictionary) -> GPUParticles3D:
 	var quad := QuadMesh.new()
 	quad.size = spec.grain
 	var look: StandardMaterial3D = load("res://scenes/places/place.gd")._mote_material(float(spec.get("glow", 0.0))).duplicate()
+	look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # none right in front of the eye, where a grain is a ball
+	look.distance_fade_min_distance = 0.8
+	look.distance_fade_max_distance = 3.0
 	if spec.grain.y > spec.grain.x * 2.0: # streaks lie along the wind
 		look.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -777,4 +777,4 @@ func _sky() -> void:
 	if str(spec.hazard) == "cold" and str(spec.wild) != "husk":
 		dust = Color(1, 1, 1)
 	sky = {"sound": kind.sound, "every": 460.0, "lasts": 130.0, "offset": float(int(spec.seed) % 300), "wind": Vector3(rng.randf_range(-6, 6), -0.6 if str(spec.hazard) == "cold" else 0.6, rng.randf_range(-5, 5)) * (0.4 + float(kind.storm)), "color": Color(dust, 0.85),
-		"grains": int(kind.grains), "grain": Vector2(0.06, 0.06), "glow": 1.8 if str(spec.wild) in ["scorched", "fungal", "shard"] else 0.9, "thick": 1.0 + float(kind.storm) * 1.6, "always": 0.25 if int(kind.grains) > 0 else 0.0}
+		"grains": int(kind.grains), "grain": Vector2(0.026, 0.026), "glow": 1.8 if str(spec.wild) in ["scorched", "fungal", "shard"] else 0.9, "thick": 1.0 + float(kind.storm) * 1.6, "always": 0.25 if int(kind.grains) > 0 else 0.0}
