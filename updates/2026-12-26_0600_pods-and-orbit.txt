@@ -1,0 +1,10 @@
+build: 0.2.0a
+changed: The landing pads at every settlement are gone. Ships now wait in orbit, and pods carry you between your ship and the ground.
+added: A pod station with terminals at every settled place. Use one to ride a pod up to your ship, wherever it is, or to the open ship of a friend.
+added: The airlock of a ship in orbit sends you down in a pod. You see the whole ride, and once you have seen it you can skip the next ones.
+changed: On uncharted worlds there are no pads either. A ship picks level ground and lands there, and never on a person, a building or another ship.
+added: From a ship above an uncharted world, a pod brings you down in open country and waits there for you until you go back up.
+fixed: However many players arrive at the same place, everybody gets in. Nobody has to wait for a free pad any more.
+added: Every settlement founded by players has a pod beacon behind its mast, so people can come and go without a ship on the ground.
+added: You feel the pod ride: a push at the start, cloud and a fiery glow through the air, and a lit hatch on your ship that the pod docks at.
+changed: The landing site you pick on an uncharted world is where your ship comes down. If there is no level ground for it, it waits in orbit and a pod takes you to that site.

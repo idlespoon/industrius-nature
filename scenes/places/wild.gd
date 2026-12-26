@@ -7,6 +7,7 @@ extends "res://scenes/places/place.gd"
 
 const Frontier = preload("res://game/frontier.gd")
 const LandingSites = preload("res://game/landing_sites.gd")
+const PodPath = preload("res://game/pod_path.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Day = preload("res://scenes/places/day.gd")
@@ -184,7 +185,7 @@ func _yards() -> void:
 	var all: Array = LandingSites.of(site.site_id)
 	for i in range(1, all.size()):
 		var at: Vector3 = all[i].at
-		for pad: int in LandingSites.pads_of(i):
+		for pad: int in LandingSites.pads_of(i) if not PodPath.on else []: # with pods, ships stand on the ground
 			var high: float = site.PAD_HEIGHT
 			site.add_child(LandingPad.make("Pad_%d" % pad, LandingSites.pad_spot(site.site_id, pad) + Vector3(0, high, 0), high))
 			await site.breathe()

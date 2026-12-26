@@ -1,5 +1,5 @@
 build: 0.2.0a
-added: a resource scanner. Tap the scan key to see where ore, oil, gas, water and sand lie around you, on a map and as lights on the ground. The P key picks what to look for.
+added: a resource scanner. Tap the scan key to see where ore, oil, gas, water and sand lie around you, on a map and as lights on the ground. The Comma key picks what to look for.
 added: hold the scan key to drill a sample. It gives a few pieces and tells you which variety lies there and how good it is.
 added: Prospecting, a skill that grows with every scan and sample. Your scanner reaches farther and shows finer differences.
 added: 54 named varieties of ore, sand, oil and gas. Any variety works in any recipe. Pure ones give more, strong ones make better gear, rich ones burn longer or work faster.
@@ -12,3 +12,7 @@ changed: other things a scan finds, such as wild plants and buried items, show a
 added: others see the scanner on your arm and the drill beside you while you work.
 added: a machine with an order shows how far the next piece is, how many it makes an hour and what holds it back.
 changed: a generator now gives power for a pump jack, a gas extractor, a well and a refinery together, and you may own four.
+added: the list of materials has a short guide, How it works. It takes you from the first scan to a running machine.
+added: share a machine with your company and the members of your settlement. They can take goods, bring materials and fill the tank.
+changed: a company store keeps every variety apart, so good ore stays good ore.
+added: a console command for testing. "prospect crude oil" takes you to the best deposit of a world with deeds and fuel.

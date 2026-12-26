@@ -17,6 +17,7 @@ const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const SignPost = preload("res://scenes/space/sign_post.gd")
 const BareGround = preload("res://scenes/structures/bare_ground.gd")
 const TownExterior = preload("res://scenes/structures/town_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
@@ -444,21 +445,19 @@ func _add_offices(world: Node3D) -> void:
 		if DisplayServer.get_name() == "headless":
 			continue
 		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if side > 0.0 else 180.0))
-		var sign := Label3D.new()
-		sign.text = "LAND OFFICE"
-		sign.position = Vector3(0, 1.25, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(0.55, 1.0, 0.6)
-		desk.add_child(sign)
+		SignPost.add(desk, "LAND OFFICE", Vector3(-0.95, -0.9, 0), Color(0.4, 0.9, 0.5))
 
 
 func office_point(world: Node3D, site: String) -> Vector3:
+	if fleet.PodPath.on: # beside the trade terminal, because there is only one deck left
+		return world.pad_position(site, 0) + Vector3(-6.4, 0, 2.6 * world._hatch_side(site))
 	return world.pad_position(site, 1) + Vector3(-6.4, 0, 5.6 * world._hatch_side(site))
 
 
 # --- where a structure may stand ---------------------------------------------------------------
+
+var _seen := {} # what the preview was told last
+
 
 ## Where a structure would stand and what stops it. The preview and the server work it out the same way.
 func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dictionary:
@@ -472,11 +471,19 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 	if Vector2(spot.x - from.x, spot.z - from.z).length() > float(def.get("range", 34.0)):
 		out.problem = "That spot is out of range."
 		return out
-	var found := survey(type, spot, yaw)
-	out.merge(found, true)
-	if str(out.problem).is_empty() and not multiplayer.is_server():
-		out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
-	return out
+	if multiplayer.is_server():
+		out.merge(survey(type, spot, yaw), true)
+		return out
+	# The preview asks in every frame: roughly while it moves, exactly once it is held still, then four times a second.
+	var key := [type, spot.x, snappedf(spot.y, 0.5), spot.z, yaw]
+	var now := Time.get_ticks_msec()
+	var still: bool = _seen.get("key", []) == key
+	if not still or not _seen.fine or now - int(_seen.at) > 250:
+		out.merge(survey(type, spot, yaw, still), true)
+		if str(out.problem).is_empty():
+			out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
+		_seen = {"key": key, "at": now, "fine": still, "out": out}
+	return (_seen.out as Dictionary).duplicate()
 
 
 ## Why a rectangle on the ground would spoil something for others, or "". Used for a building and for its stairs.
@@ -486,9 +493,13 @@ func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
 	for keep: Array in keep_clear(site):
 		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
 			return str(keep[2])
-	for pad in Galaxy.pads(site):
+	for pad in range(Galaxy.pads(site)) if not fleet.PodPath.on else [fleet.world.BEACON_PAD if _wild(site) else 0]:
 		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
-			return "Keep the landing pads clear."
+			return "Keep the pod station clear." if fleet.PodPath.on else "Keep the landing pads clear."
+	if fleet.PodPath.on:
+		var stands: String = fleet.pods.in_the_way(spot, half.length())
+		if not stands.is_empty():
+			return stands
 	var room := Vector2(1.25, 1.25)
 	for index: int in structures:
 		var other: Dictionary = structures[index]
@@ -566,7 +577,7 @@ func _find_stairs(space: PhysicsDirectSpaceState3D, skip: Array[RID], site: Stri
 
 ## Everything but the distance. Open ground is free by default. What is refused: settlements, landing pads,
 ## water, cliffs, and small spots that would spoil the game for others, such as doors and quest objects.
-func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
+func survey(type: String, spot: Vector3, yaw: int, fine := true) -> Dictionary:
 	var out := {"position": spot, "ground": 0.0, "steps": 0.0, "problem": ""}
 	var site := Galaxy.site_at(spot)
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
@@ -602,8 +613,8 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var high := -INF
 	var front := 0.0
 	var ahead := -INF
-	# A square or a machine has an open floor, so no hump may be missed.
-	var last := 8 if bare(type) else 4
+	# A square or a machine has an open floor, so no hump may be missed. The ground has a point every metre.
+	var last := ceili(maxf(half.x, half.y)) * 2 if bare(type) and fine else 4
 	for ix in last + 1:
 		for iz in last + 2:
 			# The last row is the ground in front of the door.
@@ -631,7 +642,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 			high = maxf(high, height)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
-	var buried := -0.08 if bare(type) else BURIED
+	var buried := -0.1 if bare(type) else BURIED
 	var deck := clampf(high - buried, front, front + STAIRS_UP) + 0.05
 	if high - deck > buried or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
@@ -1136,7 +1147,7 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				return
 			enter(player, index)
 		"works_panel":
-			if level(index, str(player.character_id)) == OWNER:
+			if level(index, str(player.character_id)) == OWNER or works.helps(str(player.character_id), data):
 				works.turn(Clock.now())
 				show_panel(player, "works", index)
 			else:
@@ -1460,7 +1471,7 @@ func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: Str
 	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
 		fleet.tell(peer_id, "You have to stand beside it.")
 		return "not here"
-	if level(index, str(player.character_id)) < OWNER:
+	if level(index, str(player.character_id)) < OWNER and not (kind in works.SHARED and works.helps(str(player.character_id), data)):
 		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
 		return "not yours"
 	var said := ""

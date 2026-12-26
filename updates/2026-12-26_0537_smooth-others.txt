@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Other players move and climb evenly now, also over a slow connection. Before, they stopped and jumped ahead several times a second.

@@ -58,7 +58,7 @@ const TRAIL_AGREE_M := 0.35
 const MELT_BLEND := 0.1
 ## Inputs the server keeps waiting at most, in steps.
 const INPUT_QUEUE := 12
-const REMOTE_INTERP := 16.0
+const Playback = preload("res://scenes/player/playback.gd")
 
 var owner_peer_id := 0
 var character_id := ""
@@ -97,12 +97,13 @@ var _diag_snap_jitter := 0.0
 var _diag_last_snap_msec := 0
 var _diag_last_server := Vector3.ZERO
 var _diag_visual_disp := 0.0
-var _remote_from := Vector3.ZERO
-var _remote_to := Vector3.ZERO
-var _remote_shown := Vector3.ZERO
-var _remote_t := 1.0
+## The physics step of the server in which the replicated place was true.
+@export var net_step := 0
+var _playback := Playback.new()
 var _remote_have := false
-var _last_replicated := Vector3.ZERO
+var _shown_step := -1
+var _shown_usec := 0
+var _playback_running := false
 var _soles_stance := -99
 var _shown_model := ""
 var _shown_skin := ""
@@ -282,6 +283,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		net_step = Engine.get_physics_frames()
 	if riding != null:
 		_held_step(delta)
 		return
@@ -397,7 +400,7 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open and held_by != "ship" and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
+				_hud.visible = not ui_open and not held_by in ["ship", "pod"] and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
 				_hud.set_hotbar_shown(_build == null or not bool(_build.get("active")))
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
@@ -412,12 +415,12 @@ func _process(_delta: float) -> void:
 			# Half a chat line behind a window is only noise.
 			_chat.visible = bool(_chat.get("open")) or not (ui_open or _panel_open() or (_dialogue != null and bool(_dialogue.visible)))
 		if _hint_layer:
-			_hint_layer.visible = not ui_open and held_by != "ship"
+			_hint_layer.visible = not ui_open and not held_by in ["ship", "pod"]
 		_set_nameplates_visible(not HudScript.covered(self))
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel != null and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1020,7 +1023,7 @@ func handle_cancel() -> bool:
 	if _ui != null and _ui.handle_cancel():
 		return true
 	if _menu != null:
-		_menu.show_menu(model_id, skin_id, hair_id)
+		_menu.show_menu(model_id, skin_id, hair_id, gear_look, character_id)
 		return true
 	return false
 
@@ -1759,6 +1762,9 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
+		# Whoever left the game in the moment after a fall gets up again, or they would lie there for ever.
+		if not _health.alive or _health.current <= 0.0:
+			_health.setup(_health.max_health, _health.resistance)
 	if _kit:
 		_kit.from_dict(blob.get("gear", {}))
 	if _apply_level_ups(false):
@@ -3006,28 +3012,31 @@ func _nearest_trail_point(place: Vector3, since_msec: int) -> Vector3:
 func _smooth_remote(delta: float) -> void:
 	if multiplayer.is_server() or is_local_owner():
 		return
-	var snap := global_position
 	if not _remote_have:
-		_remote_from = snap
-		_remote_to = snap
-		_remote_shown = snap
 		_remote_have = true
-		_last_replicated = snap
-		return
-	if snap.distance_to(_last_replicated) > 0.0004:
+		_shown_step = -1
+		_playback_running = false
+		_playback.clear()
+	# Between two messages the place is the one shown last, so only a new step says that there is news.
+	if net_step != _shown_step:
+		_shown_step = net_step
 		var now := Time.get_ticks_msec()
 		if _diag_last_snap_msec > 0:
 			var interval := float(now - _diag_last_snap_msec) / 1000.0
 			_diag_snap_jitter = absf(interval - _diag_snap_interval)
 			_diag_snap_interval = interval
 		_diag_last_snap_msec = now
-		_remote_from = _remote_shown
-		_remote_to = snap
-		_last_replicated = snap
-		_remote_t = 0.0
-	_remote_t = minf(1.0, _remote_t + maxf(delta, 0.0) * REMOTE_INTERP)
-	_remote_shown = _remote_from.lerp(_remote_to, _remote_t)
-	global_position = _remote_shown
+		_playback.push(float(net_step) / Engine.physics_ticks_per_second, global_position, $Visual.rotation.y)
+	# In a long frame the engine counts less time than really went by; the server's clock does not wait.
+	_shown_usec += int(delta * 1000000.0)
+	var here := Time.get_ticks_usec()
+	if here - _shown_usec > 100000 or here < _shown_usec - 100000:
+		delta += maxf(0.0, (here - _shown_usec) / 1000000.0) if _playback_running else 0.0
+		_shown_usec = here
+	_playback_running = true
+	_playback.advance(maxf(delta, 0.0))
+	global_position = _playback.place
+	$Visual.rotation.y = _playback.turn
 
 
 func _rtt_seconds() -> float:
@@ -3465,7 +3474,7 @@ func _on_quest_reward_accepted() -> void:
 func _refresh_quest_tracker() -> void:
 	if _quest_tracker == null:
 		return
-	if held_by == "ship":
+	if held_by in ["ship", "pod"]:
 		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()

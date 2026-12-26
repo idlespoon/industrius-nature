@@ -27,7 +27,7 @@ func _build() -> void:
 	stone = weathered(Color(0.3, 0.27, 0.25), Color(0.46, 0.38, 0.28), 0.0, 0.95, 0.2)
 	rust = weathered(Color(0.5, 0.24, 0.13), Color(0.32, 0.17, 0.11), 0.4, 0.7, 0.12)
 	old = weathered(Color(0.13, 0.17, 0.19), Color(0.24, 0.26, 0.25), 0.5, 0.45, 0.2)
-	for place: Dictionary in site.Spots.WORLDS.saffra.places:
+	for place: Dictionary in preload("res://game/wide_worlds.gd").WORLDS.saffra.places:
 		_spots[place.id] = place.at
 	_halfway()
 	_windbreak()

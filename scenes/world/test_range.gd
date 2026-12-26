@@ -717,9 +717,9 @@ func _build_town_npcs() -> void:
 	host.name = "TownNpcs"
 	add_child(host)
 	var specs := [
-		{"name": "Mara", "npc_id": "quartermaster", "style": "choices", "model": "regular_female", "skin": "fair", "hair": "female_bob", "at": Vector3(-3.2, 0.0, 1.6), "bank": false},
-		{"name": "Bram", "npc_id": "surveyor", "style": "pages", "model": "regular_male", "skin": "dark", "hair": "none", "at": Vector3(-4.6, 0.0, 0.2), "bank": false},
-		{"name": "Iris", "npc_id": "banker", "style": "topics", "model": "regular_female", "skin": "dark", "hair": "female_long", "at": Vector3(3.4, 0.0, 1.2), "bank": true},
+		{"name": "Mara", "npc_id": "quartermaster", "style": "choices", "model": "regular_female", "skin": "light", "hair": "female_bob", "at": Vector3(-3.2, 0.0, 1.6), "bank": false},
+		{"name": "Bram", "npc_id": "surveyor", "style": "pages", "model": "regular_male", "skin": "umber", "hair": "none", "at": Vector3(-4.6, 0.0, 0.2), "bank": false},
+		{"name": "Iris", "npc_id": "banker", "style": "topics", "model": "regular_female", "skin": "brown", "hair": "female_long", "at": Vector3(3.4, 0.0, 1.2), "bank": true},
 	]
 	var script := load("res://scenes/npc/town_npc.gd")
 	for spec in specs:

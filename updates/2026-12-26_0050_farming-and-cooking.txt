@@ -1,6 +1,6 @@
 build: 0.2.0a
 added: Gather wild plants on seven worlds and grow their seeds in planters. Crops keep growing while you are away.
-added: Build a Field Stove and cook nine meals. Each one gives a bonus for a while, and one feeds your whole group.
+added: Cook nine meals on a Field Stove that you build yourself. Each one gives a bonus for a while, and one feeds your whole group.
 added: Dig up relics on the planets and put them on show at home. They are under Trophies in the build menu.
 added: A catalog in the journal records what you find and rewards every finished page.
 added: Jin Okoro and Casimir Bold sell seeds.

@@ -248,7 +248,7 @@ func strike(targets: Array, first: int) -> void:
 			await until(func() -> bool: return me.magazine > 0, 5.0)
 		await press("attack", 0.7 if str(me.class_id) == "scout" else 0.2)
 		if OS.has_environment("STRIKES"):
-			say("    at %d, %.1f m off, health %.0f, rounds %d" % [targets.find(target), target.global_position.distance_to(me.global_position), target.health.current, me.magazine])
+			say("    with %s at %d, %.1f m off, health %.0f, rounds %d" % [me._equipped_def().id if me._equipped_def() != null else "nothing", targets.find(target), target.global_position.distance_to(me.global_position), target.health.current, me.magazine])
 		await wait(0.15)
 		return
 	await wait(0.3)
@@ -278,6 +278,6 @@ func part_word() -> void:
 	await leave_talk()
 	await talk_to("surveyor")
 	await wait(0.4)
-	var labels: Array = me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return str(c.label))
-	note(labels.any(func(l: String) -> bool: return l.contains("Dead Station")), "Bram offers The Dead Station: %s" % [labels])
+	var labels: Array = me._dialogue._visible_choices().map(func(c: Dictionary) -> String: return "%s %s" % [c.label, c.get("tag", "")])
+	note(labels.any(func(l: String) -> bool: return l.contains("The Dead Station")), "Bram offers The Dead Station: %s" % [labels])
 	await leave_talk()

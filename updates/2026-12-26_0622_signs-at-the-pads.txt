@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: the trade terminal, the residence tower and the land office have real signs on posts instead of words in the air

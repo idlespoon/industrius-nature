@@ -103,12 +103,16 @@ func _ships(index: int) -> int:
 	var count := 0
 	for slot: int in Fleet.ships:
 		var data: Dictionary = Fleet.ships[slot]
-		if str(data.site) == site_id and str(data.mode) in [Fleet.DOCKED, Fleet.LANDING, Fleet.LAUNCHING] and LandingSites.of_pad(int(data.pad)) == index:
+		if str(data.site) != site_id or not str(data.mode) in [Fleet.DOCKED, Fleet.LANDING, Fleet.LAUNCHING]:
+			continue
+		if (LandingSites.nearest(site_id, data.spot) if data.has("spot") else LandingSites.of_pad(int(data.pad))) == index:
 			count += 1
 	return count
 
 
 func _free_pads(index: int) -> int:
+	if Fleet.PodPath.on: # no pads: a ship finds level ground beside the site, and where it finds none a pod still does
+		return 1
 	return maxi(0, LandingSites.pads_of(index).size() - _ships(index))
 
 

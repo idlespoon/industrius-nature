@@ -274,7 +274,7 @@ func _build_art() -> void:
 	_make.kit("Door_Frame_Square_Blocked", Vector3(0, 0, back - 0.1))
 	_make.kit("Decal_Authorized", Vector3(0, 2.6, back - 0.42), 180, Vector3(90, 0, 0))
 	# Helm.
-	_make.prop("Prop_Chair", Layout.SEAT, 180)
+	_make.prop("Prop_Chair", Layout.SEAT)
 	var helm := Node3D.new()
 	helm.set_script(load("res://scenes/space/helm.gd"))
 	helm.slot = slot

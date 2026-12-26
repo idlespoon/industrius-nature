@@ -108,7 +108,7 @@ func _fly(slot: int, data: Dictionary, delta: float) -> void:
 	var hull: Node3D = view.world.hull(slot)
 	if hull == null:
 		return
-	var base: Transform3D = view.world.pad_pose(str(data.site), int(data.pad))
+	var base: Transform3D = view.world.ship_pose(data)
 	var lift: float = now.lift
 	hull.global_transform = base * Transform3D(Basis(Vector3.RIGHT, now.pitch), Vector3(0, lift, -float(now.ahead)))
 	hull.visible = bool(now.site) or not view.place == "ship"
@@ -137,11 +137,11 @@ func _dress(hull: Node3D, base: Transform3D) -> Dictionary:
 		var flame := MeshInstance3D.new()
 		flame.mesh = CylinderMesh.new()
 		flame.mesh.top_radius = 0.34
-		flame.mesh.bottom_radius = 0.0
+		flame.mesh.bottom_radius = 0.08
 		flame.mesh.height = 2.6
-		var glow := Art.tint(Color(0.5, 0.8, 1.0, 0.6), 4.0)
-		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		flame.material_override = glow
+		flame.mesh.cap_top = false
+		flame.mesh.cap_bottom = false
+		flame.material_override = view.flame_paint(Color(0.45, 0.78, 1.0), 2.6, -1.0)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flame.position = spot + Vector3(0, -1.3, 0)
 		fire.add_child(flame)
@@ -250,6 +250,15 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var inside: bool = view.place == "ship" and camera != null
 	var outside: bool = inside and view.chase and view.piloting()
+	if view.pod.riding():
+		site = view.pod.place if view.pod.place != "pod" else ""
+		veil = view.pod.haze
+		veil_color = _haze_color(str(view.pod.ride.site))
+		_look_from(camera if not site.is_empty() else null)
+		_thicken(not site.is_empty())
+		_picture.visible = false
+		_port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
 	var here := inside and not site.is_empty()
 	for seen: Camera3D in _far.keys():
 		if not is_instance_valid(seen) or seen != camera or not here or outside:
@@ -336,9 +345,10 @@ func _thicken(here: bool) -> void:
 		_airs[air] = [air.fog_density, air.fog_sky_affect, air.fog_enabled, air.fog_light_color]
 	air.fog_enabled = true
 	air.fog_light_color = veil_color / maxf(0.01, air.fog_light_energy)
-	air.fog_density = lerpf(_airs[air][0] if _airs[air][2] else 0.0, 0.06, veil * veil * veil)
-	# Where there is no air the stars stay until the very end.
-	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil) if _airs[air][2] else smoothstep(0.85, 1.0, veil)
+	# Where there is no air everything stays clear until the very end, planets like stars, and then goes dark together.
+	var thick := veil if _airs[air][2] else smoothstep(0.85, 1.0, veil)
+	air.fog_density = lerpf(_airs[air][0] if _airs[air][2] else 0.0, 0.06, thick * thick * thick)
+	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil) if _airs[air][2] else thick
 
 
 ## The camera outside stands inside the ship's own hull, so it must not see that.

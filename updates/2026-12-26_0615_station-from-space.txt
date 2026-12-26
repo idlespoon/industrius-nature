@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Meridian Station has a new shape in space: a wheel with lit windows, docking arms and wings of solar cells
+fixed: The pilot no longer looks at the back of their own chair
+changed: The screens at the helm are easier to read

@@ -9,16 +9,20 @@ const StationSite = preload("res://scenes/space/station_site.gd")
 const OceanSite = preload("res://scenes/space/ocean_site.gd")
 const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
+const PodStation = preload("res://scenes/space/pod_station.gd")
+const PodPath = preload("res://game/pod_path.gd")
 const LandingSites = preload("res://game/landing_sites.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const HomeInterior = preload("res://scenes/homes/home_interior.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Art = preload("res://game/art.gd")
+const SignPost = preload("res://scenes/space/sign_post.gd")
 
 ## Landing pads north of the outpost gate: middle of the deck.
 const VALLEY_PADS: Array[Vector3] = [Vector3(-15, 1.5, 34), Vector3(17, 1.7, 34), Vector3(-37, 1.5, 38), Vector3(37, 2.0, 40)]
 const GONE := Vector3(0, -4000, 0)
+const BEACON_PAD := 1 ## Uncharted worlds have their pod beacon where this pad used to be.
 
 var sites := {} # site id -> Node3D
 var _ships: Node3D
@@ -40,11 +44,13 @@ func _ready() -> void:
 	add_child(_homes)
 	_clear_pads()
 	_add_plot()
-	for i in VALLEY_PADS.size():
+	for i in (1 if PodPath.on else VALLEY_PADS.size()):
 		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
 	for id: String in Galaxy.SITES:
 		if not str(Galaxy.SITES[id].kind) in ["valley", "wild"]:
 			add_site(id)
+	if PodPath.on:
+		add_child(PodStation.make(Galaxy.HOME_SITE, true, pad_pose(Galaxy.HOME_SITE, 0), str(Galaxy.SITES[Galaxy.HOME_SITE].name)))
 	_add_terminals()
 	_add_residences()
 	Fleet.start(self)
@@ -81,12 +87,24 @@ func add_site(id: String) -> void:
 	site.visible = kind != "wild" # shown when somebody arrives
 	sites[id] = site
 	add_child(site)
-	for pad in LandingSites.BEACON_PADS if kind == "wild" else Galaxy.pads(id): # scenes/places/wild.gd makes the others
+	if PodPath.on:
+		if kind == "wild":
+			site.finished.connect(_add_beacon.bind(site))
+		else:
+			site.add_child(PodStation.make(id, true, site.transform.affine_inverse() * pad_pose(id, 0), str(Galaxy.SITES[id].name)))
+	for pad in (LandingSites.BEACON_PADS if kind == "wild" else Galaxy.pads(id)) if not PodPath.on else (0 if kind == "wild" else 1): # scenes/places/wild.gd makes the others
 		site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
 	if kind == "planet":
 		_add_vehicles(site)
 	elif kind == "wild":
 		site.finished.connect(_add_vehicles.bind(site))
+
+
+## The way up for whoever is on an uncharted world and has no pod of their own standing there.
+func _add_beacon(site: Node3D) -> void:
+	var spot: Vector3 = site.pad_spot(BEACON_PAD)
+	spot.y = site.height(spot.x, spot.z)
+	site.add_child(PodStation.make(site.site_id, false, Transform3D(Basis(Vector3.UP, PI), spot), str(Galaxy.SITES[site.site_id].name)))
 
 
 func remove_site(id: String) -> void:
@@ -170,7 +188,7 @@ func _refresh_ships() -> void:
 		hull.set_solid(parked)
 		# On its way up or down only players see it, and the outlook moves it.
 		if _view == null or parked or not str(data.mode) in [Fleet.LAUNCHING, Fleet.LANDING] or not Galaxy.SITES.has(str(data.site)):
-			hull.transform = pad_pose(str(data.site), int(data.pad)) if parked else Transform3D(Basis.IDENTITY, GONE)
+			hull.transform = ship_pose(data) if parked else Transform3D(Basis.IDENTITY, GONE)
 			hull.visible = parked
 		hull.set_title(str(data.name))
 		hull.set_finish(int(data.get("paint", 0)))
@@ -188,6 +206,22 @@ func hull(slot: int) -> Node3D:
 ## How a ship stands on a pad: the middle of the deck, and the nose away from what there is to see.
 func pad_pose(site: String, pad: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, 0.0 if _hatch_side(site) > 0.0 else PI), pad_position(site, pad))
+
+
+## How a ship stands on the ground: on its pad, or in open country on the spot the server found for it.
+func ship_pose(data: Dictionary) -> Transform3D:
+	if not data.has("spot"):
+		return pad_pose(str(data.site), int(data.pad))
+	var middle: Vector3 = Galaxy.SITES[str(data.site)].at
+	return Transform3D(Basis(Vector3.UP, float(data.turn)), middle + data.spot) if middle.is_finite() else Transform3D(Basis.IDENTITY, GONE)
+
+
+## Where someone who walks out of a ship on the ground ends up, facing away from it.
+func ship_exit(data: Dictionary) -> Dictionary:
+	if not data.has("spot"):
+		return pad_exit(str(data.site), int(data.pad))
+	var pose := ship_pose(data)
+	return {"position": pose * Vector3(0, 0.3, 6.4), "yaw": pose.basis.get_euler().y + PI}
 
 
 func interior(slot: int) -> Node3D:
@@ -222,7 +256,7 @@ func near_pad(at: Vector3) -> bool:
 	for id: String in Galaxy.SITES:
 		if Galaxy.is_wild(id) and not sites.has(id):
 			continue
-		for pad in Galaxy.pads(id):
+		for pad in ([BEACON_PAD] if Galaxy.is_wild(id) else [0]) if PodPath.on else range(Galaxy.pads(id)):
 			var spot := pad_position(id, pad)
 			if absf(at.x - spot.x) < 10.0 and absf(at.z - spot.z) < 15.0 and absf(at.y - spot.y) < 20.0:
 				return true
@@ -253,14 +287,7 @@ func _add_terminals() -> void:
 		if DisplayServer.get_name() == "headless":
 			continue
 		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if _hatch_side(site) > 0.0 else 180.0))
-		var sign := Label3D.new()
-		sign.text = "TRADE"
-		sign.position = Vector3(0, 1.25, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(1.0, 0.8, 0.4)
-		desk.add_child(sign)
+		SignPost.add(desk, "TRADE", Vector3(-0.95, -0.9, 0), Color(1.0, 0.8, 0.4))
 
 
 # --- homes -------------------------------------------------------------------------------------
@@ -286,14 +313,7 @@ func _add_residences() -> void:
 		var plate := Art.place(lift, Art.KIT + "Prop_Teleporter.gltf", Art.at(Vector3(0, -1.2, 0)))
 		if plate != null:
 			plate.scale = Vector3.ONE * 0.62
-		var sign := Label3D.new()
-		sign.text = "HOMES"
-		sign.position = Vector3(0, 1.0, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(0.5, 0.9, 1.0)
-		lift.add_child(sign)
+		SignPost.add(lift, "HOMES", Vector3(-1.2, -1.2, 0), Color(0.5, 0.9, 1.0))
 
 
 func _refresh_homes() -> void:
