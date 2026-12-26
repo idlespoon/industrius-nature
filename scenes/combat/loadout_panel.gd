@@ -21,6 +21,10 @@ var _sig := []
 var _scrolls := {}
 
 
+## The item whose first "Take apart" click is waiting for the second one.
+var _sure := ""
+
+
 func _ready() -> void:
 	layer = 28
 	visible = false
@@ -103,7 +107,8 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if _signature() != _sig:
+	# A rebuild between press and release would swallow the click.
+	if _signature() != _sig and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_build()
 
 
@@ -273,6 +278,11 @@ func _build_talents() -> void:
 	var ranks: Dictionary = player.skill_ranks
 	var free: int = kit.free_talent_points()
 	var page := _column("talents")
+	var reset := _button("Take back all points")
+	reset.size_flags_horizontal = Control.SIZE_SHRINK_END
+	reset.disabled = Talents.spent(ranks) == 0
+	reset.pressed.connect(func() -> void: kit.request_reset_talents.rpc_id(1))
+	page.add_child(reset)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 10)
 	page.add_child(columns)
@@ -295,7 +305,7 @@ func _build_talents() -> void:
 			var have := int(ranks.get(id, 0))
 			var reason := Talents.block_reason(ranks, id, free)
 			var card := _button("")
-			card.custom_minimum_size.y = 52
+			card.custom_minimum_size.y = 40
 			card.disabled = not reason.is_empty()
 			card.tooltip_text = reason
 			card.pressed.connect(func() -> void: kit.request_talent.rpc_id(1, id))
@@ -313,12 +323,7 @@ func _build_talents() -> void:
 			name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 			_text(words, str(talent.text), 11, UiTheme.MUTED)
 			if str(talent.text).length() > 34:
-				card.custom_minimum_size.y = 66 if str(talent.text).length() < 62 else 80
-	var reset := _button("Take back all points")
-	reset.size_flags_horizontal = Control.SIZE_SHRINK_END
-	reset.disabled = Talents.spent(ranks) == 0
-	reset.pressed.connect(func() -> void: kit.request_reset_talents.rpc_id(1))
-	page.add_child(reset)
+				card.custom_minimum_size.y = 54 if str(talent.text).length() < 62 else 68
 
 
 # --- Gear ----------------------------------------------------------------------------------------
@@ -377,9 +382,10 @@ func _gear_row(parent: Node, item: ItemInstance, empty: String, action: String, 
 	pick.tooltip_text = "Show upgrades"
 	pick.pressed.connect(func() -> void:
 		_gear = item.uid
+		_sure = ""
 		_build())
 	_text(words, Quality.title(item), 13, Quality.color(item.traits))
-	var facts := Arsenal.describe(item.def_id)
+	var facts := Array(Arsenal.describe(item.def_id)).filter(func(line: String) -> bool: return not line.contains("N to wear"))
 	_text(words, ", ".join(facts.slice(1, mini(4, facts.size()))), 11, UiTheme.MUTED)
 	if not action.is_empty():
 		var button := _button(action)
@@ -418,8 +424,15 @@ func _build_upgrade() -> void:
 		var yields := Quality.salvage_yield(item)
 		for id: String in yields:
 			parts.append("%d %s" % [yields[id], Items.catalog().get_def(id).display_name])
-		var salvage := _button("Take apart")
+		var sure := _sure == item.uid
+		var salvage := _button("Yes, take it apart" if sure else "Take apart")
 		salvage.tooltip_text = "Gives " + ", ".join(parts)
-		salvage.pressed.connect(func() -> void: kit.request_salvage.rpc_id(1, item.uid))
+		salvage.pressed.connect(func() -> void:
+			if sure:
+				kit.request_salvage.rpc_id(1, item.uid)
+				_sure = ""
+			else:
+				_sure = item.uid
+				_build())
 		side.add_child(salvage)
 		_text(side, "Gives " + ", ".join(parts), 11, UiTheme.MUTED)
