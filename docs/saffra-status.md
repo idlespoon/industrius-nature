@@ -1,6 +1,6 @@
 # Saffra: where it stands
 
-Paused on 26 December 2026, 3:26 AM New York time. Not part of the 9:00 AM build.
+State on 26 December 2026, 3:30 AM New York time. Whether it goes into the 9:00 AM build is decided at 4:45 AM.
 
 Tested without a window, before the merge onto e16fb87a (last run at a1273d56):
 - Ground tiles, arrivals, places, jobs: run_wide_ground_tests, run_places_tests, run_job_tests.
