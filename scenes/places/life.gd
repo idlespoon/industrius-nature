@@ -113,7 +113,8 @@ func _ground(x: float, z: float, from := 1000.0) -> Vector3:
 ## the haze after that, so what is set here stays.
 func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	var id: String = place.site_name()
-	if not Day.LOOKS.has(id):
+	var fixed: Dictionary = place.sky.get("fixed", {}) # worlds that do not turn
+	if not Day.LOOKS.has(id) and fixed.is_empty():
 		return
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
 	if air == null or air.sky == null or not air.sky.sky_material is ShaderMaterial:
@@ -131,8 +132,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 		var star: Variant = sky.get_shader_parameter("star_color")
 		_base = {"top": biome.top, "horizon": biome.horizon, "fog": biome.fog_color, "air": float(biome.air), "stars": float(biome.stars), "sun": float(biome.sun), "ambient": float(biome.ambient),
 			"ambient_color": (biome.horizon as Color).lerp(Color(0.7, 0.75, 0.85), 0.6), "sun_color": star if star is Color else Color(1.0, 0.9, 0.72)}
-	var now := Day.look(id, _base)
-	if eye.y < -20.0: # below the ground it is always the same
+	var now := Day.look(id, _base) if fixed.is_empty() else _base.merged(fixed, true)
+	if eye.y < -20.0 and fixed.is_empty(): # below the ground it is always the same
 		now = _base.merged({"dir": Vector3(0.45, 0.32, 0.6).normalized(), "disc": 1.0})
 	sky.set_shader_parameter("sky_top", now.top)
 	sky.set_shader_parameter("sky_horizon", now.horizon)
@@ -147,7 +148,7 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	_light.look_at_from_position(Vector3.ZERO, -(now.dir as Vector3))
 	_light.light_color = now.sun_color
 	_light.light_energy = float(now.sun) * (1.0 - 0.45 * storm)
-	var dark := 1.0 - Day.light()
+	var dark := 1.0 - Day.light() if fixed.is_empty() else 1.0
 	if absf(dark - _lamps_at) > 0.01 or place.by_night.size() != _lamps_known:
 		_lamps_at = dark
 		_lamps_known = place.by_night.size()
@@ -160,7 +161,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 
 func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var node: Node3D = one.node
-	if one.late != Day.is_night() and _unseen(node, eye):
+	var late: bool = Day.is_night() and not place.sky.has("fixed")
+	if one.late != late and _unseen(node, eye):
 		one.late = not one.late # people come and go only where nobody is looking
 	if one.late and one.home:
 		node.visible = false

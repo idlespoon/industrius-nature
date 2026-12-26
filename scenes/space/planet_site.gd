@@ -39,6 +39,12 @@ const BIOMES := {
 		"sun": 1.2, "ambient": 0.6, "relief": 22.0, "wave": 0.012, "rock_tint": Color(0.7, 0.86, 1.0), "craters": 0,
 		"rocks": ["Rock_4", "Rock_Large_3", "Rock_3"], "plants": ["Bush_1", "Bush_2", "Tree_Floating_1", "Tree_Floating_3"], "resources": {"iron_deposit": 8, "copper_deposit": 6, "rock": 8},
 	},
+	"city": {
+		"flat": Color(0.075, 0.08, 0.1), "steep": Color(0.06, 0.055, 0.075), "patch": Color(0.11, 0.11, 0.135), "vein": Color.BLACK, "vein_power": 0.0, "rough": 0.3,
+		"top": Color(0.012, 0.012, 0.045), "horizon": Color(0.2, 0.085, 0.24), "air": 0.85, "stars": 0.35, "fog": 0.0052, "fog_color": Color(0.17, 0.085, 0.24),
+		"level": 118.0, "sun": 0.5, "ambient": 0.95, "relief": 5.0, "wave": 0.012, "rock_tint": Color(0.2, 0.2, 0.24), "craters": 0,
+		"rocks": ["Rock_1", "Rock_3", "Rock_4"], "plants": [], "resources": {"scrap_pile": 14, "copper_deposit": 5, "iron_deposit": 4},
+	},
 	"alien": {
 		"flat": Color(0.16, 0.2, 0.24), "steep": Color(0.15, 0.09, 0.2), "patch": Color(0.12, 0.3, 0.27), "vein": Color(0.75, 0.2, 1.0), "vein_power": 1.0,
 		"top": Color(0.09, 0.04, 0.2), "horizon": Color(0.45, 0.2, 0.5), "air": 0.8, "stars": 0.7, "fog": 0.0055, "fog_color": Color(0.34, 0.16, 0.42),
@@ -89,7 +95,8 @@ func setup(id: String) -> void:
 ## Rolling ground that is level around the landing pads and climbs to a rim that closes the area.
 func _shape(x: float, z: float) -> float:
 	var out := Vector2(x, z).length()
-	var wild := smoothstep(FLAT_RADIUS, FLAT_RADIUS + 38.0, out)
+	var level := float(biome.get("level", FLAT_RADIUS))
+	var wild := smoothstep(level, level + 38.0, out)
 	var h := _noise.get_noise_2d(x, z) * float(biome.relief) * wild
 	for crater in _craters:
 		var d := Vector2(x - crater.x, z - crater.y).length() / crater.z
@@ -192,7 +199,7 @@ func _ground_material() -> ShaderMaterial:
 	material.set_shader_parameter("patch_color", biome.patch)
 	material.set_shader_parameter("vein_color", biome.vein)
 	material.set_shader_parameter("vein", biome.vein_power)
-	material.set_shader_parameter("rough", 0.35 if str(spec.biome) == "ice" else 0.95)
+	material.set_shader_parameter("rough", float(biome.get("rough", 0.35 if str(spec.biome) == "ice" else 0.95)))
 	for bumps in [false, true]:
 		material.set_shader_parameter("detail_normal" if bumps else "noise_tex", _grain(bumps))
 	return material
