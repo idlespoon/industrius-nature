@@ -93,8 +93,7 @@ func _raise_dust(body: Vector3) -> void:
 	grow.add_point(Vector2(0.0, 0.5))
 	grow.add_point(Vector2(1.0, 2.6))
 	_spray.scale_amount_curve = grow
-	_spray.color_ramp.set_color(0, Color(0.62, 0.54, 0.44, 0.2))
-	((_spray.mesh as QuadMesh).material as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX # dark in the shade
+	_spray.color_ramp.set_color(0, Color(0.5, 0.43, 0.33, 0.2))
 
 
 func repaint(finish: Dictionary) -> void:

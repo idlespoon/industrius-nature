@@ -2,17 +2,18 @@ extends SceneTree
 
 ## Uncharted worlds never change once players can build on them, and every one has level ground to build on and
 ## something under it. When PRINTS differ, do not write new ones here: read VERSIONS in game/frontier.gd first.
+## The third number counts solid things; the landing pads in the yards left it on 26 December 2026, before the first release.
 ## Run: godot --headless --path . -s tests/run_world_print_tests.gd
 
 const PRINTS := {
-	"halcyon_w0": [59445270, 31672308, 57906599], # toxic, 1253 things
-	"halcyon_w1": [29424972, 42155418, 46204159], # fungal, 1226 things
-	"halcyon_w2": [29457662, 2613258, 32061155], # scorched, 1313 things
-	"kestrel_w1": [50052110, 45322700, 7030555], # dunes, 1261 things
-	"kestrel_w2": [45470176, 20980631, 12173713], # husk, 1085 things
-	"vesper_w2": [18598641, 18127715, 55534191], # glacial, 951 things
-	"vesper_w3": [28389424, 14432743, 21678239], # shard, 1480 things
-	"lumen_w1": [24186907, 18487705, 53339866], # verdant, 1318 things
+	"halcyon_w0": [59445270, 31672308, 56184506], # toxic, 1211 things
+	"halcyon_w1": [29424972, 42155418, 63829959], # fungal, 1184 things
+	"halcyon_w2": [29457662, 2613258, 43723195], # scorched, 1271 things
+	"kestrel_w1": [50052110, 45322700, 62705988], # dunes, 1219 things
+	"kestrel_w2": [45470176, 20980631, 19780554], # husk, 1043 things
+	"vesper_w2": [18598641, 18127715, 7358106], # glacial, 909 things
+	"vesper_w3": [28389424, 14432743, 33482748], # shard, 1438 things
+	"lumen_w1": [24186907, 18487705, 54747190], # verdant, 1276 things
 }
 
 var Galaxy: GDScript

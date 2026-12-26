@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: Players whose computer takes a minute or longer to load are no longer thrown out while they join.
+fixed: A halt of the server for 5 to 25 seconds no longer throws players out of the game.
