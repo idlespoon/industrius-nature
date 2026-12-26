@@ -1448,6 +1448,9 @@ func _push_stats() -> void:
 		"strength": strength,
 		"endurance": endurance,
 		"equipped_uid": equipped_uid,
+		# A loaded character has a class and skills that its own screen does not know yet.
+		"class_id": class_id,
+		"skill_ranks": skill_ranks,
 	}
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
@@ -1460,6 +1463,8 @@ func _push_stats() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func receive_stats(data: Dictionary) -> void:
+	class_id = str(data.get("class_id", class_id))
+	skill_ranks = (data.get("skill_ranks", skill_ranks) as Dictionary).duplicate(true)
 	level = int(data.get("level", level))
 	xp = int(data.get("xp", xp))
 	strength = int(data.get("strength", strength))
