@@ -6,39 +6,18 @@ const Tempo = preload("res://game/combat/tempo.gd")
 const PoiseBar = preload("res://game/combat/poise.gd")
 
 
-## Stands in for the movement system's node.
-class Body extends Node:
-	var stamina := 100.0
-	var staggered := 0.0
-	var committed := 0.0
-	var share := 1.0
-	var dodging := false
-	func can_act(_kind: String) -> bool: return staggered <= 0.0
-	func spend(amount: float) -> bool:
-		if stamina < amount: return false
-		stamina -= amount
-		return true
-	func invulnerable() -> bool: return dodging
-	func commit(sec: float, move_share: float) -> void:
-		committed = sec
-		share = move_share
-	func cancel_commit() -> void: committed = 0.0
-	func stagger(sec: float, _push: Vector3) -> void: staggered = sec
-
-
-var _body: Body
+var _body: Node # the player's real Motion node
 
 
 func _checks() -> void:
 	_poise_alone()
-	_body = Body.new()
-	_body.name = "Motion"
-	_player.add_child(_body)
+	_body = _player.get_node("Motion")
 	await _light_chain()
 	await _heavy()
 	await _poise()
 	await _guard()
 	await _enemy_blow()
+	await _dodge_out()
 
 
 func _poise_alone() -> void:
@@ -56,9 +35,18 @@ func _land() -> int:
 	return ticks
 
 
+## The heavy attack follows the light one while the button stays down.
+func _land_heavy() -> int:
+	var ticks := 0
+	while not _kit.fight.phase.is_empty() and ticks < 240 and not (_kit.fight.heavy and not _kit.fight.busy()):
+		await _ticks(1)
+		ticks += 1
+	return ticks
+
+
 func _ready_again() -> void:
 	for i in 180:
-		if _player._attack_cd <= 0.0 and not _kit.fight.busy():
+		if _player._attack_cd <= 0.0 and _kit.fight.phase.is_empty() and not _body.committed():
 			return
 		await _ticks(1)
 
@@ -77,7 +65,7 @@ func _light_chain() -> void:
 		var waited := await _land()
 		_check(waited >= 4 and waited <= 16 and foe.health.current < before, "light attack %d lands after %d steps" % [i + 1, waited])
 	_check(steps == [0, 1, 2], "light attacks chain %s" % [steps])
-	_check(_body.stamina < 80.0 and _body.committed > 0.0 and _body.share == Tempo.LIGHT_MOVE, "attacks cost stamina and hold the player")
+	_check(_body.stamina < 80.0 and _body.committed() and _body._commit_share == Tempo.LIGHT_MOVE, "attacks cost stamina and hold the player")
 	await _ticks(90)
 	_kit.use(_player._equipped_def(), Vector3.INF)
 	_check(_kit.fight.step == 0, "the chain starts over after a pause")
@@ -105,7 +93,7 @@ func _heavy() -> void:
 	_kit._trigger = true
 	_kit._trigger_age = -9.0
 	_kit.use(_player._equipped_def(), Vector3.INF)
-	var steps := await _land()
+	var steps := await _land_heavy()
 	_kit._trigger = false
 	var heavy: float = 5000.0 - foe.health.current
 	_check(_kit.fight.heavy and steps > 40, "holding the button makes it heavy, %d steps" % steps)
@@ -121,6 +109,7 @@ func _heavy() -> void:
 	_kit._trigger_age = -9.0
 	_kit.use(_player._equipped_def(), Vector3.INF)
 	await _land()
+	await _ticks(20) # still holding, and one light attack takes longer than this
 	_kit._trigger = false
 	_check(not _kit.fight.heavy and foe.health.current < 5000.0, "without stamina only a weak light attack is left")
 
@@ -156,12 +145,12 @@ func _guard() -> void:
 	_kit._set_guard(false)
 	_kit._set_guard(true)
 	_check(_kit.fight.meet(foe, 20.0) == 20.0, "tapping the guard quickly does not parry")
-	_body.stamina = 3.0
+	_body.stamina = 0.0
 	_kit.fight.meet(foe, 20.0)
-	_check(not _kit.has_buff("guard") and _body.staggered > 0.5, "a block without stamina breaks")
+	_check(not _kit.has_buff("guard") and _body.act == _body.STAGGER, "a block without stamina breaks")
 	_kit._set_guard(true)
 	_check(not _kit.has_buff("guard"), "a broken guard needs a moment")
-	_body.staggered = 0.0
+	_body.act = 0
 	_body.stamina = 100.0
 	_kit.fight._guard_lock_until = -100000
 	_kit._set_guard(true)
@@ -178,7 +167,9 @@ func _enemy_blow() -> void:
 		_player._health.heal_full()
 		_kit.shield = 0.0
 		_kit._shield_wait = 99.0
-		_body.dodging = way == "dodge"
+		_body.act = _body.STEP if way == "dodge" else 0
+		_body.act_age = 0.1
+		_body.act_time = 0.44
 		var foe := _foe(Vector3(0, 0, -2.0), "raptor")
 		await _ticks(1)
 		foe._target = _player
@@ -190,5 +181,29 @@ func _enemy_blow() -> void:
 		var hurt: bool = _player._health.current < before
 		_check(hurt == (way == "stay"), "an enemy blow %s a player who %s" % ["hits" if hurt else "misses", {"stay": "stays", "aside": "steps aside", "dodge": "dodges"}[way]])
 		_player.global_position = Vector3(0, 0.05, 0)
-	_body.dodging = false
+	_body.act = 0
 	_check(Tempo.enemy_wind(28.0) >= 0.4 and Tempo.enemy_wind(900.0) >= 0.8, "blows can be seen coming")
+
+
+func _dodge_out() -> void:
+	await _clear()
+	_player._health.heal_full()
+	_body.stamina = 100.0
+	_equip("plasma_axe")
+	var foe := _foe(Vector3(0, 0, -1.6))
+	await _ready_again()
+	await _ticks(60)
+	_kit.use(_player._equipped_def(), Vector3.INF)
+	_check(not _body.can_act("dodge"), "an attack that has begun cannot be left at once")
+	await _land()
+	await _ticks(20)
+	_check(_body.can_act("dodge") and not _body.can_act("attack"), "after the blow a dodge can cut the recovery short")
+	_kit.use(_player._equipped_def(), Vector3.INF)
+	await _ready_again()
+	await _ticks(60)
+	foe._status = {"stun": 999.0} # no longer burning
+	var before: float = foe.health.current
+	_kit.use(_player._equipped_def(), Vector3.INF)
+	_body._begin(_body.STEP, Vector3.BACK, 0.44)
+	await _ticks(40)
+	_check(foe.health.current == before and _kit.fight.phase.is_empty(), "a blow that was broken off hits nobody")

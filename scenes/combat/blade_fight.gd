@@ -22,6 +22,7 @@ var _w := {}
 var _uid := ""
 var _crit := false
 var _tired := false
+var _held := false # still the same press
 var _chain_until := -100000
 var _guard_at := -100000
 var _guard_down_at := -100000
@@ -59,22 +60,39 @@ func press(def: ItemDef, w: Dictionary) -> bool:
 	_age = 0.0
 	heavy = false
 	_tired = not spend(float(Tempo.LIGHT[step].stamina) * Tempo.heft(w))
-	_begin(Tempo.LIGHT[step], Tempo.LIGHT_MOVE)
-	_left = Tempo.wind_left(_left, kit.player_delay())
+	_held = true
+	var wind := Tempo.wind_left(_beat * float(Tempo.LIGHT[step].wind), kit.player_delay())
 	if kit.lunge_at(w):
 		# Arrive first, then hit.
-		_left = maxf(_left, 0.2)
+		wind = maxf(wind, 0.2)
+	_begin(Tempo.LIGHT[step], step, wind, Tempo.LIGHT_MOVE)
 	return true
 
 
-func _begin(move: Dictionary, share: float) -> void:
+func _begin(move: Dictionary, clip: int, wind: float, share: float) -> void:
 	phase = "wind"
-	_left = _beat * float(move.wind)
+	_left = wind
 	kit.player._attack_cd = 1.0
-	kit.player._play_action(str(move.clip))
+	kit.player._play_action(Tempo.clip(_w, clip, wind))
 	var body := motion()
 	if body != null:
-		body.commit(_beat * (float(move.wind) + float(move.rest)), share)
+		var rest := _beat * float(move.rest)
+		body.commit(wind + rest, share, (wind + rest * Tempo.FREE_REST) / (wind + rest))
+
+
+func released() -> void:
+	_held = false
+
+
+## A dodge ends whatever the arms were doing.
+func dodged() -> void:
+	if phase == "wind":
+		phase = ""
+		heavy = false
+		kit.player._attack_cd = 0.2
+	elif phase == "rest":
+		phase = ""
+		kit.player._attack_cd = minf(kit.player._attack_cd, 0.2)
 
 
 func tick(delta: float) -> void:
@@ -85,21 +103,21 @@ func tick(delta: float) -> void:
 		return
 	_left -= delta
 	_age += delta
-	if phase == "rest":
+	_held = _held and kit.trigger_held()
+	if phase == "wind":
+		kit.player._attack_cd = 1.0
 		if _left <= 0.0:
-			phase = ""
+			_land()
 		return
-	kit.player._attack_cd = 1.0
-	if _left > 0.0:
-		return
-	if not heavy and kit.trigger_held():
-		if _age < Tempo.HOLD_SEC:
-			return
-		if spend(float(Tempo.HEAVY.stamina) * Tempo.heft(_w)):
+	if not heavy and _held and _age >= Tempo.HOLD_SEC and str(kit.player.equipped_uid) == _uid:
+		_held = false
+		if not _tired and spend(float(Tempo.HEAVY.stamina) * Tempo.heft(_w)):
 			heavy = true
-			_begin(Tempo.HEAVY, Tempo.HEAVY_MOVE)
+			_begin(Tempo.HEAVY, 3, _beat * float(Tempo.HEAVY.wind), Tempo.HEAVY_MOVE)
+			kit.fx_swing.rpc(_def.id)
 			return
-	_land()
+	if _left <= 0.0:
+		phase = ""
 
 
 func _land() -> void:
@@ -130,12 +148,18 @@ func cancel(pause: float) -> void:
 # --- Guard ---------------------------------------------------------------------------------------
 
 func may_guard() -> bool:
-	return Time.get_ticks_msec() >= _guard_lock_until and phase != "wind"
+	var body := motion()
+	return Time.get_ticks_msec() >= _guard_lock_until and phase != "wind" and (body == null or body.can_act("block"))
 
 
 func guard_changed(on: bool) -> void:
 	var now := Time.get_ticks_msec()
 	if on:
+		phase = ""
+		kit.player._play_action("Sword_Block")
+		var body := motion()
+		if body != null and body.committed():
+			body.cancel_commit()
 		_parry_ready = now - _guard_down_at >= int(Tempo.PARRY_REST * 1000.0)
 		_guard_at = now
 	else:
@@ -180,7 +204,19 @@ func meet(attacker: Node3D, amount: float) -> float:
 func stagger(sec: float, push: Vector3) -> void:
 	poise.steady(Time.get_ticks_msec(), sec)
 	cancel(sec)
-	kit.player._play_action("hit")
+	kit.player._play_action(_hit_clip(sec, push))
 	var body := motion()
 	if body != null:
 		body.stagger(sec, push * 3.0)
+
+
+## Which part of the body shows the hit depends on where it came from.
+func _hit_clip(sec: float, push: Vector3) -> String:
+	if sec >= Tempo.BREAK_STAGGER:
+		return "Idle_Shield_Break"
+	var side: float = push.dot(kit.player._aim_forward().cross(Vector3.UP))
+	if side > 0.6:
+		return "Hit_Shoulder_L"
+	if side < -0.6:
+		return "Hit_Shoulder_R"
+	return ["Hit_Chest", "Hit_Stomach", "Hit_Head"].pick_random()

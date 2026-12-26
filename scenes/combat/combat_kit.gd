@@ -21,6 +21,7 @@ const LIT_SEC := 15.0
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Companion = preload("res://scenes/combat/companion.gd")
 const CompanionView = preload("res://scenes/combat/companion_view.gd")
+const Motion = preload("res://scenes/player/motion.gd")
 const Tempo = preload("res://game/combat/tempo.gd")
 const BladeFight = preload("res://scenes/combat/blade_fight.gd")
 const RigMotion = preload("res://scenes/combat/rig_motion.gd")
@@ -117,11 +118,25 @@ var _next_lunge := 0
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
 	fight.kit = self
+	_join_motion.call_deferred()
 	refresh_totals()
 	if Fx.shown():
 		var light := BladeLight.new()
 		light.player = player
 		add_child(light)
+
+
+func _join_motion() -> void:
+	var body := fight.motion()
+	if body != null:
+		body.acted.connect(_on_acted)
+
+
+## Dodging ends an attack and lowers the guard.
+func _on_acted(kind: int) -> void:
+	if multiplayer.is_server() and Motion.DODGES.has(kind):
+		fight.dodged()
+		_set_guard(false)
 
 
 # --- Numbers -------------------------------------------------------------------------------------
@@ -542,6 +557,8 @@ func set_trigger(down: bool, aim: Vector3) -> void:
 	_aim = aim
 	if down:
 		_click = CLICK_MEMORY
+	else:
+		fight.released()
 
 
 @rpc("any_peer", "unreliable_ordered", "call_remote")
@@ -615,6 +632,8 @@ func use(def: ItemDef, aim: Vector3) -> bool:
 	refresh_weapon()
 	if str(w.kind) == "blade":
 		return _use_blade(def, w)
+	if fight.motion() != null and not fight.motion().can_act("shoot"):
+		return false
 	player._attack_cd = float(w.cooldown) / attack_rate()
 	match str(w.kind):
 		"gun":
@@ -1372,6 +1391,8 @@ func use_power(index: int) -> bool:
 		_tell("Reach mastery %d with this class to unlock %s" % [Talents.ULTIMATE_AT, power.name])
 		return false
 	if power.is_empty() or not player.is_alive() or player.harvest_left > 0.0 or cooldowns[index] > 0.0 or not str(player.held_by).is_empty():
+		return false
+	if fight.motion() != null and not fight.motion().can_act("power"):
 		return false
 	if flux < float(power.cost):
 		_tell("Not enough flux")

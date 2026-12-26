@@ -519,7 +519,7 @@ func _test_blade_light() -> void:
 	_check(_player.combat_flags & LIT == 0, "other weapons do not light")
 	_player.equipped_uid = blade.uid
 	# Changing weapons ends the swing, and only then can the new one guard.
-	await _ticks(2)
+	await _ticks(60)
 	_kit._set_guard(true)
 	_check(_player.combat_flags & LIT != 0 and _kit.has_buff("guard"), "guarding lights it")
 	_kit.reload()

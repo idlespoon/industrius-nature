@@ -12,6 +12,14 @@ const REACT_MSEC := 330
 const FAR := 26.0
 const AIM_ERROR := 0.55 # metres off the middle at 15 m
 
+## How often it holds on for a heavy attack, and how often it answers a blow it could see coming.
+const HEAVY_SHARE := 0.3
+var SKILL := float(OS.get_environment("SKILL")) if OS.get_environment("SKILL") != "" else 0.5
+var _guard_until := 0.0
+var _dodges := 0
+var _seen_blows := {}
+var answers := [0, 0]
+
 var _player: Node3D
 var _kit: Node
 
@@ -107,7 +115,7 @@ func _fight(id: String, camp: Node3D) -> void:
 	camp._wait = 0.0
 	while camp._alive.is_empty():
 		await create_timer(0.2).timeout
-	_slot(0)
+	_slot(int(OS.get_environment("SLOT"))) # SLOT=1 fights with the second weapon
 	var foes: Array = camp._alive.values()
 	var pool := 0.0
 	var kinds := PackedStringArray()
@@ -122,6 +130,9 @@ func _fight(id: String, camp: Node3D) -> void:
 	var first := -1.0 # when the fighting starts
 	var lowest := 1.0
 	var next_power := 0.0
+	var press_until := 0.0
+	answers = [0, 0]
+	_guard_until = 0.0
 	var next_heal := 0.0
 	var turn_at := 0.0
 	var side := 1.0
@@ -188,7 +199,16 @@ func _fight(id: String, camp: Node3D) -> void:
 		if not blade and _player.magazine <= 0 and _player._equipped_def() != null and _player.inventory.count_def(_player._equipped_def().ammo_def) <= 0:
 			_slot(1)
 		_kit._aim = (body.low + body.high) * 0.5 + drift
-		_kit._trigger = gap < (6.0 if blade else float(held.get("range", 40.0)))
+		if blade:
+			# Taps for light attacks, and now and then holds on for a heavy one.
+			if now > press_until and _kit.fight.phase.is_empty():
+				press_until = now + (0.5 if randf() < HEAVY_SHARE else 0.1)
+			_kit._trigger = gap < 6.0 and now < press_until and _guard_until < now
+			if not _kit._trigger:
+				_kit.fight.released()
+		else:
+			_kit._trigger = gap < float(held.get("range", 40.0))
+		_react(now, blade)
 		_kit._trigger_age = 0.0
 		if now > next_power and gap < 20.0 and sees:
 			next_power = now + 1.3
@@ -207,8 +227,38 @@ func _fight(id: String, camp: Node3D) -> void:
 	for foe in foes:
 		if is_instance_valid(foe) and foe.health.alive:
 			left += foe.health.current
-	print("ROUND %-11s L%d at %-12s %s in %3.0f s, lowest %3d%%, gels used %d, enemy health left %3d%%, powers %s, start %d+%d  [%s]" % [id, _player.level, str(camp.name).trim_prefix("Camp_"),
-		"WON " if camp._alive.is_empty() else ("DIED" if not _player.is_alive() else "SLOW"), now - maxf(0.0, first), roundi(lowest * 100.0), gels - _player.inventory.count_def("med_gel"), roundi(left / pool * 100.0), used, health.max_health, _kit.max_shield, ", ".join(kinds)])
+	print("ROUND %-11s L%d at %-12s %s in %3.0f s, lowest %3d%%, gels used %d, enemy health left %3d%%, powers %s, blocks and dodges %s, start %d+%d  [%s]" % [id, _player.level, str(camp.name).trim_prefix("Camp_"),
+		"WON " if camp._alive.is_empty() else ("DIED" if not _player.is_alive() else "SLOW"), now - maxf(0.0, first), roundi(lowest * 100.0), gels - _player.inventory.count_def("med_gel"), roundi(left / pool * 100.0), used, answers, health.max_health, _kit.max_shield, ", ".join(kinds)])
+
+
+## Sees a blow coming, or not, as often as SKILL says. A blade blocks half of the time, everything else dodges.
+func _react(now: float, blade: bool) -> void:
+	if _guard_until > 0.0 and now > _guard_until:
+		_guard_until = 0.0
+		_kit._set_guard(false)
+	for node in get_nodes_in_group("enemy"):
+		var foe := node as Node3D
+		if foe.get("_windup") == null or float(foe._windup) < 0.0:
+			_seen_blows.erase(foe.get_instance_id())
+			continue
+		if str(foe._def.style) != "melee" or foe._target != _player or foe.global_position.distance_to(_player.global_position) > foe.attack_range * 1.4 or float(foe._windup) > 0.16:
+			continue
+		if _seen_blows.has(foe.get_instance_id()):
+			continue
+		_seen_blows[foe.get_instance_id()] = true
+		if randf() > SKILL:
+			continue
+		if blade and randf() < 0.5:
+			_kit._set_guard(true)
+			_guard_until = now + 0.35
+			answers[0] += int(_kit.has_buff("guard"))
+		else:
+			var body: Node = _player.get_node("Motion")
+			var away: Vector3 = (_player.global_position - foe.global_position).cross(Vector3.UP)
+			_dodges = _dodges % 7 + 1
+			var kind: int = body.act
+			body.take_wish(_dodges | (1 << 3) | ((roundi(fposmod(atan2(away.x, away.z), TAU) / TAU * 32.0) % 32) << 6))
+			answers[1] += int(body.act != kind)
 
 
 ## Nearest enemy, but the one that can be seen comes first.

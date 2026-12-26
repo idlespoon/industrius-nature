@@ -3,14 +3,23 @@ extends RefCounted
 ## Every number that decides how close combat feels, in one place, so that it can be tuned after playing.
 ## Times are seconds. Shares are of the weapon's own "cooldown", so a katana is quick and a maul is slow.
 
-# --- Blades. A tap is a light attack. Holding the button turns the same movement into a heavy one.
+# --- Blades. A tap is a light attack. Whoever keeps holding the button follows it with a heavy one.
 const LIGHT: Array[Dictionary] = [
-	{"clip": "attack", "wind": 0.30, "rest": 0.62, "damage": 0.95, "poise": 10.0, "stamina": 8.0},
-	{"clip": "attack_b", "wind": 0.28, "rest": 0.62, "damage": 1.0, "poise": 10.0, "stamina": 8.0},
-	{"clip": "attack_c", "wind": 0.42, "rest": 0.95, "damage": 1.4, "poise": 18.0, "stamina": 11.0},
+	{"wind": 0.30, "rest": 0.62, "damage": 0.95, "poise": 10.0, "stamina": 8.0},
+	{"wind": 0.28, "rest": 0.62, "damage": 1.0, "poise": 10.0, "stamina": 8.0},
+	{"wind": 0.42, "rest": 0.95, "damage": 1.4, "poise": 18.0, "stamina": 11.0},
 ]
-const HEAVY := {"clip": "slam", "wind": 0.85, "rest": 1.0, "damage": 2.5, "poise": 34.0, "stamina": 22.0, "knock": 3.0, "reach": 0.4}
-const HOLD_SEC := 0.24 # held this long, a light attack becomes a heavy one
+const HEAVY := {"wind": 0.95, "rest": 1.0, "damage": 2.1, "poise": 34.0, "stamina": 20.0, "knock": 3.0, "reach": 0.4}
+const HOLD_SEC := 0.24 # held this long, the heavy attack begins
+## The clips of quick and of broad weapons, and the second in which each one strikes (tools/arms/clip_beats.gd).
+## They play faster or slower so that this moment meets the blow.
+const CLIPS := {
+	"quick": [["Sword_Light_A", 0.20], ["Sword_Light_B", 0.25], ["Sword_Light_C", 0.47], ["Sword_Heavy_A", 0.38]],
+	"broad": [["Sword_Regular_A", 0.25], ["Sword_Regular_B", 0.27], ["Sword_Heavy_B", 0.40], ["Sword_Heavy_C", 0.53]],
+}
+const BROAD_FROM := 1.3 # weapon weight
+const CLIP_SPEED := Vector2(0.6, 2.4)
+const FREE_REST := 0.35 # share of the recovery after which a dodge or a block may end it
 const CHAIN_SEC := 0.45 # time after an attack in which the next one continues the chain
 const LIGHT_MOVE := 0.55 # share of walking speed left while attacking
 const HEAVY_MOVE := 0.2
@@ -58,6 +67,11 @@ static func enemy_wind(health: float) -> float:
 
 static func enemy_poise(health: float, rank: String) -> float:
 	return (16.0 + health * 0.08) * float(RANK_POISE.get(rank, 1.0))
+
+
+static func clip(w: Dictionary, at: int, wind: float) -> String:
+	var one: Array = CLIPS["broad" if float(w.get("weight", 1.0)) >= BROAD_FROM else "quick"][at]
+	return "%s@%.2f" % [one[0], clampf(float(one[1]) / maxf(wind, 0.02), CLIP_SPEED.x, CLIP_SPEED.y)]
 
 
 static func heft(w: Dictionary) -> float:
