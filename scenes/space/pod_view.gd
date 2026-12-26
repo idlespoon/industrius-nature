@@ -196,7 +196,7 @@ func _ride(delta: float) -> void:
 	var wait := bool(ride.get("waiting", false))
 	var into := _since if up else Path.DOWN_SEC - _since
 	var push := smoothstep(0.0, 0.25, into) * (1.0 - smoothstep(0.6, 3.0, into)) * (1.0 if up else 0.55) if not wait else 0.0
-	var rush := smoothstep(2.6, 4.6, into) * (1.0 - smoothstep(6.6, 8.2, into)) if not wait else 0.0
+	var rush := smoothstep(2.0, 4.0, into) * (1.0 - smoothstep(6.6, 8.2, into)) if not wait else 0.0
 	var heat := 0.0 if up or wait else smoothstep(4.6, 7.4, _since) * (1.0 - smoothstep(8.2, 10.4, _since))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-7.0 * delta))
 	if up and into >= 0.0 and not _said.has("kick") or not up and not wait and into <= 0.12 and not _said.has("kick"):
@@ -225,7 +225,9 @@ func _ride(delta: float) -> void:
 	_veil.visible = not bool(now.site) and haze > 0.0
 	var paint := _veil.material_override as ShaderMaterial
 	paint.set_shader_parameter("veil", haze)
-	paint.set_shader_parameter("veil_color", view._outlook._haze_color(str(ride.site)))
+	# The air is bright near the ground and dark where it ends.
+	var thin := smoothstep(0.0, 1.0, (_since if up else Path.DOWN_SEC - _since) - Path.SITE_SEC)
+	paint.set_shader_parameter("veil_color", (view._outlook._haze_color(str(ride.site)) as Color).lerp(Color(0.02, 0.05, 0.13), thin))
 	_instruments(now, up)
 	_noises(now, up, delta)
 	_hint.visible = _rode and _since < Path.seconds(up) - 2.0
@@ -264,10 +266,17 @@ func _fly(way: float, up: bool) -> void:
 	view.pos = at
 	if bool(ride.get("waiting", false)):
 		way = 1.0
-	var ahead := (hatch + (data.rot as Quaternion) * Vector3(0, -0.15, 0) - at).normalized()
+	var ahead := (hatch + (data.rot as Quaternion) * Vector3(0, -0.15 - 0.75 * smoothstep(0.7, 1.0, way), 0) - at).normalized()
 	if not up:
 		# Away from the ship and over to the world below.
+		# The edge of that world stays a little above the middle of the window and swells as the pod falls towards it.
 		var below := (side * 0.62 - out * 0.8).normalized()
+		if str(data.system) == str(spec.system):
+			var middle := (body.at as Vector3) - at
+			var edge := asin(clampf(float(body.radius) / maxf(middle.length(), 1.0), 0.0, 0.98))
+			var along := (side - middle.normalized() * side.dot(middle.normalized())).normalized()
+			var angle := edge - 0.16
+			below = middle.normalized() * cos(angle) + along * sin(angle)
 		ahead = ((data.rot as Quaternion) * Vector3(0.25, -0.1, 1.0)).normalized().slerp(below, smoothstep(1.0, 0.7, way))
 	var top := out.slerp(((data.rot as Quaternion) * Vector3.UP).normalized(), smoothstep(0.15, 0.8, way)) if up else out
 	view.rot = Quaternion(Basis.looking_at(ahead, top))
@@ -369,3 +378,11 @@ func _outside(delta: float) -> void:
 	for station: Node3D in Fleet.pods.stations():
 		if station.is_visible_in_tree():
 			Look.step_station(station, by_station.get(station.key, []), now, delta, Path)
+			if riding() and str(ride.station) == str(station.key): # the shell round the rider would stand in the window
+				var part: Dictionary = station.looks[int(ride.tube)]
+				if bool(ride.up) and _since < 1.0 or not bool(ride.up) and _since > Path.DOWN_SEC - 1.0:
+					(part.pod as Node3D).visible = false
+	if riding() and place == str(ride.site):
+		for id: int in _pods: # of others who leave through the same tube before
+			if (_pods[id] as Node3D).global_position.distance_to(_cabin.global_position) < 2.2:
+				_pods[id].visible = false

@@ -89,9 +89,10 @@ static func box(parent: Node3D, size: Vector3, at: Vector3, material: Material, 
 
 
 static func shape(id: String, make: Callable) -> Mesh:
-	if not _made.has(id):
-		_made[id] = make.call()
-	return _made[id]
+	var key := "shape " + id # paints share this store
+	if not _made.has(key):
+		_made[key] = make.call()
+	return _made[key]
 
 
 ## The outside of a pod. Its origin is the middle of the floor it stands on and its door is at +Z.
@@ -118,7 +119,7 @@ static func pod() -> Node3D:
 		box(out, Vector3(0.16, 0.62, 0.14), arm * 0.86 + Vector3(0, 0.62, 0), dark, way)
 		add(out, shape("pod nozzle", func() -> Mesh: return turned([Vector2(0.09, 0.0), Vector2(0.075, 0.16), Vector2(0.05, 0.2)])), dark, Transform3D(Basis.IDENTITY, arm * 0.86 + Vector3(0, 0.16, 0)))
 	# Warm light in the front window, behind it a seat back and the two consoles.
-	add(out, shape("pod inside", func() -> Mesh: return turned([Vector2(0.835, 1.26), Vector2(0.83, 1.42), Vector2(0.795, 1.7), Vector2(0.735, 1.88)], -0.43, 0.43)), shine("pod inside", Color(1.0, 0.72, 0.42), 0.55), Transform3D.IDENTITY, false)
+	add(out, shape("pod inside", func() -> Mesh: return turned([Vector2(0.835, 1.26), Vector2(0.83, 1.42), Vector2(0.795, 1.7), Vector2(0.735, 1.88)], -0.43, 0.43)), shine("pod inside", Color(0.8, 0.5, 0.26), 0.4), Transform3D.IDENTITY, false)
 	var seat := box(out, Vector3(0.3, 0.36, 0.02), Vector3(0, 1.42, 0.83), dark)
 	seat.rotation.x = -0.12
 	for side: float in [-0.23, 0.23]:
@@ -367,7 +368,8 @@ static func _desk(station: Node3D, x: float, white: Material, steel: Material, o
 	sign.position = Vector3(0, 1.62, -0.12)
 	desk.add_child(sign)
 
-	add(sign, shape("desk sign", func() -> Mesh: return turned([Vector2(0.0, 0.0), Vector2(0.12, 0.05), Vector2(0.155, 0.18), Vector2(0.155, 0.28), Vector2(0.12, 0.42), Vector2(0.05, 0.5), Vector2(0.0, 0.51)], 0.0, TAU, false, 20)), Art.tint(Color(0.45, 0.95, 1.0, 0.5), 1.6), Transform3D.IDENTITY, false)
+	add(sign, shape("desk sign", func() -> Mesh: return turned([Vector2(0.0, 0.0), Vector2(0.12, 0.05), Vector2(0.155, 0.18), Vector2(0.155, 0.28), Vector2(0.12, 0.42), Vector2(0.05, 0.5), Vector2(0.0, 0.51)], 0.0, TAU, false, 20)), fire(Color(0.3, 0.85, 1.0), Color(0.3, 0.85, 1.0), 0.55), Transform3D.IDENTITY, false)
+	sign.scale = Vector3.ONE * 0.75
 	for i in 3:
 		add(sign, shape("desk arrow", func() -> Mesh: return turned([Vector2(0.0, 0.62), Vector2(0.07, 0.56), Vector2(0.0, 0.58)], 0.0, TAU, false, 3)), Art.tint(Color(1.0, 0.7, 0.3), 2.0), Transform3D(Basis.IDENTITY, Vector3(0, i * 0.09, 0)), false)
 	var screen := PlaneMesh.new()
@@ -492,36 +494,24 @@ static func cabin() -> Node3D:
 			box(arm, Vector3(0.012, 0.004, 0.17), Vector3(0.075, 0.027, -0.03), pale)
 			box(arm, Vector3(0.018, 0.07, 0.018), Vector3(0.075, 0.055, -0.07), steel)
 			box(arm, Vector3(0.05, 0.026, 0.026), Vector3(0.075, 0.095, -0.07), orange)
-		# The belts that hold the rider, seen at the lower edge.
-		var belt := box(out, Vector3(0.055, 0.008, 0.62), Vector3(side * 0.135, 1.08, 0.02), pad)
-		belt.rotation = Vector3(0.5, side * 0.16, 0)
-		var clip := box(out, Vector3(0.075, 0.02, 0.06), Vector3(side * 0.115, 1.0, -0.13), steel)
-		clip.rotation = belt.rotation
+
 		box(arm, Vector3(0.12, 0.016, 0.02), Vector3(0, 0.034, 0.12), orange)
 		# A grip between two sockets on the ceiling.
 		for end: float in [-0.52, -0.16]:
 			box(out, Vector3(0.06, 0.14, 0.05), Vector3(side * 0.52, 2.08, end), dark, side * -0.35)
 		box(out, Vector3(0.032, 0.032, 0.36), Vector3(side * 0.52, 2.03, -0.34), orange)
-	# Seams in the ceiling and a warning over the window.
-	for i in 6:
+	# Seams in the ceiling.
+	for i in [1, 2, 4, 5]:
 		var seam := box(out, Vector3(0.01, 0.006, 0.3), Vector3(sin(TAU * i / 6.0) * 0.72, 2.135, cos(TAU * i / 6.0) * 0.72), dark, TAU * i / 6.0)
 		seam.rotate_object_local(Vector3.RIGHT, 0.76)
-	var notice := Label3D.new()
-	notice.text = "KEEP BELTS CLOSED UNTIL THE LAMP IS GREEN"
-	notice.font_size = 32
-	notice.pixel_size = 0.0007
-	notice.position = Vector3(0, 1.985, -0.845)
-	notice.rotation.x = 0.35
-	notice.outline_size = 0
-	notice.modulate = Color(0.95, 0.5, 0.15)
-	out.add_child(notice)
+
 	# The panel under the front window.
 	var slab := box(out, Vector3(0.62, 0.05, 0.24), Vector3(0, 0.99, -0.78), dark)
 	slab.rotation.x = 0.5
 	var screen := PlaneMesh.new()
 	screen.size = Vector2(0.54, 0.18)
 	var face := add(out, screen, shine("cabin screen", Color(0.02, 0.1, 0.14), 0.7), Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 1.018, -0.766)), false)
-	for row: Array in [["title", -0.052, 30, Color(1.0, 0.72, 0.38)], ["big", -0.004, 72, Color(0.75, 0.97, 1.0)], ["small", 0.044, 22, Color(0.6, 0.8, 0.88)]]:
+	for row: Array in [["title", -0.052, 30, Color(1.0, 0.72, 0.38)], ["big", -0.004, 64, Color(0.75, 0.97, 1.0)], ["small", 0.044, 22, Color(0.6, 0.8, 0.88)]]:
 		var words := Label3D.new()
 		words.font_size = row[2]
 		words.pixel_size = 0.0011
