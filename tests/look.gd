@@ -14,7 +14,7 @@ const VIEWS := {
 	"rustfall.pads": [0, 1.7, 48, 10, 4, 0, 65], "rustfall.far": [-40, 1.7, -30, -100, 10, -110, 65], "rustfall.high": [60, 24, 90, -30, 0, -40, 65], "rustfall.ground": [40, 1.5, 0, 46, 0.2, -8, 60],
 	"frosthollow.pads": [0, 1.7, 48, 10, 4, 0, 65], "frosthollow.far": [-40, 1.7, -30, -100, 10, -110, 65], "frosthollow.high": [60, 24, 90, -30, 0, -40, 65], "frosthollow.ground": [40, 1.5, 0, 46, 0.2, -8, 60],
 	"glowmire.pads": [0, 1.7, 48, 10, 4, 0, 65], "glowmire.far": [-40, 1.7, -30, -100, 10, -110, 65], "glowmire.high": [60, 24, 90, -30, 0, -40, 65], "glowmire.ground": [40, 1.5, 0, 46, 0.2, -8, 60],
-	"tidewater.pads": [0, 1.7, 30, 0, 3, -20, 65], "tidewater.shore": [0, 2.5, 52, 30, 0, 140, 65], "tidewater.high": [60, 40, 150, 0, 0, 0, 65], "tidewater.sun": [0, 3, 50, 45, 14, 110, 65],
+	"tidewater.pads": [0, 1.7, 30, 0, 3, -20, 65], "tidewater.shore": [0, 2.5, 52, 30, 0, 140, 65], "tidewater.high": [60, 40, 150, 0, 0, 0, 65], "tidewater.surf": [-26, 1.9, 60, 40, -1, 84, 65], "tidewater.sun": [0, 3, 50, 45, 14, 110, 65],
 	"meridian.pads": [0, 1.7, 48, 10, 4, 0, 65],
 	"nocturne.pads": [0, 1.7, 48, 10, 4, 0, 65], "nocturne.far": [-40, 1.7, -30, -100, 10, -110, 65], "zephyr.pads": [0, 1.7, 48, 10, 4, 0, 65], "zephyr.high": [60, 24, 90, -30, 0, -40, 65],
 }

@@ -8,6 +8,7 @@ uniform vec3 patch_color : source_color = vec3(0.5);
 uniform vec3 vein_color : source_color = vec3(0.0);
 uniform float vein = 0.0;
 uniform float vein_part = 0.35; // how much of the level ground has cracks
+uniform float vein_size = 1.0; // above 1 long cracks far apart, under 1 a fine net like roots
 uniform float rough = 0.95;
 uniform float low_at = -1000.0; // under this height the ground has another colour, as where no sun comes
 uniform vec3 low_color : source_color = vec3(0.1);
@@ -147,10 +148,13 @@ void fragment() {
 	col *= mix(vec3(1.05, 1.0, 0.94), vec3(0.95, 1.0, 1.06), vast);
 	col = mix(low_color * (0.7 + broad * 0.7), col, smoothstep(low_at - 2.5, low_at + 1.0, world_pos.y));
 	float wet = 0.0;
+	float sand = 0.0;
 	if (shore_at > -900.0) {
 		float over = (world_pos.y - shore_at) / mix(1.0, mix(0.35, 1.7, smoothstep(0.38, 0.62, broad)), step(shore_wide, 3.0)) + (medium - 0.5) * 1.1;
-		float sand = (1.0 - smoothstep(0.3 * shore_wide, shore_wide, over)) * (1.0 - steep);
-		col = mix(col, shore_color * soil_look * (0.85 + broad * 0.3), sand);
+		sand = (1.0 - smoothstep(0.3 * shore_wide, shore_wide, over)) * (1.0 - steep);
+		// Sand is its own grain: speckled close by, in broad drifts farther off.
+		float speck = (texture(noise_tex, at * 1.7).r - 0.5) * 0.34 * close + (texture(noise_tex, at * 6.3).r - 0.5) * 0.5 * (1.0 - smoothstep(5.0, 22.0, far));
+		col = mix(col, shore_color * mix(vec3(1.0), soil_look, 0.25) * (0.85 + broad * 0.3 + speck), sand);
 		wet = 1.0 - smoothstep(0.05, 0.55, over);
 		col *= mix(1.0, 0.52, wet);
 	}
@@ -160,7 +164,7 @@ void fragment() {
 	EMISSION = vec3(0.0);
 	if (vein > 0.0) {
 		float field = smoothstep(1.0 - vein_part - 0.16, 1.0 - vein_part + 0.12, broad * 0.5 + vast * 0.5 + 0.12) * (1.0 - steep) * smoothstep(0.86, 0.97, n.y) * mix(1.0, 0.4, smoothstep(40.0, 260.0, far));
-		float d = abs(texture(noise_tex, at * 0.019 + 0.37 + (fine - 0.5) * 0.012).r - 0.5);
+		float d = abs(texture(noise_tex, at * 0.019 / vein_size + 0.37 + (fine - 0.5) * 0.012).r - 0.5);
 		float width = max(0.008, fwidth(d) * 0.8);
 		float line = smoothstep(width * 2.2, width * 0.4, d) * smoothstep(0.42, 0.66, medium + 0.08);
 		col *= 1.0 - 0.6 * smoothstep(0.05, 0.0, d) * field;
@@ -190,6 +194,13 @@ void fragment() {
 	vec3 slope = mix(soft * 0.8 * close, rock_slope * mix(0.9, 1.1, middle), steep) * relief;
 	vec3 small = texture(detail_normal, at * 0.021).rgb * 2.0 - 1.0; // hollows a few metres wide
 	slope += vec3(small.x, 0.0, small.y) * 0.22 * middle * relief * (1.0 - steep);
+	// Ripples that the wind left in dry sand.
+	if (sand > 0.01) {
+		vec2 wind = vec2(0.83, 0.56);
+		float phase = dot(at, wind) * 15.0 + (medium - 0.5) * 26.0 + (fine - 0.5) * 7.0;
+		float seen = (1.0 - smoothstep(0.5, 1.6, fwidth(phase))) * smoothstep(0.42, 0.6, broad * 0.5 + medium * 0.5) * (1.0 - wet) * sand;
+		slope += vec3(wind.x, 0.0, wind.y) * cos(phase) * 0.17 * seen;
+	}
 	// Ridges and gullies on far mountains, which have too few points to show them.
 	float away = smoothstep(180.0, 700.0, far);
 	if (away > 0.0) {

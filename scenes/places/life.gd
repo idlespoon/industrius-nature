@@ -561,6 +561,12 @@ func _make_grit(spec: Dictionary) -> GPUParticles3D:
 	how.turbulence_noise_scale = 4.0
 	how.scale_min = 0.5
 	how.scale_max = 1.5
+	if wind.y < -8.0: # rain falls side by side, it does not swirl like dust
+		how.turbulence_enabled = false
+		how.spread = 1.2
+		how.initial_velocity_min = wind.length() * 0.92
+		how.scale_min = 0.7
+		how.scale_max = 1.1
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
 	fade.colors = PackedColorArray([Color(spec.color, 0), spec.color, spec.color, Color(spec.color, 0)])
