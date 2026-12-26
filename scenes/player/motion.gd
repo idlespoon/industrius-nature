@@ -226,6 +226,8 @@ func committed() -> bool:
 
 @rpc("authority", "reliable", "call_remote")
 func client_commit(seconds: float, move_share: float, free_after: float) -> void:
+	if player._kit.own_swing.knows_slowdown(seconds):
+		return # it began here when the button went down
 	_begin_commit(seconds, move_share, free_after)
 
 

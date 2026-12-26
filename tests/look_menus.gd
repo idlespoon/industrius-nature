@@ -29,7 +29,6 @@ func _run() -> void:
 		boot._refresh_preview()
 	await create_timer(2.5).timeout
 	await _shot("look_start")
-	print("size ", boot._preview.size, " seen ", boot._preview._viewport.size, " scale ", boot._preview.get_screen_transform().get_scale(), " 3d ", boot._preview._viewport.scaling_3d_scale)
 	boot.queue_free()
 	var menu: CanvasLayer = load("res://scenes/player/in_game_menu.gd").new()
 	root.add_child(menu)

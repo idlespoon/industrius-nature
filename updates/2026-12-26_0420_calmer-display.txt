@@ -1,0 +1,11 @@
+build: 0.2.0a
+changed: the talk window is low and wide, so that you see who speaks. Quest answers are marked, and pay and prices stand at the right
+changed: health, shield and flux are slim lines that fade when nothing happens, and the weapon in hand is named over its ammunition
+changed: markers for people and places fade in front of your character and always say who or what they lead to
+changed: the class page shows cost and cooldown of every power as small signs, and recipes are grouped by what they still need
+changed: the character page has a large figure to turn and zoom, and skin tones to click on
+added: settings for quality, aim sensitivity, upside-down mouse look, and a button that brings back the standard settings
+added: the Host a game page has a button that copies your address
+changed: weapons in the bag show what is better or worse than the one in your hands
+changed: keys look the same everywhere on screen
+fixed: names, chat and hints no longer shine through open windows

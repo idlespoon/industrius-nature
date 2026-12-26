@@ -194,6 +194,9 @@ func leave(player: Node3D) -> void:
 		if run.homes.has(cid):
 			player.set("_respawn_at", run.homes[cid])
 			run.homes.erase(cid)
+		if is_instance_valid(run.rooms):
+			for camp: Node in run.rooms.camps:
+				camp.forget(int(player.owner_peer_id))
 	var back: Variant = state.get("rift_back")
 	state["rift_back"] = []
 	Journal._touch(cid)

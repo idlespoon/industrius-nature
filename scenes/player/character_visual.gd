@@ -408,6 +408,7 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 	hold.set_meta("held_id", def.id)
 	attach.add_child(hold)
 	_place_held(hold, def.id)
+	load("res://scenes/combat/carry_pose.gd").ensure(attach.get_parent() as Skeleton3D, host)
 	if tree:
 		tree.set_meta("held_id", def.id)
 
@@ -445,7 +446,7 @@ static func _apply_tone(model: Node, model_id: String, tone_id: String) -> void:
 		else:
 			toned = StandardMaterial3D.new()
 		toned.albedo_texture = texture
-		toned.albedo_color = CharacterCatalog.TONE_TINTS[CharacterCatalog.sanitize_tone(tone_id)]
+		toned.albedo_color = CharacterCatalog.tone_tint(tone_id)
 		mesh.set_surface_override_material(0, toned)
 
 

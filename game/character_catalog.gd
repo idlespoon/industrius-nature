@@ -28,21 +28,31 @@ const LEGACY_MODELS := {
 	"feminine": "regular_female",
 }
 
-## "dark" and "light" are the names of the two textures, which differ in the underwear only. Characters from old saves are
-## "dark" and look tan, so that name stays with that look.
+## "dark" and "light" are the names of the two body textures. They show the same tan skin and differ only in the
+## color of the underwear, so the tone itself comes from TINTS. Old characters keep the skin they had: "dark".
 const TONES := {
-	"pale": "Pale",
+	"porcelain": "Porcelain",
 	"light": "Light",
 	"dark": "Tan",
+	"olive": "Olive",
 	"brown": "Brown",
-	"deep": "Deep brown",
+	"umber": "Umber",
 	"ebony": "Ebony",
+	"ashen": "Ashen",
+	"cobalt": "Cobalt",
 }
 
-## Laid over the texture.
-const TONE_TINTS := {
-	"pale": Color(1.42, 1.62, 1.95), "light": Color(1.24, 1.32, 1.42), "dark": Color(1, 1, 1),
-	"brown": Color(0.74, 0.68, 0.64), "deep": Color(0.5, 0.45, 0.43), "ebony": Color(0.33, 0.29, 0.29),
+## Multiplied with the tan body texture. Above 1 makes the skin lighter than the texture is.
+const TINTS := {
+	"porcelain": Color(1.24, 1.42, 1.62),
+	"light": Color(1.13, 1.22, 1.30),
+	"dark": Color(1.0, 1.0, 1.0),
+	"olive": Color(0.86, 0.92, 0.88),
+	"brown": Color(0.72, 0.68, 0.66),
+	"umber": Color(0.54, 0.49, 0.48),
+	"ebony": Color(0.37, 0.34, 0.36),
+	"ashen": Color(0.82, 1.12, 1.45),
+	"cobalt": Color(0.42, 0.86, 1.65),
 }
 
 const TONE_TEXTURES := {
@@ -170,10 +180,12 @@ static func model_path(model_id: String) -> String:
 
 static func tone_texture_path(model_id: String, tone_id: String) -> String:
 	var model := sanitize_model(model_id)
-	var tone := sanitize_tone(tone_id)
-	if not TONE_TEXTURES[model].has(tone):
-		tone = "dark"
-	return BODY_TEXTURE_DIR + str(TONE_TEXTURES[model][tone])
+	var texture := "light" if sanitize_tone(tone_id) in ["porcelain", "light"] else "dark"
+	return BODY_TEXTURE_DIR + str(TONE_TEXTURES[model][texture])
+
+
+static func tone_tint(tone_id: String) -> Color:
+	return TINTS[sanitize_tone(tone_id)]
 
 
 static func skin_path(skin_id: String) -> String:

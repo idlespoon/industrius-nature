@@ -106,7 +106,8 @@ func part_build() -> void:
 	await go_in(index)
 	await pictures("house_empty", [0.0, PI])
 	# Free materials from here on; the deed above was a real one.
-	me.request_dev_cheat.rpc_id(1)
+	if not me.dev_cheat: # it is a switch
+		me.request_dev_cheat.rpc_id(1)
 	var at: Vector3 = land().origin(index)
 	var before: int = land().pieces_in(index).size()
 	root.get_node("Construction").request_place.rpc_id(1, "sofa", at.x, at.y, at.z - 7.0, 0.0, "tour-sofa", 6)
@@ -213,7 +214,8 @@ func _to_door(index: int) -> void:
 ## A furnished house, the person who moves in, and what they say to the owner.
 func part_tenant() -> void:
 	await with_view()
-	me.request_dev_cheat.rpc_id(1)
+	if not me.dev_cheat: # it is a switch
+		me.request_dev_cheat.rpc_id(1)
 	await order("test_spawn", "house")
 	view.land.close()
 	note(await until(func() -> bool: return mine_of("house") >= 0 and me.global_position.y < 100.0, 6.0), "built a house")
@@ -271,7 +273,8 @@ func _stroll(goal: Vector3, seconds: float) -> bool:
 ## Houses on the steepest ground around: one with a deep foundation, one dug into the hill. For pictures.
 func part_slopes() -> void:
 	await with_view()
-	me.request_dev_cheat.rpc_id(1)
+	if not me.dev_cheat: # it is a switch
+		me.request_dev_cheat.rpc_id(1)
 	await order("test_spawn", "cabin")
 	view.land.close()
 	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
@@ -296,10 +299,14 @@ func part_slopes() -> void:
 		note(not best.is_empty() or want == "buried", "%s: %.1f m, from %s, %s" % [want, best.get(want, 0.0), me.global_position, why])
 		if best.is_empty():
 			continue
-		var had: int = land().structures.size()
+		var before: Array = land().structures.keys()
+		var had := before.size()
 		root.get_node("Construction").request_place.rpc_id(1, "structure_house", best.position.x, best.position.y, best.position.z, float(best.yaw), "slope-" + want, 0)
 		note(await until(func() -> bool: return land().structures.size() == had + 1, 5.0), "placed it")
-		var index: int = land().structures.keys().max()
+		var fresh: Array = land().structures.keys().filter(func(one: int) -> bool: return not before.has(one))
+		if fresh.is_empty():
+			continue
+		var index: int = fresh[0]
 		await order("test_goto", str(index))
 		await wait(1.0)
 		var data: Dictionary = land().structures[index]
@@ -372,7 +379,8 @@ func part_member() -> void:
 		OS.delay_msec(200)
 		return not (company.view.get("crew", {}) as Dictionary).is_empty(), 30.0), "joined the company")
 	await go_in(hall)
-	me.request_dev_cheat.rpc_id(1)
+	if not me.dev_cheat: # it is a switch
+		me.request_dev_cheat.rpc_id(1)
 	var at: Vector3 = land().origin(hall)
 	note(await until(func() -> bool: return land().level(hall, me.character_id) == 2, 15.0), "a member may decorate")
 	root.get_node("Construction").request_place.rpc_id(1, "stool", at.x, at.y, at.z - 9.0, 0.0, "member-stool", 0)
@@ -537,7 +545,8 @@ func part_town() -> void:
 	view.land.close()
 	note(land().structures[mine_of("settlement")].town.staff.size() == 4, "all four of them")
 	note(land().owns_on(str(land().structures[mine_of("settlement")].site)) and land().settlements(str(land().structures[mine_of("settlement")].site)).size() == 1, "maps know it")
-	me.request_dev_cheat.rpc_id(1)
+	if not me.dev_cheat: # it is a switch
+		me.request_dev_cheat.rpc_id(1)
 	await _at_town("Stall", "stall")
 	await _press("Put up for sale")
 	note(await _press("Sell"), "something is on the stall")

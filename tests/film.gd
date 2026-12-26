@@ -122,6 +122,11 @@ func _film(shot: Array, folder: String) -> void:
 		await process_frame
 	_p = load("res://scenes/player/player.tscn").instantiate()
 	_p.owner_peer_id = 4
+	if OS.has_environment("BODY"):
+		_p.model_id = OS.get_environment("BODY")
+		_p.hair_id = "female_ponytail" if "female" in _p.model_id else "male_buzzed"
+	_p.gear_look = OS.get_environment("GEAR")
+	_p.combat_flags = 512 if OS.has_environment("HELD") else 0 # an energy blade is lit
 	_world.add_child(_p)
 	_world.add_child(_camera) if _camera.get_parent() == null else null
 	_p.global_position = shot[1] + Vector3.UP * 0.05
@@ -147,11 +152,14 @@ func _film(shot: Array, folder: String) -> void:
 				_p._motion._begin(now.act, way.normalized(), float(_p._motion.DODGES[now.act].time))
 			if now.get("jump", false):
 				_p._jump = true
-		var item := str(now.get("held", ""))
+		var item := OS.get_environment("HELD") if OS.has_environment("HELD") else str(now.get("held", ""))
 		# The server part of the player keeps putting its own equipment back.
 		if not item.is_empty() and (_p._shown_held != item or _p.held_def != item):
 			_p.held_def = item
 			_p._refresh_held_visual()
+		if not OS.get_environment("GEAR").is_empty(): # the server part keeps putting its own back
+			_p.gear_look = OS.get_environment("GEAR")
+			_p.combat_flags |= 512 if OS.has_environment("HELD") else 0
 		_p._health.current = _p._health.max_health
 		if OS.has_environment("GEAR") and _p.gear_look != OS.get_environment("GEAR"):
 			_p.gear_look = OS.get_environment("GEAR")
@@ -180,5 +188,5 @@ func _film(shot: Array, folder: String) -> void:
 			sheet.blit_rect(picture, Rect2i(0, 0, CELL, CELL), Vector2i(taken % COLUMNS * CELL, taken / COLUMNS * CELL))
 			taken += 1
 		frame += 1
-	sheet.save_png("%s/%s%s.png" % [folder, shot[0], "_" + _view if not _view.is_empty() else ""])
+	sheet.save_png("%s/%s%s%s.png" % [folder, OS.get_environment("BODY").left(9) + OS.get_environment("HELD"), shot[0], "_" + _view if not _view.is_empty() else ""])
 	print("filmed %s" % shot[0])

@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The game could crash when somebody left an uncharted world, or the game itself, in the first moments while that world was still being made.
