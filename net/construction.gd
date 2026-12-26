@@ -142,7 +142,7 @@ func pickup_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 		return _fail("missing")
 	if not piece.can_reach(player.global_position):
 		return _fail("range")
-	if not piece.can_modify(_character(player)):
+	if not piece.can_modify(_character(player)) and Fleet.place_owner(piece.global_position) != _character(player):
 		return _fail("permission")
 	var role := str(piece.role)
 	if role == "decor":
@@ -528,6 +528,8 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	var position: Vector3 = plan.position
 	var yaw := int(plan.yaw)
 	var problem := str(plan.problem)
+	if problem.is_empty():
+		problem = Fleet.guest_problem(_character(player), position)
 	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def, yaw):
 		problem = support_text(def)
 	if not problem.is_empty():
