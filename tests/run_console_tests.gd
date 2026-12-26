@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_places()
 	_buildings()
 	await _machines()
+	_towns()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
@@ -80,6 +81,10 @@ func _homes() -> void:
 	var homes: Dictionary = load("res://game/class_homes.gd").HOMES
 	var state: Dictionary = root.get_node("Journal").state_of("alpha")
 	for class_id: String in homes:
+		if load("res://game/class_homes.gd").home(class_id).is_empty():
+			var none := run("home " + class_id)
+			ok(not none.ok and not none.text.get_slice("These do:", 1).contains(class_id), "home %s says that it is not there yet: %s" % [class_id, none.text])
+			continue
 		for again in 2:
 			var said := run("home " + class_id)
 			ok(said.ok and str(me.class_id) == class_id, "home %s: %s" % [class_id, said.text])
@@ -183,6 +188,28 @@ func _machines() -> void:
 	for type: String in made:
 		run("building clear %d all" % made[type])
 	ok(not land.structures.has(made.factory), "and is cleared with everything in it")
+
+
+## A settlement with everybody hired, whose days can pass. Only where the game has them.
+func _towns() -> void:
+	if land.get("towns") == null:
+		return
+	ok(run("tp cinder").ok and run("settlement").ok, "settlement lists them")
+	var said := run("settlement new Hope Falls")
+	var own: Array = land.towns.all().filter(func(index: int) -> bool: return str(land.structures[index].owner) == "alpha")
+	ok(said.ok and own.size() == 1, "settlement new founds one: " + said.text)
+	if own.is_empty():
+		return
+	var town: Dictionary = land.structures[own[0]].town
+	ok(str(land.structures[own[0]].name) == "Hope Falls" and town.staff.size() == land.towns.Towns.STAFF.size(), "with its name and everybody at work")
+	ok(not run("settlement new Second").ok, "nobody founds two")
+	var wages: int = land.towns.Towns.wages(town)
+	var before := int(town.money)
+	ok(run("settlement days 3").ok and int(town.money) == before - 3 * wages, "three days cost three days of pay: %d, %d" % [before, town.money])
+	ok(run("settlement days 30").ok and town.staff.is_empty(), "they leave when the chest is empty")
+	ok(run("settlement staff").ok and town.staff.size() == land.towns.Towns.STAFF.size(), "and can be hired again")
+	ok(run("tp industria").ok and run("settlement go").ok and fleet.Galaxy.site_at(me.global_position) == "cinder", "settlement go returns there")
+	ok(run("building clear %d all" % own[0]).ok and not land.structures.has(own[0]), "and it can be given up")
 
 
 ## Every quest can be left half way, set to any step, reset and played again.

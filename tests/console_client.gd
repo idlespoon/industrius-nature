@@ -643,12 +643,12 @@ func part_home() -> void:
 	await line("god on")
 	if ResourceLoader.exists("res://game/class_homes.gd"):
 		var homes: Dictionary = load("res://game/class_homes.gd").HOMES
-		for class_id: String in homes:
+		for class_id: String in homes.keys().filter(func(id: String) -> bool: return not load("res://game/class_homes.gd").home(id).is_empty()):
 			await line("home " + class_id)
 			check(last_kind == "ok" and await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), 60.0), "home %s: %s" % [class_id, said[0].replace("\n", " / ")])
 			await wait(3.0)
 			check((await line("state")).contains("on the ground"), "home %s stands on the ground" % class_id)
-	if fleet.get("pods") == null:
+	if fleet.get("pods") == null or not fleet.pods.has_method("ride_of"):
 		return
 	var slot := int(fleet.ship_of("alpha").slot)
 	var aboard := func() -> bool: return fleet.Galaxy.ship_slot_at(me.global_position) == slot
