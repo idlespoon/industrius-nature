@@ -250,6 +250,8 @@ func _unseen(node: Node3D, eye: Vector3) -> bool:
 	var camera := get_viewport().get_camera_3d()
 	var far := node.position.distance_to(eye)
 	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
+
+
 func _player_near(node: Node3D) -> Node3D:
 	var best: Node3D = null
 	var nearest := 4.0

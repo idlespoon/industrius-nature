@@ -150,6 +150,6 @@ func _on_choice(choice_id: String) -> void:
 	if choice_id == "kits" or choice_id == "craft":
 		_body.text = "Open inventory crafting with I. Storage crates and workbenches can be crafted from planks and fasteners."
 	elif choice_id == "place":
-		_body.text = "Place the kit on a foundation. Focus the object and press F to pick it back up."
+		_body.text = "Place the kit on a foundation. Focus the object and press {pickup_object} to pick it back up."
 	elif choice_id == "quest":
-		_body.text = "Press J. The outpost needs foundations, walls, a door, a roof, storage, stations, and chest supplies: wood planks, fasteners, stone bricks, iron plates, and a machine frame."
+		_body.text = "Press {quests}. The outpost needs foundations, walls, a door, a roof, storage, stations, and chest supplies: wood planks, fasteners, stone bricks, iron plates, and a machine frame."

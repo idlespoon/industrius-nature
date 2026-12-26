@@ -9,13 +9,14 @@ const Galaxy = preload("res://game/galaxy.gd")
 
 const SLOT_SEC := 1800.0
 const BOARDS := {
-	"ind_board": {"faction": "compact", "danger": 1.0, "goods": ["iron_plate", "wood_plank", "stone_brick", "fastener", "iron_ingot", "concrete"], "ore": ["wood", "stone", "iron_ore", "copper_ore"]},
-	"cin_board": {"faction": "compact", "danger": 1.3, "goods": ["steel_component", "lunite_ingot", "iron_gear", "alloy_plate"], "ore": ["iron_ore", "stone", "lunite_ore"]},
-	"mer_board": {"faction": "freehold", "danger": 1.4, "goods": ["circuit_board", "copper_wire", "fuel_cell", "power_cell", "machine_frame"], "ore": []},
-	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board"], "ore": ["copper_ore", "cobalt_ore"]},
-	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens"], "ore": ["cryo_crystal", "iron_ore"]},
-	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel"], "ore": ["lumen_resin", "copper_ore"]},
-	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board"], "ore": []},
+	"ind_board": {"faction": "compact", "danger": 1.0, "goods": ["iron_plate", "wood_plank", "stone_brick", "fastener", "iron_ingot", "concrete", "sunroot", "meal_ash_stew"], "ore": ["wood", "stone", "iron_ore", "copper_ore"]},
+	"cin_board": {"faction": "compact", "danger": 1.3, "goods": ["steel_component", "lunite_ingot", "iron_gear", "alloy_plate", "ashbean", "meal_harbour_broth"], "ore": ["iron_ore", "stone", "lunite_ore"]},
+	"mer_board": {"faction": "freehold", "danger": 1.4, "goods": ["circuit_board", "copper_wire", "fuel_cell", "power_cell", "machine_frame", "meal_surveyors_hash"], "ore": []},
+	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board", "rustgourd", "meal_stuffed_gourd"], "ore": ["copper_ore", "cobalt_ore"]},
+	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens", "rimeberry", "meal_rime_tart"], "ore": ["cryo_crystal", "iron_ore"]},
+	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel", "lampfruit", "meal_lantern_curry"], "ore": ["lumen_resin", "copper_ore"]},
+	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board", "brineleaf", "meal_harbour_broth"], "ore": []},
+	"noc_board": {"faction": "freehold", "danger": 1.8, "goods": ["circuit_board", "power_cell", "fuel_cell", "machine_frame", "nightcap", "meal_midnight_noodles"], "ore": []},
 }
 const EXTRA_VALUE := {"concrete": 5}
 
@@ -49,6 +50,8 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
 		kinds.append_array(["anomaly", "drive"])
+	elif site == "nocturne":
+		kinds.append("anomaly")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
@@ -60,6 +63,14 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 	for i in 4:
 		out.append(_make(board, site, here, kinds[i], i, level, rng))
 	return out
+
+
+static func _residents(site: String) -> int:
+	var out := 0
+	for camp: Dictionary in Story.CAMPS.values():
+		if str(camp.site) == site:
+			out += (camp.members as Array).filter(func(m: String) -> bool: return not m.ends_with(":boss")).size()
+	return maxi(out, 3)
 
 
 static func _make(board: String, site: String, here: Dictionary, kind: String, index: int, level: int, rng: RandomNumberGenerator) -> Dictionary:
@@ -92,7 +103,8 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			do = {"type": "harvest", "target": ore, "need": need, "title": "Harvest %s" % Story.item_name(ore)}
 			pay = 40.0 + need * float(Crafting.VALUES.get(ore, 2)) * 0.8
 		"bounty":
-			var need := rng.randi_range(4, 8)
+			# Never more than live there, or the rest of the job would be waiting for them to come back.
+			var need := mini(rng.randi_range(4, 8), _residents(site))
 			title = "Bounty: %d hostiles" % need
 			summary = "Hostiles are pressing in around %s. Put down %d of them, any kind." % [place, need]
 			do = {"type": "kill", "target": "", "site": site, "need": need, "title": "Defeat hostiles at %s" % place}
@@ -100,7 +112,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 		"survey":
 			var need := rng.randi_range(3, 5)
 			title = "Survey: %d readings" % need
-			summary = "Take %d scanner readings (U) around %s, at least 50 metres apart." % [need, place]
+			summary = "Take %d scanner readings ({scan}) around %s, at least 50 metres apart." % [need, place]
 			do = {"type": "scan", "target": "", "site": site, "need": need, "title": "Survey %s" % place}
 			pay = need * 22.0 * danger
 		"haul":
@@ -120,7 +132,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 		"anomaly":
 			var need := rng.randi_range(1, 2)
 			title = "Containment: %d anomal%s" % [need, "y" if need == 1 else "ies"]
-			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse (U) points the way." % [need, "y" if need == 1 else "ies"]
+			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse ({scan}) points the way." % [need, "y" if need == 1 else "ies"]
 			do = {"type": "anomaly", "target": "", "need": need, "title": "Calm anomalies"}
 			pay = need * 85.0 * danger
 		"salvage":

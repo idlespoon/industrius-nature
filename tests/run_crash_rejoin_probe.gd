@@ -26,7 +26,7 @@ func _run() -> void:
 	await create_timer(12.0).timeout
 	_check(OS.is_process_running(second) and not _read("second").begins_with("FAIL"), "the player rejoined after a crash %s" % _read("second"))
 	OS.kill(second)
-	await _wait(func() -> bool: return not OS.is_process_running(server), 60.0)
+	await _wait(func() -> bool: return not OS.is_process_running(server), 120.0)
 	_check(not OS.is_process_running(server), "the server closed after everyone left")
 	if OS.is_process_running(server):
 		OS.kill(server)

@@ -28,9 +28,9 @@ const SWAPS := {
 
 ## Buildings around the outpost that are only there to be seen: model, place, turn, longest side.
 const SKYLINE: Array[Array] = [
-	[ENV + "GeodesicDome.gltf", Vector3(-46, -0.4, 104), 20.0, 17.0], [ENV + "Base_Large.gltf", Vector3(-46.5, -2.9, 80), 90.0, 13.0],
-	[ENV + "House_Long.gltf", Vector3(-24, -0.2, 106), 90.0, 10.0], [ENV + "House_Cylinder.gltf", Vector3(-10, -0.2, 112), 0.0, 8.0],
-	[ENV + "SolarPanel_Structure.gltf", Vector3(-46, 0, 62), 0.0, 6.0], [ENV + "SolarPanel_Structure.gltf", Vector3(-46, 0, 54), 0.0, 6.0],
+	[ENV + "GeodesicDome.gltf", Vector3(-46, -1.8, 104), 20.0, 17.0], [ENV + "Base_Large.gltf", Vector3(-46.5, -2.9, 80), 90.0, 13.0],
+	[ENV + "House_Long.gltf", Vector3(-24, -0.2, 106), 90.0, 10.0], [ENV + "House_Cylinder.gltf", Vector3(-10, -0.8, 112), 0.0, 8.0],
+	[ENV + "SolarPanel_Structure.gltf", Vector3(-46, -0.6, 62), 0.0, 6.0], [ENV + "SolarPanel_Structure.gltf", Vector3(-46, -0.6, 54), 0.0, 6.0],
 	[KEN + "hangar_largeA.glb", Vector3(49, -1.5, 84), 270.0, 18.0], [KEN + "satelliteDish_large.glb", Vector3(27.5, 0, 93.7), 200.0, 10.0],
 	[ENV + "GeodesicDome.gltf", Vector3(38, -0.3, 66), 0.0, 8.0], [KEN + "rocket_baseA.glb", Vector3(48, 0, 58), 0.0, 9.0],
 ]

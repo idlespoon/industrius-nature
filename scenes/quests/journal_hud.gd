@@ -5,7 +5,7 @@ extends CanvasLayer
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Art = preload("res://game/art.gd")
-const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9)}
+const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9), "danger": Color(1.0, 0.42, 0.32)}
 
 var _marks: Control
 var _banner: PanelContainer
@@ -111,8 +111,8 @@ func _beep(name: String) -> void:
 	sound.play()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_U:
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("scan"):
 		return
 	var player := _player()
 	if player == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
@@ -160,9 +160,12 @@ func _follow_roads(player: Node3D) -> void:
 	for point: Dictionary in _points:
 		if str(point.site) != site or not point.has("at"):
 			continue
-		if point.has("door") and player.global_position.y > float(point.at.y) + 12.0:
+		if point.has("door") and absf(player.global_position.y - float(point.at.y)) > 12.0:
 			var middle: Vector3 = Galaxy.SITES[site].at
 			var door := Vector3(middle.x + point.door.x, player.global_position.y + 1.6, middle.z + point.door.y)
+			if str(Galaxy.SITES[site].get("biome", "")) == "city":
+				point.at = Vector3(door.x, middle.y + 1.8, door.z) # below the roofs, streets are flat
+				continue
 			var ray := PhysicsRayQueryParameters3D.create(door + Vector3.UP * 40.0, door + Vector3.DOWN * 60.0, 1)
 			var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
 			point.at = hit.position + Vector3(0, 1.8, 0) if not hit.is_empty() else door

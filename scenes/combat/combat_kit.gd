@@ -148,11 +148,11 @@ func _buff_sum(key: String) -> float:
 func refresh_totals() -> void:
 	_totals = Arsenal.armor_totals(worn)
 	_bonus = Talents.bonuses(player.skill_ranks) if player else {}
-	if player != null and Journal.counters != null:
-		_add_bonus(_bonus, {"bonus": Journal.counters.bonus_for(player)})
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	if player:
+		_add_bonus(_bonus, {"bonus": Journal.homestead.bonus_for(player)})
 	refresh_weapon()
 	max_shield = float(_totals.shield) + mod("shield")
 	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")
@@ -1407,9 +1407,9 @@ func gain_xp(amount: int) -> int:
 	var before := mastery_rank()
 	mastery[str(player.class_id)] = int(mastery.get(str(player.class_id), 0)) + total
 	if mastery_rank() > before:
-		_tell("%s mastery %d. You can improve a power (N)" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
+		_tell("%s mastery %d. You can improve a power ({class_menu})" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
 		if mastery_rank() == Talents.ULTIMATE_AT:
-			_tell("Ultimate unlocked: %s (%s)" % [power(3).name, Abilities.KEYS[3]])
+			_tell("Ultimate unlocked: %s ({power_4})" % power(3).name)
 		fx_power.rpc("buff", player.global_position, Vector3.ZERO, PackedVector3Array(), Color(1.0, 0.85, 0.4))
 	return total
 
@@ -1599,6 +1599,7 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
+	Fx.WaterFx.swing(player)
 	var glows := def_id.begins_with("arc_")
 	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
 
