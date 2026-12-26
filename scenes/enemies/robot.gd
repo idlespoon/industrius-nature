@@ -11,6 +11,8 @@ const WINDUP := 0.45
 var kind_id := "watcher"
 var rank_id := "normal"
 var level := 1
+## Leaves everyone alone until it is hit, and again once the fight is over.
+var calm := false
 
 var _def := {}
 var _size := 1.0
@@ -33,7 +35,7 @@ func _ready() -> void:
 	health = Health.new()
 	health.name = "Health"
 	add_child(health)
-	health.setup(float(_def.hp) * float(rank.hp) * Bestiary.level_scale(level))
+	health.setup(float(_def.hp) * Bestiary.rank_health(kind_id, rank_id) * Bestiary.level_scale(level))
 	health.died.connect(_on_died)
 	move_speed = float(_def.speed)
 	attack_damage = float(_def.damage) * float(rank.damage) * Bestiary.damage_scale(level)
@@ -187,7 +189,7 @@ func _process(delta: float) -> void:
 
 
 func _update_ai(delta: float) -> void:
-	_target = _nearest_player()
+	_target = null if calm and _last_source <= 1 else _nearest_player()
 	if _last_source > 1 and _target == null:
 		# Being shot from far away wakes it up.
 		var shooter := _killer() as Node3D
@@ -326,8 +328,8 @@ func _land_lob(at: Vector3) -> void:
 		return
 	for node in get_tree().get_nodes_in_group("player"):
 		var spot := node as Node3D
-		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < 3.4 * _size:
-			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / (3.4 * _size)))
+		if node.has_method("is_alive") and node.is_alive() and spot.global_position.distance_to(at) < _blast_size():
+			_hurt(spot, attack_damage * lerpf(1.0, 0.4, spot.global_position.distance_to(at) / (_blast_size())))
 
 
 func _on_died() -> void:
@@ -388,13 +390,13 @@ func show_shot(path: PackedVector3Array, style: String) -> void:
 @rpc("authority", "unreliable", "call_remote")
 func show_lob(from: Vector3, at: Vector3) -> void:
 	Fx.sound("laserLarge_002", from, 0.0)
-	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), 3.4 * _size, 1.1)
+	Fx.ring(self, at + Vector3.UP * 0.08, Color(1.0, 0.25, 0.1), _blast_size(), 1.1)
 	var ball := Fx._place(self, Fx._unit_ball(), Fx.glow(_def.color, 3.0))
 	ball.scale = Vector3.ONE * 0.22
 	var tween := ball.create_tween()
 	tween.tween_method(func(t: float) -> void: ball.global_position = from.lerp(at, t) + Vector3.UP * sin(t * PI) * 5.0, 0.0, 1.0, 1.1)
 	tween.tween_callback(func() -> void:
-		Fx.burst(self, at, _def.color, 3.4 * _size)
+		Fx.burst(self, at, _def.color, _blast_size())
 		Fx.sound("explosionCrunch_001", at, 2.0, 120.0)
 		ball.queue_free())
 
@@ -460,3 +462,9 @@ func _animate() -> void:
 		_play(["Walk", "Flying_Idle", "Run", "Idle"], true)
 	else:
 		_play(["Idle_Gun_Pointing", "Idle_Gun", "Idle"] if gun else ["Idle", "Flying_Idle"], true)
+
+
+## How far a lobbed shell reaches. Bigger machines throw bigger shells, but a player who runs from the
+## ring on the ground must be able to get out of it in time.
+func _blast_size() -> float:
+	return 3.4 * lerpf(1.0, _size, 0.4)

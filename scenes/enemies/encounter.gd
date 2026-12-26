@@ -9,6 +9,7 @@ const Robot = preload("res://scenes/enemies/robot.gd")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 
 ## Bestiary ids, optionally with a rank, such as ["watcher", "strider:elite", "mech_scout:boss"].
+## "mech_siege:boss:calm" leaves people alone until somebody shoots it.
 @export var members: Array[String] = ["watcher", "watcher"]
 @export var level := 1
 @export var radius := 6.0
@@ -137,6 +138,7 @@ func _add(entry: String, spot: Vector3) -> void:
 	var kind := entry.get_slice(":", 0)
 	var rank := entry.get_slice(":", 1) if entry.contains(":") else "normal"
 	var enemy := _make(_next, kind, rank, level, at)
+	enemy.calm = entry.ends_with(":calm") # only the server thinks for its enemies
 	add_child(enemy)
 	enemy.tree_exited.connect(_gone.bind(_next))
 	_alive[_next] = enemy
