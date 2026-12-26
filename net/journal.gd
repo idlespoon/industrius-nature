@@ -531,6 +531,28 @@ func _on_raider_down(slot: int, system: String) -> void:
 		event(player, "raider", system, 1, {"site": ""})
 
 
+func _on_salvaged(slot: int, _system: String, kind: String, _id: String) -> void:
+	for player in _crew(slot):
+		event(player, "salvage", kind, 1, {"site": ""})
+
+
+## The logs of the lost ships stay with the ship, so they count even when they were found before anybody asked.
+func _count_logs(player: Node3D, cid: String, state: Dictionary) -> void:
+	var logs: Array = Fleet.ship_of(cid).get("logs", [])
+	if logs.is_empty():
+		return
+	for system: String in logs:
+		if Story.CODEX.has("fleet_" + system) and not state.codex.has("fleet_" + system):
+			_learn(cid, "fleet_" + system)
+			_touch(cid)
+	for qid: String in state.active.keys():
+		var jobs: Array = current_stage(state, qid).get("do", [])
+		for i in jobs.size():
+			if str(jobs[i].type) == "logs" and logs.size() > int(state.active[qid].have[i]):
+				event(player, "logs", "", logs.size() - int(state.active[qid].have[i]), {"site": ""})
+				return
+
+
 func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> void:
 	for player in _crew(slot):
 		event(player, "mine", def_id, qty, {"site": ""})
@@ -551,6 +573,8 @@ func _look_around() -> void:
 	if Fleet.combat != null and Fleet.combat.has_signal("raider_down") and not Fleet.combat.is_connected("raider_down", _on_raider_down):
 		Fleet.combat.connect("raider_down", _on_raider_down)
 		Fleet.combat.connect("rock_mined", _on_rock_mined)
+	if not Fleet.signals.salvaged.is_connected(_on_salvaged):
+		Fleet.signals.salvaged.connect(_on_salvaged)
 	if not Vehicles.race_finished.is_connected(_on_race_finished):
 		Vehicles.race_finished.connect(_on_race_finished)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
@@ -582,6 +606,7 @@ func _look_around() -> void:
 		if owned > int(_pieces.get(cid, owned)):
 			event(player, "build", "", owned - int(_pieces[cid]))
 		_pieces[cid] = owned
+		_count_logs(player, cid, state)
 		var riding: Variant = player.get("riding")
 		if is_instance_valid(riding):
 			event(player, "ride", str(riding.kind))
@@ -1413,7 +1438,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "ride": "industrial.rocket_module", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}

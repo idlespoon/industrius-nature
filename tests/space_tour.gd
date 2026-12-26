@@ -395,23 +395,25 @@ func part_base() -> void:
 	use("Ship_%d/Airlock" % int(ship().slot))
 	note(await until(func() -> bool: return me.global_position.y < 1000.0, 6.0), "walked out")
 	var pad: Vector3 = current_scene.pad_position("industria", int(ship().pad))
-	var site := pad + Vector3(0, 0, 24)
+	var site := pad + Vector3(-2, 0, 27)
 	await _walk([pad + Vector3(0, 0, 17)])
 	var plan := [
-		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(9, 0, 6), 30, 5], ["solar_array", Vector3(-7, 0, -3), 0, 0],
-		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 5), 0, 0], ["cargo_stack", Vector3(4, 0, 1.5), 15, 2],
-		["bench", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
+		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(7, 0, 5), 30, 5], ["solar_array", Vector3(-6, 0, -3), 0, 0],
+		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 5), 0, 0], ["cargo_stack", Vector3(1, 0, -5), 15, 2],
+		["sofa", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
 	]
 	await _walk([site])
 	before = build.piece_records().size()
 	for i in plan.size():
 		var row: Array = plan[i]
 		var at: Vector3 = site + row[1]
-		at.y = me.global_position.y
+		var ground: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0.013, 12, 0.017), at + Vector3(0.013, -12, 0.017), 1))
+		at.y = ground.position.y if not ground.is_empty() else me.global_position.y
+		var asked: Dictionary = build.plan_place(root.get_node("BuildingRegistry").get_def(row[0]), at, float(row[2]), me.global_position)
 		var had: int = build.piece_records().size()
 		build.request_place.rpc_id(1, row[0], at.x, at.y, at.z, float(row[2]), "base-%d" % i, int(row[3]))
-		var stands := await until(func() -> bool: return build.piece_records().size() > had, 1.5)
-		print("at piece ", row[0], " ", "stands" if stands else "refused: %s" % str(me.get("_build_message").text if me.get("_build_message") is Label else "?"))
+		var stands := await until(func() -> bool: return build.piece_records().size() > had, 3.0)
+		print("at piece ", row[0], " ", "stands" if stands else "refused on %s at %s: %s" % [str(ground.collider.get_path()) if not ground.is_empty() else "nothing", at, str([asked.problem, me._hud._toast.text])])
 	note(build.piece_records().size() - before >= plan.size() - 1, "built %d of %d outside" % [build.piece_records().size() - before, plan.size()])
 	await _walk([site + Vector3(0, 0, -5)])
 	for row: Array in [["base_a", PI], ["base_b", PI * 0.75], ["base_c", PI * 1.25]]:

@@ -51,6 +51,7 @@ func _request_player() -> void:
 	# Loading the world blocks this computer for a while, which the old connection takes for a slow network.
 	if not await Session.freshen_connection() or not is_inside_tree():
 		return
+	$Spawner.warm_link()
 	if Session.playtest_join:
 		$Spawner.request_join.rpc_id(1, Session.protocol, Session.display_name, Session.credential, Session.discriminator)
 	else:

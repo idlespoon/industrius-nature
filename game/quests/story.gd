@@ -3,7 +3,7 @@ extends RefCounted
 ## Every quest, character, place and record of the story. Data only: net/journal.gd runs it on the server.
 ##
 ## Objective types: harvest, craft, build, kill, talk, use (a spot), visit (get near a spot), land (at a site),
-## warp (to a system), anomaly (calm one), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
+## warp (to a system), anomaly (calm one), salvage (a signal in space), logs (of the lost ships), ride (a vehicle), race (a course, for a medal), raider, mine, scan, bring (items handed to the character named in "to").
 ## "target" may be empty for anything, and "site" limits where it counts.
 
 const FACTIONS := {
@@ -11,6 +11,7 @@ const FACTIONS := {
 	"freehold": {"name": "Meridian Freeholds", "color": Color(0.3, 0.82, 0.86), "note": "Traders, haulers and quiet smugglers who grew rich in the silence."},
 	"wayfinders": {"name": "Wayfinders", "color": Color(0.72, 0.52, 1.0), "note": "Explorers and archivists. They would rather know than own."},
 }
+const SpaceSignals = preload("res://net/space_signals.gd")
 const REP_STEPS := [0, 100, 300, 700, 1400]
 ## Equipment that comes on top of a quest's reward: [item, quality 0 to 4], and what it needs to be useful.
 const GEAR := {
@@ -19,7 +20,7 @@ const GEAR := {
 	"last_relay": [["arc_blade_violet", 3]], "the_answer": [["armor_voidwalker_chest", 4]],
 	"cold_eyes": [["shock_baton", 1]], "bone_yard": [["scatter_cannon", 2]], "small_warmth": [["armor_lifeline_chest", 2]],
 	"garden_of_light": [["armor_luminar_chest", 2]], "cartographer": [["rail_lance", 3]], "cove_cleaning": [["plasma_smg", 2]],
-	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]],
+	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]],
 }
 const GEAR_AMMO := {
 	"honest_work": {"energy_cell": 80}, "cinder_song": {"energy_cell": 120}, "red_ledger": {"energy_cell": 60}, "ice_remembers": {"scatter_shell": 30},
@@ -72,6 +73,12 @@ const TOPICS := {
 }
 
 const CODEX := {
+	"fleet_halcyon": {"title": "The Long Morning", "group": "The first fleet", "text": SpaceSignals.LOST.halcyon.log},
+	"fleet_kestrel": {"title": "The Patient Hand", "group": "The first fleet", "text": SpaceSignals.LOST.kestrel.log},
+	"fleet_vesper": {"title": "The Quiet Orchard", "group": "The first fleet", "text": SpaceSignals.LOST.vesper.log},
+	"fleet_tidewater": {"title": "The Kind Stranger", "group": "The first fleet", "text": SpaceSignals.LOST.tidewater.log},
+	"fleet_ashmere": {"title": "The Last to Leave", "group": "The first fleet", "text": SpaceSignals.LOST.ashmere.log},
+	"first_fleet": {"title": "Nine thousand sleepers", "group": "The first fleet", "text": "Five ships crossed the dark before there was a Lattice to guide them. Something met them on the way, asked how many were asleep, and offered them a dream they could share. The Choir did not learn to sing from our relays. It learned from them."},
 	"quiet": {"title": "The Quiet", "group": "History", "text": "On the night of the Quiet every Lattice relay stopped within one second. Ships lost their bearings, banks lost their ledgers and whole worlds lost each other. Nobody agrees on why."},
 	"lattice": {"title": "The Lattice", "group": "History", "text": "A chain of relays that carried voices, maps and money between stars without delay. It was built to carry messages. Late in its life it began to finish them."},
 	"drowned_wreck": {"title": "The Long Tide", "group": "Places", "text": "A freighter lying on her side in the sand. Her landing lights are still set to 'on'. She came down gently, by hand, in the dark, and only missed the port by four hundred metres."},
@@ -441,6 +448,18 @@ const QUESTS := {
 		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse (U) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
 		"done": "Hold it to your ear. Go on. That is somebody's Tuesday, forty years ago. Keep them coming.",
 		"reward": {"xp": 650, "credits": 320, "items": [["choir_fragment", 4]], "rep": {"wayfinders": 120}}},
+	"salvage_rights": {"title": "Salvage Rights", "kind": "side", "giver": "sable", "finish": "sable", "after": ["meridian_price"],
+		"summary": "Sable buys what the dark has finished with, and wants somebody who can fly to fetch it.",
+		"offer": "Open space is full of things nobody has signed for. Wrecks, caches, people calling for help. I register whatever you touch as mine and pay you for the touching. Everybody wins, except whoever lost it.",
+		"stages": [{"text": "Fly in open space, look for signals and hold F beside one. Slow down first. Some distress calls are bait.", "do": [{"type": "salvage", "target": "", "need": 3, "title": "Work signals in open space"}]}],
+		"done": "Lovely. This one still has a birthday cake in the galley. I will not be selling the cake.",
+		"reward": {"xp": 420, "credits": 340, "items": [["power_cell", 1], ["fuel_cell", 2]], "rep": {"freehold": 80}}},
+	"five_ships": {"title": "Nine Thousand Sleepers", "kind": "side", "giver": "quill", "finish": "quill", "after": ["dead_station"],
+		"summary": "Five silent ships from before the Lattice are still out there, one in every system. Quill wants their logs, in any order.",
+		"offer": "Before the relays there was a fleet. Five ships, nine thousand people asleep, and not one arrived. Everybody says the dark took them. But I have a recording from forty years ago, and under the Choir there is a voice counting to nine thousand. Find the ships. Bring me their logs.",
+		"stages": [{"text": "One silent ship drifts in every star system. Fly close, slow down and recover its log.", "do": [{"type": "logs", "target": "", "need": 5, "title": "Recover the logs of the first fleet"}]}],
+		"done": "They were asked. All this time we thought the Choir was ours, a machine that woke up. It was a lullaby for nine thousand people, and we built our telephone exchange on top of it. Do not tell the Compact. Not until I have finished crying.",
+		"reward": {"xp": 1500, "credits": 700, "codex": ["first_fleet"], "items": [["choir_fragment", 6]], "rep": {"wayfinders": 180}}},
 	# ----- found, not given -----
 	"echoes": {"title": "Can You Hear Me?", "kind": "secret", "finish": "",
 		"summary": "Small cubes of light are hidden on every world, each holding one remembered moment. Someone wanted them found.",
