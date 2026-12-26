@@ -51,6 +51,7 @@ func _run() -> void:
 	await _test_traits()
 	await _test_reactions()
 	await _test_relics()
+	await _test_city()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -483,6 +484,34 @@ func _test_relics() -> void:
 	_check(_player._health.current > 25.0, "a relic of Hunger heals with each defeat")
 	_player._health.heal_full()
 	await _ticks(2)
+
+
+func _test_city() -> void:
+	_player._health.heal_full()
+	_kit.shield = 0.0
+	var got := {}
+	for i in 40:
+		for item: ItemInstance in Bestiary.roll_gear("yard_breaker", "chief", 6, 0.0):
+			if item.def_id == "gravity_maul":
+				got[i] = str(item.traits.get("relic", ""))
+	_check(got.size() == 40 and "static" in got.values() and "" in got.values(), "the Breaker always drops its maul, sometimes as a relic")
+	for id: String in ["debt_collector", "appraiser"]:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = id
+		var start := 9.0 if id == "debt_collector" else 3.0
+		foe.position = _player.global_position + Vector3(0, 0.1, -start)
+		_world.add_child(foe)
+		foe._blink_rest = 0.0
+		var ahead: Vector3 = _player._aim_forward()
+		await _ticks(50)
+		var way: Vector3 = foe.global_position - _player.global_position
+		if id == "debt_collector":
+			_check(way.length() < 4.0 and foe._blink_rest > 0.0, "a collector blinks to its target (%.1f m, %.1f in front)" % [way.length(), way.dot(ahead)])
+		else:
+			_check(way.length() > 8.0, "the Appraiser blinks away from somebody close (%.1f m)" % way.length())
+		foe.queue_free()
+		await _ticks(2)
+	_player._health.heal_full()
 
 
 func _test_traits() -> void:

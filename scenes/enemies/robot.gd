@@ -13,13 +13,9 @@ const STOMP_M := 6.5
 const FUSE_M := 5.5
 ## How many enemies may bite or slash at one player at once. Small ones count half. The others circle until it is their turn.
 const STRIKERS := 2.0
-## Big melee enemies leap at players who keep their distance. A stun during the leap breaks it.
-const LEAP_HP := 400.0
-const LEAP_NEAR := 6.0
-const LEAP_FAR := 17.0
-const LEAP_SEC := 1.15
-const LEAP_M := 4.6
-const LEAP_REST := 8.0
+## Enemies with a "leap" in the bestiary jump at players who keep their distance. A stun during the leap breaks it.
+const BLINK_SEC := 0.6
+const BLINK_REST := 6.0
 
 var kind_id := "watcher"
 var rank_id := "normal"
@@ -36,6 +32,10 @@ var _told := false # its target knows what its trait does
 var _pushing := 0.0 # how long it has walked against something
 var _detour := Vector3.ZERO
 var _detour_left := 0.0
+var _progress_at := Vector3.INF
+var _progress_left := 1.6
+var _jump := {} # the numbers of its leap: near, far, size, sec, rest, high
+var _blink_rest := 2.0
 var _leap_left := 0.0
 var _leap_rest := 3.0
 var _leap_way := Vector3.ZERO
@@ -55,6 +55,7 @@ func _ready() -> void:
 	add_to_group("enemy")
 	_def = Bestiary.kind(kind_id)
 	_trait = Bestiary.trait_def(trait_id)
+	_jump = _def.get("leap", {})
 	var rank := Bestiary.rank(rank_id)
 	_origin = global_position
 	_size = float(rank.size)
@@ -267,14 +268,17 @@ func _update_ai(delta: float) -> void:
 	var style := str(_def.style)
 	var sees := _can_strike(_target)
 	_leap_rest -= delta
+	_blink_rest -= delta
+	if _def.has("blink") and _blink_rest <= 0.0 and _windup < 0.0 and sees and (dist < 5.0 if style != "melee" else dist > 4.5 and dist < 15.0):
+		_blink(style == "melee")
 	if _leap_left > 0.0:
 		_leap_left -= delta
 		# It crouches for a moment, then jumps.
-		velocity = _leap_way if _leap_left < LEAP_SEC * 0.6 else Vector3(0, velocity.y, 0)
+		velocity = _leap_way if _leap_left < float(_jump.sec) * 0.6 else Vector3(0, velocity.y, 0)
 		_fall(delta)
 		return
 	_face(flat)
-	if style == "melee" and float(_def.hp) >= LEAP_HP and _leap_rest <= 0.0 and _windup < 0.0 and sees and dist > LEAP_NEAR and dist < LEAP_FAR and absf(to_target.y) < 3.0:
+	if style == "melee" and not _jump.is_empty() and _leap_rest <= 0.0 and _windup < 0.0 and sees and dist > float(_jump.near) and dist < float(_jump.far) and absf(to_target.y) < 3.0:
 		_leap()
 		return
 	if _windup >= 0.0:
@@ -328,6 +332,15 @@ func _around(wish: Vector3, delta: float) -> Vector3:
 		_detour_left -= delta
 		return _detour * move_speed
 	var way := Vector3(wish.x, 0, wish.z)
+	_progress_left -= delta
+	if _progress_left <= 0.0:
+		_progress_left = 1.6
+		var still := global_position.distance_to(_progress_at) < 0.8
+		_progress_at = global_position
+		if still and way.length() > 0.5 and not _can_strike(_target):
+			_detour = way.normalized().rotated(Vector3.UP, randf_range(1.2, 2.2) * (1.0 if randf() < 0.5 else -1.0))
+			_detour_left = randf_range(1.0, 2.0)
+			return wish
 	if way.length() < 0.5 or not is_on_wall():
 		_pushing = maxf(0.0, _pushing - delta)
 		return wish
@@ -349,25 +362,25 @@ func _around(wish: Vector3, delta: float) -> Vector3:
 
 func _leap() -> void:
 	state = "attack"
-	_leap_rest = LEAP_REST * randf_range(0.85, 1.25)
-	_leap_left = LEAP_SEC
+	_leap_rest = float(_jump.rest) * randf_range(0.85, 1.25)
+	_leap_left = float(_jump.sec)
 	_striking = false
 	var way := _target.global_position - global_position
 	var reach := Vector3(way.x, 0, way.z)
 	reach = reach.normalized() * maxf(0.0, reach.length() - 1.0)
-	_leap_way = reach / (LEAP_SEC * 0.6)
+	_leap_way = reach / (float(_jump.sec) * 0.6)
 	var at := global_position + reach + Vector3.UP * way.y
 	_tell(show_leap.bind(at))
-	_note_ring(at, LEAP_M, LEAP_SEC)
-	await get_tree().create_timer(LEAP_SEC).timeout
+	_note_ring(at, float(_jump.size), float(_jump.sec))
+	await get_tree().create_timer(float(_jump.sec)).timeout
 	if not is_inside_tree() or not health.alive or _leap_way == Vector3.ZERO:
 		return
 	_leap_way = Vector3.ZERO
 	_tell(show_landing.bind(global_position))
 	for node in get_tree().get_nodes_in_group("player"):
 		var gap := (node as Node3D).global_position.distance_to(global_position)
-		if node.is_alive() and gap < LEAP_M:
-			_hurt(node, attack_damage * 1.2 * lerpf(1.0, 0.5, gap / LEAP_M))
+		if node.is_alive() and gap < float(_jump.size):
+			_hurt(node, attack_damage * 1.2 * lerpf(1.0, 0.5, gap / float(_jump.size)))
 
 
 func server_apply_status(effects: Dictionary, source_peer: int) -> void:
@@ -380,19 +393,19 @@ func server_apply_status(effects: Dictionary, source_peer: int) -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func show_leap(at: Vector3) -> void:
-	_warn(at, LEAP_M, LEAP_SEC)
+	_warn(at, float(_jump.size), float(_jump.sec))
 	Fx.sound("lowFrequency_explosion_000", global_position, -4.0)
 	_play(["Jump", "Attack", "Bite_Front", "Headbutt", "Punch"], false)
 	var tween := _visual.create_tween()
-	tween.tween_property(_visual, "position:y", -0.25, LEAP_SEC * 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(_visual, "position:y", 2.6, LEAP_SEC * 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(_visual, "position:y", 0.0, LEAP_SEC * 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_visual, "position:y", -0.25, float(_jump.sec) * 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_visual, "position:y", float(_jump.get("high", 2.6)), float(_jump.sec) * 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_visual, "position:y", 0.0, float(_jump.sec) * 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
 @rpc("authority", "reliable", "call_remote")
 func show_landing(at: Vector3) -> void:
-	Fx.burst(self, at + Vector3.UP * 0.3, _def.color, LEAP_M * 0.5)
-	Fx.ring(self, at + Vector3.UP * 0.2, _def.color, LEAP_M, 0.3)
+	Fx.burst(self, at + Vector3.UP * 0.3, _def.color, float(_jump.size) * 0.5)
+	Fx.ring(self, at + Vector3.UP * 0.2, _def.color, float(_jump.size), 0.3)
 	Fx.sound("explosionCrunch_000", at, 1.0, 100.0)
 
 
@@ -400,6 +413,48 @@ func show_landing(at: Vector3) -> void:
 func show_broken() -> void:
 	rings.clear()
 	Fx.word(self, _muzzle() + Vector3.UP * 0.8, "INTERRUPTED", Color(0.6, 0.9, 1.0))
+
+
+## Vanishes and comes out behind its target, or farther away if it likes to shoot. Players see where in time.
+func _blink(close: bool) -> void:
+	_blink_rest = BLINK_REST * randf_range(0.8, 1.3)
+	var chest := Vector3.UP * 1.0
+	var middle := _target.global_position
+	var space := get_world_3d().direct_space_state
+	var spot := Vector3.INF
+	for i in 6:
+		var way: Vector3
+		if close:
+			var face: Vector3 = _target._aim_forward() if _target.has_method("_aim_forward") else Vector3.FORWARD
+			way = Vector3(-face.x, 0, -face.z).normalized().rotated(Vector3.UP, i * 0.9 * (1.0 if i % 2 == 0 else -1.0)) * 1.9
+		else:
+			way = Vector3(global_position.x - middle.x, 0, global_position.z - middle.z).normalized().rotated(Vector3.UP, i * 0.6 * (1.0 if i % 2 == 0 else -1.0)) * 12.0
+		if not CombatRays.clear_line(space, middle + chest, middle + chest + way * 1.1):
+			continue
+		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + chest + way, middle + chest + way + Vector3.DOWN * 2.6, 1))
+		if not ground.is_empty():
+			spot = ground.position + Vector3.UP * 0.05
+			break
+	if spot == Vector3.INF:
+		return
+	_tell(show_blink.bind(global_position, spot))
+	await get_tree().create_timer(BLINK_SEC).timeout
+	if is_inside_tree() and health.alive and not is_stunned():
+		global_position = spot
+		velocity = Vector3.ZERO
+		_attack_cd = maxf(_attack_cd, 0.35)
+
+
+@rpc("authority", "reliable", "call_remote")
+func show_blink(from: Vector3, to: Vector3) -> void:
+	var tint: Color = _def.color
+	Fx.burst(self, from + Vector3.UP * 0.9, tint, 0.9)
+	Fx.ring(self, to + Vector3.UP * 0.08, tint, 1.0, BLINK_SEC)
+	Fx.sound("forceField_001", from, 0.0, 50.0)
+	await get_tree().create_timer(BLINK_SEC).timeout
+	if is_inside_tree() and health.alive:
+		Fx.burst(self, to + Vector3.UP * 0.9, tint, 1.1)
+		Fx.sound("forceField_003", to, 2.0, 50.0)
 
 
 func _striker_weight() -> float:
