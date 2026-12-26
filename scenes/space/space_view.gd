@@ -494,20 +494,18 @@ func _body(id: String, spec: Dictionary) -> Node3D:
 		return _keep(key, holder)
 	var ball := MeshInstance3D.new()
 	ball.mesh = SphereMesh.new()
-	ball.mesh.radial_segments = 96
-	ball.mesh.rings = 48
+	ball.mesh.radial_segments = 256
+	ball.mesh.rings = 128
 	ball.mesh.radius = 1.0
 	ball.mesh.height = 2.0
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = load("res://scenes/space/shaders/planet.gdshader")
-	for i in 3:
-		material.set_shader_parameter(["low", "mid", "high"][i], spec.colors[i])
-	material.set_shader_parameter("air", spec.air)
-	material.set_shader_parameter("clouds", spec.clouds)
-	material.set_shader_parameter("bands", 1.0 if str(spec.kind) == "gas" else 0.0)
-	material.set_shader_parameter("glow", 1.0 if id in ["pyre", "glowmire"] else 0.0)
-	material.set_shader_parameter("seed", float(hash(id) % 100))
+	var site := str(spec.get("site", ""))
+	var biome: Dictionary = load("res://game/frontier.gd").biome(Galaxy.SITES[site]) if Galaxy.is_wild(site) else {}
+	if biome.is_empty() and Galaxy.SITES.has(site):
+		biome = PlanetSite.BIOMES.get(str(Galaxy.SITES[site].biome) if Galaxy.SITES[site].has("biome") else "", {})
+	Look.planet(material, id, spec, biome)
 	material.set_shader_parameter("star_color", Galaxy.SYSTEMS[_drawn_system].star_color)
 	ball.material_override = material
 	ball.set_meta("lit", true)
@@ -707,7 +705,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	_seat_blend = move_toward(_seat_blend, 1.0, delta / SEAT_SEC)
 	hud.modulate.a = smoothstep(0.6, 1.0, _seat_blend)
 	_place_camera(data)
-	var busy := map.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	var busy := map.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
 	var roll := 0.0
 	var boost := false
 	var firing := false

@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Sci-fi weapons, throwables, field supplies and armor. Data only; combat_kit.gd runs them on the server.
 
+const Relics = preload("res://game/combat/relics.gd")
+
 const GUNS := "res://assets/scifi_runtime/essentials/"
 const MODULAR := "res://assets/scifi_runtime/arms/guns/"
 const BLADES := "res://art/weapons/"
@@ -59,6 +61,7 @@ const WEAPONS := {
 	"frag_grenade": {"name": "Frag Grenade", "text": "Equip and throw with the left mouse button.", "model": "Prop_Grenade", "kind": "throw", "size": [1, 1], "weight": 0.35, "stack": 8, "damage": 75.0, "cooldown": 0.8, "range": 30.0, "color": GOLD, "splash": 5.0, "knock": 8.0, "fuse": 1.6, "length": 0.17, "tier": 1},
 	"cryo_grenade": {"name": "Cryo Grenade", "text": "Freezes everything near the blast.", "model": "Prop_Grenade", "kind": "throw", "size": [1, 1], "weight": 0.35, "stack": 8, "damage": 25.0, "cooldown": 0.8, "range": 30.0, "color": WHITE, "splash": 5.5, "slow": 6.0, "stun": 1.5, "fuse": 1.4, "length": 0.17, "tier": 2},
 	"proximity_mine": {"name": "Proximity Mine", "text": "Arms itself where it lands and waits.", "model": "Prop_Mine", "kind": "throw", "size": [2, 2], "weight": 0.9, "stack": 4, "damage": 110.0, "cooldown": 1.0, "range": 12.0, "color": RED, "splash": 5.0, "knock": 9.0, "mine": true, "length": 0.3, "tier": 2},
+	"bond_snare": {"name": "Bond Snare", "text": "Weaken a small creature or drone, aim at it and use this to win it over. It then fights beside you.", "model": "Prop_Mine", "icon": "proximity_mine", "kind": "snare", "size": [1, 1], "weight": 0.3, "stack": 10, "damage": 0.0, "cooldown": 1.0, "range": 14.0, "color": CYAN, "length": 0.2, "tier": 1},
 	"med_gel": {"name": "Med Gel", "text": "Equip and use to heal 60 health.", "model": "Prop_HealthPack", "kind": "heal", "size": [2, 2], "weight": 0.4, "stack": 6, "damage": 0.0, "cooldown": 1.2, "range": 1.0, "color": GREEN, "heal": 60.0, "length": 0.26, "tier": 1},
 	"flux_syringe": {"name": "Flux Syringe", "text": "Equip and use to refill your flux.", "model": "Prop_Syringe", "kind": "heal", "size": [1, 2], "weight": 0.15, "stack": 6, "damage": 0.0, "cooldown": 1.2, "range": 1.0, "color": VIOLET, "flux": 100.0, "length": 0.24, "tier": 1},
 }
@@ -113,7 +116,7 @@ static func item_dicts() -> Array[Dictionary]:
 		out.append({
 			"id": id, "display_name": w.name, "category": "weapon" if w.kind in ["gun", "blade"] else "supply",
 			"width": w.size[0], "height": w.size[1], "weight": w.weight, "max_stack": w.get("stack", 1),
-			"color": _rgba(w.color), "icon_id": "arms." + id, "equip_slot": {"gun": "firearm", "blade": "melee", "throw": "throwable", "heal": "usable"}[w.kind],
+			"color": _rgba(w.color), "icon_id": "arms." + str(w.get("icon", id)), "equip_slot": {"gun": "firearm", "blade": "melee", "throw": "throwable", "snare": "throwable", "heal": "usable"}[w.kind],
 			"damage": w.damage, "attack_cooldown": w.cooldown, "range_m": w.range,
 			"ammo_def": w.get("ammo", ""), "magazine_size": w.get("mag", 0),
 		})
@@ -172,6 +175,27 @@ static func weapon(def_id: String) -> Dictionary:
 	return WEAPONS.get(def_id, {})
 
 
+## How a gun is handled, for its reload and empty sounds.
+static func handling(w: Dictionary) -> String:
+	return {"scatter_shell": "shell", "nova_core": "heavy", "rail_slug": "rail"}.get(str(w.get("ammo", "")), "cell")
+
+
+## What a shot or blow sounds like where it lands.
+static func landing(def_id: String) -> String:
+	var w := weapon(def_id)
+	if def_id.begins_with("arc_blade") or def_id == "arc_staff":
+		return "blade_hit"
+	if str(w.get("kind", "")) == "blade":
+		return "hit_arc" if def_id == "shock_baton" else ("hit_blunt" if w.has("knock") else "hit_sharp")
+	if float(w.get("slow", 0.0)) > 0.0:
+		return "hit_ice"
+	if float(w.get("burn", 0.0)) > 0.0:
+		return "hit_fire"
+	if w.has("chain"):
+		return "hit_arc"
+	return "hit_heavy" if float(w.get("damage", 0.0)) > 40.0 else "hit_bolt"
+
+
 ## How an item looks in hand: its own model, or the one an older item borrows.
 static func look(def_id: String) -> Dictionary:
 	return WEAPONS.get(def_id, LOOKS.get(def_id, {}))
@@ -202,6 +226,16 @@ static func worn_id(worn: Dictionary, slot: String) -> String:
 
 
 ## Totals for worn armor. Wearing all four pieces of one set adds a quarter to its shield.
+## How many pieces of each set are worn.
+static func set_pieces(worn: Dictionary) -> Dictionary:
+	var out := {}
+	for slot: String in worn:
+		var info := armor_info(worn_id(worn, slot))
+		if not info.is_empty() and info.slot == slot:
+			out[info.set] = int(out.get(info.set, 0)) + 1
+	return out
+
+
 static func armor_totals(worn: Dictionary) -> Dictionary:
 	var out := {"resist": 0.0, "shield": 0.0, "speed": 0.0, "flux": 0.0, "regen": 0.0}
 	var pieces := {}
@@ -250,6 +284,8 @@ static func hold_transform(def_id: String, fist: Vector3, axis: Vector3, knuckle
 		_:
 			basis = Basis(axis.cross(knuckles).normalized(), axis.normalized(), knuckles.normalized())
 			size = 0.7 if def_id != "proximity_mine" else 0.36
+			if w.kind == "snare":
+				size = 0.24
 			if w.kind == "heal":
 				size = 0.42
 	return Transform3D(basis.scaled(Vector3.ONE * size), fist)
@@ -269,6 +305,8 @@ static func describe(def_id: String) -> PackedStringArray:
 			out.append("Speed %+.1f%%" % (float(s.speed) * share * 100.0))
 		if float(s.flux) > 0.0:
 			out.append("Flux +%d" % roundi(float(s.flux) * share))
+		for need: int in Relics.SETS.get(info.set, {}):
+			out.append("%d %s pieces: %s" % [need, s.name, Relics.SETS[info.set][need].text])
 		out.append("N to wear")
 		return out
 	var w := weapon(def_id)

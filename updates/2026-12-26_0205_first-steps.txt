@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The first-steps guide no longer asks you to furnish your ship once you are outside.

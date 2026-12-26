@@ -45,7 +45,7 @@ func until(check: Callable, seconds: float) -> bool:
 
 func shot(label: String) -> void:
 	if DisplayServer.get_name() == "headless":
-		return
+		return # nothing is drawn, and that signal never comes
 	await RenderingServer.frame_post_draw
 	if DisplayServer.get_name() != "headless":
 		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
@@ -53,9 +53,9 @@ func shot(label: String) -> void:
 
 func look(yaw: float, pitch := -0.15) -> void:
 	var rig := me.get_node("CameraRig")
-	rig.set("_yaw", yaw)
-	rig.set("_pitch", pitch)
 	rig.rotation.y = yaw
+	rig.pitch = clampf(pitch, rig.min_pitch, rig.max_pitch)
+	rig._arm.rotation.x = rig.pitch
 
 
 func ship() -> Dictionary:
@@ -88,7 +88,16 @@ func _run() -> void:
 		me.request_select_class.rpc_id(1, "trooper")
 		await wait(1.0)
 		me.get_node("LoadoutPanel").close_panel()
+	if DisplayServer.get_name() == "headless":
+		me.set_meta("live_check", true)
+		me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+		var hands: Node = load("res://tests/hands.gd").new()
+		hands.slot = int(ship().slot)
+		hands.name = "Hands"
+		root.add_child(hands)
 	view = current_scene.get_node_or_null("SpaceView")
+	if view == null:
+		view = root.get_node_or_null("Hands")
 	print("at ", me.global_position, " ship ", ship())
 	var parts := OS.get_environment("TOUR")
 	for part in (parts if not parts.is_empty() else "inside,flight,land,jump").split(","):
@@ -1057,7 +1066,11 @@ func part_launch() -> void:
 	if not body.is_empty():
 		if ship().mode == "docked":
 			fleet.request_flight.rpc_id(1, "launch", "")
-			await until(func() -> bool: return ship().mode == "flying", 14.0)
+			await until(func() -> bool: return ship().mode == "flying", 25.0)
+		var system := OS.get_environment("TOUR_SYSTEM")
+		if not system.is_empty() and ship().system != system:
+			fleet.request_flight.rpc_id(1, "jump", system)
+			note(await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 25.0), "jumped to %s" % system)
 		fleet.request_flight.rpc_id(1, "course", body)
 		await until(func() -> bool: return fleet.landable(ship()) == body, 60.0)
 		await _sequence("land", "la_%s_in" % body, false)
@@ -1139,3 +1152,72 @@ func _sequence(order: String, label: String, outside: bool) -> void:
 		await process_frame
 	await wait(0.4)
 	await shot(label + "_end")
+
+
+## An energy blade out, lit by the first swing, and put out by itself. Needs SERVER=look_server.
+func part_blade() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_order("blade")
+	var held := func() -> bool: return str(me.get("held_def")).begins_with("arc_blade")
+	note(await until(held, 6.0), "holds the blade")
+	var pad: Vector3 = current_scene.pad_position("industria", 0)
+	await _go("blade_off", pad + Vector3(11, 0.5, 14), pad + Vector3(30, 1.2, 40))
+	var lit := func() -> bool: return int(me.combat_flags) & 512 != 0
+	note(not lit.call(), "it starts switched off")
+	Input.action_press("attack")
+	await wait(0.15)
+	Input.action_release("attack")
+	note(await until(lit, 2.0), "the first swing lights it")
+	await wait(0.7)
+	await shot("look_blade_on")
+	await _front("blade_front_on")
+	var from := Time.get_ticks_msec()
+	note(await until(func() -> bool: return not lit.call(), 30.0), "it goes out by itself after %d s" % ((Time.get_ticks_msec() - from) / 1000))
+	await wait(0.8)
+	await shot("look_blade_out")
+	await _front("blade_front_out")
+
+
+## The player from the front.
+func _front(label: String) -> void:
+	var mine := root.get_camera_3d()
+	var eye := Camera3D.new()
+	eye.fov = 45.0
+	root.add_child(eye)
+	var ahead: Vector3 = -mine.global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	var chest: Vector3 = me.global_position + Vector3.UP
+	eye.look_at_from_position(chest + ahead * 2.6 + ahead.cross(Vector3.UP) * 1.2 + Vector3.UP * 0.4, chest)
+	eye.current = true
+	await wait(0.1)
+	await shot(label)
+	mine.current = true
+	eye.queue_free()
+
+
+func _order(text: String) -> void:
+	var file := FileAccess.open(out + "/part.txt", FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	DirAccess.rename_absolute(out + "/part.txt", out + "/goto.txt")
+
+
+## Nocturne and the hour on the older worlds, with the frame rate at each spot. Needs SERVER=look_server.
+func part_worlds() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var spots := {
+		"nocturne": [[Vector2(-15, 12), Vector2(0, -20)], [Vector2(0, -20), Vector2(0, -60)], [Vector2(0, -56), Vector2(0, -95)], [Vector2(27, -45), Vector2(27, -66)], [Vector2(56, 14), Vector2(86, 26)], [Vector2(-60, -39), Vector2(-88, -42)], [Vector2(62, 78), Vector2(80, 84)], [Vector2(-14, 83), Vector2(0, 88)]],
+		"rustfall": [[Vector2(0, 16), Vector2(0, -20)]], "frosthollow": [[Vector2(0, 16), Vector2(0, -20)]], "glowmire": [[Vector2(0, 16), Vector2(0, -20)]], "cinder": [[Vector2(0, 16), Vector2(0, -20)]],
+	}
+	for site: String in spots:
+		var i := 0
+		for pair: Array in spots[site]:
+			var world: Node3D = current_scene.sites[site]
+			var at := Vector3(pair[0].x, world.height(pair[0].x, pair[0].y) + 0.6, pair[0].y)
+			var to := Vector3(pair[1].x, world.height(pair[1].x, pair[1].y) + 1.6, pair[1].y)
+			await _go("%s_%d" % [site, i], world.to_global(at), world.to_global(to))
+			if i == 0:
+				await wait(3.0)
+				await shot("look_%s_%d" % [site, i])
+			print("at %s %d: %d fps" % [site, i, Engine.get_frames_per_second()])
+			i += 1

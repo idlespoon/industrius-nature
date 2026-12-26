@@ -207,7 +207,7 @@ const SEAS := ["home", "ocean", "verdant", "cloud", "glacial"]
 static func planet(material: ShaderMaterial, id: String, spec: Dictionary, biome: Dictionary) -> void:
 	var site: String = str(spec.get("site", ""))
 	var galaxy: Script = load("res://game/galaxy.gd")
-	var kind := "home" if site == "industria" else kind_of(str(galaxy.SITES[site].biome)) if galaxy.SITES.has(site) else ""
+	var kind := "home" if site == "industria" else kind_of(str(galaxy.SITES[site].get("biome", ""))) if galaxy.SITES.has(site) else ""
 	var low: Color = spec.colors[0]
 	var mid: Color = spec.colors[1]
 	var high: Color = spec.colors[2]

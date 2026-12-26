@@ -737,7 +737,7 @@ func _drowned() -> void:
 	motes(Vector3(-86.0, 1.5, -46.4), Vector3(0.4, 0.5, 0.4), 18, Color(1.0, 0.5, 0.15, 1.0), 0.1, 1.2, 0.4, 5.0, 1.4)
 	prop("Prop_Crate_Large", Vector3(-91.5, 0.1, -45.0), 20)
 	board("FLOODED  -  PROPERTY OF THE LENDER", -60.0, -32.2, 60, PINK, 8.0)
-	camp("Repossessors", Vector3(-86, 0.4, -41), ["syndicate_trooper", "syndicate_trooper", "enforcer"], 7, 7.0)
+	camp("Repossessors", Vector3(-86, 0.4, -41), ["appraiser:chief", "debt_collector", "debt_collector", "syndicate_trooper"], 7, 7.0, 300.0)
 	cache("LendersCase", Vector3(-104.0, 0.1, -42.0), 90, "Open the lender's case", [["steel_component", 5], ["circuit_board", 5], ["copper_coil", 3], ["ammo_rifle", 40]])
 	for at in [Vector3(-80, 0, -56), Vector3(-98, 0, -33), Vector3(-70, 0, -30)]:
 		resource("scrap_pile", at, at.x * 9.0)
@@ -834,7 +834,7 @@ func _yard() -> void:
 	light(foot + Vector3(-11, 8.4, -15), Color(1.0, 0.85, 0.7), 5.0, 18.0)
 	ball(foot + Vector3(-11, 9.0, -15), 0.35, paint(Color(1.0, 0.85, 0.7), 5.0))
 	clear_way([Vector2(50, 58), Vector2(62, 78), Vector2(72, 80)], 7.0)
-	camp("YardDogs", on(76, 80, 0.4), ["watcher", "strider", "watcher"], 6, 7.0)
+	camp("YardDogs", on(76, 80, 0.4), ["yard_breaker:chief", "scrap_hound", "scrap_hound", "scrap_hound"], 6, 7.0, 300.0)
 	cache("BreakersBox", on(83.5, 79.0), -90, "Open the breaker's box", [["scrap_metal", 14], ["steel_component", 4], ["machine_frame", 1]])
 	resource("scrap_pile", on(70, 90), 20)
 	resource("scrap_pile", on(73, 69), 140)
@@ -1106,7 +1106,7 @@ func _sky() -> void:
 		whale.extra_cull_margin = 10.0
 		round.add_child(whale)
 		# Everybody sees it in the same place.
-		var turn := fmod(Time.get_unix_time_from_system(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
+		var turn := fmod(preload("res://game/clock.gd").now(), 150.0) / 150.0 if not OS.has_environment("LIFE_PASS") else float(OS.get_environment("LIFE_PASS"))
 		round.rotation.y = TAU * turn
 		sway(round, 150.0, 5.0, 24.0))
 

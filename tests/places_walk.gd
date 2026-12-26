@@ -91,11 +91,18 @@ func _spot(x: float, z: float) -> Vector3:
 func part_places() -> void:
 	site = OS.get_environment("WALK_SITE")
 	note(await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
-	base = fleet.Galaxy.SITES[site].at
+	var part := OS.get_environment("WALK_PART")
+	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
+	if part == "solid":
+		await _stroll_to(_spot(0, 12))
+		await wait(2.0)
+		if site == "industria":
+			note(await _stroll_to(_spot(OUTPOST[0].x, OUTPOST[0].y)) and await _walk(OUTPOST.map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0, p.y))), "walked through the workshop, the store and the shelter")
+		await _against_things()
+		return
 	var places: Node3D = current_scene.sites[site].get_node("Places")
 	await _go(_spot(0, 12))
 	await wait(2.0)
-	var part := OS.get_environment("WALK_PART")
 	if part == "winds":
 		await _ride_winds(places)
 		return
@@ -110,7 +117,7 @@ func part_places() -> void:
 			continue
 		mode_walked += 1
 		near_enough = route[4] if route.size() > 4 else 0.9
-		note(await _go(base + route[2] + Vector3(0, 0.3, 0) if route[2] is Vector3 else _spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
+		note(await _stroll_to(base + route[2] + Vector3(0, 0.3, 0) if route[2] is Vector3 else _spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
 	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage") and (part != "doors" or str(n.name).begins_with(OS.get_environment("WALK_ROUTE")))) if part in ["", "doors"] else []:
 		var out_spot: Vector3 = places.to_global(door.to)
@@ -211,7 +218,7 @@ func _watch_day(places: Node3D) -> void:
 			life = node
 	note(life != null, "the life of the site is there")
 	var spot := OS.get_environment("WALK_SPOT").split_floats(",")
-	await _go(_spot(spot[0], spot[1]))
+	await _stroll_to(_spot(spot[0], spot[1]))
 	var sun: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
 	var speed := float(OS.get_environment("DAY_SPEED"))
 	var began := Time.get_ticks_msec()
