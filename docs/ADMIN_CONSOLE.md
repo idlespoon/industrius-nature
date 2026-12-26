@@ -1,6 +1,6 @@
 # Admin console
 
-For debugging and quick testing until the full release. Press the key left of 1 (`~` on an American keyboard) to open and close it. Esc closes it too.
+For debugging and quick testing until the full release. Press the key left of 1 (`~` on an American keyboard) to open and close it. Esc closes it too. Another key can be chosen in Settings, Controls.
 
 ## First use
 
@@ -23,14 +23,20 @@ From then on, `admin` asks for that password once each time you join. Forgotten?
 | Items | `give item [count] [quality]`, `take item [count]`, `ammo` |
 | Credits | `credits 500`, `credits -200`, `credits set 1000` |
 | Places | `tp` with a site, person, spot, camp or player, or with `quest`, `ship`, `home`, `back` or three numbers; `where` |
+| Star systems | `systems` lists them with numbers, `systems 2` shows the worlds in one, `jump 2` or `jump kestrel` takes your ship there with you aboard |
 | Ship | `ship site` docks it there, `fuel` fills and repairs it |
 | Quests | `quest list`, `quest start name`, `quest step name 2`, `quest next`, `quest finish [name] [choice]`, `quest reset name`, `quest track name` |
 | Progress | `level`, `xp`, `class`, `talents`, `mastery`, `rep`, `blueprint`, `fabrication` |
 | Survival | `heal`, `god`, `free` (free building and crafting, the old F9) |
 | World | `spawn enemy [rank] [level] [count]`, `kill`, `vehicle name`, `despawn`, `time`, `weather` |
-| Other | `players`, `find`, `buildings` (the F10 menu, where the build has it), `password`, `clear` |
+| Buildings | `building list`, `building go 3`, `building new cabin`, `building finish`, `building clear 3`, `building menu` (F10) |
+| Looking closer | `state [person]`, `slow 0.3` (only while you are alone), `stamina` (once the game has it) |
+| Bugs | `report what is wrong` saves a picture, the place, the build and the last log lines on your computer. `report open` shows the folder. Nothing is sent. |
+| Other | `players`, `find`, `password`, `clear` |
 
 `time` and `weather` only change how the outside looks. The game has no real day or weather yet.
+
+Worlds beyond the map are built when somebody goes there, so `tp` and `ship` take a moment longer for them.
 
 Quest rewards are real: finishing a quest again after `quest reset` pays again.
 

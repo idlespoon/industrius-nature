@@ -23,6 +23,9 @@ signal offered(state: Dictionary)
 var fleet: Node
 var rides := {} # id -> {id, peer, cid, up, slot, site, at: Transform3D, exit: Vector3, yaw, start, station, open}
 var _next := 1
+var stands := {} # id -> {id, cid, name, site, at: Transform3D}: pods that landed in open country and wait for their rider
+var _away := {} # stand id -> seconds its rider has been gone
+var _look_round := 0.0
 var _busy := {} # "station:tube" -> the moment the last pod booked there is out of the way
 var _rode := {} # character id -> true once they have seen a whole ride
 var _floor: StaticBody3D
@@ -30,10 +33,14 @@ var _floor: StaticBody3D
 
 func setup(owner_fleet: Node) -> void:
 	fleet = owner_fleet
+	if not fleet.wilds.ready_now.is_connected(_on_world_ready):
+		fleet.wilds.ready_now.connect(_on_world_ready)
 
 
 func reset() -> void:
 	rides.clear()
+	stands.clear()
+	_away.clear()
 	_busy.clear()
 	_rode.clear()
 	if is_instance_valid(_floor):
@@ -206,6 +213,11 @@ func ride_up(player: Node3D, data: Dictionary) -> bool:
 	var from := station_near(player.global_position)
 	if from == null:
 		return false
+	if from.get("rider") != null and str(from.rider) != str(player.character_id):
+		fleet.tell(int(player.owner_peer_id), "This pod waits for %s. The beacon near the middle of this world calls one for you." % from.title)
+		return false
+	if from.get("rider") != null:
+		stands.erase(int(from.id))
 	var spot := _book(from, player.global_position, Clock.now() + Path.SEAL_SEC)
 	_begin(player, data, {"up": true, "site": Galaxy.site_at(player.global_position), "station": from.key, "tube": spot.tube, "at": from.bay(spot.tube), "exit": from.exit_of(spot.tube), "yaw": from.yaw(), "start": spot.time, "open": false})
 	return true
@@ -220,14 +232,31 @@ func ride_down(player: Node3D, data: Dictionary) -> bool:
 		return false
 	var start := Clock.now() + Path.SEAL_SEC
 	var ride := {"up": false, "site": site, "start": start, "station": "", "tube": 0, "at": Transform3D.IDENTITY, "exit": Vector3.INF, "yaw": 0.0, "open": false}
-	var to := station(site)
-	if to != null:
-		_aim(ride, to, start)
+	if fleet.wilds.has_built(int(player.owner_peer_id), site):
+		_aim(ride, data, start)
 	_begin(player, data, ride)
 	return true
 
 
-func _aim(ride: Dictionary, to: Node3D, start: float) -> void:
+## Where a pod on its way down will arrive: beside the place that was chosen on an open world, or in a tube.
+func _aim(ride: Dictionary, data: Dictionary, start: float) -> void:
+	var to := station(str(ride.site))
+	var near: Vector3 = data.get("near", Vector3.INF)
+	if near.is_finite() and Galaxy.is_wild(str(ride.site)):
+		var middle: Vector3 = Galaxy.SITES[str(ride.site)].at
+		for other: Node3D in stations(): # a settlement with a beacon of its own
+			if other.get("rider") == null and Vector2(other.global_position.x - middle.x - near.x, other.global_position.z - middle.z - near.z).length() < 70.0:
+				to = other
+				near = Vector3.INF
+				break
+		if near.is_finite():
+			var found := find_spot(str(ride.site), near, POD_ROOM)
+			if not found.is_empty():
+				var stood := Transform3D(Basis(Vector3.UP, float(found.turn)), middle + found.spot)
+				ride.merge({"station": "", "at": stood, "exit": stood * Vector3(0, 0.2, 2.2), "yaw": float(found.turn) + PI, "start": start, "open": true}, true)
+				return
+	if to == null:
+		return
 	var spot := _book(to, Vector3.INF, start + Path.DOWN_SEC)
 	ride.merge({"station": to.key, "tube": spot.tube, "at": to.bay(spot.tube), "exit": to.exit_of(spot.tube), "yaw": to.yaw(), "start": float(spot.time) - Path.DOWN_SEC}, true)
 
@@ -272,7 +301,16 @@ func _can_end(ride: Dictionary) -> bool:
 	return bool(ride.up) or (ride.exit as Vector3).is_finite() and fleet.wilds.has_built(int(ride.peer), str(ride.site))
 
 
-func step(_delta: float) -> void:
+func step(delta: float) -> void:
+	_look_round += delta
+	if _look_round > 0.5:
+		_wait_for_worlds()
+		_tidy(_look_round)
+		_look_round = 0.0
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if str(data.mode) == fleet.LANDING and data.has("spot") and float(data.timer) < 2.4:
+			_clear_below(fleet.world.ship_pose(data), room_of(data))
 	if rides.is_empty():
 		return
 	var now := Clock.now()
@@ -284,12 +322,13 @@ func step(_delta: float) -> void:
 			# The world below is still being built. The pod waits beside the ship and then takes a new place in the row.
 			if now > float(ride.start) - 0.5:
 				ride.start = now + 1.0
-				var to := station(str(ride.site))
-				if to != null and fleet.wilds.has_built(int(ride.peer), str(ride.site)):
-					_aim(ride, to, now + 0.5)
+				if fleet.wilds.has_built(int(ride.peer), str(ride.site)):
+					_aim(ride, fleet.ship(int(ride.slot)), now + 0.5)
 				news = true
 			continue
 		if not over:
+			if bool(ride.open) and now > float(ride.start) + Path.DOWN_SEC - 1.6:
+				_clear_below(ride.at, POD_ROOM)
 			continue
 		if int(ride.peer) > 0:
 			_arrive(ride)
@@ -306,6 +345,8 @@ func _arrive(ride: Dictionary) -> void:
 	ride.peer = 0
 	if player == null:
 		return
+	if bool(ride.open):
+		stands[int(ride.id)] = {"id": int(ride.id), "cid": str(ride.cid), "name": str(player.display_name).get_slice("#", 0), "site": str(ride.site), "at": ride.at}
 	player.set("held_by", "")
 	var data: Dictionary = fleet.ship(int(ride.slot))
 	if bool(ride.up) and not data.is_empty():
@@ -347,23 +388,229 @@ func peer_left(peer_id: int) -> void:
 		_tell_all()
 
 
+# --- room on open ground -----------------------------------------------------------------------
+
+## Half the width, how far it reaches forward and back from its middle, and how uneven the ground may be.
+const POD_ROOM := {"wide": 1.6, "ahead": 1.6, "back": 3.0, "rough": 0.35, "tall": 9.0}
+
+
+static func room_of(data: Dictionary) -> Dictionary:
+	var long: float = {"wayfarer": 13.0, "drover": 14.5, "corsair": 14.5, "leviathan": 19.0}.get(str(data.get("hull_id", "")), 14.5)
+	return {"wide": long * 0.42, "ahead": long * 0.5 + 2.5, "back": maxf(long * 0.5 - 1.5, 7.5), "rough": 1.1, "tall": 14.0}
+
+
+static func _round(room: Dictionary) -> float:
+	return Vector2(float(room.wide), maxf(float(room.ahead), float(room.back))).length()
+
+
+## Every ship and pod that stands on a world, or is about to: [point, radius].
+func standing(site: String, but := -1) -> Array:
+	var out := []
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if slot != but and str(data.site) == site and data.has("spot") and str(data.mode) in [fleet.DOCKED, fleet.LANDING, fleet.LAUNCHING]:
+			out.append([Galaxy.SITES[site].at + data.spot, _round(room_of(data))])
+	for ride: Dictionary in rides.values():
+		if str(ride.site) == site and bool(ride.open):
+			out.append([(ride.at as Transform3D).origin, 3.0])
+	for stand: Dictionary in stands.values():
+		if str(stand.site) == site:
+			out.append([(stand.at as Transform3D).origin, 3.0])
+	return out
+
+
+## Why nothing can be built at a point because a ship or a pod is there, or nothing.
+func in_the_way(at: Vector3, reach := 1.0) -> String:
+	for one: Array in standing(Galaxy.site_at(at)):
+		var gap: Vector3 = at - one[0]
+		if Vector2(gap.x, gap.z).length() < float(one[1]) + reach and absf(gap.y) < 20.0:
+			return "A ship or a pod stands there."
+	return ""
+
+
+## Level, dry and empty ground for something of this size, as close to a point as there is. Both are measured from
+## the middle of the world. turn points the door at what there is to go to. Nothing when there is no room at all.
+func find_spot(site: String, near: Vector3, room: Dictionary, but := -1) -> Dictionary:
+	var ground: Node3D = fleet.world.sites.get(site) if fleet.world != null else null
+	if ground == null:
+		return {}
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var taken := standing(site, but)
+	var sea := float(ground.biome.get("sea", -INF)) if ground.get("biome") != null else -INF
+	var space := ground.get_world_3d().direct_space_state
+	var wide := _round(room)
+	var step := maxf(3.0, wide * 0.55)
+	for ring in 22:
+		var many := 1 if ring == 0 else maxi(6, ceili(TAU * ring * step / (step * 1.3)))
+		for side in many:
+			var way := TAU * (side + 0.37 * ring) / many
+			var at := Vector3(near.x + sin(way) * ring * step, 0, near.z + cos(way) * ring * step)
+			if taken.any(func(one: Array) -> bool: return Vector2(one[0].x - middle.x - at.x, one[0].z - middle.z - at.z).length() < float(one[1]) + wide + 1.0):
+				continue
+			var goal := near if ring > 0 else Vector3.ZERO
+			var turn := atan2(goal.x - at.x, goal.z - at.z) if Vector2(goal.x - at.x, goal.z - at.z).length() > 0.5 else 0.0
+			var basis := Basis(Vector3.UP, turn)
+			var low := INF
+			var high := -INF
+			for ix in 5:
+				for iz in 7:
+					var spot := at + basis * Vector3((ix * 0.5 - 1.0) * float(room.wide), 0, lerpf(-float(room.ahead), float(room.back), iz / 6.0))
+					var height: float = ground.height(spot.x, spot.z)
+					low = minf(low, height)
+					high = maxf(high, height)
+			if high - low > float(room.rough) or low < sea + 0.4 or absf(high) > 300.0:
+				continue
+			var box := BoxShape3D.new()
+			box.size = Vector3(float(room.wide) * 2.0, float(room.tall), float(room.ahead) + float(room.back))
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = box
+			query.collision_mask = 1 | 2 | 4
+			query.transform = Transform3D(basis, middle + at + Vector3(0, high + 0.3 + float(room.tall) * 0.5, 0) + basis * Vector3(0, 0, (float(room.back) - float(room.ahead)) * 0.5))
+			if space.intersect_shape(query, 1).is_empty():
+				at.y = high - minf(0.25, (high - low) * 0.5)
+				return {"spot": at, "turn": turn}
+	return {}
+
+
+## A ship comes down in open country. near is a point from the middle of the world, or INF for no wish.
+func land(data: Dictionary, site: String, near: Vector3) -> void:
+	data.near = near
+	data.landing = site
+	if fleet.wilds.is_ready(site):
+		_descend(data)
+	else:
+		fleet._event(data, "scan", "Scanning the ground of %s" % Galaxy.SITES[site].name)
+
+
+func _descend(data: Dictionary) -> void:
+	var site := str(data.landing)
+	data.erase("landing")
+	var near: Vector3 = data.near if (data.near as Vector3).is_finite() else Vector3(0, 0, 40)
+	var found := find_spot(site, near, room_of(data), int(data.slot))
+	if found.is_empty():
+		hold(data, site)
+		fleet._event(data, "docked", "No room to land there. In orbit above %s, pods leave from the airlock." % Galaxy.SITES[site].name)
+	else:
+		data.merge({"site": site, "pad": 0, "course": "", "spot": found.spot, "turn": found.turn}, true)
+		fleet._set_mode(data, fleet.LANDING, fleet.LAND_SEC)
+		fleet._event(data, "land", "Descending to %s" % Galaxy.SITES[site].name)
+	Persist.mark_world_dirty()
+	fleet._broadcast()
+
+
+## Ships that came to a world before its ground was there.
+func _wait_for_worlds() -> void:
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if not data.has("landing"):
+			continue
+		if str(data.mode) != fleet.FLYING:
+			data.erase("landing")
+		elif not fleet.wilds.open(str(data.landing)):
+			data.erase("landing")
+		elif fleet.wilds.is_ready(str(data.landing)):
+			_descend(data)
+
+
+## A ship from an old save stood on a pad that is gone. It gets a spot close by.
+func _on_world_ready(site: String) -> void:
+	if not Path.on or not multiplayer.is_server():
+		return
+	await get_tree().physics_frame # what was just built can be bumped into only now
+	await get_tree().physics_frame
+	var news := false
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if str(data.site) == site and str(data.mode) == fleet.DOCKED and not data.has("spot"):
+			var found := find_spot(site, fleet.world.sites[site].pad_spot(int(data.pad)), room_of(data), slot)
+			if found.is_empty():
+				hold(data, site, true)
+			else:
+				data.merge({"spot": found.spot, "turn": found.turn}, true)
+			news = true
+	if news:
+		Persist.mark_world_dirty()
+		fleet._broadcast()
+
+
+## Whoever walks or parks where something is about to touch down is moved out of the way first.
+func _clear_below(at: Transform3D, room: Dictionary) -> void:
+	var back := at.affine_inverse()
+	for player: Node3D in get_tree().get_nodes_in_group("player"):
+		var here := back * player.global_position
+		if absf(here.y) > 12.0 or not _inside(here, room) or player.get("riding") != null:
+			continue
+		var out := Vector3((float(room.wide) + 1.2) * (1.0 if here.x >= 0.0 else -1.0), 0, here.z)
+		fleet.move_player(player, _on_ground(at * out), player.rotation.y)
+		fleet.tell(int(player.owner_peer_id), "Stand clear, something is landing here.")
+	for vehicle: Node3D in Vehicles.all():
+		var here := back * vehicle.global_position
+		if absf(here.y) < 12.0 and _inside(here, room, 2.0):
+			var out := Vector3((float(room.wide) + 4.5) * (1.0 if here.x >= 0.0 else -1.0), 0, here.z)
+			vehicle.place(_on_ground(at * out) + Vector3(0, 0.8, 0), vehicle.rotation.y)
+
+
+static func _inside(here: Vector3, room: Dictionary, more := 0.4) -> bool:
+	return absf(here.x) < float(room.wide) + more and here.z > -float(room.ahead) - more and here.z < float(room.back) + more
+
+
+func _on_ground(at: Vector3) -> Vector3:
+	var hit: Dictionary = (fleet.world as Node3D).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 6, 0), at - Vector3(0, 12, 0), 1))
+	return (hit.position if not hit.is_empty() else at) + Vector3(0, 0.15, 0)
+
+
+## A pod in open country leaves when its rider has left that world some other way.
+func _tidy(seconds: float) -> void:
+	var gone := false
+	for id: int in stands.keys():
+		var stand: Dictionary = stands[id]
+		var there := false
+		for player: Node3D in get_tree().get_nodes_in_group("player"):
+			there = there or str(player.character_id) == str(stand.cid) and fleet.wilds._where(player) == str(stand.site)
+		_away[id] = 0.0 if there else float(_away.get(id, 0.0)) + seconds
+		if float(_away[id]) > 20.0 or not Galaxy.placed.has(str(stand.site)):
+			stands.erase(id)
+			_away.erase(id)
+			gone = true
+	if gone:
+		_tell_all()
+
+
+## Puts up and takes away the pods that wait in open country, on the server and on every client.
+func _show_stands() -> void:
+	if fleet.world == null:
+		return
+	for node: Node in get_tree().get_nodes_in_group("pod_stand"):
+		if not stands.has(int(node.id)):
+			node.name = "Gone_%d" % int(node.id)
+			node.queue_free()
+	for id: int in stands:
+		if fleet.world.get_node_or_null("PodStand_%d" % id) == null:
+			fleet.world.add_child(preload("res://scenes/space/pod_stand.gd").make(stands[id]))
+
+
 # --- telling clients ---------------------------------------------------------------------------
 
 func sync_peer(peer_id: int) -> void:
 	if fleet._remote(peer_id):
-		_show.rpc_id(peer_id, rides.values())
+		_show.rpc_id(peer_id, rides.values(), stands.values())
 
 
 func _tell_all() -> void:
+	_show_stands()
 	changed.emit()
 	if fleet._online():
-		_show.rpc(rides.values())
+		_show.rpc(rides.values(), stands.values())
 
 
 @rpc("authority", "reliable", "call_remote")
-func _show(list: Array) -> void:
+func _show(list: Array, waiting: Array) -> void:
 	if not fleet.active:
 		return
+	stands.clear()
+	for stand: Dictionary in waiting:
+		stands[int(stand.id)] = stand
+	_show_stands()
 	rides.clear()
 	for ride: Dictionary in list:
 		rides[int(ride.id)] = ride

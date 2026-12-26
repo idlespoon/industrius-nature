@@ -16,6 +16,7 @@ const Tenants = preload("res://game/tenants.gd")
 const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
+const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
 signal changed
@@ -91,17 +92,21 @@ var _next_good := 1
 var _ready_since := {} # index of a house -> when it was ready for somebody to move in
 var _rounds: Timer
 var _eyes: Timer
+var works := preload("res://net/works.gd").new()
 
 
 func setup(owner_fleet: Node) -> void:
 	fleet = owner_fleet
 	name = "Structures"
+	works.land = self
 	set_process(false)
 	_rounds = Timer.new()
 	_rounds.wait_time = ROUNDS
 	_rounds.timeout.connect(func() -> void:
 		if fleet.active and fleet._online() and multiplayer.is_server():
-			visit(Clock.now()))
+			visit(Clock.now())
+			works.turn(Clock.now())
+			_show_signs())
 	add_child(_rounds)
 	_eyes = Timer.new()
 	_eyes.wait_time = 0.5
@@ -167,7 +172,7 @@ static func _blank(index: int, type: String) -> Dictionary:
 	return {
 		"index": index, "type": type, "owner": "", "owner_name": "Nomad", "name": Catalog.spec(type).name, "site": Galaxy.HOME_SITE,
 		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "steps": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
-		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {},
+		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {}, "work": {}, "rich": 0.0, "ore": "",
 	}
 
 
@@ -283,7 +288,7 @@ func restore(saved: Variant) -> void:
 			continue
 		var index := int(entry.index)
 		var type := str(entry.get("type", ""))
-		if index < 0 or index >= LIMIT or structures.has(index) or type.is_empty():
+		if index < 0 or index >= works.BASE + works.LIMIT or structures.has(index) or type.is_empty() or (index >= LIMIT) != works.is_work(type) and Catalog.TYPES.has(type):
 			continue
 		if not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
 			_lost.append(entry.duplicate(true))
@@ -311,6 +316,9 @@ func restore(saved: Variant) -> void:
 			good.id = int(good.id)
 			good.price = int(good.price)
 			_next_good = maxi(_next_good, int(good.id) + 1)
+		if works.is_work(type):
+			data.work = works.Works.clean(data.work, Clock.now(), func(id: String) -> bool: return Items.catalog().get_def(id) != null)
+			data.rich = clampf(float(data.rich), 0.05, 1.0)
 		structures[index] = data
 	refresh()
 
@@ -331,22 +339,23 @@ func refresh() -> void:
 				outside.queue_free()
 				outside = null
 			if outside == null and standing(data):
-				outside = Exterior.new()
+				outside = (Exterior if not works.is_work(str(data.type)) else WorksExterior).new()
 				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground), float(data.steps))
 				outside.position = at(data)
 				outside.rotation_degrees.y = float(data.yaw)
 				_root.add_child(outside)
-			if inside_of(index) == null:
+			if inside_of(index) == null and not works.is_work(str(data.type)):
 				var rooms := Interior.new()
 				rooms.setup(index, str(data.type), SLOT_BASE + index)
 				rooms.position = origin(index)
 				_root.add_child(rooms)
 			if outside != null:
 				outside.position = at(data)
-				outside.get_node("Door").prompt_text = "Enter %s" % data.name
+				outside.get_node("Door").prompt_text = ("Enter %s" if not works.is_work(str(data.type)) else "Look at %s") % data.name
 				outside.dress(int(data.paint), str(data.name))
-			inside_of(index).set_finish(int(data.trim), int(data.deck))
-			_show_tenant(index)
+			if inside_of(index) != null:
+				inside_of(index).set_finish(int(data.trim), int(data.deck))
+				_show_tenant(index)
 		for child in _root.get_children():
 			if (str(child.name).begins_with("Out_") or str(child.name).begins_with("In_")) and not structures.has(int(child.index)):
 				_root.remove_child(child)
@@ -401,8 +410,8 @@ func _process(_delta: float) -> void:
 		if rooms != null:
 			rooms.set_art_visible(index == here)
 			rooms.visible = index == here
-			if outside_of(index) != null:
-				outside_of(index).visible = here < 0 and str(structures[index].site) == site
+		if outside_of(index) != null:
+			outside_of(index).visible = here < 0 and str(structures[index].site) == site
 
 
 ## A land office beside the second landing pad of every world with ground to build on.
@@ -463,6 +472,10 @@ func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
 	for pad in range(Galaxy.pads(site)) if not fleet.PodPath.on else [fleet.world.BEACON_PAD if _wild(site) else 0]:
 		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
 			return "Keep the pod station clear." if fleet.PodPath.on else "Keep the landing pads clear."
+	if fleet.PodPath.on:
+		var stands: String = fleet.pods.in_the_way(spot, half.length())
+		if not stands.is_empty():
+			return stands
 	var room := Vector2(1.25, 1.25)
 	for index: int in structures:
 		var other: Dictionary = structures[index]
@@ -552,7 +565,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
 		return out
-	if structures.size() >= LIMIT:
+	if structures.keys().filter(func(index: int) -> bool: return (index >= LIMIT) == works.is_work(type)).size() >= (LIMIT if not works.is_work(type) else works.LIMIT):
 		out.problem = "All the land is taken."
 		return out
 	var half := Catalog.half(type)
@@ -910,15 +923,18 @@ func find_spot(type: String, near: Vector3) -> Dictionary:
 # --- placing, on the server --------------------------------------------------------------------
 
 ## Why this character may not place another one, or "".
-func owner_problem(character_id: String) -> String:
-	return "You own %d structures already. Pack one up first." % OWNER_LIMIT if owned_by(character_id).size() >= OWNER_LIMIT else ""
+func owner_problem(character_id: String, type := "cabin") -> String:
+	if works.is_work(type):
+		return works.owner_problem(character_id, type)
+	var mine := owned_by(character_id).filter(func(index: int) -> bool: return index < LIMIT)
+	return "You own %d buildings already. Pack one up first." % OWNER_LIMIT if mine.size() >= OWNER_LIMIT else ""
 
 
 func raise(character_id: String, display_name: String, type: String, found: Dictionary, paint: int) -> int:
-	var index := 0
+	var index: int = works.BASE if works.is_work(type) else 0
 	while structures.has(index) or _lost.any(func(entry: Dictionary) -> bool: return int(entry.index) == index):
 		index += 1
-	if index >= LIMIT:
+	if index >= (works.BASE + works.LIMIT if works.is_work(type) else LIMIT):
 		return -1
 	var data := _blank(index, type)
 	var label := display_name.get_slice("#", 0).strip_edges()
@@ -933,6 +949,8 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	if _wild(str(data.site)) and fleet.get("wilds") != null and fleet.wilds.has_method("keep_version"):
 		fleet.wilds.keep_version(str(data.site))
 	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
+	if works.is_work(type):
+		works.begin(data, spot)
 	structures[index] = data
 	refresh()
 	broadcast()
@@ -1005,6 +1023,8 @@ func _settle(site: String) -> void:
 ## What still has to leave a structure before it can be packed up, or "".
 func pack_problem(index: int) -> String:
 	var data: Dictionary = structures[index]
+	if works.is_work(str(data.type)):
+		return works.pack_problem(data)
 	var pieces := pieces_in(index).size()
 	if pieces > 0:
 		return "Pick up the furniture first. %d pieces are left." % pieces
@@ -1044,6 +1064,12 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				fleet.tell(peer_id, "%s is locked. Only people on its list may come in." % data.name)
 				return
 			enter(player, index)
+		"works_panel":
+			if level(index, str(player.character_id)) == OWNER:
+				works.turn(Clock.now())
+				show_panel(player, "works", index)
+			else:
+				fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
 		"structure_exit":
 			leave(player, index)
 		"structure_panel":
@@ -1116,6 +1142,8 @@ func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
 		var data: Dictionary = structures[index]
 		state.level = level(index, cid)
 		state.note = data.note
+		if works.is_work(str(data.type)):
+			state.works = works.show(player, data)
 		if str(spec(data).kind) == "home":
 			state.home = _home(player, data, what == "tenant" and int(state.level) == OWNER)
 		if str(spec(data).kind) == "shop":
@@ -1272,6 +1300,8 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 		return _buy_deed(player, peer_id, id)
 	if kind.begins_with("test_"):
 		return _test(player, peer_id, kind.trim_prefix("test_"), id)
+	if structures.has(index) and works.is_work(str(structures[index].type)):
+		return _order_work(player, peer_id, index, kind, id, value)
 	if not structures.has(index) or index_at(player.global_position) != index:
 		fleet.tell(peer_id, "You have to be inside for that.")
 		return "not here"
@@ -1307,6 +1337,38 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 	refresh()
 	broadcast()
 	show_panel(player, panel, index, said)
+	return said
+
+
+## Orders at a machine: from its owner, standing beside it.
+func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: String, value: int) -> String:
+	var data: Dictionary = structures[index]
+	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
+		fleet.tell(peer_id, "You have to stand beside it.")
+		return "not here"
+	if level(index, str(player.character_id)) < OWNER:
+		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
+		return "not yours"
+	var said := ""
+	if kind == "pack":
+		said = _pack(player, index)
+		if not structures.has(index):
+			fleet.tell(peer_id, said)
+			return said
+	elif kind == "paint" or kind == "name":
+		said = _change(player, peer_id, data, kind, id, value)
+		player._push_credits()
+		refresh()
+		broadcast()
+	else:
+		said = works.order(player, data, kind, id, value)
+		if player.has_method("_push_inventory"):
+			player._push_inventory()
+		works.turn(Clock.now())
+	_show_signs()
+	# The bag and the machine are saved together, so nothing is there twice after a crash.
+	Persist.commit_related([str(player.character_id)], true)
+	show_panel(player, "works", index, said)
 	return said
 
 
@@ -1391,7 +1453,8 @@ func _pack(player: Node3D, index: int) -> String:
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)
 	if player.inventory.find_fit(deed).x < 0:
 		return "The deed needs room in your bag."
-	leave(player, index)
+	if not works.is_work(str(data.type)):
+		leave(player, index)
 	player.inventory.add_or_stack(deed)
 	structures.erase(index)
 	refresh()
@@ -1417,7 +1480,7 @@ func _buy_deed(player: Node3D, peer_id: int, type: String) -> String:
 			said = "Not enough credits."
 		else:
 			player.inventory.add_or_stack(deed)
-			said = "The deed is in your bag. Find open ground, press B and pick Structures."
+			said = "The deed is in your bag. Find open ground, press {build} and pick Structures."
 			player._push_inventory()
 			player._push_credits()
 			Persist.commit_related([str(player.character_id)], false)
@@ -1616,14 +1679,14 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 					var why := ""
 					if str(structures[index].site) != site:
 						why = "There is no free ground left on %s. " % Galaxy.SITES[site].name
-					fleet.tell(peer_id, why + "%s is ready on %s. Walk up to the door and press E." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
+					fleet.tell(peer_id, why + "%s is ready on %s. Walk up to the door and press {interact}." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
 					return "spawned"
 		"deed":
 			if not Catalog.TYPES.has(id):
 				return "unknown"
 			var leftover: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(Catalog.DEED + id, 1))
 			player._push_inventory()
-			said = "Your bag is full." if leftover != null else "The deed is in your bag. Press B and pick Structures."
+			said = "Your bag is full." if leftover != null else "The deed is in your bag. Press {build} and pick Structures."
 		"goto":
 			var index := int(id) if id.is_valid_int() else -1
 			if not structures.has(index):
@@ -1637,6 +1700,20 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			else:
 				fleet.board_at_airlock(player, home)
 				return "moved"
+		"works":
+			var ran := 0
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					ran += 1
+					if str(structures[index].type) == "generator":
+						structures[index].work.fuel = works.Works.FUEL_ROOM
+			works.turn(Clock.now())
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					structures[index].work.at = float(structures[index].work.at) - 7200.0
+			works.turn(Clock.now())
+			_show_signs()
+			said = "%d machines ran for two hours." % ran if ran > 0 else "You have no machines yet."
 		"tenant":
 			var index := index_at(player.global_position)
 			if index < 0 or not _furniture().has(index):
@@ -1660,7 +1737,7 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				for row: Array in Catalog.SAMPLES[str(structures[index].type)]:
 					Construction.furnish(cid, row[0], origin(index) + row[1], row[2], row[3])
 				Persist.commit_related([cid], true)
-				said = "Furnished. Press B to move things around."
+				said = "Furnished. Press {build} to move things around."
 	show_panel(player, "structure_test", -1, said)
 	return said
 
@@ -1677,6 +1754,23 @@ func _public(data: Dictionary, character_id: String) -> Dictionary:
 	return out
 
 
+## What machines are doing changes all the time, so it goes to players apart from the rest.
+func _show_signs() -> void:
+	var now: Dictionary = works.signs()
+	if now.hash() == works.seen.hash() or not fleet._online():
+		return
+	works.seen = now
+	_read_signs.rpc(now)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _read_signs(now: Dictionary) -> void:
+	works.seen = now
+	for index: int in now:
+		if structures.has(index) and outside_of(index) != null and outside_of(index).has_method("show_sign"):
+			outside_of(index).show_sign(now[index])
+
+
 func broadcast() -> void:
 	if fleet._online():
 		for player: Node in get_tree().get_nodes_in_group("player"):
@@ -1689,6 +1783,8 @@ func sync_peer(peer_id: int) -> void:
 	var player: Node3D = fleet.player_of(peer_id)
 	var cid := str(player.character_id) if player != null else ""
 	_receive.rpc_id(peer_id, structures.values().map(func(data: Dictionary) -> Dictionary: return _public(data, cid)))
+	if not works.signs().is_empty():
+		_read_signs.rpc_id(peer_id, works.signs())
 
 
 @rpc("authority", "reliable", "call_remote")

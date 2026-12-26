@@ -54,9 +54,10 @@ func ask_for_enemies() -> void:
 	for id: int in _alive:
 		var enemy: Node3D = _alive[id]
 		if is_instance_valid(enemy) and enemy.health.alive:
-			appear.rpc_id(peer, id, enemy.kind_id, enemy.rank_id, enemy.level, enemy.global_position)
+			appear.rpc_id(peer, id, enemy.kind_id, enemy.rank_id + ("/" + str(enemy.trait_id) if not enemy.trait_id.is_empty() else ""), enemy.level, enemy.global_position)
 
 
+## The rank of an elite also carries its trait, as in "elite/swift".
 @rpc("authority", "reliable", "call_remote")
 func appear(id: int, kind: String, rank: String, enemy_level: int, at: Vector3) -> void:
 	if has_node("Foe%d" % id):
@@ -157,6 +158,8 @@ func _add(entry: String, spot: Vector3) -> void:
 		at = hit.position + Vector3.UP * 0.1
 	var kind := entry.get_slice(":", 0)
 	var rank := entry.get_slice(":", 1) if entry.contains(":") else "normal"
+	if rank == "elite":
+		rank += "/" + str(Bestiary.TRAITS.keys().pick_random())
 	var enemy := _make(_next, kind, rank, level, at)
 	enemy.calm = entry.ends_with(":calm") # only the server thinks for its enemies
 	add_child(enemy)
@@ -170,7 +173,8 @@ func _make(id: int, kind: String, rank: String, enemy_level: int, at: Vector3) -
 	var enemy := Robot.new()
 	enemy.name = "Foe%d" % id
 	enemy.kind_id = kind
-	enemy.rank_id = rank
+	enemy.rank_id = rank.get_slice("/", 0)
+	enemy.trait_id = rank.get_slice("/", 1) if rank.contains("/") else ""
 	enemy.level = enemy_level
 	enemy.position = global_transform.affine_inverse() * at
 	return enemy
@@ -192,4 +196,7 @@ func member_died(enemy: Node) -> void:
 			break
 	if _alive.is_empty():
 		_wait = respawn_sec
+		for node in get_tree().get_nodes_in_group("player"):
+			if node.has_node("Kit") and node.is_alive() and (node as Node3D).global_position.distance_to(global_position) < 45.0:
+				node.get_node("Kit").note_deed("camps", str(name))
 		cleared.emit(self)

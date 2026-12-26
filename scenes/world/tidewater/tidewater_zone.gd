@@ -5,6 +5,7 @@ extends Node3D
 ## anywhere in a larger world. The sea is at this node's height. The flat landing spot is at LANDING.
 
 const WaterBody = preload("res://scenes/world/water_body.gd")
+const WaterFx = preload("res://scenes/world/water_fx.gd")
 const Pad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const SIZE := 800.0
 const CELL := 4.0
@@ -38,6 +39,8 @@ const LOCAL_ART := "res://assets/scifi_runtime/tidewater/"
 var _noise := FastNoiseLite.new()
 var _heights := PackedFloat32Array()
 var _count := int(SIZE / CELL) + 1
+## ALL_ART: a test wants the models without a window.
+var _draws := DisplayServer.get_name() != "headless" or OS.has_environment("ALL_ART")
 
 
 func _ready() -> void:
@@ -53,7 +56,7 @@ func _ready() -> void:
 	_build_edges()
 	_build_harbor()
 	_build_pads()
-	if DisplayServer.get_name() != "headless":
+	if _draws:
 		_paint_landing()
 	_dress()
 	var places := Places.new()
@@ -106,7 +109,7 @@ func _build_ground() -> void:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)
-	var shown := DisplayServer.get_name() != "headless"
+	var shown := _draws
 	for cz in range(0, _count - 1, CHUNK):
 		for cx in range(0, _count - 1, CHUNK):
 			var points := PackedVector3Array()
@@ -166,13 +169,8 @@ func _build_sea() -> void:
 	water.name = "Sea"
 	water.size = Vector2(SIZE, SIZE)
 	add_child(water)
-	if DisplayServer.get_name() == "headless":
+	if not _draws:
 		return
-	var plane := PlaneMesh.new()
-	# Drawn far past the edge, so that the sea reaches the horizon.
-	plane.size = Vector2.ONE * SIZE * 5.0
-	plane.subdivide_width = 100
-	plane.subdivide_depth = 100
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://scenes/world/tidewater/water.gdshader")
 	var waves := NoiseTexture2D.new()
@@ -183,11 +181,14 @@ func _build_sea() -> void:
 	swell.frequency = 0.018
 	load("res://game/late_noise.gd").fill(waves, swell)
 	paint.set_shader_parameter("ripples", waves)
-	plane.material = paint
+	WaterFx.follow(paint, waves)
 	var drawn := MeshInstance3D.new()
-	drawn.mesh = plane
+	# Finest around the camera, which it follows, and reaching far past the edge to the horizon.
+	drawn.mesh = WaterFx.sheet(SIZE * 2.5)
+	drawn.material_override = paint
 	drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.add_child(drawn)
+	water.drawn = drawn
 
 
 ## Unseen walls keep people from leaving the sea.
@@ -226,7 +227,7 @@ func _slab(label: String, at: Vector3, size: Vector3, color: Color) -> void:
 	(part.shape as BoxShape3D).size = size
 	body.add_child(part)
 	add_child(body, true)
-	if DisplayServer.get_name() != "headless":
+	if _draws:
 		body.add_child(_box(size, color, false))
 
 
@@ -248,7 +249,7 @@ func _box(size: Vector3, color: Color, lit: bool) -> MeshInstance3D:
 
 
 func _glow(at: Vector3, size: Vector3, color: Color) -> void:
-	if DisplayServer.get_name() != "headless":
+	if _draws:
 		var drawn := _box(size, color, true)
 		drawn.position = at
 		add_child(drawn)
@@ -328,7 +329,7 @@ func _dress() -> void:
 			solids.add_child(part)
 		var list: Array = batches.get_or_add(file, [])
 		list.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(at.x, ground - 0.12, at.y)))
-	if DisplayServer.get_name() == "headless":
+	if not _draws:
 		return
 	for file: String in batches:
 		_scatter(file, batches[file])

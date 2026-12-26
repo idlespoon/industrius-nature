@@ -44,7 +44,15 @@ func focus_point() -> Vector3:
 @rpc("any_peer", "reliable", "call_remote")
 func request_interact() -> void:
 	if multiplayer.is_server():
-		apply_interact_for_test(multiplayer.get_remote_sender_id(), Vector3.INF)
+		var peer_id := multiplayer.get_remote_sender_id()
+		# On a busy server a player can still be a few steps behind where they see themselves: wait for them.
+		for i in 10:
+			if apply_interact_for_test(peer_id, Vector3.INF):
+				return
+			var player: Node3D = Fleet.player_of(peer_id)
+			if player == null or player.global_position.distance_to(global_position) > max_range + 8.0:
+				return
+			await get_tree().create_timer(0.2).timeout
 
 
 func apply_interact_for_test(peer_id: int, from_position: Vector3) -> bool:

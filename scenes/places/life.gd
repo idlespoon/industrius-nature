@@ -119,6 +119,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	if not Day.LOOKS.has(id) and not Day.more.has(id) and fixed.is_empty():
 		return
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if air != null and air.has_meta("source"): # the picture behind a ship's windows copies the real one
+		air = air.get_meta("source")
 	if air == null or air.sky == null or not air.sky.sky_material is ShaderMaterial:
 		return
 	if _light == null:
@@ -250,6 +252,8 @@ func _unseen(node: Node3D, eye: Vector3) -> bool:
 	var camera := get_viewport().get_camera_3d()
 	var far := node.position.distance_to(eye)
 	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
+
+
 func _player_near(node: Node3D) -> Node3D:
 	var best: Node3D = null
 	var nearest := 4.0

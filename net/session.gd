@@ -1,5 +1,6 @@
 extends Node
 
+const Keys = preload("res://game/keys.gd")
 const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
@@ -72,6 +73,9 @@ var music_volume := 0.2
 var ambience_volume := 0.13
 var mouse_sensitivity := 1.0
 var quest_autohide := false
+var camera_motion := true
+## A short tap on the sprint key is a dodge.
+var tap_dodge := true
 var _window_remembered := false
 var _window_mode := DisplayServer.WINDOW_MODE_WINDOWED
 var _window_size := Vector2i(1280, 720)
@@ -325,6 +329,16 @@ func _ready() -> void:
 	_bind_key("pickup_object", KEY_F)
 	_bind_key("settlement_menu", KEY_O)
 	_bind_key("star_map", KEY_M)
+	_bind_key("dodge", KEY_X)
+	_bind_mouse("dodge", MOUSE_BUTTON_XBUTTON1)
+	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
+	_bind_key("lock_on", KEY_L)
+	_bind_key("scan", KEY_U)
+	_bind_key("admin_console", KEY_QUOTELEFT)
+	_bind_key("accept_invite", KEY_F6)
+	_bind_key("hide_guide", KEY_H)
+	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
+	Keys.take_in()
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -543,6 +557,11 @@ static func validate_port_text(value: String) -> String:
 	return ""
 
 
+## The mouse steers the view, so no panel or menu has it. Without a window there is no mouse to hold.
+func steering() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (DisplayServer.get_name() == "headless" and OS.has_environment("PLAY_WITHOUT_WINDOW"))
+
+
 func settings_path() -> String:
 	if client_profile.is_empty():
 		return SETTINGS_PATH
@@ -644,6 +663,9 @@ func load_client_settings() -> void:
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
 	quest_autohide = bool(cfg.get_value("client", "quest_autohide", quest_autohide))
+	camera_motion = bool(cfg.get_value("client", "camera_motion", camera_motion))
+	tap_dodge = bool(cfg.get_value("client", "tap_dodge", tap_dodge))
+	Keys.load_from(cfg)
 	apply_display_settings()
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("apply_volumes"):
@@ -702,6 +724,9 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "ambience_volume", ambience_volume)
 	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("client", "quest_autohide", quest_autohide)
+	cfg.set_value("client", "camera_motion", camera_motion)
+	cfg.set_value("client", "tap_dodge", tap_dodge)
+	Keys.save_to(cfg)
 	cfg.save(settings_path())
 
 

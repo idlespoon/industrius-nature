@@ -6,6 +6,7 @@ const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
 const Story = preload("res://game/quests/story.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Ventures = preload("res://game/quests/ventures.gd")
 
 static var _panel: Node
 static var _built := 0
@@ -88,6 +89,13 @@ static func _crew(body: VBoxContainer, view: Dictionary, player: Node) -> void:
 	var rank := int(crew.rank)
 	_text(body, "Company: %s" % str(crew.name), 15, UiTheme.ACCENT)
 	_text(body, "You are %s. %s." % [str(Journal.company.RANKS[rank]).to_lower(), str(Journal.company.RANK_NOTES[rank])], 12, UiTheme.MUTED)
+	var at := Ventures.level(int(crew.renown))
+	var next := int(Ventures.LEVELS[at]) if at < Ventures.LEVELS.size() else 0
+	_text(body, "Level %d. %s The store holds %d of each material and %d weapons or pieces of armor." % [at, "%d of %d renown for the next." % [int(crew.renown), next] if next > 0 else "%d renown, the highest level." % int(crew.renown), Ventures.store_room(at), Ventures.gear_room(at)], 12, UiTheme.TEXT)
+	for goal: String in crew.ventures:
+		var line: Array = crew.ventures[goal]
+		var done: bool = int(line[0]) >= int(line[1])
+		_text(body, "%s %s: %s. %s" % ["✓" if done else "·", str(Ventures.WEEKLY[goal].title), str(Ventures.WEEKLY[goal].text) % int(line[1]), "Done." if done else "%d so far this week." % int(line[0])], 12, UiTheme.OK if done else UiTheme.TEXT)
 	for one: Dictionary in crew.members:
 		var row := _row(body)
 		_text(row, "%s, %s%s" % [str(one.name), str(Journal.company.RANKS[int(one.rank)]).to_lower(), "" if bool(one.here) else ", not here"], 13, UiTheme.TEXT if bool(one.here) else UiTheme.MUTED)

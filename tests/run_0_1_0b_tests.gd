@@ -57,7 +57,7 @@ func _test_hud_and_inventory() -> void:
 	bag.setup(8, 10, "ui_bag")
 	panel.open_player(bag)
 	_check(panel.visible, "inventory becomes visible when opened")
-	_check(str(panel.get("_controls_label").text).contains("[R]"), "inventory shows rotate hotkey text")
+	_check(panel.atr(str(panel.get("_controls_label").text)).contains("[R]"), "inventory shows rotate hotkey text")
 	_check(panel.find_child("Rotate", true, false) == null, "inventory actions stay on hotkeys")
 	panel.close()
 	_check(not panel.visible, "inventory hides when closed")

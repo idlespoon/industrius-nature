@@ -23,6 +23,8 @@ var _empty := {} # place -> seconds without anybody
 var _check := 0.0
 var _has := {} # server: peer -> {site id: true}, the uncharted worlds that a player's game has built
 var _left := {} # client: site id -> seconds since its player was last there
+var _known := {} # client: site id -> true once the server has answered that it knows this game has the world
+var _asked := 0.0 # client: seconds since it last said so
 var _look := 0.0
 var _hud: CanvasLayer
 
@@ -40,6 +42,7 @@ func reset() -> void:
 	versions.clear()
 	_has.clear()
 	_left.clear()
+	_known.clear()
 	_kept.clear()
 	_empty.clear()
 	if _hud != null:
@@ -129,6 +132,7 @@ func _build(site: String) -> void:
 				_put_back(site)
 				_tell_all()
 			else:
+				_known.erase(site)
 				_i_have.rpc_id(1, site)
 				fleet.ships_changed.emit() # a ship may have been waiting for its pad
 			ready_now.emit(site)
@@ -144,6 +148,7 @@ func _close(place: int) -> void:
 	open_worlds.erase(place)
 	_empty.erase(place)
 	_left.erase(site)
+	_known.erase(site)
 	for peer: int in _has:
 		_has[peer].erase(site)
 	if fleet.world != null and fleet.world.has_method("remove_site"):
@@ -199,6 +204,11 @@ func _process(delta: float) -> void:
 			_left[site] = 0.0
 			if not fleet.world.sites.has(site):
 				_build(site)
+			elif fleet.world.sites[site].built and not _known.has(site):
+				_asked += gone
+				if _asked >= 2.0: # the airlock stays shut until the server knows
+					_asked = 0.0
+					_i_have.rpc_id(1, site)
 		elif fleet.world.sites.has(site) and fleet.world.sites[site].built:
 			var before := float(_left.get(site, 0.0))
 			_left[site] = before + gone
@@ -240,11 +250,19 @@ func _i_have(site: String) -> void:
 		return
 	if not _has.has(peer):
 		_has[peer] = {}
+	_you_have.rpc_id(peer, site)
+	if _has[peer].has(site):
+		return
 	_has[peer][site] = true
 	var root: Node = fleet.world.sites[site]
 	for node in get_tree().get_nodes_in_group("resource_node"): # what has been dug since
 		if root.is_ancestor_of(node):
 			node.sync_to(peer)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _you_have(site: String) -> void:
+	_known[site] = true
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -264,6 +282,7 @@ func _i_leave(site: String) -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func _let_go(site: String) -> void:
+	_known.erase(site) # whoever came back meanwhile says so again
 	if not fleet.active or fleet.world == null or not fleet.world.sites.has(site):
 		return
 	fleet.world.remove_site(site) # if its player has come back meanwhile, it is built anew

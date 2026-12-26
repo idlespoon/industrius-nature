@@ -66,7 +66,7 @@ func _ready() -> void:
 	add_child(_slot_row)
 	for i in Abilities.KEYS.size():
 		var slot := PowerSlot.new()
-		slot.key = Abilities.KEYS[i]
+		slot.action = "power_%d" % (i + 1)
 		_slot_row.add_child(slot)
 		_slots.append(slot)
 
@@ -119,7 +119,8 @@ func set_scope(on: bool) -> void:
 
 
 func kick(amount: float) -> void:
-	_shake = minf(3.0, _shake + amount)
+	if Session.camera_motion:
+		_shake = minf(3.0, _shake + amount)
 
 
 func hit(crit: bool, dead: bool) -> void:

@@ -8,6 +8,7 @@ const Path = preload("res://game/pod_path.gd")
 const Clock = preload("res://game/clock.gd")
 const Look = preload("res://scenes/space/pod_look.gd")
 const Art = preload("res://game/art.gd")
+const Keys = preload("res://game/keys.gd")
 const PodPanel = preload("res://scenes/space/pod_panel.gd")
 
 const EYE := Vector3(19250, 2250, -500) ## Where the cabin is while only space is outside.
@@ -187,7 +188,7 @@ func _ride(delta: float) -> void:
 	_instruments(now, up)
 	_noises(now, up, delta)
 	_hint.visible = _rode and _since < Path.seconds(up) - 2.0
-	_hint.text = "[Space]  Skip the ride"
+	_hint.text = Keys.say("[{jump}]  Skip the ride")
 	if _rode and Input.is_action_just_pressed("jump") and not view.map.visible and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Fleet.pods.request_skip.rpc_id(1)
 

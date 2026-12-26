@@ -211,7 +211,7 @@ func _common_house() -> void:
 		block(from + Vector3(x, 0.45, 6.0), Vector3(0.2, 0.9, 1.2), steel)
 	for i in 5:
 		for side in [-1.0, 1.0]:
-			art("Prop_Chair", pose(from + Vector3(4.4 + i * 1.6, 0, 6.0 + side * 1.55), 0 if side > 0 else 180))
+			prop("Prop_Chair", from + Vector3(4.4 + i * 1.6, 0, 6.0 + side * 1.55), 0 if side > 0 else 180)
 		art("Prop_Mug", pose(from + Vector3(4.6 + i * 1.6, 0.97, 6.4), i * 70.0))
 	# The stove wall.
 	block(from + Vector3(1.0, 1.3, 6.0), Vector3(1.2, 2.6, 3.0), weathered(Color(0.35, 0.33, 0.34), Color(0.26, 0.24, 0.25)))
@@ -262,7 +262,7 @@ func _laboratory() -> void:
 	for i in 6:
 		var at := from + Vector3(2.0 + i * 1.6, 0, 11.0)
 		tube(at, 0.42, 0.3, steel, 0.9, true, 12)
-		tube(at + Vector3(0, 0.3, 0), 0.26, 2.7, paint(Color(0.55, 0.85, 1.0).lerp(Color(0.35, 0.25, 0.9), i / 5.0), 0.5 + i * 0.12, 0.0, 0.1), 1.0, false, 12)
+		tube(at + Vector3(0, 0.3, 0), 0.26, 2.7, paint(Color(0.55, 0.85, 1.0).lerp(Color(0.35, 0.25, 0.9), i / 5.0), 0.5 + i * 0.12, 0.0, 0.1), 1.0, true, 12)
 		tube(at + Vector3(0, 3.0, 0), 0.42, 0.2, steel, 0.9, false, 12)
 	light(from + Vector3(6, 2.0, 9.8), CYAN, 2.0, 7.0)
 	prop("Prop_Desk_Large", from + Vector3(6.0, 0, 5.6), 90)

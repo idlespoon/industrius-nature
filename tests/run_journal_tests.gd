@@ -336,6 +336,8 @@ func _play(qid: String, option := "") -> void:
 					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
 				"anomaly":
 					_calm_anomalies(int(do.need))
+				"rift", "vault":
+					_journal.event(_player, str(do.type), "cinder", int(do.need))
 				"ride":
 					_journal.event(_player, "ride", target)
 				"drive":
@@ -593,7 +595,9 @@ func _test_board() -> void:
 			_speak(to)
 			_check(_press("Hand over"), "goods can be handed in")
 		else:
-			_journal.event(_player, do.type, do.target, do.need, {"site": do.get("site", "")})
+			# A delivery round has several stops.
+			for goal: Dictionary in _state().contracts[id].stages[0].do:
+				_journal.event(_player, goal.type, goal.target, goal.need, {"site": goal.get("site", ""), "domain": goal.get("domain", "")})
 		_speak(to)
 		_check(_press("Finish: "), "a contract can be finished: %s %s %s" % [id, do, _state().active.get(id)])
 		_check(economy.credits_of(4) > credits, "and pays")
