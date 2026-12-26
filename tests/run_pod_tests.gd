@@ -319,7 +319,7 @@ func _saves() -> void:
 	# As today's game writes them: on a pad, in flight, and on a pad of an uncharted world.
 	var wild: String = Galaxy.SITES.keys().filter(func(id: String) -> bool: return Galaxy.is_wild(id))[0]
 	var old := []
-	var wide: float = Galaxy.get_script_constant_map().get("WIDE", 1.0) # places in space only count at the size they were saved at
+	var wide: float = Galaxy.WIDE # places in space only count at the size they were saved at
 	for row: Array in [[0, "ann", "rustfall", 2], [1, "ben", "", 0], [2, "cat", wild, 1]]:
 		old.append({"slot": row[0], "owner": row[1], "name": "Old %s" % row[1], "hull_id": "drover", "wide": wide, "system": str(Galaxy.SITES[row[2] if row[2] != "" else "cinder"].system), "site": row[2], "pad": row[3], "last_site": row[2] if row[2] != "" else "cinder",
 			"pos": [10.0, 20.0, 30.0], "rot": [0, 0, 0, 1], "fuel": 61.0, "hp": 77.0, "shield": 5.0, "locked": true, "flown": true, "upgrades": {"engine": 1}, "cargo": {fleet.Market.GOODS.keys()[0]: 3}, "hulls": ["wayfarer", "drover"], "paint": 2, "trim": 1, "logs": ["halcyon"], "crew": {}})
