@@ -78,14 +78,19 @@ var structures := {} # index -> Dictionary, see _blank()
 var _root: Node3D
 var _walk := {} # squares of the home valley a player can walk to
 var _lost: Array[Dictionary] = [] # saved structures this build has no world or type for, kept as they are
+var _standing := {} # uncharted worlds with structures that are open now
 var _edge := {} # site -> metres from its middle
+var _round := {} # sites whose edge is a circle
 var _loose := {} # site -> rocks and trees that may be cleared away
+var _made_of := {} # site -> the node its rocks belong to: an uncharted world is made anew each time
 var _cleared := {} # what is cleared away -> its collision layer
 var _art_count := 0
+var _keep_at := {} # site -> where its middle was
 var _keep := {} # site -> Array[Vector3] of x, z, radius
 var _next_good := 1
 var _ready_since := {} # index of a house -> when it was ready for somebody to move in
 var _rounds: Timer
+var _eyes: Timer
 
 
 func setup(owner_fleet: Node) -> void:
@@ -98,6 +103,10 @@ func setup(owner_fleet: Node) -> void:
 		if fleet.active and fleet._online() and multiplayer.is_server():
 			visit(Clock.now()))
 	add_child(_rounds)
+	_eyes = Timer.new()
+	_eyes.wait_time = 0.5
+	_eyes.timeout.connect(_watch)
+	add_child(_eyes)
 
 
 ## Called while the world loads, before anything saved comes back.
@@ -109,6 +118,8 @@ func start(world: Node3D) -> void:
 	world.add_child(_root)
 	_ready_since.clear()
 	_rounds.start()
+	_eyes.start()
+	_standing.clear()
 	_loose.clear()
 	_walk.clear()
 	_edge.clear()
@@ -125,6 +136,7 @@ func stop() -> void:
 	structures.clear()
 	_keep.clear()
 	_rounds.stop()
+	_eyes.stop()
 	_root = null
 	set_process(false)
 
@@ -164,11 +176,38 @@ func spec(data: Dictionary) -> Dictionary:
 
 
 func at(data: Dictionary) -> Vector3:
-	return Vector3(float(data.x), float(data.y), float(data.z))
+	var spot := Vector3(data.x, data.y, data.z)
+	return Galaxy.SITES[str(data.site)].at + spot if _wild(str(data.site)) else spot
+
+
+static func _wild(site: String) -> bool:
+	return str((Galaxy.SITES.get(site, {}) as Dictionary).get("kind", "")) == "wild"
+
+
+## True while the world of a structure is there. Uncharted worlds open and close; the rooms never do.
+func standing(data: Dictionary) -> bool:
+	return not _wild(str(data.site)) or _world_ready(str(data.site))
+
+
+func _world_ready(site: String) -> bool:
+	if fleet.world == null or not fleet.world.sites.has(site) or not (Galaxy.SITES[site].at as Vector3).is_finite():
+		return false
+	var wilds: Node = fleet.get("wilds")
+	if wilds != null and wilds.has_method("is_ready"):
+		return wilds.is_ready(site)
+	return bool(fleet.world.sites[site].get("built"))
+
+
+## The world a position belongs to, seen from the rooms as well. Uncharted worlds stay open for people in a house there.
+func site_for(point: Vector3) -> String:
+	var index := index_at(point)
+	return str(structures[index].site) if index >= 0 else Galaxy.site_at(point)
 
 
 func origin(index: int) -> Vector3:
-	var middle: Vector3 = Galaxy.SITES[str((structures.get(index, {}) as Dictionary).get("site", Galaxy.HOME_SITE))].at
+	# An uncharted world lies somewhere else each time it opens, so its rooms stay above the home valley.
+	var site := str((structures.get(index, {}) as Dictionary).get("site", Galaxy.HOME_SITE))
+	var middle: Vector3 = Galaxy.SITES[site if not _wild(site) else Galaxy.HOME_SITE].at
 	return middle + Vector3((index % 8) * 48.0 - 168.0, ALTITUDE, (index / 8) * 48.0 - 264.0)
 
 
@@ -284,21 +323,28 @@ func refresh() -> void:
 		for index: int in structures:
 			var data: Dictionary = structures[index]
 			var outside := outside_of(index)
-			if outside != null and str(outside.type) != str(data.type):
+			if outside != null and (str(outside.type) != str(data.type) or outside.steps != float(data.steps)):
 				_drop(index)
 				outside = null
-			if outside == null:
+			if outside != null and not standing(data):
+				_root.remove_child(outside)
+				outside.queue_free()
+				outside = null
+			if outside == null and standing(data):
 				outside = Exterior.new()
 				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground), float(data.steps))
 				outside.position = at(data)
 				outside.rotation_degrees.y = float(data.yaw)
 				_root.add_child(outside)
+			if inside_of(index) == null:
 				var rooms := Interior.new()
 				rooms.setup(index, str(data.type), SLOT_BASE + index)
 				rooms.position = origin(index)
 				_root.add_child(rooms)
-			outside.get_node("Door").prompt_text = "Enter %s" % data.name
-			outside.dress(int(data.paint), str(data.name))
+			if outside != null:
+				outside.position = at(data)
+				outside.get_node("Door").prompt_text = "Enter %s" % data.name
+				outside.dress(int(data.paint), str(data.name))
 			inside_of(index).set_finish(int(data.trim), int(data.deck))
 			_show_tenant(index)
 		for child in _root.get_children():
@@ -355,7 +401,8 @@ func _process(_delta: float) -> void:
 		if rooms != null:
 			rooms.set_art_visible(index == here)
 			rooms.visible = index == here
-			outside_of(index).visible = here < 0 and str(structures[index].site) == site
+			if outside_of(index) != null:
+				outside_of(index).visible = here < 0 and str(structures[index].site) == site
 
 
 ## A land office beside the second landing pad of every world with ground to build on.
@@ -419,7 +466,7 @@ func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
 		var other: Dictionary = structures[index]
 		if str(other.site) != site:
 			continue
-		if _touch(flat, half + room, yaw, Vector2(other.x, other.z), Catalog.half(str(other.type)) + room, float(other.yaw)):
+		if _touch(flat, half + room, yaw, _flat(at(other)), Catalog.half(str(other.type)) + room, float(other.yaw)):
 			return "Too close to %s." % other.name
 		if float(other.steps) > 0.0:
 			var stairs := _stairs(str(other.type), at(other), Basis(Vector3.UP, deg_to_rad(float(other.yaw))), float(other.steps))
@@ -497,8 +544,8 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
 		out.problem = "Structures stand on open ground."
 		return out
-	if str(Galaxy.SITES[site].kind) == "wild":
-		out.problem = "This world is uncharted. Nobody can own land here."
+	if _wild(site) and not _world_ready(site):
+		out.problem = "This world is still taking shape. Wait a moment."
 		return out
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
@@ -649,8 +696,14 @@ func edge_of(site: String) -> float:
 	var size := 0.0
 	var zone: Node = fleet.world.sites.get(site)
 	for part: Node in ([zone] + zone.get_children() if zone != null else []):
+		if part.has_method("rim"): # a round world
+			_edge[site] = float(part.call("rim")) - 40.0
+			_round[site] = true
+			return _edge[site]
 		if part.get_script() != null:
 			size = maxf(size, float(part.get_script().get_script_constant_map().get("SIZE", 0.0)))
+	if size <= 0.0:
+		return 0.0 # not built yet
 	_edge[site] = maxf(0.0, size * 0.5 - 17.0)
 	return _edge[site]
 
@@ -666,7 +719,8 @@ func _inside_box(site: String, spot: Vector3, half: Vector2, turn: Basis) -> boo
 	var edge := edge_of(site)
 	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y), Vector3(half.x, 0, half.y)]:
 		var point := spot + turn * corner
-		if site != Galaxy.HOME_SITE and maxf(absf(point.x - middle.x), absf(point.z - middle.z)) > edge:
+		var away := _flat(point - middle)
+		if site != Galaxy.HOME_SITE and (away.length() if _round.has(site) else maxf(absf(away.x), absf(away.y))) > edge:
 			return false
 		if site == Galaxy.HOME_SITE and not VALLEY.has_point(_flat(point)):
 			return false
@@ -713,7 +767,7 @@ func _is_ground(body: Object) -> bool:
 
 ## Rocks and trees that chance put on a world. Hand-made places are not among them.
 func _scenery(site: String) -> Array:
-	if _loose.has(site):
+	if _loose.has(site) and _made_of.get(site) == fleet.world.sites.get(site):
 		return _loose[site]
 	var out := []
 	var hosts: Array[Node] = []
@@ -728,6 +782,7 @@ func _scenery(site: String) -> Array:
 				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.get_child_count() == 1):
 					out.append(child)
 	_loose[site] = out
+	_made_of[site] = fleet.world.sites.get(site)
 	return out
 
 
@@ -739,6 +794,8 @@ func _tidy() -> void:
 	for index: int in structures:
 		var data: Dictionary = structures[index]
 		var site := str(data.site)
+		if not standing(data):
+			continue
 		var turn := Basis(Vector3.UP, deg_to_rad(float(data.yaw)))
 		var half := Catalog.half(str(data.type)) + Vector2(0.3, 0.3)
 		# A little more in front, so nothing grows in the doorway.
@@ -777,10 +834,10 @@ func _tidy() -> void:
 
 ## What stays open at a site: [middle, radius, why].
 func keep_clear(site: String) -> Array:
-	if _keep.has(site):
+	var middle: Vector3 = Galaxy.SITES[site].at
+	if _keep.has(site) and _keep_at[site] == middle:
 		return _keep[site]
 	var out := []
-	var middle: Vector3 = Galaxy.SITES[site].at
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
 	if fleet.world != null:
@@ -795,6 +852,7 @@ func keep_clear(site: String) -> Array:
 			var spot := road.sample_baked(step * 3.0)
 			out.append([Vector3(spot.x, 0, spot.y), 3.0, "That would block the only road through the valley."])
 	_keep[site] = out
+	_keep_at[site] = middle
 	return out
 
 
@@ -809,6 +867,8 @@ func covers(point: Vector3, gap := 0.5) -> bool:
 		return false
 	for index: int in structures:
 		var data: Dictionary = structures[index]
+		if not standing(data):
+			continue
 		var near := (point - at(data)).rotated(Vector3.UP, -deg_to_rad(float(data.yaw)))
 		var half := Catalog.half(str(data.type))
 		if absf(near.y) < 14.0 and absf(near.x) < half.x + gap and absf(near.z) < half.y + gap + (2.0 if near.z > 0.0 else 0.0):
@@ -863,18 +923,77 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	data.name = ("%s's %s" % [data.owner_name, spec(data).name]).left(40)
 	var spot: Vector3 = found.position
 	data.site = Galaxy.site_at(spot)
-	data.x = spot.x
-	data.y = spot.y
-	data.z = spot.z
-	data.yaw = int(found.yaw)
-	data.ground = float(found.get("ground", 0.0))
-	data.steps = float(found.get("steps", 0.0))
+	_put_at(data, found)
+	if _wild(str(data.site)) and fleet.get("wilds") != null and fleet.wilds.has_method("keep_version"):
+		fleet.wilds.keep_version(str(data.site))
 	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
 	structures[index] = data
 	refresh()
 	broadcast()
 	Persist.mark_world_dirty()
 	return index
+
+
+## Takes over where a survey says a structure stands. On uncharted worlds places are kept from the middle.
+func _put_at(data: Dictionary, found: Dictionary) -> void:
+	var spot: Vector3 = found.position
+	if _wild(str(data.site)):
+		spot -= Galaxy.SITES[str(data.site)].at
+	data.x = spot.x
+	data.y = spot.y
+	data.z = spot.z
+	data.yaw = int(found.yaw)
+	data.ground = float(found.get("ground", 0.0))
+	data.steps = float(found.get("steps", 0.0))
+
+
+## Looks twice a second whether an uncharted world with structures on it opened or closed.
+func _watch() -> void:
+	if fleet == null or not fleet.active or _root == null:
+		return
+	var now := {}
+	for index: int in structures:
+		if _wild(str(structures[index].site)) and standing(structures[index]):
+			now[str(structures[index].site)] = true
+	if now.hash() == _standing.hash():
+		return
+	var opened := now.keys().filter(func(site: String) -> bool: return not _standing.has(site))
+	_standing = now
+	for site: String in opened:
+		_loose.erase(site)
+		_keep.erase(site)
+		_edge.erase(site)
+		if multiplayer.is_server():
+			_settle(site)
+	refresh()
+
+
+## An uncharted world is made again each time, by rules that may change in a later build. A structure whose ground
+## is not where it was gets a new height, or moves to the nearest good place.
+func _settle(site: String) -> void:
+	var moved := false
+	for index: int in structures.keys():
+		var data: Dictionary = structures[index]
+		if str(data.site) != site:
+			continue
+		var spot := at(data)
+		structures.erase(index) # not in its own way
+		var found := survey(str(data.type), spot, int(data.yaw))
+		if str(found.problem).is_empty():
+			found.yaw = data.yaw
+			if absf(found.position.y - spot.y) > 0.25 or absf(float(found.steps) - float(data.steps)) > 0.6:
+				_put_at(data, found)
+				moved = true
+		elif not str(found.problem).begins_with("Somebody"):
+			found = find_spot(str(data.type), spot)
+			if not found.is_empty():
+				_put_at(data, found)
+				moved = true
+				_tell_owner(data, "The land under %s has changed. It stands %d m further on now." % [data.name, spot.distance_to(at(data))])
+		structures[index] = data
+	if moved:
+		Persist.mark_world_dirty()
+		broadcast()
 
 
 ## What still has to leave a structure before it can be packed up, or "".
@@ -939,8 +1058,43 @@ func enter(player: Node3D, index: int) -> void:
 
 
 func leave(player: Node3D, index: int) -> void:
+	go_to_door(player, index, PI)
+
+
+## Moves somebody to a front door. An uncharted world that is closed opens first; when there is no room for it,
+## they wake up aboard their ship.
+func go_to_door(player: Node3D, index: int, turned := 0.0) -> void:
 	var data: Dictionary = structures[index]
-	fleet.move_player(player, door_point(data), deg_to_rad(float(data.yaw)) + PI)
+	var peer_id := int(player.owner_peer_id)
+	if not standing(data):
+		var wilds: Node = fleet.get("wilds")
+		if wilds == null or not wilds.open(str(data.site)):
+			_to_ship(player, "There is no way down to %s right now. You are back aboard your ship." % Galaxy.SITES[str(data.site)].name)
+			return
+		fleet.tell(peer_id, "The door opens in a moment.")
+		var until := Time.get_ticks_msec() + 15000
+		while is_instance_valid(player) and structures.has(index) and not standing(structures[index]):
+			if Time.get_ticks_msec() > until:
+				_to_ship(player, "The door is stuck. You are back aboard your ship.")
+				return
+			await get_tree().create_timer(0.2).timeout
+		if not is_instance_valid(player) or player.is_queued_for_deletion() or not structures.has(index):
+			return
+		_watch()
+		await get_tree().physics_frame
+		data = structures[index]
+	if fleet.world.has_method("ready_ground"):
+		fleet.world.ready_ground(str(data.site), door_point(data))
+	fleet.move_player(player, door_point(data), deg_to_rad(float(data.yaw)) + turned)
+
+
+func _to_ship(player: Node3D, why: String) -> void:
+	var home: Dictionary = fleet.ship_of(str(player.character_id))
+	if home.is_empty():
+		fleet.move_player(player, fleet.world.pad_position(Galaxy.HOME_SITE, 0) + Vector3(0, 1, 0), 0.0)
+	else:
+		fleet.board_at_airlock(player, home)
+	fleet.tell(int(player.owner_peer_id), why)
 
 
 func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
@@ -1221,6 +1375,8 @@ func _pack(player: Node3D, index: int) -> String:
 	var problem := pack_problem(index)
 	if not problem.is_empty():
 		return problem
+	if not standing(data):
+		return "Its world is out of reach right now. Go there first."
 	if not (data.tenant as Dictionary).is_empty() and Tenants.rent(data.tenant, Clock.now()) > 0:
 		return "Take the rent out of the box first."
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)
@@ -1430,9 +1586,9 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				return "unknown"
 			var near := player.global_position
 			var site := Galaxy.site_at(near)
-			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) in ["station", "wild"]:
+			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) == "station" or _wild(site) and not _world_ready(site):
 				# From a ship or a room: beside the landing pads of the same world.
-				site = site if not site.is_empty() and not str(Galaxy.SITES[site].kind) in ["station", "wild"] else Galaxy.HOME_SITE
+				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" and (not _wild(site) or _world_ready(site)) else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
 			var found := find_spot(id, near)
 			for other: String in Galaxy.SITES:
@@ -1463,7 +1619,7 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			var index := int(id) if id.is_valid_int() else -1
 			if not structures.has(index):
 				return "unknown"
-			fleet.move_player(player, door_point(structures[index]), deg_to_rad(float(structures[index].yaw)))
+			go_to_door(player, index)
 			return "moved"
 		"ship":
 			var home: Dictionary = fleet.ship_of(cid)
