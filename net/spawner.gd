@@ -2,13 +2,15 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 
-## A slow computer can freeze for several seconds while it loads, so silence alone drops a client late.
-const SILENT_MIN_MSEC := 20000
-const SILENT_MAX_MSEC := 30000
+## A slow computer can freeze for several seconds in the game too, so silence alone drops a client late. While it loads, Session.LOADING_MSEC counts.
+const SILENT_MIN_MSEC := 60000
+const SILENT_MAX_MSEC := 60000
+## Somebody who answered this long without a pause is done loading.
+const STEADY_MSEC := 15000
 ## A player who comes back after a crash takes over a connection that has been silent this long.
 const TAKEOVER_MSEC := 2500
 ## A client that hears nothing from the server for this long goes back to the menu.
-const SERVER_QUIET_SEC := 15.0
+const SERVER_QUIET_SEC := 30.0 # a busy server can halt for 10 to 20 s
 const KEEPALIVE_SEC := 0.25
 const WARM_MSEC := 8000
 
@@ -18,6 +20,8 @@ var _cursor := 0
 var _pending_claim := {}
 var _join_msec := {}
 var _heard_msec := {}
+## peer_id -> since when it answers without a pause. Nobody in it who has the short limit already.
+var _steady_msec := {}
 ## Counts timer ticks, so time a frozen client could not listen does not count. Negative before the first one.
 var _quiet_sec := -1.0
 
@@ -337,7 +341,7 @@ func _spawn(data: Variant) -> Node:
 	player._persist_has_save = bool(data.get("has_save", false))
 	players[peer_id] = player
 	_heard_msec[peer_id] = Time.get_ticks_msec()
-	_limit_silence(peer_id)
+	_steady_msec[peer_id] = _heard_msec[peer_id]
 	return player
 
 
@@ -377,7 +381,15 @@ func alive() -> void:
 @rpc("any_peer", "unreliable", "call_remote")
 func still_here() -> void:
 	if multiplayer.is_server():
-		_heard_msec[multiplayer.get_remote_sender_id()] = Time.get_ticks_msec()
+		var peer_id := multiplayer.get_remote_sender_id()
+		var now := Time.get_ticks_msec()
+		if _steady_msec.has(peer_id):
+			if now - int(_heard_msec.get(peer_id, 0)) > 2000:
+				_steady_msec[peer_id] = now
+			elif now - int(_steady_msec[peer_id]) > STEADY_MSEC:
+				_steady_msec.erase(peer_id)
+				_limit_silence(peer_id)
+		_heard_msec[peer_id] = now
 
 
 ## Frees a character whose own player is asking for it back while the old connection says nothing.
@@ -407,6 +419,7 @@ func _limit_silence(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	_heard_msec.erase(peer_id)
+	_steady_msec.erase(peer_id)
 	if not players.has(peer_id):
 		Persist.release_peer(peer_id)
 		return
