@@ -41,17 +41,8 @@ func _ready() -> void:
 	for i in VALLEY_PADS.size():
 		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
 	for id: String in Galaxy.SITES:
-		var kind := str(Galaxy.SITES[id].kind)
-		if kind == "valley":
-			continue
-		var site: Node3D = {"planet": PlanetSite, "station": StationSite, "ocean": OceanSite}[kind].new()
-		site.setup(id)
-		sites[id] = site
-		add_child(site)
-		for pad in Galaxy.pads(id):
-			site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
-		if kind == "planet":
-			_add_vehicles(site)
+		if not str(Galaxy.SITES[id].kind) in ["valley", "wild"]:
+			add_site(id)
 	_add_terminals()
 	_add_residences()
 	Fleet.start(self)
@@ -75,9 +66,33 @@ func _exit_tree() -> void:
 		Fleet.stop()
 
 
+## Builds a landing site. The uncharted ones come and go while the game runs; see net/wilds.gd.
+func add_site(id: String) -> void:
+	var kind := str(Galaxy.SITES[id].kind)
+	var site: Node3D = {"planet": PlanetSite, "wild": PlanetSite, "station": StationSite, "ocean": OceanSite}[kind].new()
+	site.setup(id)
+	site.visible = kind != "wild" # shown when somebody arrives
+	sites[id] = site
+	add_child(site)
+	for pad in Galaxy.pads(id):
+		site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
+	if kind == "planet":
+		_add_vehicles(site)
+	elif kind == "wild":
+		site.finished.connect(_add_vehicles.bind(site))
+
+
+func remove_site(id: String) -> void:
+	if sites.has(id):
+		var site: Node3D = sites[id]
+		sites.erase(id)
+		remove_child(site)
+		site.queue_free()
+
+
 ## Something to ride at every planet, next to the landing pads.
 func _add_vehicles(site: Node3D) -> void:
-	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire"] else "hauler"]
+	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire", "nocturne", "zephyr"] or Galaxy.is_wild(site.site_id) else "hauler"]
 	for i in kinds.size():
 		var pad := Node3D.new()
 		pad.set_script(VehiclePad)
@@ -133,9 +148,11 @@ func _refresh_ships() -> void:
 			hull.setup(slot, hull_id)
 			_ships.add_child(hull)
 		var parked := str(data.mode) == Fleet.DOCKED and Galaxy.SITES.has(str(data.site))
-		hull.position = pad_position(str(data.site), int(data.pad)) if parked else GONE
-		hull.rotation.y = 0.0 if _hatch_side(str(data.site)) > 0.0 else PI
-		hull.visible = parked
+		hull.set_solid(parked)
+		# On its way up or down only players see it, and the outlook moves it.
+		if _view == null or parked or not str(data.mode) in [Fleet.LAUNCHING, Fleet.LANDING] or not Galaxy.SITES.has(str(data.site)):
+			hull.transform = pad_pose(str(data.site), int(data.pad)) if parked else Transform3D(Basis.IDENTITY, GONE)
+			hull.visible = parked
 		hull.set_title(str(data.name))
 		hull.set_finish(int(data.get("paint", 0)))
 		inside.set_finish(int(data.get("trim", 0)))
@@ -143,6 +160,15 @@ func _refresh_ships() -> void:
 	for child in _ships.get_children():
 		if not Fleet.ships.has(int(child.slot)):
 			child.queue_free()
+
+
+func hull(slot: int) -> Node3D:
+	return _ships.get_node_or_null("Hull_%d" % slot)
+
+
+## How a ship stands on a pad: the middle of the deck, and the nose away from what there is to see.
+func pad_pose(site: String, pad: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, 0.0 if _hatch_side(site) > 0.0 else PI), pad_position(site, pad))
 
 
 func interior(slot: int) -> Node3D:
@@ -157,6 +183,8 @@ func cargo_hold(slot: int) -> Node3D:
 func pad_position(site: String, pad: int) -> Vector3:
 	if sites.has(site):
 		return sites[site].position + sites[site].pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0)
+	if Galaxy.is_wild(site): # nobody here has built it, but it is where it is
+		return (Galaxy.SITES[site].at as Vector3) + PlanetSite.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
 	return VALLEY_PADS[clampi(pad, 0, VALLEY_PADS.size() - 1)]
 
 
@@ -168,11 +196,13 @@ func pad_exit(site: String, pad: int) -> Dictionary:
 
 ## Ships face away from what there is to see: the outpost lies south of its pads, settlements north.
 func _hatch_side(site: String) -> float:
-	return -1.0 if sites.has(site) else 1.0
+	return -1.0 if sites.has(site) or Galaxy.is_wild(site) else 1.0
 
 
 func near_pad(at: Vector3) -> bool:
 	for id: String in Galaxy.SITES:
+		if Galaxy.is_wild(id) and not sites.has(id):
+			continue
 		for pad in Galaxy.pads(id):
 			var spot := pad_position(id, pad)
 			if absf(at.x - spot.x) < 10.0 and absf(at.z - spot.z) < 15.0 and absf(at.y - spot.y) < 20.0:
@@ -190,7 +220,7 @@ func ground_height(site: String, x: float, z: float) -> float:
 ## A trade terminal beside the first pad of every world. Meridian has its own market hall.
 func _add_terminals() -> void:
 	for site: String in Galaxy.SITES:
-		if str(Galaxy.SITES[site].kind) == "station":
+		if str(Galaxy.SITES[site].kind) in ["station", "wild"]:
 			continue
 		var at := pad_position(site, 0) + Vector3(-6.4, 0, 5.6 * _hatch_side(site))
 		var desk: Node3D = Console.make("Terminal_" + site, -1, "market", "Trade terminal", Vector3(1.2, 1.8, 1.0), at + Vector3(0, 0.9, 0))
@@ -222,6 +252,8 @@ func residence_exit(site: String) -> Dictionary:
 
 func _add_residences() -> void:
 	for site: String in Galaxy.SITES:
+		if Galaxy.is_wild(site):
+			continue
 		var lift: Node3D = Console.make("Residences_" + site, -1, "home", "Residence tower", Vector3(1.8, 2.4, 1.8), residence_door(site) + Vector3(0, 1.2, 0))
 		add_child(lift)
 		if DisplayServer.get_name() == "headless":

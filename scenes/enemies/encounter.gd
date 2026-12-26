@@ -86,6 +86,14 @@ func _gone(id: int) -> void:
 		vanish.rpc_id(peer, id)
 
 
+## A player's game no longer has this camp: the world it stands on was taken down there.
+func forget(peer: int) -> void:
+	_watchers.erase(peer)
+	for enemy: Variant in _alive.values():
+		if is_instance_valid(enemy):
+			enemy.known_by.erase(peer)
+
+
 func _present() -> Array[int]:
 	var here := multiplayer.get_peers()
 	var out: Array[int] = []

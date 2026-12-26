@@ -22,7 +22,7 @@ From the source tree during development:
 3. The server listens on all interfaces. Local clients can use the LAN address. Remote clients need the public address or DNS name.
 4. For a different network, forward UDP 7777 on the router to the server machine. Do not change router settings unless you intend to host.
 5. Stop the server with Ctrl+C or by closing the console. Shutdown saves characters and the world.
-6. This playtest server lets a connected player press F9 to toggle free build and free craft. Placement rules still apply. Start with `--no-dev-cheats` to keep material costs in force.
+6. This playtest server has an admin console for testing (`~`, see `ADMIN_CONSOLE.md`). Nobody can use it before you choose an admin password on this computer, and players elsewhere need that password. Start with `--no-dev-cheats` to switch all test tools off, or with `--cheats-here-only` to keep them on this computer.
 
 ## Linux virtual machine
 

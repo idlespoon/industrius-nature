@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: You can build on uncharted worlds. Your house is still there when you come back, even if the world was closed in between.

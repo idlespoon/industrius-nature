@@ -9,15 +9,14 @@ const Solids = preload("res://scenes/places/solids.gd")
 const RESOURCE := preload("res://scenes/world/resource_node.tscn")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 
-const SIZE := 320.0
+const SIZE := 320.0 ## A world without a "size" in its BIOMES entry is a square this wide.
 const STEP := 4.0
-const CELLS := 80
 const PAD_Z := 26.0
 const PAD_GAP := 30.0
 const PAD_HEIGHT := 0.5
 const FLAT_RADIUS := 62.0
 
-const BIOMES := {
+static var BIOMES := {
 	"moon": {
 		"flat": Color(0.4, 0.4, 0.42), "steep": Color(0.24, 0.24, 0.26), "patch": Color(0.5, 0.49, 0.48), "vein": Color.BLACK, "vein_power": 0.0,
 		"top": Color(0.01, 0.012, 0.02), "horizon": Color(0.03, 0.035, 0.05), "air": 0.0, "stars": 1.0, "fog": 0.0006, "fog_color": Color(0.05, 0.05, 0.07),
@@ -40,6 +39,19 @@ const BIOMES := {
 		"sun": 1.2, "ambient": 0.6, "relief": 22.0, "wave": 0.012, "rock_tint": Color(0.7, 0.86, 1.0), "craters": 0,
 		"rocks": ["Rock_4", "Rock_Large_3", "Rock_3"], "plants": ["Bush_1", "Bush_2", "Tree_Floating_1", "Tree_Floating_3"], "resources": {"iron_deposit": 8, "copper_deposit": 6, "rock": 8},
 	},
+	"city": {
+		"flat": Color(0.15, 0.155, 0.19), "steep": Color(0.06, 0.055, 0.075), "patch": Color(0.2, 0.2, 0.24), "vein": Color.BLACK, "vein_power": 0.0, "rough": 0.3,
+		"top": Color(0.012, 0.012, 0.045), "horizon": Color(0.2, 0.085, 0.24), "air": 0.85, "stars": 0.35, "fog": 0.0052, "fog_color": Color(0.17, 0.085, 0.24),
+		"level": 118.0, "sun": 0.5, "ambient": 0.95, "relief": 5.0, "wave": 0.012, "rock_tint": Color(0.2, 0.2, 0.24), "craters": 0,
+		"rocks": ["Rock_1", "Rock_3", "Rock_4"], "plants": [], "resources": {"scrap_pile": 14, "copper_deposit": 5, "iron_deposit": 4},
+	},
+	"cloud": {
+		"flat": Color(0.2, 0.36, 0.13), "steep": Color(0.42, 0.33, 0.27), "patch": Color(0.34, 0.42, 0.16), "vein": Color.BLACK, "vein_power": 0.0,
+		"top": Color(0.1, 0.3, 0.68), "horizon": Color(0.95, 0.74, 0.58), "air": 0.95, "stars": 0.0, "fog": 0.0011, "fog_color": Color(0.9, 0.76, 0.66),
+		"low_at": -6.0, "low_color": Color(0.1, 0.13, 0.15), "mesa": 73.0, "floor": -15.0,
+		"sun": 1.9, "ambient": 0.72, "relief": 5.0, "wave": 0.02, "rock_tint": Color(0.62, 0.52, 0.46), "craters": 0,
+		"rocks": ["Rock_1", "Rock_4", "Rock_Large_2"], "plants": ["Tree_Spikes_1", "Tree_Spikes_2", "Bush_3"], "resources": {"iron_deposit": 7, "copper_deposit": 6, "scrap_pile": 9, "tree": 6},
+	},
 	"alien": {
 		"flat": Color(0.16, 0.2, 0.24), "steep": Color(0.15, 0.09, 0.2), "patch": Color(0.12, 0.3, 0.27), "vein": Color(0.75, 0.2, 1.0), "vein_power": 1.0,
 		"top": Color(0.09, 0.04, 0.2), "horizon": Color(0.45, 0.2, 0.5), "air": 0.8, "stars": 0.7, "fog": 0.0055, "fog_color": Color(0.34, 0.16, 0.42),
@@ -50,22 +62,42 @@ const BIOMES := {
 	},
 }
 
+static func _static_init() -> void:
+	for id: String in Galaxy.SITES:
+		if Galaxy.is_wild(id):
+			BIOMES[id] = Galaxy.Frontier.biome(Galaxy.SITES[id])
+
+
+signal finished ## An uncharted world is built over many frames, so that nobody elsewhere notices.
+
+const BUDGET_MS := 5
+
 var site_id := ""
 var spec := {}
 var biome := {}
+var size := SIZE ## Width in metres. Worlds wider than SIZE are round: hills close them in at 0.48 of it from the middle.
+var step := STEP ## Between two points of the ground mesh.
+var cells := 80
 var _heights := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _craters: Array[Vector3] = [] # x, z, radius
+var _plots: Array[Vector4] = [] # x, z, radius, height: level ground on an uncharted world
 var _art: Node3D
 var _waiting: Array[Callable] = [] # models that are only made once a player comes here
 var _clear: Array[Vector3] = [] # x, z, radius that hand-made places keep free of props
+var built := false
+var _shown := false
+var _slice := 0
 
 
 func setup(id: String) -> void:
 	site_id = id
 	spec = Galaxy.SITES[id]
 	biome = BIOMES[str(spec.biome)]
+	size = float(biome.get("size", SIZE))
+	step = float(biome.get("step", STEP))
+	cells = roundi(size / step)
 	name = "Site_" + id
 	position = spec.at
 	_noise.seed = int(spec.seed)
@@ -77,39 +109,97 @@ func setup(id: String) -> void:
 	_ridge.fractal_octaves = 3
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.seed) * 7
-	for _i in int(biome.craters):
-		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(85.0, 135.0)
-		_craters.append(Vector3(way.x, way.y, rng.randf_range(10.0, 26.0)))
-	var count := CELLS + 1
+	var wide := size > SIZE
+	for _i in int(biome.craters) * (5 if wide else 1):
+		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(85.0 if not biome.has("form") else 106.0, rim() - 60.0 if wide else 135.0)
+		var broad := rng.randf_range(10.0, 48.0 if wide else 26.0)
+		if Galaxy.is_wild(id): # its wall stays off the landing pads
+			way = way.normalized() * maxf(way.length(), 72.0 + broad * 1.6)
+		_craters.append(Vector3(way.x, way.y, broad))
+	if Galaxy.is_wild(id):
+		var found: Array[Vector4] = []
+		for plot in Galaxy.Frontier.plots(id): # level ground to build on, dry and at the height of the land there
+			found.append(Vector4(plot.x, plot.y, plot.z, maxf(ground_at(plot.x, plot.y), float(biome.get("sea", -INF)) + 1.4)))
+		_plots = found
+	else:
+		_measure()
+
+
+func _measure() -> void:
+	var count := cells + 1
 	_heights.resize(count * count)
 	for z in count:
 		for x in count:
-			_heights[z * count + x] = _shape(x * STEP - SIZE * 0.5, z * STEP - SIZE * 0.5)
+			_heights[z * count + x] = ground_at(x * step - size * 0.5, z * step - size * 0.5)
 
 
+## How far from the middle a wide, round world ends.
+func rim() -> float:
+	return size * 0.48
+
+
+## The height of the ground at any point, from the seed alone. It needs no mesh and no neighbours, so any piece of a
+## world can be made on its own, in any order and on any thread. height() below is what the mesh made of it.
 ## Rolling ground that is level around the landing pads and climbs to a rim that closes the area.
-func _shape(x: float, z: float) -> float:
+func ground_at(x: float, z: float) -> float:
+	if biome.has("mesa"):
+		return _mesa(x, z)
 	var out := Vector2(x, z).length()
-	var wild := smoothstep(FLAT_RADIUS, FLAT_RADIUS + 38.0, out)
-	var h := _noise.get_noise_2d(x, z) * float(biome.relief) * wild
+	var level := float(biome.get("level", FLAT_RADIUS))
+	var wild := smoothstep(level, level + 38.0, out)
+	var h := _form(x, z) * float(biome.relief) * wild
+	if size > SIZE: # broad hills and basins, for the long way
+		h += (_noise.get_noise_2d(x * 0.22 + 900.0, z * 0.22) + 0.12) * float(biome.relief) * 2.4 * smoothstep(120.0, 270.0, out)
 	for crater in _craters:
 		var d := Vector2(x - crater.x, z - crater.y).length() / crater.z
 		if d < 1.5:
 			h += (-(1.0 - d * d) * crater.z * 0.28 if d < 1.0 else 0.0) + exp(-pow((d - 1.05) * 5.0, 2.0)) * crater.z * 0.12
+	for plot in _plots:
+		var d := Vector2(x - plot.x, z - plot.y).length() / plot.z
+		if d < 1.9:
+			h = lerpf(plot.w, h, smoothstep(1.0, 1.9, d))
+	if size > SIZE:
+		return h + smoothstep(rim() - 62.0, rim() + 6.0, out) * (46.0 + _ridge.get_noise_2d(x, z) * 20.0)
 	var edge := maxf(absf(x), absf(z))
 	h += smoothstep(122.0, 158.0, edge) * (30.0 + _ridge.get_noise_2d(x, z) * 16.0)
 	return h
 
 
+## The lie of the land, from about -1 to 1.
+func _form(x: float, z: float) -> float:
+	var n := _noise.get_noise_2d(x, z)
+	match str(biome.get("form", "")):
+		"dunes": # long waves, steep on one side
+			var wave := fposmod(x * 0.021 + z * 0.012 + n * 1.3, 1.0)
+			return (smoothstep(0.0, 0.72, wave) - smoothstep(0.72, 1.0, wave)) * 0.8 + n * 0.5 - 0.1
+		"terraces":
+			var high := (n + 0.6) * 5.0
+			return (floorf(high) + smoothstep(0.7, 1.0, high - floorf(high))) / 5.0 - 0.45
+		"ridges":
+			return _ridge.get_noise_2d(x * 1.4, z * 1.4) * 0.75 + n * 0.4 - 0.1
+		"pools":
+			return n * 0.8 - smoothstep(0.02, 0.3, _noise.get_noise_2d(x * 1.7 + 500.0, z * 1.7)) * 0.65
+	return n
+
+
+## A flat top with cliffs round it, low land under the clouds, and mountains that shut everything in.
+func _mesa(x: float, z: float) -> float:
+	var out := Vector2(x * 0.82, z - 4.0).length() + _noise.get_noise_2d(x * 1.4, z * 1.4) * 9.0
+	var down := smoothstep(float(biome.mesa), float(biome.mesa) + 8.0, out)
+	var low := float(biome.floor) + _noise.get_noise_2d(x + 300.0, z) * float(biome.relief)
+	var edge := maxf(absf(x), absf(z))
+	return lerpf(0.0, low, down) + smoothstep(128.0, 158.0, edge) * (34.0 + _ridge.get_noise_2d(x, z) * 14.0)
+
+
 ## Height of the ground at a point relative to the site, exactly as the ground mesh has it.
 func height(x: float, z: float) -> float:
-	var gx := clampf((x + SIZE * 0.5) / STEP, 0.0, CELLS - 0.001)
-	var gz := clampf((z + SIZE * 0.5) / STEP, 0.0, CELLS - 0.001)
+	var gx := clampf((x + size * 0.5) / step, 0.0, cells - 0.001)
+	var gz := clampf((z + size * 0.5) / step, 0.0, cells - 0.001)
 	var ix := int(gx)
 	var iz := int(gz)
 	var fx := gx - ix
 	var fz := gz - iz
-	var row := CELLS + 1
+	var row := cells + 1
 	var a := _heights[iz * row + ix]
 	var b := _heights[iz * row + ix + 1]
 	var c := _heights[(iz + 1) * row + ix]
@@ -124,20 +214,48 @@ static func pad_spot(pad: int) -> Vector3:
 
 
 func _ready() -> void:
+	var slowly := _heights.is_empty()
+	if slowly:
+		var task := WorkerThreadPool.add_task(func() -> void:
+			_measure()
+			_ground_mesh())
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+	else:
+		_ground_mesh()
 	_build_ground()
+	await breathe()
 	var places := add_places(self, site_id)
+	if slowly:
+		await places.finished
 	if places != null:
 		for mark in places.find_children("*", "Marker3D", true, false):
 			if mark.is_in_group("keep_clear"):
 				var at: Vector3 = to_local(mark.global_position)
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
 	_clear.append_array(preload("res://scenes/world/open_ground.gd").clear_spots(site_id))
-	_place_props()
+	await _place_props()
+	built = true
+	if _shown:
+		show_art()
+	finished.emit()
+
+
+## Lets a frame go by when an uncharted world has worked long enough in this one.
+func breathe() -> void:
+	if not Galaxy.is_wild(site_id):
+		return
+	if Time.get_ticks_msec() - _slice > BUDGET_MS:
+		if OS.has_environment("WILD_TIMES") and Time.get_ticks_msec() - _slice > 40:
+			print("at a long step of %d ms, after %s" % [Time.get_ticks_msec() - _slice, get_node("Places").get_children().back() if has_node("Places") else "the ground"])
+		await get_tree().process_frame
+		_slice = Time.get_ticks_msec()
 
 
 ## Hand-made content for a site, if there is any: scenes/places/<site>.tscn.
 static func add_places(site: Node3D, id: String) -> Node3D:
-	var path := "res://scenes/places/%s.tscn" % id
+	var path := "res://scenes/places/%s.tscn" % ("wild" if Galaxy.is_wild(id) else id)
 	if not ResourceLoader.exists(path):
 		return null
 	var places: Node3D = load(path).instantiate()
@@ -146,41 +264,51 @@ static func add_places(site: Node3D, id: String) -> Node3D:
 	return places
 
 
-func _build_ground() -> void:
-	var count := CELLS + 1
+var _mesh: ArrayMesh
+var _mesh_shape: ConcavePolygonShape3D
+
+
+func _ground_mesh() -> void:
+	var count := cells + 1
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for z in count:
 		for x in count:
 			tool.set_uv(Vector2(x, z) / 8.0)
-			tool.add_vertex(Vector3(x * STEP - SIZE * 0.5, _heights[z * count + x], z * STEP - SIZE * 0.5))
-	for z in CELLS:
-		for x in CELLS:
+			tool.add_vertex(Vector3(x * step - size * 0.5, _heights[z * count + x], z * step - size * 0.5))
+	for z in cells:
+		for x in cells:
 			var a := z * count + x
 			for i in [a, a + 1, a + count, a + 1, a + count + 1, a + count]:
 				tool.add_index(i)
 	tool.generate_normals()
 	tool.generate_tangents()
-	var mesh := tool.commit()
+	_mesh = tool.commit()
+	_mesh_shape = _mesh.create_trimesh_shape()
+
+
+func _build_ground() -> void:
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.collision_layer = 1
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh.create_trimesh_shape()
+	shape.shape = _mesh_shape
 	body.add_child(shape)
 	add_child(body)
 	# Nobody walks off the edge.
-	for side in 4:
+	var circle := size > SIZE
+	var sides := 24 if circle else 4
+	for side in sides:
 		var wall := CollisionShape3D.new()
 		wall.shape = BoxShape3D.new()
-		wall.shape.size = Vector3(SIZE, 500, 2)
-		wall.transform = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 200, SIZE * 0.5 - 4.0))
+		wall.shape.size = Vector3(rim() * 0.28 if circle else size, 500, 2)
+		wall.transform = Transform3D(Basis(Vector3.UP, TAU * side / sides), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 200, rim() if circle else size * 0.5 - 4.0))
 		body.add_child(wall)
 	if DisplayServer.get_name() == "headless":
 		return
 	var ground := MeshInstance3D.new()
-	ground.mesh = mesh
+	ground.mesh = _mesh
 	ground.material_override = _ground_material()
 	body.add_child(ground)
 
@@ -193,7 +321,10 @@ func _ground_material() -> ShaderMaterial:
 	material.set_shader_parameter("patch_color", biome.patch)
 	material.set_shader_parameter("vein_color", biome.vein)
 	material.set_shader_parameter("vein", biome.vein_power)
-	material.set_shader_parameter("rough", 0.35 if str(spec.biome) == "ice" else 0.95)
+	if biome.has("low_at"):
+		material.set_shader_parameter("low_at", biome.low_at)
+		material.set_shader_parameter("low_color", biome.low_color)
+	material.set_shader_parameter("rough", float(biome.get("rough", 0.35 if str(spec.biome) == "ice" else 0.95)))
 	for bumps in [false, true]:
 		material.set_shader_parameter("detail_normal" if bumps else "noise_tex", _grain(bumps))
 	return material
@@ -220,7 +351,7 @@ static func _grain(bumps: bool) -> NoiseTexture2D:
 func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope := 0.7) -> Vector3:
 	for _try in 30:
 		var way := Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(from, to)
-		if maxf(absf(way.x), absf(way.y)) > 138.0:
+		if maxf(absf(way.x), absf(way.y)) > 138.0 if size <= SIZE else way.length() > rim() - 40.0:
 			continue
 		if way.distance_to(Vector2(0, PAD_Z)) < 62.0 and absf(way.y - PAD_Z) < 20.0:
 			continue
@@ -238,11 +369,12 @@ func _free_spot(rng: RandomNumberGenerator, from: float, to: float, max_slope :=
 func _place_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.seed) * 13
+	var wide := size > SIZE
 	# Things to gather. They exist on both sides, with matching names.
 	var index := 0
 	for id: String in biome.resources:
-		for _i in int(biome.resources[id]):
-			var spot := _free_spot(rng, 34.0, 132.0)
+		for i in int(biome.resources[id]) * (3 if wide else 1):
+			var spot := _free_spot(rng, 34.0, 132.0) if i % 3 == 0 or not wide else _free_spot(rng, 130.0, rim() - 50.0)
 			var turn := rng.randf_range(0, 360)
 			if spot == Vector3.INF:
 				continue
@@ -254,8 +386,9 @@ func _place_props() -> void:
 			node.rotation_degrees.y = turn
 			add_child(node)
 			index += 1
-	for i in 3:
-		var spot := _free_spot(rng, 70.0, 130.0)
+			await breathe()
+	for i in 7 if wide else 3:
+		var spot := _free_spot(rng, 70.0, 130.0 if not wide else rim() - 50.0)
 		if spot == Vector3.INF:
 			continue
 		var cache := STORAGE.instantiate()
@@ -271,12 +404,15 @@ func _place_props() -> void:
 			for slot in 3:
 				var pick: Array = goods[rng.randi() % goods.size()]
 				cache.seed_item(str(pick[0]), int(pick[1]), slot * 3, 0)
+	if Galaxy.is_wild(site_id):
+		return # scenes/places/wild.gd strews the rocks and plants, tile by tile
 	var shown := DisplayServer.get_name() != "headless"
 	_art = Node3D.new()
 	_art.name = "Art"
 	add_child(_art)
 	var finds: Array = get_children().filter(func(node: Node) -> bool: return node.is_in_group("interactable") or "resource_id" in node)
 	for i in 70:
+		await breathe()
 		var spot := _free_spot(rng, 40.0, 150.0, 1.6)
 		var piece: String = biome.rocks[rng.randi() % biome.rocks.size()]
 		var big := piece.contains("Large")
@@ -284,17 +420,17 @@ func _place_props() -> void:
 		var turn := rng.randf_range(0, 360)
 		if spot == Vector3.INF or (big and Vector2(spot.x, spot.z).length() < 78.0):
 			continue
-		var wide := Solids.reach(piece) * scale
+		var reach := Solids.reach(piece) * scale
 		var flat := Vector2(spot.x, spot.z)
 		# A rock leaves places, and things to gather, free. Checked last, so that the other rocks stay where they are.
-		if _clear.any(func(c: Vector3) -> bool: return flat.distance_to(Vector2(c.x, c.y)) < c.z + wide * 0.8) \
-				or finds.any(func(node: Node3D) -> bool: return flat.distance_to(Vector2(node.position.x, node.position.z)) < wide + 1.0):
+		if _clear.any(func(c: Vector3) -> bool: return flat.distance_to(Vector2(c.x, c.y)) < c.z + reach * 0.8) \
+				or finds.any(func(node: Node3D) -> bool: return flat.distance_to(Vector2(node.position.x, node.position.z)) < reach + 1.0):
 			continue
 		var rock := StaticBody3D.new()
 		rock.collision_layer = 1
 		rock.collision_mask = 0
 		rock.position = spot
-		rock.set_meta("wide", wide * 0.8)
+		rock.set_meta("wide", reach * 0.8)
 		Solids.add_rock(rock, piece, Art.at(Vector3(0, -0.3, 0), turn, scale))
 		if rock.get_child_count() > 0:
 			add_child(rock)
@@ -305,6 +441,7 @@ func _place_props() -> void:
 	if (biome.plants as Array).is_empty():
 		return
 	for i in 130:
+		await breathe()
 		var spot := _free_spot(rng, 38.0, 145.0, 1.2)
 		var piece: String = biome.plants[rng.randi() % biome.plants.size()]
 		var tree := piece.begins_with("Tree")
@@ -346,6 +483,7 @@ func _rock_body(at: Vector3, radius: float, tall: float) -> void:
 
 ## Makes the models. Loading every world's art at once would keep players waiting at the start.
 func show_art() -> void:
+	_shown = true
 	for make in _waiting:
 		make.call()
 	_waiting.clear()

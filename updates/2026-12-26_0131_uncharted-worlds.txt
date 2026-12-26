@@ -1,0 +1,8 @@
+build: 0.2.0a
+added: 48 uncharted star systems to jump to, beyond the ones on the old map
+added: about 260 worlds that nobody has drawn, 3 to 8 in every star system, with eight kinds of land, weather and animals
+added: heat, cold and bad air wear your suit down on some worlds, and shelters help you recover
+added: level ground, ore veins, springs and gas vents on every uncharted world, the same for everybody and for good
+added: a few lone traders live on quiet worlds
+added: the first player to land on a world is named on the star map
+changed: the star map lists every planet with signs for danger, heat, cold, bad air, people and traders

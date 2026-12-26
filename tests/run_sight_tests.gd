@@ -33,6 +33,7 @@ func _initialize() -> void:
 	for id: String in Galaxy.SITES:
 		if ResourceLoader.exists("res://scenes/places/%s.tscn" % id) and (wanted.is_empty() or wanted.has(id)):
 			await _check(id)
+	ok(checks > 500, "there was something to look at")
 	print("%s run_sight_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(0 if failed == 0 else 1)
 
