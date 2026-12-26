@@ -28,7 +28,7 @@ var SHOTS := [
 	["turn", Vector3(0, 0, 0), 90, 4, 21, [{"at": 0, "wish": Vector2(0, -1), "gait": 1}, {"at": 94, "wish": Vector2(0, 1), "gait": 1}]],
 	["slope_up", Vector3(40, 0, -6), 100, 5, 14, [{"at": 0, "wish": Vector2(0, -0.7), "gait": 0}]],
 	["slope_down", Vector3(40, 6.0, -25), 60, 5, 14, [{"at": 0, "wish": Vector2(0, 0.7), "gait": 0}]],
-	["stairs_up", Vector3(60, 0, 0), 170, 5, 14, [{"at": 0, "wish": Vector2(0, -0.7), "gait": 0}]],
+	["stairs_up", Vector3(60, 0, 0), 95, 4, 21, [{"at": 0, "wish": Vector2(0, -0.7), "gait": 0}]],
 	["blade_stand", Vector3(0, 0, 0), 80, 14, 7, [{"at": 0, "guard": true, "held": "iron_blade"}]],
 	["blade_strafe", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(1, 0), "gait": 1}]],
 	["rifle_back", Vector3(0, 0, 0), 90, 5, 14, [{"at": 0, "guard": true, "held": "hunting_rifle", "wish": Vector2(0, 1), "gait": 1}]],

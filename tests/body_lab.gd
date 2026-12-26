@@ -119,7 +119,7 @@ func _course(title: String, from: Vector3, wish: Vector2, gait: int, pace: float
 				slide += by
 				slides += 1
 				worst = maxf(worst, by)
-			if one.down:
+			if one.down and not is_nan(one.gap):
 				gap_sum += absf(one.gap)
 				count += 1
 				sunk = minf(sunk, one.gap)
