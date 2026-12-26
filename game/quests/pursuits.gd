@@ -20,7 +20,6 @@ const DAILY := {
 	"d_raider": {"title": "Safe lanes", "text": "Destroy %d raider ships", "type": "raider", "need": 2, "level": 5},
 	"d_mine": {"title": "Rock breaker", "text": "Mine %d ore from asteroids", "type": "mine", "need": 12, "level": 3},
 	"d_drive": {"title": "Behind the wheel", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 2, "level": 1},
-	"d_race": {"title": "Against the clock", "text": "Finish %d races", "type": "race", "need": 2, "level": 2},
 }
 const WEEKLY := {
 	"w_kill": {"title": "A quieter galaxy", "text": "Defeat %d hostiles anywhere", "type": "kill", "need": 100, "level": 1},
@@ -78,6 +77,16 @@ static func renew(own: Dictionary, level: int) -> bool:
 	var changed := false
 	for part: Array in [["day", "daily", DAILY, day()], ["week", "weekly", WEEKLY, week()]]:
 		if int(own.get(part[0], -1)) == int(part[3]):
+			# A goal that no longer exists gives its place to another one.
+			var now: Dictionary = own.get(part[1], {})
+			for id: String in now.keys():
+				if goal(id).is_empty():
+					now.erase(id)
+					changed = true
+					for other: String in part[2]:
+						if not now.has(other) and level >= int(part[2][other].level):
+							now[other] = 0
+							break
 			continue
 		own[part[0]] = part[3]
 		var fresh := {}
