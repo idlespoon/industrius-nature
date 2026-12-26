@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: Eight uncharted worlds can be open at the same time instead of four. When all are taken, one whose players are away or offline makes room.

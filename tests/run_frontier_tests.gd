@@ -40,11 +40,11 @@ func _initialize() -> void:
 			for body: String in systems[id].bodies.keys():
 				if Galaxy.is_wild(body):
 					systems[id].bodies.erase(body)
-				else: # as it was before space was made larger
-					var spec: Dictionary = systems[id].bodies[body]
-					spec.at = (spec.at as Vector3) / Galaxy.WIDE
-					if not str(spec.kind) in ["belt", "station"]:
-						spec.radius = float(spec.radius) / Galaxy.GROWN
+					continue
+				var spec: Dictionary = systems[id].bodies[body] # as it was written, before galaxy.gd stretched space
+				spec.at = (spec.at as Vector3) / Galaxy.WIDE
+				if not str(spec.kind) in ["belt", "station"]:
+					spec.radius = float(spec.radius) / Galaxy.GROWN
 	Galaxy.Frontier.chart(sites, systems, order)
 	for id: String in sites:
 		ok(var_to_str(sites[id]) == var_to_str(Galaxy.SITES[id]), "%s is the same when made again" % id)
