@@ -149,4 +149,4 @@ func _process(_delta: float) -> bool:
 
 
 func _finalize() -> void:
-	print("at the end: '%s'  %.1f s" % [root.get_node("Session").last_fail_reason, Time.get_ticks_msec() * 0.001])
+	print("at the end: '%s'  %.1f s" % [(root.get_node("Session").last_fail_reason if root != null else ""), Time.get_ticks_msec() * 0.001])
