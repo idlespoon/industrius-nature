@@ -17,6 +17,7 @@ const HEAVY_SHARE := 0.3
 var SKILL := float(OS.get_environment("SKILL")) if OS.get_environment("SKILL") != "" else 0.5
 var _guard_until := 0.0
 var _dodges := 0
+var _hide_until := 0.0
 var _seen_blows := {}
 var answers := [0, 0]
 
@@ -140,6 +141,7 @@ func _fight(id: String, camp: Node3D) -> void:
 	for key: String in _kit.fight.tally:
 		_kit.fight.tally[key] = 0
 	_guard_until = 0.0
+	_hide_until = 0.0
 	var next_heal := 0.0
 	var turn_at := 0.0
 	var side := 1.0
@@ -187,6 +189,8 @@ func _fight(id: String, camp: Node3D) -> void:
 				if off.length() < ring.size + 0.6:
 					wish = off.normalized() if off.length() > 0.3 else ahead.cross(Vector3.UP)
 					flee = true
+		if now < _hide_until and not flee:
+			wish = -ahead
 		if now < detour_until and not flee:
 			wish = detour
 		var yaw := atan2(-ahead.x, -ahead.z)
@@ -215,6 +219,8 @@ func _fight(id: String, camp: Node3D) -> void:
 				_kit.fight.released()
 		else:
 			_kit._trigger = gap < float(held.get("range", 40.0))
+		if now < _hide_until: # unseen: no shot until there is room again
+			_kit._trigger = false
 		_react(now, blade)
 		if OS.has_environment("TRACE") and now > trace_at:
 			trace_at = now + 2.0
@@ -224,7 +230,7 @@ func _fight(id: String, camp: Node3D) -> void:
 		if now > next_power and gap < 20.0 and sees:
 			next_power = now + 1.3
 			power = power % 4 + 1
-			if _kit.use_power(power - 1):
+			if _play_power(power - 1, gap, away, health.current / health.max_health, now):
 				used[power - 1] += 1
 		if health.current < health.max_health * 0.5 and now > next_heal and _player.inventory.count_def("med_gel") > 0:
 			next_heal = now + 8.0
@@ -240,6 +246,29 @@ func _fight(id: String, camp: Node3D) -> void:
 			left += foe.health.current
 	print("ROUND %-11s L%d at %-12s %s in %3.0f s, lowest %3d%%, gels used %d, enemy health left %3d%%, powers %s, blocks and dodges %s %s, start %d+%d  [%s]" % [id, _player.level, str(camp.name).trim_prefix("Camp_"),
 		"WON " if camp._alive.is_empty() else ("DIED" if not _player.is_alive() else "SLOW"), now - maxf(0.0, first), roundi(lowest * 100.0), gels - _player.inventory.count_def("med_gel"), roundi(left / pool * 100.0), used, answers, _kit.fight.tally, health.max_health, _kit.max_shield, ", ".join(kinds)])
+
+
+## Movement powers of the fragile classes get out of a corner, and cloak is for walking away, as a player would do it.
+func _play_power(slot: int, gap: float, away: Vector3, share: float, now: float) -> bool:
+	var id := str(Abilities.power_of(str(_player.class_id), slot).get("id", ""))
+	if id in ["phase_dash", "jet_leap"]:
+		if gap > 6.0:
+			return false
+		var aim: Vector3 = _kit._aim
+		var yaw: float = _player._yaw
+		_player._yaw = atan2(away.x, away.z)
+		_player._wish = Vector2(0, -1)
+		_kit._aim = _player.global_position - away.normalized() * 20.0 + Vector3.UP
+		var done: bool = _kit.use_power(slot)
+		_kit._aim = aim
+		_player._yaw = yaw
+		return done
+	if id == "cloak":
+		if gap > 6.0 and share > 0.7 or not _kit.use_power(slot):
+			return false
+		_hide_until = now + 3.0
+		return true
+	return _kit.use_power(slot)
 
 
 ## Sees a blow coming, or not, as often as SKILL says. A blade blocks half of the time, everything else dodges.

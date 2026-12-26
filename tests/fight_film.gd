@@ -140,4 +140,8 @@ func _enemy(kind: String) -> void:
 	foe._status.clear()
 	foe._target = _player
 	_player._health.current = 9999.0
-	await _film("enemy_" + kind, 3.0, foe)
+	for i in 480: # until it draws back for a blow
+		await _ticks(1)
+		if foe.get("_windup") != null and float(foe._windup) >= 0.0:
+			break
+	await _film("enemy_" + kind, 1.3, foe)
