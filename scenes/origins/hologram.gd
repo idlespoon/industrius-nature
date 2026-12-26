@@ -14,10 +14,15 @@ const SHOW_RANGE := 70.0
 const HP := 60.0
 
 var class_id := ""
-var kind_id := "gnasher"
+var foe := "gnasher"
 ## The drone: always there, never a target.
 var solid := false
 var health: Health
+var reacts_at := 0
+var _status := {}
+## Companions ask these of every enemy, and leave holograms alone.
+var _target: Node3D
+var _last_source := 0
 var _def := {}
 var _marked := 0.0
 var _back := 0.0
@@ -30,7 +35,7 @@ var _tilt := Vector3.ZERO
 
 
 func _ready() -> void:
-	_def = Bestiary.kind(kind_id)
+	_def = Bestiary.kind(foe)
 	health = Health.new()
 	health.name = "Health"
 	add_child(health)

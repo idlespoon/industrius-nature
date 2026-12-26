@@ -7,6 +7,7 @@ const Data = preload("res://game/quests/origins.gd")
 const ClassHomes = preload("res://game/class_homes.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
+const Arsenal = preload("res://game/combat/arsenal.gd")
 const Hud = preload("res://scenes/origins/origins_hud.gd")
 const TARGET := "res://scenes/origins/hologram.gd"
 ## Somebody this close to a yard's middle trains there.
@@ -25,6 +26,8 @@ var _here := {}
 var _trials := {}
 ## character -> class, for those whose ship found no room yet
 var _waiting := {}
+## peer -> {course, next, left, told}
+var _runs := {}
 var _retry := 0.0
 var _hud: CanvasLayer
 
@@ -32,7 +35,8 @@ var _hud: CanvasLayer
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(func(peer: int) -> void:
 		_here.erase(peer)
-		_trials.erase(peer))
+		_trials.erase(peer)
+		_runs.erase(peer))
 
 
 func reset() -> void:
@@ -40,6 +44,7 @@ func reset() -> void:
 	_here.clear()
 	_trials.clear()
 	_waiting.clear()
+	_runs.clear()
 
 
 # --- arrival -------------------------------------------------------------------------------------
@@ -49,7 +54,7 @@ func begins(player: Node, class_id: String) -> bool:
 	if OS.get_environment("CLASS_HOMES") == "off" or not Journal.active or not Fleet.active or not ClassHomes.HOMES.has(class_id):
 		return false
 	var state: Dictionary = Journal.state_of(str(player.character_id))
-	return state.done.is_empty() and str(state.path).is_empty() and int(player.level) <= 2
+	return state.done.is_empty() and state.active.values().all(func(quest: Dictionary) -> bool: return int(quest.stage) == 0) and str(state.path).is_empty() and int(player.level) <= 2
 
 
 ## Takes the ship to the world of the class and the player down to it. Tries again while there is no room.
@@ -67,7 +72,23 @@ func arrive(player: Node3D, class_id: String) -> void:
 	if Fleet._remote(peer):
 		_show_arrival.rpc_id(peer, class_id)
 	Journal.start_path(cid, class_id)
+	_arm(player)
 	Fleet.pods.ride_down(player, ship)
+
+
+## The class's own weapon in hand, where the first slot holds an axe.
+func _arm(player: Node) -> void:
+	for uid: String in player.hotbar:
+		var item: ItemInstance = player.inventory.get_item(uid) if not uid.is_empty() else null
+		if item == null or not Arsenal.WEAPONS.has(item.def_id):
+			continue
+		player.equipped_uid = uid
+		player.magazine = 0
+		player._autoload_magazine()
+		player._push_inventory()
+		player.sync_equipment.rpc(uid)
+		player._push_stats()
+		return
 
 
 func _try_again(delta: float) -> void:
@@ -99,6 +120,16 @@ func _panel() -> CanvasLayer:
 
 ## Every computer needs the holograms at the same path. Made together with the other quest places.
 func add_places(places: Node) -> void:
+	for course: String in Data.COURSES if DisplayServer.get_name() != "headless" else {}:
+		var gates: Array = Data.COURSES[course].gates
+		for i in gates.size():
+			var ring := Node3D.new()
+			ring.set_script(load("res://scenes/origins/course_ring.gd"))
+			ring.course = course
+			ring.index = i
+			places._hosts[Data.COURSES[course].site].add_child(ring)
+			var along := gate_at(course, mini(i + 1, gates.size() - 1)) - gate_at(course, maxi(0, i - 1))
+			ring.rotation.y = atan2(along.x, along.z)
 	for class_id: String in Data.YARDS:
 		var yard: Dictionary = Data.YARDS[class_id]
 		var host: Node3D = places._hosts[yard.site]
@@ -115,7 +146,7 @@ func add_places(places: Node) -> void:
 			var spot := Data.spot_in(yard, seen) - (yard.at as Vector2)
 			target.name = "Drone" if drone else "Hologram%d" % i
 			target.class_id = class_id
-			target.kind_id = "watcher" if drone else str(yard.foe)
+			target.foe = "watcher" if drone else str(yard.foe)
 			target.solid = drone
 			target.position = Vector3(spot.x, 0, spot.y)
 			var back := (yard.gate as Vector2) - (yard.at as Vector2) - spot
@@ -144,15 +175,23 @@ func _physics_process(delta: float) -> void:
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var peer := int(player.owner_peer_id)
 		var where := yard_of(player) if player.is_alive() else ""
-		if where.is_empty():
+		var run := _course_of(player) if player.is_alive() else ""
+		if not run.is_empty():
+			_run_course(player, run, delta)
+		elif _runs.has(peer):
+			_stop_course(peer)
+		if where.is_empty() and (not player.is_alive() or _goals(player, "").is_empty()):
 			_here.erase(peer)
 			if _trials.has(peer):
 				_end_trial(player, false)
 			continue
 		if not _here.has(peer):
 			_here[peer] = {"class": where, "cool": (player.get_node("Kit").cooldowns as Array).duplicate(), "casts": [], "shot": SHOT_SEC, "struck": []}
+		_here[peer]["class"] = where
 		_watch(player, _here[peer], delta)
-		if _trials.has(peer):
+		if where.is_empty() and _trials.has(peer):
+			_end_trial(player, false)
+		elif _trials.has(peer):
 			_trials[peer].left = float(_trials[peer].left) - delta
 			if float(_trials[peer].left) <= 0.0:
 				_end_trial(player, true)
@@ -168,9 +207,10 @@ func _watch(player: Node3D, seen: Dictionary, delta: float) -> void:
 	# Changing class sets all of them at once.
 	if used.size() == 1:
 		_cast(player, seen, used[0])
-	for i in kit.cooldowns.size():
-		kit.cooldowns[i] = maxf(0.0, float(kit.cooldowns[i]) - delta * QUICK)
-	kit.flux = minf(kit.max_flux, float(kit.flux) + 14.0 * delta)
+	if not str(seen["class"]).is_empty():
+		for i in kit.cooldowns.size():
+			kit.cooldowns[i] = maxf(0.0, float(kit.cooldowns[i]) - delta * QUICK)
+		kit.flux = minf(kit.max_flux, float(kit.flux) + 14.0 * delta)
 	seen.cool = (kit.cooldowns as Array).duplicate()
 	var now := Time.get_ticks_msec()
 	seen.struck = (seen.struck as Array).filter(func(hit: Array) -> bool: return now - int(hit[1]) < 150)
@@ -178,21 +218,21 @@ func _watch(player: Node3D, seen: Dictionary, delta: float) -> void:
 		if now > int(cast.until):
 			seen.casts.erase(cast)
 			_missed(player, cast)
-	if not _goals(player, "endure").is_empty():
+	if not str(seen["class"]).is_empty() and _goals(player, "").any(func(id: String) -> bool: return str(Data.DRILLS[id].do) == "endure" or Data.DRILLS[id].has("drone")):
 		seen.shot = float(seen.shot) - delta
 		if float(seen.shot) <= 0.0:
 			seen.shot = SHOT_SEC
 			_shoot(player, str(seen["class"]))
 
 
-## The drills of one kind that this player's missions ask for now.
+## The drills of one kind that this player's missions ask for now, or of any kind for "".
 func _goals(player: Node, what: String) -> Array[String]:
 	var out: Array[String] = []
 	var state: Dictionary = Journal.state_of(str(player.character_id))
 	for qid: String in state.active:
 		var goals: Array = Journal.current_stage(state, qid).get("do", [])
 		for i in goals.size():
-			if str(goals[i].type) == "train" and int(state.active[qid].have[i]) < int(goals[i].need) and str(Data.DRILLS[goals[i].target].do) == what:
+			if str(goals[i].type) == "train" and int(state.active[qid].have[i]) < int(goals[i].need) and (what.is_empty() or str(Data.DRILLS[goals[i].target].do) == what):
 				out.append(str(goals[i].target))
 	return out
 
@@ -201,6 +241,14 @@ func _cast(player: Node3D, seen: Dictionary, power: int) -> void:
 	for id in _goals(player, "use"):
 		if int(Data.DRILLS[id].power) == power:
 			Journal.event(player, "train", id)
+	for id in _goals(player, "at"):
+		var drill: Dictionary = Data.DRILLS[id]
+		if int(drill.power) != power:
+			continue
+		if _drill_at(drill).distance_to(player.global_position) < float(drill.reach):
+			Journal.event(player, "train", id)
+		else:
+			Fleet.tell(int(player.owner_peer_id), str(drill.hint))
 	for id in _goals(player, "catch"):
 		var drill: Dictionary = Data.DRILLS[id]
 		if int(drill.power) != power:
@@ -220,6 +268,8 @@ func _catch(player: Node3D, seen: Dictionary, cast: Dictionary, target: Node) ->
 
 
 func _missed(player: Node, cast: Dictionary) -> void:
+	if not str(cast.drill) in _goals(player, ""):
+		return
 	var drill: Dictionary = Data.DRILLS[cast.drill]
 	Fleet.tell(int(player.owner_peer_id), "%d of %d. %s" % [(cast.caught as Dictionary).size(), int(drill.many), str(drill.hint)] if int(drill.many) > 1 else "Missed. %s" % str(drill.hint))
 
@@ -234,6 +284,8 @@ func struck(target: Node, peer: int, down: bool) -> void:
 	for cast: Dictionary in (seen.casts as Array).duplicate():
 		_catch(player, seen, cast, target)
 	for id in _goals(player, "hits"):
+		if Data.DRILLS[id].has("buff") and not player.get_node("Kit").has_buff(str(Data.DRILLS[id].buff)):
+			continue
 		Journal.event(player, "train", id)
 	if not down:
 		return
@@ -351,3 +403,99 @@ func _end_trial(player: Node3D, whole: bool) -> void:
 @rpc("authority", "reliable", "call_remote")
 func _show_trial(left: float, felled: int) -> void:
 	_panel().trial(left, felled)
+
+
+func _drill_at(drill: Dictionary) -> Vector3:
+	var at: Vector3 = (Galaxy.SITES[drill.site].at as Vector3) + Vector3(drill.at.x, 0, drill.at.y)
+	if is_instance_valid(Fleet.world) and Fleet.world.has_method("ground_height"):
+		at.y = Fleet.world.ground_height(str(drill.site), at.x, at.z)
+	return at
+
+
+## Where the marker for a drill points: the middle of the yard where it is taught.
+func marks(drill: String, label: String) -> Array:
+	if Data.DRILLS[drill].has("at"):
+		return [{"site": str(Data.DRILLS[drill].site), "at": _drill_at(Data.DRILLS[drill]) + Vector3(0, 2.4, 0), "label": label}]
+	for class_id: String in yards:
+		if str(Data.DRILLS[drill].yard) == class_id and is_instance_valid(yards[class_id].at):
+			return [{"site": str(Data.YARDS[class_id].site), "at": (yards[class_id].at as Node3D).global_position + Vector3(0, 2.2, 0), "label": label}]
+	return []
+
+
+# --- courses -------------------------------------------------------------------------------------
+
+## Rings to pass one after the other before the time is up. The clock starts at the first.
+func _course_of(player: Node) -> String:
+	var state: Dictionary = Journal.state_of(str(player.character_id))
+	for qid: String in state.active:
+		var goals: Array = Journal.current_stage(state, qid).get("do", [])
+		for i in goals.size():
+			if str(goals[i].type) == "course" and int(state.active[qid].have[i]) < int(goals[i].need):
+				return str(goals[i].target)
+	return ""
+
+
+## Where a ring is in the world, on every computer.
+func gate_at(course: String, index: int) -> Vector3:
+	var spec: Dictionary = Data.COURSES[course]
+	var gate: Array = spec.gates[index]
+	var base: Vector3 = Galaxy.SITES[spec.site].at
+	var x := float(gate[0].x)
+	var z := float(gate[0].y)
+	var up := float(gate[1])
+	if gate.size() < 3 and is_instance_valid(Fleet.world) and Fleet.world.has_method("ground_height"):
+		return Vector3(base.x + x, Fleet.world.ground_height(str(spec.site), base.x + x, base.z + z) + up, base.z + z)
+	return base + Vector3(x, up, z)
+
+
+func _run_course(player: Node3D, course: String, delta: float) -> void:
+	var peer := int(player.owner_peer_id)
+	var spec: Dictionary = Data.COURSES[course]
+	if not _runs.has(peer) or str(_runs[peer].course) != course:
+		_runs[peer] = {"course": course, "next": 0, "left": 0.0}
+		_tell_course(peer)
+	var run: Dictionary = _runs[peer]
+	if int(run.next) > 0:
+		run.left = float(run.left) - delta
+		if float(run.left) <= 0.0:
+			run.next = 0
+			run.left = 0.0
+			_tell_course(peer)
+			Fleet.tell(peer, "Out of time. %s" % str(spec.hint))
+			return
+	if (player.global_position + Vector3(0, 1.0, 0)).distance_to(gate_at(course, int(run.next))) > float(spec.wide):
+		return
+	if int(run.next) == 0:
+		run.left = float(spec.seconds)
+	run.next = int(run.next) + 1
+	if int(run.next) >= (spec.gates as Array).size():
+		_stop_course(peer)
+		Journal.event(player, "course", course)
+		return
+	_tell_course(peer)
+
+
+func _stop_course(peer: int) -> void:
+	_runs.erase(peer)
+	if Fleet._remote(peer):
+		_show_course.rpc_id(peer, "", 0, 0.0)
+
+
+func _tell_course(peer: int) -> void:
+	if Fleet._remote(peer):
+		_show_course.rpc_id(peer, str(_runs[peer].course), int(_runs[peer].next), float(_runs[peer].left))
+
+
+## What this computer's player runs: {course, next}. The rings in the world look here.
+var course_view := {}
+
+
+@rpc("authority", "reliable", "call_remote")
+func _show_course(course: String, next: int, left: float) -> void:
+	course_view = {"course": course, "next": next}
+	_panel().course(course, next, left)
+
+
+func course_marks(course: String, label: String) -> Array:
+	var next := int(course_view.get("next", 0)) if str(course_view.get("course", "")) == course else 0
+	return [{"site": str(Data.COURSES[course].site), "at": gate_at(course, next), "label": label if next == 0 else "Ring %d of %d" % [next + 1, (Data.COURSES[course].gates as Array).size()]}]
