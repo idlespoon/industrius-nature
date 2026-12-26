@@ -216,6 +216,7 @@ static func add_swatches(parent: Control, skin: OptionButton, caption: Label, wh
 			skin.item_selected.emit(i))
 		row.add_child(swatch)
 	show_choice.call()
+	skin.item_selected.connect(func(_index: int) -> void: show_choice.call())
 	return show_choice
 
 

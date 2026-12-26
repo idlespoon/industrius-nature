@@ -139,6 +139,8 @@ const SOLE_BONES := ["foot_l", "ball_l", "foot_r", "ball_r"]
 const BODY_BONES := ["calf_l", "calf_r", "thigh_l", "thigh_r", "pelvis", "spine_01", "spine_02", "spine_03", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
 const ROLL_BONES := ["Head", "neck_01", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r"]
 const SOLE_CLEARANCE := 0.002
+## How far a leap within a movement is brought down towards the ground.
+const LEAP_DROP := 0.06
 ## How somebody stands who expects a fight. Guns have the pistol pose and keep their own feet.
 const STANCES := {"none": "CombatIdle01", "1H": "CombatIdle1H01", "2H": "CombatIdle2H01", "Polearm": "CombatIdlePolearm01", "gun": CLIP_FIREARM_IDLE}
 const TWO_HANDED := ["gravity_maul", "plasma_axe", "mono_katana", "primitive_pickaxe", "iron_pickaxe", "steel_pickaxe", "alloy_pickaxe"]
@@ -1145,6 +1147,9 @@ static func _set_ring(anim: AnimationPlayer, tree: AnimationTree, locomotion: in
 	# Positions of other players come in small jumps, so their speed is evened out more.
 	var own: bool = body != null and body.velocity.length() > 0.15
 	var eager := 9.0 if not own else (20.0 if wanted.length() > way.length() else 11.0)
+	if wanted == Vector2.ZERO and body != null and body.has_method("is_local_owner") and (body.is_local_owner() or body.multiplayer.is_server()):
+		# It stands. Legs that go on running for a moment on the spot are what makes a stop look like a slide.
+		eager = 24.0
 	way = way.lerp(wanted, 1.0 - exp(-eager * delta))
 	if way.length() < 0.05 and wanted == Vector2.ZERO:
 		way = Vector2.ZERO
@@ -1656,6 +1661,7 @@ static func align_soles(host: Node3D) -> float:
 ## so the airborne part of a stride does not pull the character down.
 static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: int, speed: float, delta: float) -> void:
 	if unseen or host == null or delta <= 0.0 or locomotion in [Movement.LOCO_AIR, Movement.LOCO_CLIMB, Movement.LOCO_SEAT, Movement.LOCO_SWIM]:
+		tree.set_meta("settling", FADE + 0.1)
 		return
 	if not tree.has_meta("lows"):
 		align_soles(host)
@@ -1675,9 +1681,29 @@ static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: 
 		# In a roll whatever is lowest lies on the ground: hands, shoulders, back, feet. The steps after it start afresh.
 		lows.clear()
 		low = clampf(_lowest_point(visual, SOLE_BONES + BODY_BONES + ROLL_BONES) - 0.012, -0.35, SOLE_CLEARANCE)
+	var rate := BLEND_RATE
+	if moves != null and moves.rolled() < 0.0 and _whole_body(tree):
+		# Only a gait needs to know the last step. In a blow, a side step or a landing each moment stands for itself, and
+		# somebody who jumps in it is not drawn down to the ground.
+		lows.clear()
+		low = clampf(low, -0.35, LEAP_DROP)
+		rate = 30.0 if low < SOLE_CLEARANCE - visual.position.y else 18.0
+	elif float(tree.get_meta("settling", 0.0)) > 0.0 and moves != null and moves.rolled() < 0.0:
+		# Feet that still hang from the jump point downwards. The knees take that up, not the whole body.
+		tree.set_meta("settling", float(tree.get_meta("settling")) - delta)
+		lows.clear()
+		low = clampf(low, -0.04, LEAP_DROP)
 	lows.push_front(low)
 	lows.resize(mini(lows.size(), maxi(1, ceili(step / delta))))
-	visual.position.y = lerpf(visual.position.y, SOLE_CLEARANCE - float(lows.min()), 1.0 - exp(-BLEND_RATE * delta))
+	visual.position.y = lerpf(visual.position.y, SOLE_CLEARANCE - float(lows.min()), 1.0 - exp(-rate * delta))
+
+
+## Whether a movement of its own, not a gait, has the legs at the moment.
+static func _whole_body(tree: AnimationTree) -> bool:
+	for slot in ACTION_SLOTS:
+		if bool(tree.get("parameters/Shot%s/active" % slot)) and not ((tree.tree_root as AnimationNodeBlendTree).get_node("Shot" + slot) as AnimationNodeOneShot).filter_enabled:
+			return true
+	return false
 
 
 static func mesh_min_y(host: Node3D) -> float:

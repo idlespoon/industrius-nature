@@ -143,6 +143,7 @@ func _guards() -> void:
 		var foe := await _stage("arc_blade_azure", "raptor")
 		foe.global_position = side
 		_kit.fight.meet(foe, 60.0)
+		_kit.fx_struck(foe.global_position, 60.0) # the server does not send it to itself
 		await _film("hurt_%d" % int(side.x * 10.0), 0.8, foe)
 
 
