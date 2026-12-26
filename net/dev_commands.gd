@@ -1062,7 +1062,7 @@ func _do_home(player: Node3D, words: Array) -> Dictionary:
 		class_id = str(found.id)
 	var home: Dictionary = load(HOMES).home(class_id)
 	if home.is_empty():
-		return no("The %s has no home world yet. These do: %s." % [Abilities.CLASSES[class_id].title, ", ".join(load(HOMES).HOMES.keys())])
+		return no("The %s has no home world yet. These do: %s." % [Abilities.CLASSES[class_id].title, ", ".join(load(HOMES).HOMES.keys().filter(func(id: String) -> bool: return not load(HOMES).home(id).is_empty()))])
 	if class_id != str(player.class_id):
 		_do_class(player, [class_id])
 	# Every mission of the class goes back to its start, and the first one begins again.
@@ -1123,12 +1123,12 @@ func _do_landing(player: Node3D, words: Array) -> Dictionary:
 ## The pod ride somebody is on, or {}.
 func _ride(player: Node3D) -> Dictionary:
 	var pods: Node = Fleet.get("pods")
-	return pods.ride_of(int(player.owner_peer_id)) if pods != null else {}
+	return pods.ride_of(int(player.owner_peer_id)) if pods != null and pods.has_method("ride_of") else {}
 
 
 func _do_pod(player: Node3D, words: Array) -> Dictionary:
 	var pods: Node = Fleet.get("pods")
-	if pods == null:
+	if pods == null or not pods.has_method("ride_of"):
 		return no("This version has no pods yet.")
 	var ship := Fleet.ship_of(str(player.character_id))
 	if ship.is_empty():

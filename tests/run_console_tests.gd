@@ -81,6 +81,10 @@ func _homes() -> void:
 	var homes: Dictionary = load("res://game/class_homes.gd").HOMES
 	var state: Dictionary = root.get_node("Journal").state_of("alpha")
 	for class_id: String in homes:
+		if load("res://game/class_homes.gd").home(class_id).is_empty():
+			var none := run("home " + class_id)
+			ok(not none.ok and not none.text.get_slice("These do:", 1).contains(class_id), "home %s says that it is not there yet: %s" % [class_id, none.text])
+			continue
 		for again in 2:
 			var said := run("home " + class_id)
 			ok(said.ok and str(me.class_id) == class_id, "home %s: %s" % [class_id, said.text])
@@ -162,8 +166,11 @@ func _machines() -> void:
 	if land.get("works") == null:
 		return
 	var made := {}
-	for type: String in ["generator", "factory"]:
-		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, fleet.world.pad_position("cinder", 0)), 0)
+	var near: Vector3 = fleet.world.pad_position("cinder", 0)
+	print("from the pad they would stand %.0f m apart" % (land.find_spot("generator", near).position as Vector3).distance_to(land.find_spot("factory", near).position))
+	for type: String in ["generator", "factory"]: # the second beside the first, so that power reaches it
+		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, near), 0)
+		near = land.at(land.structures[made[type]])
 		ok(made[type] >= 0, "a %s stands" % type)
 	var work: Dictionary = land.structures[made.factory].work
 	work.recipe = "bench_iron_plate"
