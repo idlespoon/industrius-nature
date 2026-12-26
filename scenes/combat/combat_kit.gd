@@ -14,6 +14,7 @@ const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
 const Rigs = preload("res://game/combat/rigs.gd")
 const Companions = preload("res://game/combat/companions.gd")
+const Modules = preload("res://game/combat/modules.gd")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const Companion = preload("res://scenes/combat/companion.gd")
 const CompanionView = preload("res://scenes/combat/companion_view.gd")
@@ -62,6 +63,9 @@ var deeds := {}
 var rigs: Array = []
 var rig_on := {}
 var motion := RigMotion.new()
+## Suit modules: how far each is built, and which are fitted.
+var modules := {}
+var modules_on: Array = []
 ## Caught creatures, and which of them is out (-1 for none).
 var companions: Array = []
 var companion_out := -1
@@ -173,6 +177,9 @@ func refresh_totals() -> void:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
 	_add_bonus(_bonus, {"bonus": Relics.set_bonus(Arsenal.set_pieces(worn))})
+	for id: String in modules_on:
+		for i in int(modules.get(id, 0)):
+			_add_bonus(_bonus, Modules.MODULES[id])
 	refresh_weapon()
 	max_shield = float(_totals.shield) + mod("shield")
 	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")
@@ -222,7 +229,7 @@ func _refresh_speed() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "companions": companions.duplicate(true), "companion_out": companion_out, "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "companions": companions.duplicate(true), "companion_out": companion_out, "modules": modules.duplicate(), "modules_on": modules_on.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -237,6 +244,14 @@ func from_dict(data: Dictionary) -> void:
 	power_forms = (data.get("power_forms", {}) as Dictionary).duplicate()
 	deeds = (data.get("deeds", {}) as Dictionary).duplicate(true)
 	rigs = (data.get("rigs", []) as Array).filter(func(id: Variant) -> bool: return Rigs.RIGS.has(str(id)))
+	modules = {}
+	modules_on = []
+	var built: Dictionary = data.get("modules", {})
+	for id: String in Modules.MODULES:
+		if int(built.get(id, 0)) > 0:
+			modules[id] = clampi(int(built[id]), 1, Modules.TOP)
+			if id in data.get("modules_on", []) and modules_on.size() < 3:
+				modules_on.append(id)
 	companions = Companions.from_save(data.get("companions", []))
 	companion_out = clampi(int(data.get("companion_out", -1)), -1, companions.size() - 1)
 	_put_companion_away()
@@ -330,6 +345,7 @@ func _push_state(force: bool = false) -> void:
 		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
 		mastery.duplicate(), power_ranks.duplicate(), bonus_points, power_forms.duplicate(),
 		deeds.duplicate(true), rigs.duplicate(), rig_on.duplicate(), companions.duplicate(true), companion_out,
+		modules.duplicate(), modules_on.duplicate(),
 	]
 	if state == _last_state and not force:
 		return
@@ -357,6 +373,8 @@ func receive_state(state: Array) -> void:
 	rig_on = state[15]
 	companions = state[16]
 	companion_out = state[17]
+	modules = state[18]
+	modules_on = state[19]
 	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
 		player._health.current = state[8]
 		player._refresh_hud()
@@ -1825,6 +1843,51 @@ func _ranks_changed() -> void:
 func request_upgrade(uid: String) -> void:
 	if _from_owner():
 		upgrade(uid)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_module(id: String) -> void:
+	if _from_owner():
+		build_module(id)
+
+
+## Builds a suit module or improves it by one rank. A new one is fitted when there is room.
+func build_module(id: String) -> bool:
+	var rank := int(modules.get(id, 0))
+	var cost := Modules.cost(id, rank)
+	if cost.is_empty():
+		return false
+	for need: String in cost:
+		if player.inventory.count_def(need) < int(cost[need]):
+			_tell("You need more %s" % Items.catalog().get_def(need).display_name)
+			return false
+	for need: String in cost:
+		player._consume_ammo(need, int(cost[need]))
+	modules[id] = rank + 1
+	if not id in modules_on and modules_on.size() < Modules.room(int(player.level)):
+		modules_on.append(id)
+	_gear_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_module_fit(id: String, on: bool) -> void:
+	if _from_owner():
+		fit_module(id, on)
+
+
+func fit_module(id: String, on: bool) -> bool:
+	if on == (id in modules_on) or int(modules.get(id, 0)) <= 0:
+		return false
+	if on and modules_on.size() >= Modules.room(int(player.level)):
+		_tell("Your suit has no room. Take another module out first")
+		return false
+	if on:
+		modules_on.append(id)
+	else:
+		modules_on.erase(id)
+	_gear_changed()
+	return true
 
 
 ## Finds an item in the bag or among worn armor.

@@ -1039,6 +1039,11 @@ func _setup_hud() -> void:
 	_refresh_hud()
 
 
+## How much of a planet's "heat", "cold" or "toxic" air the suit keeps out, from 0 to 1.
+func hazard_guard(kind: String) -> float:
+	return _kit.Modules.guard(_kit.modules, _kit.modules_on, kind)
+
+
 func is_alive() -> bool:
 	return _health != null and _health.alive
 

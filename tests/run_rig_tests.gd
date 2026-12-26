@@ -32,6 +32,7 @@ func _run() -> void:
 	await _test_dash()
 	await _test_grip()
 	_test_saving()
+	_test_modules()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -124,6 +125,27 @@ func _test_saving() -> void:
 	saved.rig_on = {"legs": "burst", "thrust": "unknown"}
 	_kit.from_dict(saved)
 	_check(_kit.rig_on.is_empty(), "a broken save cannot put gear in the wrong slot")
+
+
+func _test_modules() -> void:
+	_check(_player.hazard_guard("heat") == 0.0 and not _kit.build_module("heat") and not _kit.build_module("void"), "a module needs its materials")
+	var health: float = _player._health.max_health
+	for id: String in _kit.Modules.MODULES:
+		for rank in _kit.Modules.TOP:
+			var cost: Dictionary = _kit.Modules.cost(id, rank)
+			for need: String in cost:
+				_check(Items.catalog().has_def(need), "%s is a real material" % need)
+				_player.inventory.add_or_stack(Items.catalog().make_instance(need, int(cost[need])))
+			_check(_kit.build_module(id), "%s reaches rank %d" % [id, rank + 1])
+	_check(is_equal_approx(_player.hazard_guard("heat"), 0.95) and is_equal_approx(_player.hazard_guard("cold"), 0.95), "finished modules keep out almost everything")
+	_check(_player.hazard_guard("toxic") == 0.0 and not _kit.fit_module("toxic", true), "a third module does not fit yet")
+	_check(is_equal_approx(_player._health.max_health, health + 24.0), "the Ember Lining adds health")
+	_check(_kit.fit_module("cold", false) and _kit.fit_module("toxic", true) and _player.hazard_guard("toxic") > 0.9 and is_equal_approx(_player._health.max_health, health), "modules can be swapped")
+	var saved: Dictionary = _kit.to_dict()
+	_kit.from_dict({})
+	_check(_player.hazard_guard("toxic") == 0.0, "an old save starts without modules")
+	_kit.from_dict(saved)
+	_check(_player.hazard_guard("toxic") > 0.9 and _player.hazard_guard("cold") == 0.0, "modules are saved")
 
 
 func _wear(legs: String, thrust: String) -> void:

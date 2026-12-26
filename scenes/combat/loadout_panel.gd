@@ -11,6 +11,7 @@ const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
 const Relics = preload("res://game/combat/relics.gd")
 const Rigs = preload("res://game/combat/rigs.gd")
+const Modules = preload("res://game/combat/modules.gd")
 const Companions = preload("res://game/combat/companions.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
 const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear", "suit": "Suit", "companions": "Companions"}
@@ -119,7 +120,7 @@ func _process(_delta: float) -> void:
 
 func _signature() -> Array:
 	var kit: Node = player._kit
-	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.companions.hash(), kit.companion_out, kit.mastery.hash(), kit.free_talent_points()]
+	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.rigs.hash(), kit.rig_on.hash(), kit.deeds.hash() if _page == "suit" else 0, kit.companions.hash(), kit.companion_out, kit.modules.hash(), kit.modules_on.hash(), kit.mastery.hash(), kit.free_talent_points()]
 
 
 func _build() -> void:
@@ -448,6 +449,40 @@ func _build_suit() -> void:
 			wear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			wear.pressed.connect(func() -> void: kit.request_rig.rpc_id(1, slot, "" if on else id))
 			row.add_child(wear)
+	_build_modules(_column("modules", 400.0))
+
+
+func _build_modules(page: VBoxContainer) -> void:
+	var kit: Node = player._kit
+	var room := Modules.room(int(player.level))
+	_text(page, "Suit modules   %d of %d fitted" % [kit.modules_on.size(), room], 15, UiTheme.CYAN)
+	_text(page, "Hot, frozen and poisonous places wear you down without them.%s" % ("" if room > 2 else " Level %d makes room for a third." % Modules.THIRD_AT), 12, UiTheme.MUTED)
+	for id: String in Modules.MODULES:
+		var module: Dictionary = Modules.MODULES[id]
+		var rank := int(kit.modules.get(id, 0))
+		var on: bool = id in kit.modules_on
+		_text(page, "%s%s" % [module.name, "   rank %d of %d" % [rank, Modules.TOP] if rank > 0 else ""], 14, UiTheme.ACCENT if on else (UiTheme.TEXT if rank > 0 else UiTheme.MUTED))
+		var shown := maxi(1, rank)
+		_text(page, "%s Keeps out %d%%. Also gives %s." % [module.text, roundi(Modules.GUARD[shown] * 100), Modules.gain(id, shown)], 12, UiTheme.MUTED)
+		var cost := Modules.cost(id, rank)
+		if not cost.is_empty():
+			var parts := PackedStringArray()
+			for need: String in cost:
+				parts.append("%s %d/%d" % [Items.catalog().get_def(need).display_name, player.inventory.count_def(need), cost[need]])
+			_text(page, ("Next rank: " if rank > 0 else "Build: ") + ", ".join(parts), 12, UiTheme.CYAN)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		page.add_child(row)
+		if not cost.is_empty():
+			var build := _button("Improve" if rank > 0 else "Build")
+			build.name = "Module_" + id
+			build.disabled = cost.keys().any(func(need: String) -> bool: return player.inventory.count_def(need) < int(cost[need]))
+			build.pressed.connect(func() -> void: kit.request_module.rpc_id(1, id))
+			row.add_child(build)
+		if rank > 0:
+			var fit := _button("Take out" if on else "Fit")
+			fit.pressed.connect(func() -> void: kit.request_module_fit.rpc_id(1, id, not on))
+			row.add_child(fit)
 
 
 func _build_gear() -> void:
