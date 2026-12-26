@@ -59,7 +59,7 @@ func build(vehicle: Node3D) -> void:
 		lamp.visible = false
 		add_child(lamp)
 		_lamps.append(lamp)
-		if str(def.drive) != "wheels":
+		if not str(def.drive) in ["wheels", "legs"]:
 			_jets.append(_jet(Vector3(side * body.x * 0.22, body.y * 0.45, body.z * 0.5), glow, body.x * 0.1))
 	_spray = _particles(Color(0.85, 0.95, 1.0, 0.5) if str(def.domain) != Catalog.GROUND else Color(0.62, 0.54, 0.44, 0.35), 40)
 	_spray.position = Vector3(0, 0.15, body.z * 0.45)

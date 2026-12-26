@@ -77,7 +77,11 @@ func server_fire(vehicle: Node3D, at: Vector3) -> bool:
 	var body := vehicle.def.body as Vector3
 	var nose := -vehicle.global_basis.z.normalized()
 	var from := vehicle.global_position
-	if bool(gun.get("turret", false)):
+	if gun.has("at"):
+		# Arms or shoulders that take turns.
+		_side = -_side
+		from += vehicle.global_basis * (gun.at * Vector3(_side, 1.0, 1.0))
+	elif bool(gun.get("turret", false)):
 		from += vehicle.global_basis.y * (body.y + 0.6)
 	else:
 		_side = -_side
@@ -123,6 +127,8 @@ func shown(id: int, muzzle: Vector3, to: Vector3, harm: float, wall: bool) -> vo
 	# From where the gun is on this screen, which is ahead of the server at speed.
 	var from: Vector3 = vehicle.to_global(muzzle)
 	drawn += 1
+	if vehicle.look and vehicle.look.has_method("fired"):
+		vehicle.look.fired()
 	var world := get_tree().current_scene
 	var gun: Dictionary = vehicle.def.gun
 	var color: Color = gun.color
