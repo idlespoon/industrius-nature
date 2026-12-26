@@ -62,7 +62,7 @@ func part_start() -> void:
 func part_journal() -> void:
 	await _ready_up()
 	var pages: GDScript = load("res://scenes/quests/journal_pages.gd")
-	for page in ["Quests", "Codex", "Standing", "Fabrication"]:
+	for page in ["Quests", "Goals", "Codex", "Standing", "Fabrication"]:
 		pages.page = page
 		me._open_systems("quests")
 		await wait(0.3)
@@ -824,7 +824,7 @@ func _make(item: String, count: int, depth := 0) -> bool:
 		var goal: int = journal.held(me, item) + batch * int(recipe.outputs[0].qty)
 		for i in batch:
 			_craft_runs += 1
-			station.request_start.rpc_id(1, str(recipe.id), "tour_%d" % _craft_runs)
+			station.request_start.rpc_id(1, str(recipe.id), "tour_%d_%d" % [Time.get_ticks_msec(), _craft_runs])
 		var stop := Time.get_ticks_msec() + int((float(recipe.duration_sec) * batch + 12.0) * 1000.0)
 		while journal.held(me, item) < goal and Time.get_ticks_msec() < stop:
 			for uid: String in station.output_inventory.items.keys():

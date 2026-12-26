@@ -185,7 +185,7 @@ func _case_row(station: Node) -> Control:
 	if not Journal.active:
 		return row
 	var label := Label.new()
-	label.text = "Machines use what is in your bag and your materials case."
+	label.text = "Uses your bag and materials case."
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UiTheme.apply_label(label, 11, UiTheme.MUTED)
