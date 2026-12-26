@@ -82,11 +82,11 @@ static func layers(spec: Dictionary, flat: Color, second: Color, steep: Color, s
 	if spec.has("stones"):
 		var grey := steep.lerp(second, 0.35).lerp(Color(0.45, 0.43, 0.4), 0.45 if spec.has("grass") else 0.0)
 		var stones := {"stone": 1.0, "give": 0.0, "root": grey.darkened(0.3), "tip": grey.lightened(0.08), "tip_two": grey.lerp(flat, 0.5), "steepest": 0.55, "low_at": sea - 1.0}
-		out.append({"mesh": "pebble", "density": 1.6, "reach": 30.0, "set": stones.merged({"fill": spec.stones, "clump": 0.55, "patch_size": 0.045, "patch_shift": shift + 0.3, "tall": 1.0, "gone_from": 14.0})})
-		out.append({"mesh": "pebble", "density": 0.16, "reach": 75.0, "shadow": true, "set": stones.merged({"fill": spec.stones, "clump": 0.6, "patch_size": 0.03, "patch_shift": shift + 0.3, "tall": 3.6, "gone_from": 45.0})})
+		out.append({"mesh": "pebble_small", "density": 1.6 * float(spec.stones), "reach": 30.0, "set": stones.merged({"fill": 1.0, "clump": 0.55, "patch_size": 0.045, "patch_shift": shift + 0.3, "tall": 1.0, "gone_from": 14.0})})
+		out.append({"mesh": "pebble", "density": 0.16 * float(spec.stones), "reach": 75.0, "shadow": true, "set": stones.merged({"fill": 1.0, "clump": 0.6, "patch_size": 0.03, "patch_shift": shift + 0.3, "tall": 3.6, "gone_from": 45.0})})
 	for i in (spec.get("flowers", []) as Array).size():
 		var small := str(spec.flowers[i]).begins_with("Clover")
-		out.append({"mesh": spec.flowers[i], "density": 0.7 if small else 0.45, "reach": 45.0, "set": tones.merged({"fill": 0.6, "clump": 1.0, "patch_size": 0.031, "patch_shift": shift + 0.21 * (i + 1), "tall": float(SIZES.get(spec.flowers[i], 0.42)), "give": 0.3, "gone_from": 28.0})})
+		out.append({"mesh": spec.flowers[i], "density": 0.42 if small else 0.25, "reach": 38.0, "set": tones.merged({"fill": 1.0, "clump": 1.0, "patch_size": 0.031, "patch_shift": shift + 0.21 * (i + 1), "tall": float(SIZES.get(spec.flowers[i], 0.42)), "give": 0.3, "gone_from": 26.0})})
 	return out
 
 

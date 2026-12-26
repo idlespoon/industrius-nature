@@ -15,6 +15,7 @@ var _land: ImageTexture
 var _from := Vector2.ZERO
 var _step := 1.0
 var _image: Image
+var _bare := {} # square -> whether nothing at all grows or lies there
 var _next_look := 0.0
 var _built := 0
 static var _meshes := {}
@@ -75,7 +76,7 @@ func _add(layer: Dictionary) -> void:
 		node.visible = false
 		add_child(node)
 		nodes.append(node)
-	_layers.append({"nodes": nodes, "material": material, "around": around, "reach": reach, "hole": hole, "at": Vector2i(1 << 20, 0)})
+	_layers.append({"nodes": nodes, "material": material, "loose": float(layer.get("set", {}).get("stone", 0.0)) > 0.5, "around": around, "reach": reach, "hole": hole, "at": Vector2i(1 << 20, 0)})
 
 
 static func _pattern(mesh: Mesh, each: int) -> MultiMesh:
@@ -121,6 +122,25 @@ func _clear_built(eye: Vector3) -> void:
 		layer.material.set_shader_parameter("built_count", mini(near.size(), 64))
 
 
+## Whether a square has nothing to show, such as one that lies on a road or in the water: it need not be drawn.
+func _empty(cell: Vector2i, there: Vector2, loose: bool) -> bool:
+	var key := Vector3i(cell.x, cell.y, int(loose))
+	if not _bare.has(key):
+		var low := ((there - Vector2.ONE * TILE * 0.5 - _from) / _step).floor()
+		var high := ((there + Vector2.ONE * TILE * 0.5 - _from) / _step).ceil()
+		var bare := true
+		for z in range(maxi(int(low.y), 0), mini(int(high.y), _image.get_height() - 1) + 1):
+			for x in range(maxi(int(low.x), 0), mini(int(high.x), _image.get_width() - 1) + 1):
+				var here := _image.get_pixel(x, z)
+				if (here.b if loose else here.g) > 0.02:
+					bare = false
+					break
+			if not bare:
+				break
+		_bare[key] = bare
+	return _bare[key]
+
+
 func _process(delta: float) -> void:
 	var camera := Art.eye(self)
 	if camera == null or not (get_parent() as Node3D).is_visible_in_tree():
@@ -148,7 +168,7 @@ func _process(delta: float) -> void:
 			var there := Vector2(cell) * TILE
 			var spot := (there - _from) / _step
 			var inside := spot.x >= 0.0 and spot.y >= 0.0 and spot.x < _image.get_width() - 1 and spot.y < _image.get_height() - 1
-			node.visible = inside and away < float(layer.reach) + TILE and away > float(layer.hole) - TILE * 1.6
+			node.visible = inside and away < float(layer.reach) + TILE and away > float(layer.hole) - TILE * 1.6 and not _empty(cell, there, bool(layer.loose))
 			if node.visible:
 				node.position = Vector3(there.x, _image.get_pixel(int(spot.x), int(spot.y)).r, there.y)
 
@@ -166,6 +186,7 @@ static func _mesh(label: String) -> Mesh:
 		"tuft_far": made = blades(8, 0.55, 0.035, 0.12, 2)
 		"moss": made = blades(12, 0.1, 0.02, 0.2, 2)
 		"pebble": made = pebbles()
+		"pebble_small": made = pebbles(7, 3)
 		_: made = _taken(label)
 	_meshes[label] = made
 	return made
@@ -228,7 +249,7 @@ static func _build(points: PackedVector3Array, normals: PackedVector3Array, uvs:
 
 
 ## Three stones of different sizes, half sunk into the ground.
-static func pebbles() -> ArrayMesh:
+static func pebbles(round := 11, rings := 6) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var noise := FastNoiseLite.new()
@@ -239,8 +260,8 @@ static func pebbles() -> ArrayMesh:
 	var index := PackedInt32Array()
 	for stone: Array in [[Vector3.ZERO, 0.075], [Vector3(0.24, 0, 0.12), 0.04], [Vector3(-0.17, 0, 0.21), 0.027]]:
 		var ball := SphereMesh.new()
-		ball.radial_segments = 14
-		ball.rings = 8
+		ball.radial_segments = round
+		ball.rings = rings
 		ball.radius = 1.0
 		ball.height = 2.0
 		var part := ball.get_mesh_arrays()

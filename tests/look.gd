@@ -101,6 +101,24 @@ func _run() -> void:
 			gpu.sort()
 			cpu.sort()
 			print("time %s gpu %.2f cpu %.2f draws %d prims %d" % [id, gpu[30], cpu[30], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		if OS.has_environment("PARTS"): # what each part of the view costs
+			for path in OS.get_environment("PARTS").split(","):
+				var part: Node3D = world.get_node_or_null(path)
+				if part == null:
+					continue
+				var parent := part.get_parent()
+				var order := part.get_index()
+				parent.remove_child(part)
+				var cost := []
+				for i in 40:
+					await process_frame
+					cost.append(RenderingServer.viewport_get_measured_render_time_gpu(port))
+				cost.sort()
+				print("time without %s: gpu %.2f prims %d" % [path, cost[20], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+				parent.add_child(part)
+				parent.move_child(part, order)
+				for i in 10:
+					await process_frame
 		var last: Image
 		for i in burst:
 			camera.global_position += camera.global_basis.x * move

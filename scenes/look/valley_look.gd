@@ -25,7 +25,8 @@ static func dress(of: Node3D) -> void:
 	node.name = "ValleyLook"
 	node.world = of
 	of.add_child(node)
-	of._valley.append(node)
+	if "_valley" in of:
+		of._valley.append(node)
 
 
 func _ready() -> void:
@@ -38,6 +39,7 @@ func _ready() -> void:
 	# The first physics frames build the shapes that show where houses and pads stand.
 	for i in 4:
 		await get_tree().physics_frame
+	_tint()
 	if Trees.here():
 		_forest()
 	_meadow()
@@ -53,11 +55,23 @@ func _soil() -> void:
 	for row: Array in [["dual_scale_texture", 1], ["dual_scale_near", 25.0], ["dual_scale_far", 90.0], ["dual_scale_reduction", 0.3],
 		["macro_variation1", Color(0.80, 0.86, 0.78)], ["macro_variation2", Color(1.0, 0.95, 0.86)]]:
 		material.set_shader_param(row[0], row[1])
-	var looks := [[0.42, Color(0.50, 0.42, 0.50)], [0.30, Color(0.76, 0.80, 0.86)], [0.42, Color(0.72, 0.72, 0.74)], [0.42, Color(0.85, 0.85, 0.85)]]
-	for i in mini(looks.size(), _terrain.assets.get_texture_count()):
-		var asset: Resource = _terrain.assets.get_texture_asset(i)
-		asset.uv_scale = looks[i][0]
-		asset.albedo_color = looks[i][1]
+
+
+## The terrain drops its list of pictures once they are on the graphics card, so their size and colour are set there.
+func _tint() -> void:
+	var looks := [[0.40, Color(1.1, 0.92, 0.72)], [0.22, Color(1.05, 1.08, 1.12)], [0.38, Color(1.0, 1.0, 1.0)], [0.55, Color(1.0, 1.0, 1.0)]]
+	var wide := PackedFloat32Array()
+	var tint := PackedColorArray()
+	wide.resize(32)
+	tint.resize(32)
+	wide.fill(1.0)
+	tint.fill(Color.WHITE)
+	for i in looks.size():
+		wide[i] = looks[i][0]
+		tint[i] = looks[i][1]
+	var paint: RID = _terrain.material.get_material_rid()
+	RenderingServer.material_set_param(paint, "_texture_uv_scale_array", wide)
+	RenderingServer.material_set_param(paint, "_texture_color_array", tint)
 
 
 func _bounds() -> void:
@@ -175,7 +189,7 @@ func _meadow() -> void:
 			await get_tree().process_frame
 			last = Time.get_ticks_msec()
 	var image := Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBF, data.to_byte_array())
-	var spec := {"grass": 1.0, "tall": 1.0, "stones": 0.5, "tip": Color(0.33, 0.42, 0.11), "dry": Color(0.52, 0.47, 0.2), "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
+	var spec := {"grass": 1.0, "tall": 1.0, "stones": 0.5, "tip": Color(0.30, 0.41, 0.11), "dry": Color(0.45, 0.45, 0.17), "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
 	var cover := Meadow.make(image, _from, 1.0, Ground.layers(spec, Color(0.13, 0.17, 0.05), Color(0.3, 0.28, 0.12), Color(0.4, 0.38, 0.35), -10000.0, 0.2))
 	add_child(cover)
 	if _terrain.get("instancer") != null: # the old, thin grass

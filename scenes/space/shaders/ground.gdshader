@@ -109,6 +109,16 @@ void fragment() {
 		vec3 nb = bump(rock_bump, at / rock_wide);
 		vec3 nc = bump(rock_bump, world_pos.xy / rock_wide);
 		rock_slope = vec3(0.0, na.y, na.x) * w.x + vec3(nb.x, 0.0, nb.y) * w.y + vec3(nc.x, nc.y, 0.0) * w.z;
+		// Ledges and clefts tens of metres wide, where the small bumps are too fine to see.
+		float off = smoothstep(50.0, 260.0, far);
+		if (off > 0.0) {
+			vec3 fa = bump(rock_bump, world_pos.zy / rock_wide * 0.13 + 0.3);
+			vec3 fc = bump(rock_bump, world_pos.xy / rock_wide * 0.13 + 0.3);
+			vec3 ga = bump(rock_bump, world_pos.zy / rock_wide * 0.041 + 0.1);
+			vec3 gc = bump(rock_bump, world_pos.xy / rock_wide * 0.041 + 0.1);
+			vec3 ledge = vec3(0.0, fa.y + ga.y, fa.x + ga.x) * w.x + vec3(fc.x + gc.x, fc.y + gc.y, 0.0) * w.z;
+			rock_slope = mix(rock_slope, ledge * 1.5, off);
+		}
 		rock_rough = na.z * w.x + nb.z * w.y + nc.z * w.z;
 		float high = world_pos.y + (medium - 0.5) * 0.35 + (broad - 0.5) * 0.8 + (vast - 0.5) * 5.0;
 		float bands = texture(noise_tex, vec2(high * 0.017, 0.37)).r * 0.65 + texture(noise_tex, vec2(high * 0.085, 0.71)).r * 0.35;
@@ -177,7 +187,7 @@ void fragment() {
 	vec3 np = bump(patch_bump, patch_uv);
 	np.xy = np.xy * spin;
 	vec3 soft = mix(vec3(nf.x, 0.0, nf.y), vec3(np.x, 0.0, np.y), two);
-	vec3 slope = mix(soft * 0.8 * close, rock_slope * mix(0.35, 1.1, middle), steep) * relief;
+	vec3 slope = mix(soft * 0.8 * close, rock_slope * mix(0.9, 1.1, middle), steep) * relief;
 	vec3 small = texture(detail_normal, at * 0.021).rgb * 2.0 - 1.0; // hollows a few metres wide
 	slope += vec3(small.x, 0.0, small.y) * 0.22 * middle * relief * (1.0 - steep);
 	// Ridges and gullies on far mountains, which have too few points to show them.
