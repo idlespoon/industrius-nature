@@ -45,6 +45,7 @@ func _run() -> void:
 	_test_levels()
 	_test_core_can_be_finished()
 	_test_ammo_market()
+	_test_bells()
 	await _test_many_drops()
 	await _test_camps()
 	_test_saving()
@@ -825,3 +826,28 @@ func _test_many_drops() -> void:
 	for item: Node in host.get_children():
 		item.queue_free()
 	await process_frame
+
+
+## Listen, then ring the same flowers: a wrong note asks for a new phrase, three right ones solve it.
+func _test_bells() -> void:
+	var cid := str(_player.character_id)
+	for i in range(1, 8):
+		_check(_journal.spots["glo_bell_%d" % i].global_position.distance_to(_journal.spots.glo_choir.global_position) < 14.0, "flower %d stands round the stone" % i)
+	_speak("glo_choir")
+	_check(_state().active.has("seven_bells"), "touching the stone starts the mystery")
+	var run: Dictionary = _journal._progress(cid, "bells")
+	_check(run.phrase.size() == 3, "the first phrase has three notes")
+	_speak("glo_bell_%d" % int(run.phrase[0]))
+	_check(run.keys.is_empty(), "the flowers do not listen while they sing")
+	run.until = 0
+	_speak("glo_bell_%d" % (int(run.phrase[0]) % 7 + 1))
+	_check(run.phrase.is_empty(), "a wrong note ends the phrase")
+	_speak("glo_choir")
+	for long in [3, 4, 5]:
+		_check(run.phrase.size() == long, "a phrase of %d" % long)
+		run.until = 0
+		for note: int in run.phrase.duplicate():
+			_speak("glo_bell_%d" % note)
+	_check(_state().found.has("bells") and _state().done.has("seven_bells"), "three phrases solve it and finish the mystery")
+	_speak("glo_choir")
+	_check(_state().codex.has("bell_word"), "the word is in the codex")

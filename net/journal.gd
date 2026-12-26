@@ -36,6 +36,7 @@ var spots := {} # spot id -> Node3D, on every computer
 var states := {} # server: character id -> state
 var _built_for: Node
 var _poll := 0.0
+const SONG_STEP := 0.8 # seconds between two notes of the bell flowers
 var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
 var _scan_at := {} # character id -> msec
 var _dirty := {}
@@ -731,6 +732,10 @@ func use_spot(player: Node, id: String) -> void:
 			_play_pylon(player, id)
 		"crystal":
 			_strike_crystal(player, id)
+		"stone":
+			_start_song(player, id)
+		"bell":
+			_ring_bell(player, id)
 		"echo":
 			_find(player, id)
 			_show(player, id, str(spec.text), [], "Echo %d of %d" % [_count_found(state, "echo"), Story.spots_of("echo").size()])
@@ -814,6 +819,58 @@ func _strike_crystal(player: Node, id: String) -> void:
 		_solve(player, "crystals")
 	else:
 		_tell(cid, "info", str(spec.title), "%d of 5 singing. %d seconds left." % [run.keys.size(), ceili((int(run.until) - now) / 1000.0)])
+
+
+## The flowers sing a phrase and wait for it to come back. Every phrase is one note longer than the last.
+func _start_song(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	if _find(player, id):
+		_open_secret(cid, "seven_bells")
+	if state_of(cid).found.has("bells"):
+		_show(player, id, str(Story.CODEX.bell_word.text), [], "The stone is warm")
+		return
+	var run := _progress(cid, "bells")
+	if Time.get_ticks_msec() < int(run.until):
+		return # still singing
+	_sing(player, run)
+
+
+func _sing(player: Node, run: Dictionary) -> void:
+	var cid := str(player.character_id)
+	var long: int = Story.PUZZLES.bells.phrases[int(run.get("round", 0))]
+	run.keys = []
+	run.phrase = []
+	for i in long:
+		var next := randi_range(1, 7)
+		while i > 0 and next == int(run.phrase[-1]):
+			next = randi_range(1, 7)
+		run.phrase.append(next)
+	run.until = Time.get_ticks_msec() + int((long * SONG_STEP + 0.8) * 1000.0)
+	_tell(cid, "info", "The flowers sing", "Listen, and watch which ones light up. %d notes." % long)
+	for i in long:
+		get_tree().create_timer(0.8 + SONG_STEP * i).timeout.connect(_glow.bind("glo_bell_%d" % run.phrase[i], 0.55))
+
+
+func _ring_bell(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	var run := _progress(cid, "bells")
+	if Time.get_ticks_msec() < int(run.until):
+		return # it is still singing, and does not listen
+	_glow(id, 0.55)
+	if state_of(cid).found.has("bells") or (run.get("phrase", []) as Array).is_empty():
+		return
+	run.keys.append(int(str(Story.SPOTS[id].key).trim_prefix("bell_")))
+	var at: int = run.keys.size() - 1
+	if int(run.phrase[at]) != int(run.keys[at]):
+		run.phrase = []
+		_tell(cid, "info", "The flowers close", "Not what they sang. Touch the stone and they will try another phrase.")
+	elif run.keys.size() == run.phrase.size():
+		run.round = int(run.get("round", 0)) + 1
+		if int(run.round) >= Story.PUZZLES.bells.phrases.size():
+			_solve(player, "bells")
+		else:
+			_tell(cid, "info", "They heard you", "Phrase %d of %d. Listen again." % [int(run.round) + 1, Story.PUZZLES.bells.phrases.size()])
+			_sing(player, run)
 
 
 func _glow(id: String, seconds: float) -> void:
