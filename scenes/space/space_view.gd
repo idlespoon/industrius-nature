@@ -13,6 +13,7 @@ const StarMap = preload("res://scenes/space/star_map.gd")
 const LandingPicker = preload("res://scenes/space/landing_picker.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
 const Outlook = preload("res://scenes/space/outlook.gd")
+const SpeedDust = preload("res://scenes/space/speed_dust.gd")
 const Look = preload("res://scenes/look/look.gd")
 const FlightPath = preload("res://game/flight_path.gd")
 const PodView = preload("res://scenes/space/pod_view.gd")
@@ -63,6 +64,7 @@ var _stood := Vector3.INF ## Where the player was a moment ago.
 var _music_name := "none yet"
 var _danger_until := 0
 var _music_check := 0.0
+var _dust: MultiMeshInstance3D
 var _stick := Vector2.ZERO
 var _throttle := 0.0
 var _send_left := 0.0
@@ -413,8 +415,10 @@ func _follow(data: Dictionary, delta: float) -> void:
 			pos = edge.lerp(orbit, float(_outlook.pose.space))
 			rot = Quaternion(Basis.looking_at(-down + Vector3(0, 0.15, 0), Vector3.UP))
 		else:
-			pos = pos.lerp(edge, 1.0 - exp(-1.2 * delta))
-			rot = rot.slerp(Quaternion(Basis.looking_at(down + Vector3(0, 0.05, 0.001), Vector3.UP)), 1.0 - exp(-1.6 * delta)).normalized()
+			# Nose to the place first, then towards it, faster and faster.
+			var done := 1.0 - float(_outlook.pose.space)
+			pos = goal.lerp(edge, pow(done, 1.7))
+			rot = turn.slerp(Quaternion(Basis.looking_at(down + Vector3(0, 0.05, 0.001), Vector3.UP)), smoothstep(0.0, 0.55, done)).normalized()
 
 
 # --- outside the windows -----------------------------------------------------------------------
@@ -430,6 +434,10 @@ func _draw_space(data: Dictionary) -> void:
 	var view := rot
 	_sky.set_shader_parameter("turn", Basis(view))
 	_sky.set_shader_parameter("warp", _warp)
+	if _dust == null:
+		_dust = SpeedDust.new()
+		_space.add_child(_dust)
+	_dust.step(float(data.speed), rot, 1.0 if place == "ship" and _warp < 0.05 else 0.0, get_process_delta_time())
 	_space.visible = place == "pod" or place == "ship" and _outlook.site.is_empty()
 	if not _outlook.site.is_empty():
 		_light(_outlook.site)
@@ -643,20 +651,30 @@ func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 	for x in [-0.075, 0.075]:
 		var flame := MeshInstance3D.new()
 		flame.mesh = CylinderMesh.new()
-		flame.mesh.top_radius = 0.0
+		flame.mesh.top_radius = size * 0.004
 		flame.mesh.bottom_radius = size * 0.022
 		flame.mesh.height = size * 0.3
+		flame.mesh.radial_segments = 24
+		flame.mesh.cap_top = false
+		flame.mesh.cap_bottom = false
 		flame.rotation.x = PI * 0.5
 		flame.position = Vector3(x * size, 0.4, size * 0.48)
-		var material := Art.tint(Color(color, 0.75), 4.0)
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		flame.material_override = material
+		flame.material_override = flame_paint(color, size * 0.3)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flame.set_meta("long", size * 0.3)
 		flame.set_meta("root", size * 0.33)
 		flame.visible = false
 		holder.add_child(flame)
 		holder.set_meta("flames", holder.get_meta("flames", []) + [flame])
+
+
+static func flame_paint(color: Color, long: float, way := 1.0) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = load("res://scenes/space/shaders/flame.gdshader")
+	paint.set_shader_parameter("tone", color)
+	paint.set_shader_parameter("long", long)
+	paint.set_shader_parameter("way", way)
+	return paint
 
 
 func _clear_drawn() -> void:

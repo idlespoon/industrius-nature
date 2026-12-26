@@ -137,11 +137,11 @@ func _dress(hull: Node3D, base: Transform3D) -> Dictionary:
 		var flame := MeshInstance3D.new()
 		flame.mesh = CylinderMesh.new()
 		flame.mesh.top_radius = 0.34
-		flame.mesh.bottom_radius = 0.0
+		flame.mesh.bottom_radius = 0.08
 		flame.mesh.height = 2.6
-		var glow := Art.tint(Color(0.5, 0.8, 1.0, 0.6), 4.0)
-		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		flame.material_override = glow
+		flame.mesh.cap_top = false
+		flame.mesh.cap_bottom = false
+		flame.material_override = view.flame_paint(Color(0.45, 0.78, 1.0), 2.6, -1.0)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flame.position = spot + Vector3(0, -1.3, 0)
 		fire.add_child(flame)
@@ -345,9 +345,10 @@ func _thicken(here: bool) -> void:
 		_airs[air] = [air.fog_density, air.fog_sky_affect, air.fog_enabled, air.fog_light_color]
 	air.fog_enabled = true
 	air.fog_light_color = veil_color / maxf(0.01, air.fog_light_energy)
-	air.fog_density = lerpf(_airs[air][0] if _airs[air][2] else 0.0, 0.06, veil * veil * veil)
-	# Where there is no air the stars stay until the very end.
-	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil) if _airs[air][2] else smoothstep(0.85, 1.0, veil)
+	# Where there is no air everything stays clear until the very end, planets like stars, and then goes dark together.
+	var thick := veil if _airs[air][2] else smoothstep(0.85, 1.0, veil)
+	air.fog_density = lerpf(_airs[air][0] if _airs[air][2] else 0.0, 0.06, thick * thick * thick)
+	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil) if _airs[air][2] else thick
 
 
 ## The camera outside stands inside the ship's own hull, so it must not see that.
