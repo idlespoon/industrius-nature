@@ -105,3 +105,20 @@ static func strike_time(action: String) -> float:
 				if not one.is_empty() and one[0] == name:
 					return float(one[1]) / speed
 	return 0.2 / speed
+
+
+static func is_heavy(name: String) -> bool:
+	for table: Dictionary in [CLIPS, RECORDED]:
+		for kind: String in table:
+			if not table[kind][3].is_empty() and table[kind][3][0] == name:
+				return true
+	return false
+
+
+static func is_light(name: String) -> bool:
+	for table: Dictionary in [CLIPS, RECORDED]:
+		for kind: String in table:
+			for one: Array in table[kind].slice(0, 3):
+				if not one.is_empty() and one[0] == name:
+					return true
+	return false

@@ -3116,6 +3116,8 @@ func sync_action(clip: String) -> void:
 	if clip.is_empty():
 		_action_left = 0.0
 		return
+	if _kit.voice != null:
+		_kit.voice.clip(clip)
 	if clip in ["chop", "mine", "harvest"]:
 		if not multiplayer.is_server():
 			# This call can arrive before the replicated timer does, which would drop the clip.

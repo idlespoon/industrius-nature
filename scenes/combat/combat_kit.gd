@@ -17,6 +17,7 @@ const Companions = preload("res://game/combat/companions.gd")
 const Modules = preload("res://game/combat/modules.gd")
 const BladeLight = preload("res://scenes/combat/blade_light.gd")
 const HitPause = preload("res://scenes/combat/hit_pause.gd")
+const FightVoice = preload("res://scenes/combat/fight_voice.gd")
 const BladeTrail = preload("res://scenes/combat/blade_trail.gd")
 ## How long an energy blade stays lit after the last swing, guard or hit.
 const LIT_SEC := 15.0
@@ -118,6 +119,8 @@ var own_swing := OwnSwing.new()
 var _swung_msec := -10000 # the last swing of an arc blade
 var _next_lunge := 0
 
+var voice: Node # only where there is a screen
+
 
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
@@ -132,6 +135,9 @@ func _ready() -> void:
 		var trail := BladeTrail.new()
 		trail.player = player
 		add_child(trail)
+		voice = FightVoice.new()
+		voice.player = player
+		add_child(voice)
 
 
 func _join_motion() -> void:
@@ -2196,7 +2202,9 @@ func fx_contact(struck: Array, heavy: bool) -> void:
 	var seconds := HitPause.HEAVY_SEC if heavy else HitPause.LIGHT_SEC
 	HitPause.hold(player, seconds)
 	for path: NodePath in struck:
-		HitPause.hold(get_node_or_null(path), seconds)
+		var enemy := get_node_or_null(path) as Node3D
+		HitPause.hold(enemy, seconds)
+		HitPause.jolt(enemy, player.global_position, heavy)
 	if player.is_local_owner():
 		var hud := player.get_node_or_null("CombatHud")
 		if hud:

@@ -76,6 +76,8 @@ func _film(shot: String, seconds: float, foe: Node3D) -> void:
 		_last_health = now
 		if hit:
 			_back.color = Color(0.85, 0.1, 0.1)
+			if not shot.begins_with("enemy"):
+				_kit.fx_contact([foe.get_path()], shot.ends_with("heavy")) # the server does not send it to itself
 		elif i % 2 == 1 and not _was_hit:
 			_back.color = Color(0.1, 0.1, 0.12)
 		_words.text = "%s %.2f s  %s  %s%s" % [shot, i / 60.0, _player._action_clip, _kit.fight.phase, "  HIT" if hit else ""]

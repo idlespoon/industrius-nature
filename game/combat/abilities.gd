@@ -13,7 +13,7 @@ const CLASSES := {
 		"loadout": {"pulse_rifle": 1, "pulse_pistol": 1, "energy_cell": 400, "frag_grenade": 4}, "armor": "aegis"},
 	"ghost": {"title": "Ghost", "icon_id": "weapon.combat_knife", "summary": "Unseen sniper. Attacks from cloak hit twice as hard.", "color": Color(0.7, 0.45, 1.0), "mods": {"crit": 0.5, "speed": 0.06, "health": -10.0}, "powers": ["cloak", "phase_dash", "deadeye"],
 		"loadout": {"rail_lance": 1, "mono_katana": 1, "rail_slug": 40, "proximity_mine": 2, "med_gel": 1}, "armor": "shade"},
-	"scout": {"title": "Pathfinder", "icon_id": "item.ration_pack", "summary": "Fast explorer with a jump jet and a scanner.", "color": Color(1.0, 0.82, 0.3), "mods": {"speed": 0.12}, "powers": ["jet_leap", "pulse_scan", "overdrive"],
+	"scout": {"title": "Pathfinder", "icon_id": "item.ration_pack", "summary": "Fast explorer with a jump jet and a scanner.", "color": Color(1.0, 0.82, 0.3), "mods": {"speed": 0.12, "health": 15.0, "shield": 25.0}, "powers": ["jet_leap", "pulse_scan", "overdrive"],
 		"loadout": {"plasma_smg": 1, "ember_pistol": 1, "energy_cell": 600, "med_gel": 2}, "armor": "nomad"},
 	"medic": {"title": "Medic", "icon_id": "item.repair_kit", "summary": "Heals allies and drains enemies.", "color": Color(0.4, 1.0, 0.55), "mods": {"heal": 0.3, "flux": 20.0}, "powers": ["nano_cloud", "stim_field", "toxin_burst"],
 		"loadout": {"plasma_smg": 1, "shock_baton": 1, "energy_cell": 300, "med_gel": 6}, "armor": "lifeline"},
