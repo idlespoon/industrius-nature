@@ -8,6 +8,7 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Professions = preload("res://game/quests/professions.gd")
 const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const PeoplePage = preload("res://scenes/quests/people_page.gd")
 
 static var page := "Quests"
 
@@ -15,7 +16,7 @@ static var page := "Quests"
 static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 	var row := HBoxContainer.new()
 	body.add_child(row)
-	for name in ["Quests", "Goals", "Codex", "Standing", "Fabrication"]:
+	for name in ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication"]:
 		var tab := _button(name, func() -> void:
 			page = name
 			panel.refresh())
@@ -30,6 +31,8 @@ static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 	match page:
 		"Goals":
 			_goals(panel, body, state, player)
+		"People":
+			PeoplePage.build(panel, body, player)
 		"Codex":
 			_codex(body, state)
 		"Standing":
@@ -87,6 +90,8 @@ static func _quest_card(panel: Node, body: VBoxContainer, state: Dictionary, qid
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if str(def.kind) == "contract":
 		head.add_child(_button("Give up", func() -> void: Journal.request_drop.rpc_id(1, qid)))
+	if (Journal.company.view.get("group", []) as Array).size() > 1 and str(def.kind) != "secret":
+		head.add_child(_button("Share", func() -> void: Journal.company.request.rpc_id(1, "share", qid, 0)))
 	var track := _button("Tracked" if tracked else "Track", func() -> void: Journal.request_track.rpc_id(1, qid))
 	track.disabled = tracked
 	head.add_child(track)

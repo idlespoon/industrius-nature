@@ -846,7 +846,8 @@ func _make(item: String, count: int, depth := 0) -> bool:
 
 # --- the places under the ground and the bell flowers, from a save made after red_ledger and ice_remembers ---
 
-const DOORS := {"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
+const DOORS := {"cin_room": ["StationThreeHatch", "StationThreeLadder"], "rus_room": ["OldWell", "WellRungs"], "fro_room": ["TheSplit", "SplitUp"], "glo_room": ["SleepersDoor", "WakeUp"], "mer_room": ["LooseVent", "VentOut"],
+	"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
 
 
 func _through(label: String) -> bool:
@@ -858,7 +859,7 @@ func _through(label: String) -> bool:
 		note(false, "there is no %s" % label)
 		return false
 	var under := me.global_position.y < -20.0
-	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 2.4)
+	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 3.2 if label == "OldWell" else 2.4)
 	var was := me.global_position
 	door.request_interact.rpc_id(1)
 	var through := await until(func() -> bool: return me.global_position.distance_to(was) > 15.0, 3.0)
@@ -983,3 +984,102 @@ func part_deep() -> void:
 	await _fight(site)
 	print("at depth ", journal.mine.get("depth"), " goals ", journal.mine.get("goals"), " ", _clock())
 	print("at bag ", me.inventory.items.values().map(func(p: Object) -> String: return "%s x%d q%d" % [p.item.def_id, p.item.quantity, int(p.item.traits.get("q", 0))]))
+
+
+## The five letters of The Next Shift, each behind a door on another world.
+func part_rooms() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	for id: String in ["cin_room", "rus_room", "fro_room", "glo_room", "mer_room"]:
+		if journal.mine.found.has(id):
+			continue
+		var ok := await _use_spot(id)
+		note(ok and journal.mine.found.has(id), "read %s: %s %s" % [id, journal.mine.active.get("rooms_below"), _clock()])
+		if not ok:
+			await shot("stopped_" + id)
+			return
+	note(journal.mine.done.has("rooms_below"), "The Next Shift is done %s" % _clock())
+
+
+## Takes a bounty from the nearest board that has one, clears camps for it, and hands it in.
+func part_bounty() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	var contracts: GDScript = load("res://game/quests/contracts.gd")
+	var story: GDScript = load("res://game/quests/story.gd")
+	var board := ""
+	for each: String in ["cin_board", "ind_board", "rus_board", "fro_board", "glo_board"]:
+		if contracts.offers(each, me.level).any(func(j: Dictionary) -> bool: return str(j.title).begins_with("Bounty")) and board.is_empty():
+			board = each
+	if board.is_empty():
+		note(true, "no bounty is posted this half hour")
+		return
+	if not await _use_spot(board):
+		return
+	await shot("bounty_board")
+	await press("Bounty: ")
+	await shot("bounty_offer")
+	await press("Take the contract")
+	_shut()
+	var ids: Array = journal.mine.contracts.keys()
+	note(ids.size() == 1, "signed %s" % ids)
+	if ids.is_empty():
+		return
+	var id: String = ids[0]
+	var need := int(journal.mine.contracts[id].stages[0].do[0].need)
+	var site := str(story.SPOTS[board].site)
+	var have := func() -> int: return int(journal.mine.active[id].have[0]) if journal.mine.active.has(id) and not (journal.mine.active[id].have as Array).is_empty() else need
+	for camp: String in story.CAMPS:
+		var spec: Dictionary = story.CAMPS[camp]
+		if str(spec.site) != site or have.call() >= need or (spec.members as Array).any(func(m: String) -> bool: return m.ends_with("boss")):
+			continue
+		var base: Vector3 = Galaxy.SITES[site].at
+		var at := Vector3(base.x + spec.at.x, 0, base.z + spec.at.y)
+		at.y = current_scene.ground_height(site, at.x, at.z)
+		print("at going to ", camp, " ", _clock())
+		await _reach(site, func() -> Vector3: return at, 22.0)
+		await _hunt(func() -> bool: return have.call() >= need, 60.0)
+		print("at after ", camp, " ", have.call(), " of ", need, " ", _clock())
+		await shot("bounty_" + camp)
+	note(have.call() >= need, "the bounty is filled, %d of %d %s" % [have.call(), need, _clock()])
+	var purse := int(me.credits) if me.get("credits") != null else 0
+	if not await _use_spot(board):
+		return
+	await press("Finish: ")
+	await shot("bounty_paid")
+	_shut()
+	note(not journal.mine.contracts.has(id) and int(journal.mine.contract_count) > 0, "the bounty is paid, purse %d before %s" % [purse, _clock()])
+
+
+## Shoots whatever comes, closest first, and walks up to what stays away.
+func _hunt(enough: Callable, seconds: float) -> void:
+	for i in 5:
+		if _held(me.hotbar[i]) in ["pulse_rifle", "pulse_pistol", "plasma_smg"]:
+			Input.action_press("hotbar_%d" % (i + 1))
+			await wait(0.1)
+			Input.action_release("hotbar_%d" % (i + 1))
+			break
+	var stop := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < stop and me.is_alive() and not enough.call():
+		var foe: Node3D = null
+		var near := 60.0
+		for enemy: Node3D in get_nodes_in_group("enemy"):
+			var gap := enemy.global_position.distance_to(me.global_position)
+			if enemy.health.current > 0.0 and gap < near:
+				near = gap
+				foe = enemy
+		if foe == null:
+			return
+		var way: Vector3 = foe.global_position + Vector3.UP * 0.9 - root.get_camera_3d().global_position
+		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+		if near > 24.0:
+			Input.action_press("move_forward")
+			await wait(0.3)
+			Input.action_release("move_forward")
+		else:
+			Input.action_press("attack")
+			await wait(0.5)
+			Input.action_release("attack")
+			await wait(0.05)

@@ -3112,6 +3112,9 @@ func _sort_open_storage() -> void:
 
 
 func _handle_system_keys() -> void:
+	# A name being typed holds letters that are also keys.
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
 	if _dialogue != null and bool(_dialogue.visible):
 		return
 	if Input.is_action_just_pressed("settlement_menu"):

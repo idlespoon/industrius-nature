@@ -6,7 +6,9 @@ extends RefCounted
 const Crafting = preload("res://game/quests/crafting.gd")
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
-const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road"}
+const RACES := {"tidewater_shoreline": "Shoreline Dash", "tidewater_harbor_run": "Harbor Run", "tidewater_high_circuit": "High Circuit", "tidewater_deep_road": "Deep Road",
+	"cinder_dash": "Crater Dash", "rustfall_dash": "Rust Run", "glowmire_dash": "Lantern Trail",
+	"cinder_loop": "Rim Circuit", "rustfall_loop": "Dust Devil", "frosthollow_loop": "Aurora Loop", "glowmire_loop": "Canopy Flight"}
 const MEDALS := ["", "Bronze", "Silver", "Gold"]
 
 const SLOT_SEC := 1800.0
@@ -50,7 +52,7 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 	elif (here.ore as Array).is_empty():
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
-		kinds.append("anomaly")
+		kinds.append_array(["anomaly", "race"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
@@ -116,11 +118,12 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			do = {"type": "bring", "target": "sealed_cargo", "need": 1, "to": finish, "title": "Deliver the cargo to %s" % to}
 			pay = 90.0 + 20.0 * Galaxy.distance_ly(str(Galaxy.SITES[site].system), str(Galaxy.SITES[to_site].system))
 		"race":
-			var ids := RACES.keys()
+			# A board only knows the races of its own world.
+			var ids := RACES.keys().filter(func(id: String) -> bool: return id.begins_with(site + "_"))
 			var id := str(ids[rng.randi() % ids.size()])
 			var medal := 2 if level > 3 else 1
 			title = "Race: %s" % RACES[id]
-			summary = "The crowd wants a show. Finish the %s with a %s medal or better." % [RACES[id], str(MEDALS[medal]).to_lower()]
+			summary = "The crowd wants a show. Finish the %s with a %s medal or better.%s" % [RACES[id], str(MEDALS[medal]).to_lower(), "" if site == "tidewater" else " Vehicles are parked near the landing pads."]
 			do = {"type": "race", "target": id, "medal": medal, "need": 1, "title": "%s medal in the %s" % [MEDALS[medal], RACES[id]]}
 			pay = 80.0 + 45.0 * medal
 		"anomaly":
