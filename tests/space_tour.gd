@@ -79,6 +79,9 @@ func _run() -> void:
 		return me != null and not fleet.ships.is_empty()
 	if not await until(here, 90.0):
 		note(false, "joined the world and got a ship")
+		await shot("not_joined")
+		if current_scene != null and current_scene.get("_loading") != null:
+			print("at the menu says '%s', read %.2f, waits %s, fps %d" % [current_scene._status.text, current_scene._loading.value, current_scene._loading_then_connect, Engine.get_frames_per_second()])
 		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
 		_finish()
 		return
@@ -1259,6 +1262,11 @@ func part_pods() -> void:
 		await wait(1.2)
 		await shot("pod_%s_terminal" % site)
 		station.get_node("PodTerminal_0").request_interact.rpc_id(1)
+		if OS.has_environment("CROWD"):
+			await wait(1.0)
+			await shot("pod_%s_list" % site)
+			pods.request_ride.rpc_id(1, int(ship().slot))
+			view.pod.close_panel()
 		note(await until(func() -> bool: return not pods.ride_of(root.multiplayer.get_unique_id()).is_empty(), 4.0), "the terminal at %s calls a pod" % site)
 		await _ride_pictures("pod_%s_up" % site)
 		note(fleet.ship_at(me.global_position).size() > 0, "back aboard from " + site)
@@ -1289,6 +1297,12 @@ func _ride_pictures(label: String) -> void:
 
 
 func _pod_views(station: Node3D, site: String) -> void:
+	for high: float in [3.0, 6.0]:
+		var spot := station.global_transform * Vector3(0, high, 9.0)
+		for node: Node in current_scene.find_children("*", "VisualInstance3D", true, false):
+			var box: AABB = node.global_transform * node.get_aabb()
+			if node.is_visible_in_tree() and box.grow(0.5).has_point(spot) and box.size.length() < 200.0:
+				print("at %.0f m over the deck: %s" % [high, node.get_path()])
 	await _from(station, Vector3(0, 2.2, 13.0), Vector3(0, 2.0, -4.0), "pod_%s_front" % site)
 	await _from(station, Vector3(9.5, 3.2, 5.0), Vector3(-1.0, 1.6, -4.0), "pod_%s_side" % site)
 	await _from(station, Vector3(-4.7, 1.7, -0.6), Vector3(-4.75, 1.7, -4.6), "pod_%s_tube" % site)

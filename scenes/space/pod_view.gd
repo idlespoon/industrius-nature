@@ -215,8 +215,8 @@ func _fly(way: float, up: bool) -> void:
 	var ahead := (end + (data.rot as Quaternion) * Vector3(0, 1.0, 0) - at).normalized()
 	if not up:
 		# Away from the ship and over to the world below.
-		var below := (-side * -0.75 - out * 0.65).normalized()
-		ahead = ((data.rot as Quaternion) * Vector3(0.25, -0.1, 1.0)).normalized().slerp(below, smoothstep(1.0, 0.55, way))
+		var below := (side * 0.62 - out * 0.8).normalized()
+		ahead = ((data.rot as Quaternion) * Vector3(0.25, -0.1, 1.0)).normalized().slerp(below, smoothstep(1.0, 0.7, way))
 	view.rot = Quaternion(Basis.looking_at(ahead, out))
 
 

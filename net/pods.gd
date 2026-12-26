@@ -27,6 +27,7 @@ var _next := 1
 var stands := {} # id -> {id, cid, name, site, at: Transform3D}: pods that landed in open country and wait for their rider
 var _away := {} # stand id -> seconds its rider has been gone
 var _look_round := 0.0
+var _tell_time := 0.0
 var _busy := {} # "station:tube" -> the moment the last pod booked there is out of the way
 var _rode := {} # character id -> true once they have seen a whole ride
 var _floor: StaticBody3D
@@ -320,8 +321,17 @@ func _can_end(ride: Dictionary) -> bool:
 	return bool(ride.up) or (ride.exit as Vector3).is_finite() and fleet.wilds.has_built(int(ride.peer), str(ride.site))
 
 
+@rpc("authority", "unreliable", "call_remote")
+func _time_is(server_time: float) -> void:
+	Clock.hear(server_time)
+
+
 func step(delta: float) -> void:
 	_look_round += delta
+	_tell_time += delta
+	if _tell_time > 3.0 and fleet._online():
+		_tell_time = 0.0
+		_time_is.rpc(Clock.now())
 	if _look_round > 0.5:
 		_wait_for_worlds()
 		_tidy(_look_round)

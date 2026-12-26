@@ -251,6 +251,8 @@ func _has_landed() -> bool:
 
 
 func _covered() -> bool:
+	if str(_player.get("held_by")) == "pod":
+		return true
 	var ui: Node = _player.get("_ui")
 	if ui != null and bool(ui.is_blocking()):
 		return true
