@@ -6,6 +6,7 @@ const Look = preload("res://scenes/player/character_visual.gd")
 const Gear = preload("res://scenes/player/gear_visual.gd")
 const Boots = preload("res://scenes/player/boots.gd")
 const Suit = preload("res://scenes/player/suit.gd")
+const Collar = preload("res://scenes/player/collar.gd")
 const Catalog = preload("res://game/character_catalog.gd")
 
 var _bad := 0
@@ -41,6 +42,14 @@ func _initialize() -> void:
 				kinds.append(2 if Gear._in_slot(slot, bone) else 1)
 			var cloth: ArrayMesh = Suit._cut(data, kinds, Boots.top(data.bones, false))
 			_check(cloth.get_surface_count() == 1 and cloth.surface_get_array_index_len(0) > 600, "%s: coverall, %s" % [id, slot])
+		var began := Time.get_ticks_msec()
+		var collar: ArrayMesh = Collar._build(data)
+		var wide := collar.get_aabb().size
+		_check(collar.get_surface_count() == 1 and wide.x < 0.3 and wide.y < 0.25, "%s: a collar of %s in %d ms" % [id, wide.snappedf(0.01), Time.get_ticks_msec() - began])
 		host.free()
+	_check(Catalog.sanitize_hair("regular_female", "female_bob:auburn") == "female_bob:auburn", "a hair color is kept")
+	_check(Catalog.sanitize_hair("regular_female", "female_bob:lava") == "female_bob", "an unknown color is dropped")
+	_check(Catalog.sanitize_hair("regular_male", "female_bob:teal") == "none:teal", "another body's style is dropped, the color stays")
+	_check(Catalog.sanitize_hair("regular_female", "female_bob") == "female_bob", "hair from an old save still works")
 	print("OK" if _bad == 0 else "FAIL %d" % _bad)
 	quit(0 if _bad == 0 else 1)

@@ -6,8 +6,10 @@ extends RefCounted
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const PLATE_SHADER := preload("res://scenes/player/armor_plate.gdshader")
 const HELMET_SHADER := preload("res://scenes/player/armor_helmet.gdshader")
+const PART_SHADER := preload("res://scenes/player/armor_part.gdshader")
 const Boots = preload("res://scenes/player/boots.gd")
 const Suit = preload("res://scenes/player/suit.gd")
+const Collar = preload("res://scenes/player/collar.gd")
 const CLOTH := 0.004
 
 static var _cache := {}
@@ -15,7 +17,7 @@ static var _bodies := {}
 
 
 ## look is the replicated text: one set id per slot, in Arsenal.SLOTS order, empty where nothing is worn.
-static func apply(host: Node3D, look: String) -> void:
+static func apply(host: Node3D, look: String, who := "") -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var model := host.get_node_or_null("Visual/Model") as Node3D
@@ -30,11 +32,13 @@ static func apply(host: Node3D, look: String) -> void:
 	var sets := look.split(",")
 	sets.resize(Arsenal.SLOTS.size())
 	var model_id := str(model.get_meta("model_id", ""))
-	var who := str(host.get("character_id") if host.get("character_id") != null else host.get("npc_id"))
+	if who.is_empty():
+		who = str(host.get("character_id") if host.get("character_id") != null else host.get("npc_id"))
 	for i in range(1, Arsenal.SLOTS.size()):
 		# A coverall covers whatever has no armor yet.
 		_add_shell(skeleton, body, str(model.get_meta("model_id", "")), Arsenal.SLOTS[i], sets[i], who)
 	Boots.add(skeleton, body, _body_data(skeleton, body, model_id), model_id, Arsenal.SETS.get(sets[3], {}), who)
+	Collar.add(skeleton, body, _body_data(skeleton, body, model_id), model_id, Arsenal.SETS[sets[1]].base if Arsenal.SETS.has(sets[1]) else (Suit.colors(who)[1] as Color).darkened(0.12))
 	_leave_head(body, _body_data(skeleton, body, model_id), model_id)
 	var hair := skeleton.get_node_or_null("Hair") as Node3D
 	var helmet := str(Arsenal.SETS[sets[0]].helmet) if Arsenal.SETS.has(sets[0]) else ""
@@ -119,7 +123,9 @@ static func _add_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: Str
 	material.set_shader_parameter("cloth", s.get("base", Color(0.13, 0.15, 0.18)))
 	material.set_shader_parameter("plate", s.get("plate", Color(0.3, 0.33, 0.38)))
 	material.set_shader_parameter("glow", s.get("glow", Color(0.35, 0.55, 0.65)))
-	material.set_shader_parameter("glow_power", 2.6 if not s.is_empty() else 0.0)
+	material.set_shader_parameter("glow_power", 2.2 if not s.is_empty() else 0.0)
+	material.set_shader_parameter("part", ["chest", "arms", "legs"].find(slot))
+	material.set_shader_parameter("lit_from", _body_data(skeleton, body, model_id).bones["spine_02"].y + 0.03)
 	inst.material_override = material
 	if s.is_empty():
 		var data := _body_data(skeleton, body, model_id)
@@ -200,6 +206,11 @@ static func _build_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: S
 		masks[i] = Color(clampf(0.5 + edge * 10.0, 0.0, 1.0), share, 0.0, 1.0)
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var kept := PackedInt32Array()
+	var flat := PackedVector2Array()
+	var deep := PackedVector2Array()
+	for v in verts:
+		flat.append(Vector2(v.x, v.y))
+		deep.append(Vector2(v.z, 0.0))
 	# The boots cover the feet.
 	var below := Boots.top(data.bones, thick > 0.0) - 0.02 if slot == "legs" else -INF
 	for t in range(0, index.size(), 3):
@@ -227,6 +238,8 @@ static func _build_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: S
 	shell[Mesh.ARRAY_VERTEX] = out_verts
 	shell[Mesh.ARRAY_NORMAL] = normals
 	shell[Mesh.ARRAY_COLOR] = masks
+	shell[Mesh.ARRAY_TEX_UV] = flat
+	shell[Mesh.ARRAY_TEX_UV2] = deep
 	shell[Mesh.ARRAY_BONES] = bone_ids
 	shell[Mesh.ARRAY_WEIGHTS] = weights
 	shell[Mesh.ARRAY_INDEX] = kept
@@ -376,11 +389,11 @@ static func _helmet_mesh(kind: String, size: Vector3) -> ArrayMesh:
 	return tool.commit()
 
 
-static func _metal(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = 0.55
-	material.roughness = 0.38
+static func _metal(color: Color, size: Vector3 = Vector3.ONE) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = PART_SHADER
+	material.set_shader_parameter("plate", color)
+	material.set_shader_parameter("size", size)
 	return material
 
 
@@ -410,7 +423,7 @@ static func _add_shoulders(skeleton: Skeleton3D, s: Dictionary) -> void:
 		mesh.radial_segments = 24
 		mesh.rings = 10
 		guard.mesh = mesh
-		guard.material_override = _metal(s.plate)
+		guard.material_override = _metal(s.plate, Vector3(0.098, 0.09, 0.088) * bulk)
 		# In the rest pose the arm points sideways, so the guard sits on top and leans outward.
 		var tilt := Basis(Vector3.BACK, -out * 0.45)
 		var at := rest.origin + Vector3(out * 0.045, 0.012, 0.0)
@@ -423,7 +436,7 @@ static func _add_shoulders(skeleton: Skeleton3D, s: Dictionary) -> void:
 		ring.rings = 28
 		ring.ring_segments = 6
 		rim.mesh = ring
-		rim.material_override = _lit(s.glow)
+		rim.material_override = _metal((s.base as Color).darkened(0.3), Vector3.ONE * 0.09 * bulk)
 		rim.transform = guard.transform
 		attach.add_child(rim)
 

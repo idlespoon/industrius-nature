@@ -19,7 +19,7 @@ const MORE := {
 	"fungal": ["crude_oil", "silica", "copper_ore"], "husk": ["titanium_ore", "silica", "lunite_ore"],
 	"valley": ["copper_ore", "crude_oil", "silica"], "moon": ["lunite_ore", "titanium_ore", "silica"], "desert": ["silica", "crude_oil", "cobalt_ore"],
 	"ice": ["iron_ore", "crude_oil", "cobalt_ore"], "alien": ["crude_oil", "copper_ore", "silica"], "city": ["titanium_ore", "copper_ore", "crude_oil"],
-	"cloud": ["lunite_ore", "silica", "titanium_ore"], "ocean": ["silica", "crude_oil", "iron_ore"],
+	"cloud": ["lunite_ore", "silica", "titanium_ore"], "ocean": ["silica", "crude_oil", "iron_ore"], "steppe": ["iron_ore", "silica", "crude_oil"],
 }
 ## In the narrow home valley few places are free, so its deposits lie on those. Found with tests/strata_places.gd.
 const PLACES := {
@@ -94,8 +94,11 @@ static func deposits(site_id: String, material: String) -> Array:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = Frontier.number_of(site_id + ":strata:" + material)
 			var wild := Galaxy.is_wild(site_id)
-			for i in (4 if wild else 3):
-				var at := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(80.0, 460.0 if wild else 140.0)
+			var wide := bool(Galaxy.SITES[site_id].get("wide", false)) # kilometres of ground, as in Riches
+			for i in (4 if wild else (9 if wide else 3)):
+				# On a wide world the first lies near the pads, so that nobody has to cross it to begin.
+				var far := 460.0 if wild else (1500.0 if wide and i > 0 else 140.0)
+				var at := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(80.0, far)
 				if wild and i == 0: # one of them under level ground, where a machine surely fits
 					var plots := Frontier.plots(site_id)
 					var plot: Vector3 = plots[rng.randi() % plots.size()]

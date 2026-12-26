@@ -5,6 +5,9 @@ const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
 const CONNECT_TIMEOUT_SEC := 10.0
+## A computer that builds a world answers nothing for up to minutes. Neither end may take that for a lost connection. Once a
+## player is in and answers steadily, the spawner sets the short limit.
+const LOADING_MSEC := 180000
 const HOST_START_TIMEOUT_SEC := 120.0
 ## A server started from the menu closes this long after its last player leaves, or if nobody joins.
 ## Longer than it takes to load the world: somebody who comes back at once connects only after that.
@@ -354,7 +357,8 @@ func _ready() -> void:
 	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
 	_bind_key("lock_on", KEY_L)
 	_bind_key("scan", KEY_U)
-	_bind_key("scan_choose", KEY_P)
+	_bind_key("call_vehicle", KEY_P)
+	_bind_key("scan_choose", KEY_COMMA)
 	_bind_key("admin_console", KEY_QUOTELEFT)
 	_bind_key("accept_invite", KEY_F6)
 	_bind_key("hide_guide", KEY_H)
@@ -521,6 +525,7 @@ func _keep_positions(peer_id: int) -> void:
 	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if net != null and net.get_peer(peer_id) != null:
 		net.get_peer(peer_id).throttle_configure(5000, 2, 0)
+		net.get_peer(peer_id).set_timeout(32, LOADING_MSEC, LOADING_MSEC)
 
 
 static func validate_display_name(value: String) -> String:

@@ -9,7 +9,7 @@ const SYSTEMS := 48
 const PLOTS := 7 ## Level pieces of ground on every world, each with a place to land beside it.
 const YARD := 29.0 ## How wide the level landing ground beside a plot is, from its middle.
 const VERSION := 1 ## How worlds are made. Buildings are saved on them, so version 1 must never change again: see VERSIONS below.
-const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000)] ## Where a world lies while somebody is on it.
+const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000), Vector3(6000, 0, 6000), Vector3(7500, 0, 6000), Vector3(9000, 0, 6000), Vector3(10500, 0, 6000)] ## Where a world lies while somebody is on it.
 const NOWHERE := Vector3(-9000000, 0, 0)
 
 # VERSIONS
@@ -27,7 +27,7 @@ const LAST := ["dis", "ra", "thus", "mir", "vex", "lon", "nea", "ros", "tis", "d
 
 ## What a kind of world is made of. Hues run from 0 to 1. ground, sky and glow are [hue, spread, saturation, value].
 const KINDS := {
-	"verdant": {"word": "Verdant world", "ground": [0.27, 0.09, 0.5, 0.34], "sky": [0.56, 0.1, 0.55, 0.72], "plant": [0.3, 0.2, 0.6, 0.45], "glow": [0.12, 0.5, 0.6, 1.0],
+	"verdant": {"word": "Verdant world", "ground": [0.27, 0.045, 0.5, 0.32], "sky": [0.57, 0.035, 0.55, 0.74], "plant": [0.27, 0.11, 0.6, 0.45], "glow": [0.12, 0.5, 0.6, 1.0],
 		"form": "hills", "relief": 19.0, "sea": [0.52, 0.06, 0.6, 0.35, 0.05], "air": 1.0, "fog": 0.0026, "sun": 1.7, "ambient": 0.75, "plants": 150, "species": 4,
 		"props": ["Tree_Blob_1", "Tree_Blob_2", "Tree_Swirl_1", "Tree_Spiral_2", "Bush_1", "Bush_3", "Grass_1", "Grass_2", "Plant_2"], "ore": {"iron_deposit": 7, "copper_deposit": 6, "tree": 16, "lumen_growth": 3},
 		"foes": ["gnasher", "skitter", "drifter_moth"], "sound": "night", "grains": 500, "storm": 0.4, "beasts": 4,

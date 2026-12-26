@@ -7,6 +7,7 @@ extends "res://scenes/places/place.gd"
 
 const City = preload("res://scenes/places/nocturne.gd")
 const SEA := -6.0 ## Where the clouds are.
+const RAY := 1.5 ## How big the rays are.
 const HEART := Vector3(104, -46, 100)
 
 const ORCHARD := Vector3(62, 15, -88)
@@ -31,8 +32,8 @@ func _build() -> void:
 	brass = paint(Color(0.72, 0.5, 0.22), 0.0, 0.85, 0.32)
 	stone = weathered(Color(0.45, 0.4, 0.36), Color(0.3, 0.28, 0.27), 0.0, 0.9, 0.12)
 	sails = [paint(Color(0.86, 0.32, 0.16), 0.0, 0.0, 0.9), paint(Color(0.95, 0.88, 0.74), 0.0, 0.0, 0.9), paint(Color(0.16, 0.46, 0.55), 0.0, 0.0, 0.9), paint(Color(0.95, 0.66, 0.2), 0.0, 0.0, 0.9)]
-	clear(0, -10, 74.0)
-	clear(0, 40, 50.0)
+	clear(0, -10, 74.0, true)
+	clear(0, 40, 50.0, true)
 	_sea()
 	_haven()
 	_edge()
@@ -256,6 +257,22 @@ func _sea() -> void:
 			var part: float = float(OS.get_environment("LIFE_PASS")) if OS.has_environment("LIFE_PASS") else fmod(Time.get_unix_time_from_system(), one[2]) / float(one[2])
 			round.rotation.y = TAU * (part + float(one[4]))
 			sway(round, one[2], 6.0, 30.0))
+	# Rays that dive in and out of the clouds, below the isles.
+	if not ResourceLoader.exists(WORLDS + "creatures/Manta.fbx"):
+		return
+	for one: Array in [[126.0, 0.0, 1.0], [130.0, 0.02, 0.75], [124.0, 0.034, 0.65], [127.0, 0.52, 1.1]]: # how far out, how far round, how big
+		job(func(data: Dictionary) -> void:
+			var round := Node3D.new()
+			round.position = Vector3(0, SEA + 0.8, 0)
+			data.node.add_child(round)
+			var body: Node3D = Art.place(round, WORLDS + "creatures/Manta.fbx", Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * RAY * float(one[2])), Vector3(one[0], 0, 0)))
+			for player: AnimationPlayer in body.find_children("*", "AnimationPlayer", true, false):
+				var swim := player.get_animation_list()[-1]
+				player.get_animation(swim).loop_mode = Animation.LOOP_LINEAR
+				player.play(swim, -1, 0.7)
+			var part: float = float(OS.get_environment("LIFE_PASS")) if OS.has_environment("LIFE_PASS") else fmod(Time.get_unix_time_from_system(), 150.0) / 150.0
+			round.rotation.y = TAU * (part + float(one[1]))
+			sway(round, 150.0, 7.0, 19.0 + float(one[2]) * 4.0))
 
 
 func far_isle(at: Vector3, radius: float, seed_value: int) -> void:
@@ -703,8 +720,8 @@ func _life() -> void:
 	critters("puff", -4, -38, 3, 14.0, Color(0.95, 0.93, 0.88), Color(0.95, 0.6, 0.3), 0.8, 0.9, 5.0)
 	animals("Alpaca", -4, -38, 4, 12.0, 0.31)
 	critters("puff", 40, -12, 4, 12.0, Color(0.95, 0.93, 0.88), Color(0.95, 0.6, 0.3), 0.8, 0.9, 5.0)
-	flock(Vector3(0, 30, -30), 14, 70.0, 26.0, Color(0.95, 0.95, 0.92), "gull", 10.0, 6.0)
-	flock(Vector3(70, 26, -80), 9, 40.0, 16.0, Color(0.95, 0.6, 0.35), "gull", 9.0, 8.0)
+	flock(Vector3(0, 30, -30), 14, 70.0, 1.3, Color(0.95, 0.95, 0.92), "gull", 10.0, 6.0)
+	flock(Vector3(70, 26, -80), 9, 40.0, 1.0, Color(0.95, 0.6, 0.35), "gull", 9.0, 8.0)
 	flight("Dispatcher", Vector3(-460, 90, 120), Vector3(460, 110, -60), 140.0, 40.0, 30.0, 2.4)
 	sky = {"sound": "wind", "every": 520.0, "lasts": 120.0, "offset": 150.0, "wind": Vector3(9, 0.8, -4), "color": Color(1.0, 0.97, 0.9, 0.7), "grains": 700, "grain": Vector2(0.05, 0.05), "glow": 1.0, "thick": 1.5, "always": 0.12,
 		"under": {"y": SEA, "fog": Color(0.07, 0.09, 0.13), "thick": 0.017, "light": 0.05, "ambient": 0.95, "ambient_color": Color(0.36, 0.45, 0.62)}}

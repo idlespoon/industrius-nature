@@ -1,0 +1,6 @@
+build: 0.2.0a
+changed: The blank white walls aboard ships now have plates, seams, bolts and wear.
+fixed: Aboard a ship much less of the ground outside shows through the corner of the rear room.
+changed: The beach of Tidewater has grains and wind ripples in its sand.
+changed: Rain in Nocturne falls in one direction, in thinner and shorter streaks.
+changed: Glowmire and Frosthollow have far fewer glowing cracks, and each world has its own kind.

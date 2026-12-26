@@ -1,0 +1,4 @@
+build: 0.2.0a
+fixed: White balls of light no longer blink behind your ship's engines.
+fixed: On the way down to a planet, haze no longer cuts a round hole out of it.
+changed: The lit windows of Meridian Station can be seen from far away.

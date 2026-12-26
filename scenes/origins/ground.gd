@@ -48,7 +48,15 @@ func _build(on_place: Node3D, id: String) -> void:
 	_floor_marks(radius)
 	place.anchor("yard_" + id, Vector3(at.x, top, at.y))
 	place.anchor(str(yard.trainer), spot(yard.stand.x, yard.stand.y), yaw + 180.0 + float(yard.get("turn", 0.0)))
+	_teacher_light()
 	look.build(self)
+
+
+## Whoever comes in for the first time should see at once who is waiting: a lit ring to stand in, and a light from the front.
+func _teacher_light() -> void:
+	var at: Vector2 = yard.stand
+	place.ring(spot(at.x, at.y, 0.02), 0.85, 0.05, place.paint(color.lerp(Color.WHITE, 0.35), 2.4))
+	place.light(spot(at.x * 0.75, at.y - 2.0, 2.7), Color(1.0, 0.93, 0.82), 2.6, 5.5)
 
 
 ## From how the yard is seen from its entrance to the place's own metres: x right, ahead, and up from the deck.
@@ -110,6 +118,8 @@ func _floor_marks(radius: float) -> void:
 		var angle := TAU * (i + 0.5) / around
 		if absf(wrapf(angle - PI, -PI, PI)) < 0.3:
 			continue # the entrance
+		if bool(yard.get("stones", false)):
+			continue # stones stand on the rim, and the edging would stick out under them
 		var out := Vector2(sin(angle), cos(angle)) * (radius - 0.3)
 		place.block(spot(out.x, out.y, 0.07), Vector3(1.1, 0.16, 0.24), dark, yaw - rad_to_deg(angle), false)
 		if i % 2 == 0:
@@ -174,3 +184,38 @@ func lantern(at: Vector3, quest: String, stage: int, index: int, _of: int, glow 
 		lamp.light_energy = 12.0 * radius
 		lamp.omni_range = 44.0 * radius
 		lit.add_child(lamp))
+
+
+## A flat piece of any outline, such as a wing: points in metres, x right and y up, from its foot. Drawn only.
+func plate(x: float, ahead: float, up: float, outline: PackedVector2Array, thick: float, material: Material, turn := 0.0, tilt := Vector3.ZERO) -> void:
+	var at := spot(x, ahead, up)
+	place.job(func(data: Dictionary) -> void:
+		var node := mesh(data.node, plate_mesh(outline, thick), material, at)
+		node.transform = place.pose(at, yaw + turn, 1.0, tilt))
+
+
+static func plate_mesh(outline: PackedVector2Array, thick: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := thick * 0.5
+	var order := Geometry2D.triangulate_polygon(outline)
+	for i in range(0, order.size(), 3):
+		var three: Array[Vector2] = [outline[order[i]], outline[order[i + 1]], outline[order[i + 2]]]
+		if (three[1] - three[0]).cross(three[2] - three[0]) > 0.0:
+			three.reverse()
+		tool.set_normal(Vector3.BACK)
+		for p: Vector2 in three:
+			tool.add_vertex(Vector3(p.x, p.y, half))
+		three.reverse()
+		tool.set_normal(Vector3.FORWARD)
+		for p: Vector2 in three:
+			tool.add_vertex(Vector3(p.x, p.y, -half))
+	var way := -1.0 if Geometry2D.is_polygon_clockwise(outline) else 1.0
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var out := Vector2(b.y - a.y, a.x - b.x).normalized() * way
+		tool.set_normal(Vector3(out.x, out.y, 0))
+		for p: Vector3 in [Vector3(a.x, a.y, half), Vector3(a.x, a.y, -half), Vector3(b.x, b.y, half), Vector3(b.x, b.y, half), Vector3(a.x, a.y, -half), Vector3(b.x, b.y, -half)]:
+			tool.add_vertex(p)
+	return tool.commit()

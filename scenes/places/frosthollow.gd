@@ -24,6 +24,7 @@ var steel: Material
 var dark: Material
 var ice: Material
 var snow: Material
+static var _drift: ArrayMesh
 var ember: Material
 var glass: Material
 var orange: Material
@@ -64,10 +65,35 @@ func _build() -> void:
 	_life()
 
 
-## A drift or a cap of snow: a flattened ball that does not block.
+## A drift or a cap of snow that does not block: a crest that the wind has pushed to one side, and a thin edge.
 func drift(at: Vector3, size: Vector3, yaw := 0.0) -> void:
 	job(func(data: Dictionary) -> void:
-		_shape(data, "ball", snow, pose(at, yaw) * Transform3D(Basis.from_scale(size), Vector3.ZERO)))
+		_batch(data, "drift", _drift_mesh(snow), pose(at, yaw) * Transform3D(Basis.from_scale(size), Vector3.ZERO)))
+
+
+static func _drift_mesh(material: Material) -> ArrayMesh:
+	if _drift != null:
+		return _drift
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var at := func(ring: int, step: int) -> Vector3:
+		var r := ring / 9.0
+		var a := TAU * (step % 32) / 32.0
+		if ring == 10: # down into the ground, for places that slope
+			r = 1.03
+		var wide := 0.94 + 0.09 * sin(a * 2.0 + 1.0) + 0.05 * sin(a * 5.0)
+		var tall := pow(maxf(1.0 - r * r, 0.0), 1.45) * (1.0 + 0.16 * r * sin(a * 3.0 + 0.6)) - 0.05 * r if ring < 10 else -0.8
+		return Vector3(cos(a) * r * wide + 0.3 * (1.0 - r), tall, sin(a) * r * wide + 0.12 * (1.0 - r))
+	for ring in 10:
+		for step in 32:
+			var p: Array = [at.call(ring, step), at.call(ring, step + 1), at.call(ring + 1, step + 1), at.call(ring + 1, step)]
+			for k in ([0, 3, 2] if ring == 0 else [0, 3, 2, 0, 2, 1]):
+				tool.set_smooth_group(0 if ring < 9 else 1)
+				tool.add_vertex(p[k])
+	tool.generate_normals()
+	_drift = tool.commit()
+	_drift.surface_set_material(0, material)
+	return _drift
 
 
 ## A leaning slab of ice.
@@ -178,7 +204,7 @@ func _hearth() -> void:
 	light(middle + Vector3(0, 3.2, 5.0), EMBER, 3.6, 17.0)
 	light(middle + Vector3(0, 3.2, -5.0), EMBER, 3.0, 15.0)
 	light(middle + Vector3(0, 9.0, 0), EMBER, 3.0, 24.0)
-	motes(middle + Vector3(0, 17.0, 0), Vector3(2, 3, 2), 34, Color(0.8, 0.88, 0.92, 0.22), 4.0, 2.4, 0.5, 0.0, 6.0)
+	motes(middle + Vector3(0, 17.0, 0), Vector3(2, 3, 2), 70, Color(0.8, 0.88, 0.92, 0.16), 5.0, 2.4, 0.5, 0.0, 6.0)
 	motes(middle + Vector3(0, 3, 0), Vector3(9, 5, 9), 50, Color(1.0, 0.6, 0.25, 0.9), 0.05, 0.9, 0.5, 3.5, 3.5)
 	hum("spaceEngineLow_000", middle + Vector3(0, 2, 0), -6.0, 40.0, 0.55)
 	# Benches, worn smooth.
@@ -745,7 +771,7 @@ func _aurora() -> void:
 			look.shader = load("res://scenes/places/shaders/aurora.gdshader")
 			look.set_shader_parameter("shift", spec[4])
 			look.set_shader_parameter("power", spec[5])
-			by_night.append([look, "shader_parameter/power", float(spec[5]) * 0.12, float(spec[5]) * 1.15])
+			by_night.append([look, "shader_parameter/power", 0.0, float(spec[5]) * 1.15])
 			node.material_override = look
 			node.position = spec[0]
 			node.rotation_degrees.y = spec[3]

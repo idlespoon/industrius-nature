@@ -99,6 +99,7 @@ func _give_back(view: Node) -> void:
 		sun.light_color = _was.color
 		sun.light_energy = _was.energy
 	_was = {}
+	_put = {} # or the next change here would only remember a part of what was
 	if is_instance_valid(_fall):
 		_fall.queue_free()
 	_fall = null
@@ -117,13 +118,13 @@ func _paint(view: Node) -> void:
 		var from := Vector3(cos(turn), maxf(0.12, sin(turn)), 0.35).normalized()
 		sun.basis = Basis.looking_at(-from, Vector3.UP)
 	var dim := float(DARK.get(weather, 1.0))
-	sun.light_energy = maxf(0.08, float(_was.energy) * light) * dim
+	sun.light_energy = maxf(0.35, float(_was.energy) * light) * dim
 	sun.light_color = (_was.color as Color).lerp(Color(1.0, 0.55, 0.28), warm * 0.7).lerp(Color(0.6, 0.72, 1.0), (1.0 - light) * 0.8)
-	_air.ambient_light_energy = float(_was.ambient) * lerpf(0.22, 1.0, light) * lerpf(1.0, dim, 0.5)
-	_air.background_energy_multiplier = float(_was.sky) * lerpf(0.06, 1.0, light) * dim
+	_air.ambient_light_energy = float(_was.ambient) * lerpf(0.65, 1.0, light) * lerpf(1.0, dim, 0.5)
+	_air.background_energy_multiplier = float(_was.sky) * lerpf(0.25, 1.0, light) * dim
 	if FOG.has(weather):
 		_air.fog_enabled = true
-		_air.fog_light_color = Color(0.62, 0.67, 0.72) * lerpf(0.12, 1.0, light) * dim
+		_air.fog_light_color = Color(0.62, 0.67, 0.72) * lerpf(0.2, 1.0, light) * dim
 		_air.fog_density = float(FOG[weather])
 		_air.fog_sky_affect = 0.85
 	else:

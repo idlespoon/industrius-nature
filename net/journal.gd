@@ -315,6 +315,24 @@ func _start(cid: String, qid: String) -> void:
 	_settle(cid, qid)
 
 
+## Ammunition for the way, when the job has any.
+func _supply(player: Node, qid: String) -> void:
+	if not Guards.SUPPLIES.has(qid):
+		return
+	var gets := {}
+	for entry: Dictionary in player.inventory.items.values():
+		var fits := str((Arsenal.WEAPONS.get(entry.item.def_id, {}) as Dictionary).get("ammo", ""))
+		if Guards.SUPPLIES[qid].has(fits):
+			gets[fits] = int(Guards.SUPPLIES[qid][fits])
+	if gets.is_empty():
+		gets["med_gel"] = 1
+	var said := PackedStringArray()
+	for id: String in gets:
+		give(player, id, gets[id])
+		said.append("%s x%d" % [Story.item_name(id), gets[id]])
+	_tell(str(player.character_id), "found", "For the way", ", ".join(said))
+
+
 ## Things done before the quest began count when they can only be done once.
 func _enter_stage(cid: String, qid: String, at: int) -> void:
 	var state: Dictionary = states[cid]
@@ -1322,6 +1340,7 @@ func pick(player: Node, choice_id: String) -> void:
 		"take":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
 				_start(cid, arg)
+				_supply(player, arg)
 				_show(player, who, "Good. %s" % str(Story.QUESTS[arg].stages[0].text), [back])
 		"give":
 			_talking_to = who
@@ -1447,6 +1466,7 @@ func accept_shared(player: Node, qid: String, def: Dictionary) -> bool:
 	elif str(def.get("kind", "")) == "secret" or not Story.QUESTS.has(qid) or not offered(state, qid):
 		return false
 	_start(cid, qid)
+	_supply(player, qid)
 	return true
 
 

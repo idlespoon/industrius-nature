@@ -231,7 +231,7 @@ func _refinery() -> void:
 	for x in [37.0, 40.0]:
 		tube(Vector3(x, 5.6, -35), 0.7, 11.0, rust, 0.8)
 		ring(Vector3(x, 16.4, -35), 0.66, 0.1, amber)
-		motes(Vector3(x, 19.0, -35), Vector3(0.8, 2.5, 0.8), 30, Color(0.5, 0.48, 0.46, 0.22), 3.2, 1.8, 0.5, 0.0, 6.0)
+		motes(Vector3(x, 19.0, -35), Vector3(0.8, 2.5, 0.8), 64, Color(0.5, 0.48, 0.46, 0.15), 4.0, 1.8, 0.5, 0.0, 6.0)
 	for y in [2.0, 3.1]:
 		bar(Vector3(41.7, y, -35), Vector3(44.4, y, -36.0), 0.45, steel)
 		bar(Vector3(41.7, y, -33), Vector3(45.4, y, -29.6), 0.45, steel)
@@ -557,6 +557,7 @@ func _home_world() -> void:
 			look.set_shader_parameter(spec[0], spec[1])
 		look.set_shader_parameter("star_dir", Vector3(0.75, 0.3, 0.6))
 		look.set_shader_parameter("clouds", 0.55)
+		look.set_shader_parameter("wet", 1.0)
 		globe.material_override = look
 		data.node.add_child(globe))
 

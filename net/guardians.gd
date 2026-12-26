@@ -9,6 +9,10 @@ const Galaxy = preload("res://game/galaxy.gd")
 const ENCOUNTER := "res://scenes/enemies/encounter.gd"
 const SHARE_RANGE := 45.0
 const STAY_RANGE := 70.0
+## Guards know where the thief is. Whoever ends up this far below or away cannot get back by itself.
+const NOTICE_RANGE := 45.0
+const LOST_BELOW := 5.0
+const LOST_AWAY := 42.0
 
 var _camps := {}
 ## guard -> {wait: seconds until the first wave, sent: waves so far, health: what the last wave had}
@@ -53,7 +57,7 @@ func used(spot: String) -> void:
 func wake(id: String) -> void:
 	if fights.has(id) or not is_instance_valid(_camps.get(id)):
 		return
-	fights[id] = {"wait": float(Guards.GUARDS[id].delay), "sent": 0, "health": 0.0}
+	fights[id] = {"wait": float(Guards.GUARDS[id].delay), "sent": 0, "health": 0.0, "hushed": []}
 
 
 func _process(delta: float) -> void:
@@ -81,7 +85,7 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 	var close := _near(id, STAY_RANGE)
 	if close.is_empty():
 		_clear(camp)
-		fights.erase(id)
+		_over(id)
 		return
 	if float(fight.wait) > 0.0:
 		fight.wait = float(fight.wait) - delta
@@ -89,7 +93,9 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 			return
 		for player: Node in close:
 			Journal._tell(str(player.character_id), "danger", str(spec.title), str(spec.text))
+	_hush(id, fight)
 	var waves: Array = spec.waves
+	_bring_back(camp)
 	var left := living(id)
 	if int(fight.sent) < waves.size():
 		var wave: Array = waves[fight.sent]
@@ -97,14 +103,47 @@ func _run(id: String, fight: Dictionary, delta: float) -> void:
 			return
 		fight.sent = int(fight.sent) + 1
 		var foes: Array = wave[1]
+		var from: Vector2 = wave[3] if wave.size() > 3 else Vector2.ZERO
 		for i in foes.size():
-			camp._add(str(foes[i]), Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + int(fight.sent) * 0.5) / foes.size()) * float(wave[2]))
+			var ring := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + int(fight.sent) * 0.5) / foes.size()) * float(wave[2])
+			camp._add(str(foes[i]), Vector3(from.x, 0.0, from.y) + ring)
+			var foe: Node3D = camp._alive[camp._next]
+			foe.aggro_range = maxf(foe.aggro_range, NOTICE_RANGE)
+			foe.leash_range = STAY_RANGE
+			foe.set_meta("came_in", foe.global_position)
 		fight.health = living(id)
 	elif left <= 0.0:
-		fights.erase(id)
+		_over(id)
 		for player: Node in close:
 			if (player as Node3D).global_position.distance_to(camp.global_position) < SHARE_RANGE:
 				Journal.event(player, "guard", id)
+
+
+## Other camps nearby keep out of it, unless somebody shoots them. Two fights at once are more than a newcomer can win.
+func _hush(id: String, fight: Dictionary) -> void:
+	var camp: Node3D = _camps[id]
+	for foe: Node in get_tree().get_nodes_in_group("enemy"):
+		if "calm" in foe and not foe.calm and foe.get_parent() not in _camps.values() and (foe as Node3D).global_position.distance_to(camp.global_position) < STAY_RANGE:
+			foe.calm = true
+			fight.hushed.append(foe)
+
+
+func _over(id: String) -> void:
+	for foe: Variant in fights[id].hushed:
+		if is_instance_valid(foe):
+			foe.calm = false
+	fights.erase(id)
+
+
+## Nobody may be left in a gorge where no player can finish the fight.
+func _bring_back(camp: Node3D) -> void:
+	for foe: Variant in camp._alive.values():
+		if not is_instance_valid(foe) or foe.health.current <= 0.0 or not foe.has_meta("came_in"):
+			continue
+		var way: Vector3 = foe.global_position - camp.global_position
+		if way.y < -LOST_BELOW or Vector2(way.x, way.z).length() > LOST_AWAY:
+			foe.global_position = foe.get_meta("came_in")
+			foe.velocity = Vector3.ZERO
 
 
 ## Health of everyone who still stands.

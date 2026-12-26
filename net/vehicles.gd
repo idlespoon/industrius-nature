@@ -10,6 +10,7 @@ const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
 const Skyfall = preload("res://net/skyfall.gd")
+const Summon = preload("res://net/vehicle_summon.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
@@ -43,6 +44,7 @@ var guns: Node
 var workshop: Node
 var jobs: Node
 var falls: Node
+var summon: Node
 
 
 func _ready() -> void:
@@ -59,6 +61,9 @@ func _ready() -> void:
 	falls = Skyfall.new()
 	falls.name = "Falls"
 	add_child(falls)
+	summon = Summon.new()
+	summon.name = "Summon"
+	add_child(summon)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -469,10 +474,11 @@ func server_leave(peer_id: int, forced: bool = false) -> String:
 	var spot: Vector3 = vehicle.exit_point()
 	if not spot.is_finite():
 		# Resting on a slope or between rocks: step out on top rather than being stuck inside. Never under water.
-		var resting: bool = str(vehicle.def.domain) != Catalog.WATER and vehicle.grounded and vehicle.velocity.length() < 1.5
+		var resting: bool = str(vehicle.def.domain) != Catalog.WATER and (vehicle.grounded and vehicle.velocity.length() < 1.5 or vehicle.global_position.y < vehicle.wide_ground(vehicle.global_position) + 2.0)
 		if not forced and not resting:
 			return "Land first." if str(vehicle.def.domain) == Catalog.SKY else "There is no room to get out here."
 		spot = vehicle.global_position + Vector3.UP * (float((vehicle.def.body as Vector3).y) + 0.6)
+		spot.y = maxf(spot.y, vehicle.wide_ground(spot) + 0.1)
 	if not forced and vehicle.velocity.length() > 9.0:
 		return "Slow down first."
 	vehicle.seats[vehicle.seat_of(peer_id)] = 0
@@ -523,6 +529,7 @@ func _set_down(peer_id: int, spot: Vector3) -> void:
 	(player.get_node("CollisionShape3D") as CollisionShape3D).set_deferred("disabled", false)
 	var visual := player.get_node_or_null("Visual") as Node3D
 	if visual:
+		visual.position = Vector3.ZERO # a mech moves its driver with the cockpit
 		visual.visible = true
 		visual.rotation = Vector3(0.0, visual.global_rotation.y, 0.0)
 

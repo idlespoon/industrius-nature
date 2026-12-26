@@ -172,6 +172,14 @@ func _play(site: String) -> void:
 	land.order(5, index, "add", "bob")
 	ok(land.towns.belongs(index, "bob"), "but its founder can")
 	ok(land.order(5, index, "rename", "  ").contains("3 to 32") and land.order(5, index, "rename", "Amber Rest").contains("Amber Rest"), "it gets a name")
+	var pump: Dictionary = data.duplicate(true) # a machine of the founder on the same square
+	pump.type = "well"
+	pump.work = {"share": false}
+	ok(not land.works.helps("bob", pump), "machines in a settlement are private")
+	pump.work.share = true
+	ok(land.works.helps("bob", pump) and not land.works.helps("cat", pump), "until the owner shares them, and then only members use them")
+	pump.owner = "cat"
+	ok(not land.works.helps("bob", pump), "the owner has to belong there too")
 	var told: Array = land.settlements(site)
 	ok(told.size() == 1 and told[0].name == "Amber Rest" and told[0].members == 2 and told[0].position.is_equal_approx(here - Galaxy.SITES[site].at), "maps can show it: %s" % [told])
 	var seen: Dictionary = land._public(data, "cat")

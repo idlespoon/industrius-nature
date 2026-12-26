@@ -16,6 +16,8 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const StructureCatalog = preload("res://game/structure_catalog.gd")
+const Strata = preload("res://game/strata.gd")
+const Professions = preload("res://game/quests/professions.gd")
 const Day = preload("res://scenes/places/day.gd")
 const WIDE := "res://game/wide_worlds.gd"
 const HOMES := "res://game/class_homes.gd"
@@ -56,6 +58,7 @@ const LIST := {
 	"class": ["name", "Changes your class. A class you never had comes with its starting gear.", ["class"], "class vanguard"],
 	"talents": ["[count | reset]", "Gives talent points, or takes back all you spent.", [], "talents 5"],
 	"mastery": ["0-12", "Sets the mastery rank of your class.", [], "mastery 3"],
+	"prospect": ["material | rank 1-10", "Takes you to the best deposit of a material on this world, with the deeds and fuel for machines there. rank sets your Prospecting.", ["prospect"], "prospect crude oil"],
 	"heal": ["", "Full health, shield and flux.", [], "heal"],
 	"god": ["[on | off]", "Nothing hurts you.", ["switch"], "god on"],
 	"ammo": ["", "Loads the weapon in your hand and gives two stacks for it.", [], "ammo"],
@@ -67,6 +70,7 @@ const LIST := {
 	"time": ["[0-24 | dawn | noon | dusk | night | off]", "The time of day, for everybody. It stands still until time off. Without a word, says how late it is.", ["time"], "time dusk"],
 	"weather": ["clear | fog | rain | storm | snow | off", "The weather outside, for everybody. Only a look.", ["weather"], "weather rain"],
 	"building": ["list | go | new | finish | clear | menu", "Your own buildings. building list, building go 3, building new cabin, building finish [3] ends waiting times, building clear 3 removes an empty one, building clear 3 all also removes what is inside for good, building menu is F10.", ["building_word", "building"], "building new cabin"],
+	"settlement": ["[new [name] | staff | days N | go N]", "Lists the settlements. new founds yours here, with everybody hired. staff hires who is missing. days lets that many days of pay and sales pass.", ["settlement"], "settlement new Hope"],
 	"state": ["[person]", "Shows everything about a character: health, speed, stance, weapon and so on.", ["person"], "state"],
 	"rift": ["[site | leave] [depth]", "Opens a rift where the anomalies are, here or at a site, and takes you in.", ["site"], "rift cinder"],
 	"stamina": ["[on | off]", "You never get tired.", ["switch"], "stamina on"],
@@ -179,6 +183,10 @@ func _names(kind: String) -> Dictionary:
 		"person":
 			for one: Node in get_tree().get_nodes_in_group("player"):
 				out[_plain(str(one.display_name))] = str(one.display_name)
+		"prospect":
+			out["rank"] = "rank"
+			for material: String in Strata.COLORS:
+				out[material] = Story.item_name(material)
 		"building_word":
 			for id: String in ["list", "go", "new", "finish", "clear", "menu"]:
 				out[id] = id
@@ -209,6 +217,9 @@ func _names(kind: String) -> Dictionary:
 				out[id] = str(VehicleCatalog.def(id).label)
 		"switch":
 			out = {"on": "on", "off": "off"}
+		"settlement":
+			for id: String in ["new", "staff", "days", "go"]:
+				out[id] = id
 		"pod":
 			for id: String in ["up", "down", "skip"]:
 				out[id] = id
@@ -242,7 +253,7 @@ func run(player: Node3D, line: String) -> Dictionary:
 		var near := _matching(_names("command"), name_)
 		return no("There is no command %s.%s" % [name_, " Did you mean %s?" % " or ".join(near.slice(0, 4)) if not near.is_empty() else " Type help for a list."])
 	# A pod carries on by itself, so nobody may be taken out of it halfway.
-	if name_ in ["tp", "jump", "rift", "home", "landing"] and not _ride(player).is_empty():
+	if name_ in ["tp", "jump", "rift", "home", "landing", "settlement"] and not _ride(player).is_empty():
 		return no("You are in a pod. pod skip arrives at once.")
 	return call("_do_" + name_, player, Array(words.slice(1)))
 
@@ -367,6 +378,96 @@ func _new_building(player: Node3D, words: Array) -> Dictionary:
 	_go(player, land.door_point(land.structures[index]), deg_to_rad(float(land.structures[index].yaw)))
 	Persist.commit_related([str(player.character_id)], true)
 	return yes("%s is ready, number %d. You stand at its door." % [types[found.id], index])
+
+
+func _do_settlement(player: Node3D, words: Array) -> Dictionary:
+	var land: Node = Fleet.structures
+	var towns: Object = land.get("towns")
+	if towns == null:
+		return no("This version has no settlements yet.")
+	var cid := str(player.character_id)
+	var own := -1
+	for index: int in towns.all():
+		if str(land.structures[index].owner) == cid:
+			own = index
+	var what := str(words.pop_front()).to_lower() if not words.is_empty() else "list"
+	match what:
+		"list":
+			var out := PackedStringArray()
+			for index: int in towns.all():
+				out.append(_town_line(index))
+			return yes("\n".join(out) if not out.is_empty() else "Nobody has founded a settlement yet. settlement new founds yours here.")
+		"new":
+			if own >= 0:
+				return no("You have founded %s already. settlement go %d takes you there, building clear %d all gives it up." % [land.structures[own].name, own, own])
+			var label: String = land._clean(" ".join(words), 32)
+			if not words.is_empty() and label.length() < 3:
+				return no("A name has 3 to 32 letters.")
+			var made := _new_building(player, ["settlement"])
+			if not made.ok:
+				return made
+			for index: int in towns.all():
+				if str(land.structures[index].owner) == cid:
+					own = index
+			if not label.is_empty():
+				land.structures[own].name = label
+			return _hire_all(own)
+		"staff":
+			return _hire_all(own) if own >= 0 else no("You have no settlement. settlement new founds one here.")
+		"days":
+			if own < 0:
+				return no("You have no settlement. settlement new founds one here.")
+			var days: Variant = _number(words)
+			if days == null or days < 1 or days > 30:
+				return no("settlement days 1 to 30")
+			# Its own clocks go back, so that the time until now is that much longer.
+			var town: Dictionary = land.structures[own].town
+			for role: String in town.staff:
+				town.staff[role].until = float(town.staff[role].until) - days * 86400.0
+			town.sold_at = maxf(0.0, float(town.sold_at) - days * 86400.0)
+			towns.turn(land.Clock.now())
+			return _town_changed(own)
+		"go":
+			var index: Variant = _number(words) if not words.is_empty() else own
+			if index == null or not index in towns.all():
+				return no("settlement go NUMBER. settlement lists them.")
+			var data: Dictionary = land.structures[index]
+			var opening := _open(player, str(data.site), _do_settlement.bind(["go", str(index)]))
+			if not opening.is_empty():
+				return opening
+			_go(player, land.door_point(data), deg_to_rad(float(data.yaw)))
+			return _arrived(player)
+	return no(help("settlement"))
+
+
+## Everybody works there from now on, and the chest pays them for ten days.
+func _hire_all(index: int) -> Dictionary:
+	var land: Node = Fleet.structures
+	var town: Dictionary = land.structures[index].town
+	var rules: GDScript = land.towns.Towns
+	town.money = rules.MONEY_ROOM
+	for role: String in rules.STAFF:
+		if not town.staff.has(role):
+			rules.hire(town, role, land.Clock.now(), randi())
+			land.towns.guards.erase("%d:%s" % [index, role])
+	town.left = ""
+	town.money = rules.wages(town) * 10
+	return _town_changed(index)
+
+
+func _town_changed(index: int) -> Dictionary:
+	Fleet.structures.refresh()
+	Fleet.structures.broadcast()
+	Persist.mark_world_dirty()
+	return yes(_town_line(index))
+
+
+func _town_line(index: int) -> String:
+	var data: Dictionary = Fleet.structures.structures[index]
+	var due := 0
+	for money: int in data.town.due.values():
+		due += money
+	return "%d  %s by %s, %s, %d members, %d people at work, chest %d, stall %d goods, sold for %d" % [index, data.name, data.owner_name, Galaxy.SITES[str(data.site)].name if Galaxy.SITES.has(str(data.site)) else str(data.site), data.town.members.size() + 1, data.town.staff.size(), int(data.town.money), data.town.goods.size(), due]
 
 
 static func _is_machine(data: Dictionary) -> bool:
@@ -879,18 +980,13 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var site := str(found.id)
-	var opening := _open(player, site, _do_ship.bind([site]), false)
-	if not opening.is_empty():
-		return opening
-	var pad := Fleet._free_pad(site, int(data.slot))
-	if pad < 0:
-		return no("Every pad there is taken.")
-	if int(data.pilot) > 0:
-		Fleet._leave_seat(data)
-	data.merge({"site": site, "last_site": site, "system": str(Galaxy.SITES[site].system), "pad": pad, "mode": Fleet.DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
-	Persist.mark_world_dirty()
-	Fleet._broadcast()
-	return yes("%s is docked at %s." % [data.name, Galaxy.SITES[site].name])
+	if not Fleet.PodPath.on: # it stands on the ground there, so the ground has to be there
+		var opening := _open(player, site, _do_ship.bind([site]), false)
+		if not opening.is_empty():
+			return opening
+	if not Fleet.bring_to(data, site):
+		return no("There is no room for a ship there.")
+	return yes("%s is %s %s." % [data.name, "docked at" if str(data.mode) == Fleet.DOCKED else "in orbit above", Galaxy.SITES[site].name])
 
 
 ## A system by name, or by its number on the list.
@@ -968,7 +1064,7 @@ func _do_home(player: Node3D, words: Array) -> Dictionary:
 		class_id = str(found.id)
 	var home: Dictionary = load(HOMES).home(class_id)
 	if home.is_empty():
-		return no("The %s has no home world yet. These do: %s." % [Abilities.CLASSES[class_id].title, ", ".join(load(HOMES).HOMES.keys())])
+		return no("The %s has no home world yet. These do: %s." % [Abilities.CLASSES[class_id].title, ", ".join(load(HOMES).HOMES.keys().filter(func(id: String) -> bool: return not load(HOMES).home(id).is_empty()))])
 	if class_id != str(player.class_id):
 		_do_class(player, [class_id])
 	# Every mission of the class goes back to its start, and the first one begins again.
@@ -1029,12 +1125,12 @@ func _do_landing(player: Node3D, words: Array) -> Dictionary:
 ## The pod ride somebody is on, or {}.
 func _ride(player: Node3D) -> Dictionary:
 	var pods: Node = Fleet.get("pods")
-	return pods.ride_of(int(player.owner_peer_id)) if pods != null else {}
+	return pods.ride_of(int(player.owner_peer_id)) if pods != null and pods.has_method("ride_of") else {}
 
 
 func _do_pod(player: Node3D, words: Array) -> Dictionary:
 	var pods: Node = Fleet.get("pods")
-	if pods == null:
+	if pods == null or not pods.has_method("ride_of"):
 		return no("This version has no pods yet.")
 	var ship := Fleet.ship_of(str(player.character_id))
 	if ship.is_empty():
@@ -1305,6 +1401,59 @@ func _do_mastery(player: Node3D, words: Array) -> Dictionary:
 	player._kit.mastery[str(player.class_id)] = Talents.mastery_xp(rank)
 	player._kit._ranks_changed()
 	return yes("%s mastery %d." % [Abilities.CLASSES[str(player.class_id)].title, rank])
+
+
+## Straight to a deposit with everything that belongs over it.
+func _do_prospect(player: Node3D, words: Array) -> Dictionary:
+	if words.is_empty():
+		return no(help("prospect"))
+	if str(words[0]).to_lower() == "rank":
+		words.pop_front()
+		var rank: Variant = _number(words)
+		if rank == null or rank < 1 or rank > Professions.STEPS.size():
+			return no("prospect rank 1 to %d" % Professions.STEPS.size())
+		var cid := str(player.character_id)
+		Journal.state_of(cid).mastery[Professions.PROSPECTING] = int(Professions.STEPS[int(rank) - 1])
+		Journal._touch(cid)
+		return yes("Prospecting rank %d." % int(rank))
+	var site := Galaxy.site_at(player.global_position)
+	if site.is_empty() or Strata.materials(site).is_empty():
+		return no("Go to a world with open ground first, for example: tp industria")
+	var names := {}
+	for material: String in Strata.materials(site):
+		names[material] = Story.item_name(material)
+	var found := _pick(names, " ".join(words), "material of this world")
+	if found.has("problem"):
+		return no(found.problem)
+	var type := Strata.machine_for(found.id)
+	var spots := Strata.deposits(site, found.id).duplicate()
+	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.power > b.power)
+	for spot: Dictionary in spots:
+		var ground := _ground_over(type, site, spot.at)
+		if not ground.is_finite():
+			continue
+		_go(player, ground + Vector3.UP * 0.3, 0.0)
+		var short := false
+		for item: Array in [[StructureCatalog.DEED + type, 1], [StructureCatalog.DEED + "generator", 1], [StructureCatalog.DEED + "refinery", 1], ["refined_fuel", 40]]:
+			short = player.inventory.add_or_stack(Items_.catalog().make_instance(item[0], item[1])) != null or short
+		_changed(player)
+		return yes("The best %s here, %d%% rich. You got 40 fuel and three deeds: %s, generator and refinery.%s" % [names[found.id].to_lower(), roundi(float(spot.power) * 100.0), str(StructureCatalog.TYPES[type].name).to_lower(), " Your bag was too full for all of it." if short else ""])
+	return no("There is no deposit of that here with room for a machine.")
+
+
+## Where a machine fits over a point of a world, or Vector3.INF.
+func _ground_over(type: String, site: String, flat: Vector2) -> Vector3:
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var space: PhysicsDirectSpaceState3D = Fleet.world.get_world_3d().direct_space_state
+	for ring in 7:
+		for i in maxi(1, ring * 6):
+			var at := flat + Vector2.from_angle(i * TAU / maxi(1, ring * 6)) * ring * 2.0
+			var from := middle + Vector3(at.x, 250.0, at.y)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 500, 0), 1))
+			for yaw: int in [0, 90, 180, 270]:
+				if not hit.is_empty() and str(Fleet.structures.survey(type, hit.position, yaw).problem).is_empty():
+					return hit.position
+	return Vector3.INF
 
 
 func _do_heal(player: Node3D, _words: Array) -> Dictionary:

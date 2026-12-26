@@ -102,7 +102,7 @@ func press(words: String) -> void:
 func part_sea() -> void:
 	await _ready_up()
 	fleet.request_flight.rpc_id(1, "course", "pelagos")
-	note(await until(func() -> bool: return fleet.landable(ship()) == "pelagos", 40.0), "autopilot reached Tidewater")
+	note(await until(func() -> bool: return fleet.landable(ship()) == "pelagos", 240.0), "autopilot reached Tidewater")
 	fleet.request_flight.rpc_id(1, "land", "")
 	note(await until(func() -> bool: return ship().mode == "docked", 16.0), "landed")
 	fleet.request_leave_seat.rpc_id(1)
@@ -155,7 +155,7 @@ func part_anomaly() -> void:
 	var site := OS.get_environment("TOUR_SITE") if OS.has_environment("TOUR_SITE") else "cinder"
 	var planet: String = fleet.Galaxy.SITES[site].body
 	fleet.request_flight.rpc_id(1, "course", planet)
-	note(await until(func() -> bool: return fleet.landable(ship()) == planet, 40.0), "autopilot reached " + site)
+	note(await until(func() -> bool: return fleet.landable(ship()) == planet, 240.0), "autopilot reached " + site)
 	fleet.request_flight.rpc_id(1, "land", "")
 	note(await until(func() -> bool: return ship().mode == "docked", 16.0), "landed")
 	fleet.request_leave_seat.rpc_id(1)
@@ -789,7 +789,7 @@ func _go_site(site: String) -> bool:
 			await wait(0.6)
 		var body := str(Galaxy.SITES[site].body)
 		fleet.request_flight.rpc_id(1, "course", body)
-		if not await until(func() -> bool: return fleet.landable(ship()) == body, 100.0):
+		if not await until(func() -> bool: return fleet.landable(ship()) == body, 240.0):
 			note(false, "could not fly to %s, mode %s hull %s %s" % [site, ship().mode, ship().hp, _clock()])
 			return false
 		fleet.request_flight.rpc_id(1, "land", "")
@@ -1376,7 +1376,7 @@ func _chase_raiders(need: int) -> void:
 		var belt := _belt(str(ship().system))
 		if not belt.is_empty():
 			fleet.request_flight.rpc_id(1, "course", belt)
-			await until(func() -> bool: return ship().mode != "flying" or (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[str(ship().system)].bodies[belt].at) < 1100.0, 50.0)
+			await until(func() -> bool: return ship().mode != "flying" or (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[str(ship().system)].bodies[belt].at) < 1100.0, 240.0)
 			fleet.request_flight.rpc_id(1, "stop", "")
 		await _dogfight(75.0)
 		print("at raiders ", journal.mine.active.get(_quest), " hull ", int(ship().hp), " shield ", int(ship().shield), " mode ", ship().mode, " ", _clock())

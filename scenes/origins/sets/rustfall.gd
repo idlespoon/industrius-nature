@@ -16,25 +16,64 @@ static func build(g: RefCounted) -> void:
 	_wrecks(g)
 
 
-## Wings and hull plates of nine ships stand round the yard, each with its number painted on.
+## Wings, fins and hull plates of nine ships stand round the yard, each with its number painted on.
+const SHAPES := [
+	# A swept wing on its root, a tail fin, a square hull plate with a torn corner, a wing tip.
+	[Vector2(-1.6, 0), Vector2(1.6, 0), Vector2(1.5, 0.9), Vector2(0.5, 3.1), Vector2(-0.35, 3.3), Vector2(-1.0, 1.7), Vector2(-1.55, 1.2)],
+	[Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(1.25, 0.7), Vector2(1.2, 2.9), Vector2(0.35, 3.0), Vector2(-0.6, 1.5), Vector2(-1.45, 0.9)],
+	[Vector2(-1.7, 0), Vector2(1.7, 0), Vector2(1.7, 1.7), Vector2(1.15, 1.95), Vector2(1.25, 2.4), Vector2(0.55, 2.75), Vector2(-1.55, 2.75), Vector2(-1.7, 2.6)],
+	[Vector2(-1.7, 0), Vector2(1.55, 0), Vector2(1.7, 1.1), Vector2(1.4, 2.1), Vector2(0.4, 2.45), Vector2(-1.2, 2.2), Vector2(-1.6, 1.4)],
+]
+
+
 static func _wings(g: RefCounted) -> void:
 	var place: Node3D = g.place
-	var paints := [Color(0.62, 0.58, 0.53), Color(0.55, 0.3, 0.14), Color(0.24, 0.36, 0.38), Color(0.66, 0.5, 0.2), Color(0.45, 0.17, 0.12)]
+	var paints := [Color(0.62, 0.58, 0.53), Color(0.5, 0.3, 0.17), Color(0.27, 0.36, 0.38), Color(0.6, 0.47, 0.24), Color(0.45, 0.17, 0.12)]
+	var marks := [Color(0.62, 0.2, 0.12), Color(0.85, 0.8, 0.7), Color(0.8, 0.5, 0.16), Color(0.16, 0.2, 0.22), Color(0.88, 0.82, 0.7)]
 	var steel: Material = place.paint(Color(0.2, 0.18, 0.17), 0.0, 0.5, 0.5)
+	var seam: Material = place.paint(Color(0.1, 0.085, 0.08), 0.0, 0.3, 0.7)
 	for i in 9:
 		var angle := deg_to_rad(-128.0 + i * 32.0)
 		var out := Vector2(sin(angle), cos(angle)) * 10.4
 		var turn := -rad_to_deg(angle)
-		var tall := 2.6 + 1.5 * absf(sin(i * 1.9)) + (1.6 if i == 4 else 0.0)
-		var skin: Material = place.weathered(paints[i % 5], Color(0.38, 0.19, 0.1), 0.35, 0.6, 0.35)
-		var lean := 6.0 + 5.0 * sin(i * 2.3)
-		g.box(out.x, out.y, tall * 0.5 - 0.2, Vector3(3.0 + 0.5 * sin(i * 1.3), tall, 0.24), skin, turn, true, Vector3(-lean, 0, 7.0 * sin(i * 3.1)))
-		g.box(out.x * 0.985, out.y * 0.985, tall * 0.72, Vector3(3.0, 0.1, 0.3), steel, turn, false, Vector3(-lean, 0, 7.0 * sin(i * 3.1)))
-		place.bar(g.spot(out.x * 1.02, out.y * 1.02, tall * 0.7), g.spot(out.x * 1.24, out.y * 1.24, -0.8), 0.14, steel)
-		place.sign_text(str(i + 1), g.spot(out.x * 0.945, out.y * 0.945, minf(tall * 0.5, 1.6)), g.facing(turn), 0.8, Color(0.95, 0.9, 0.8), false)
+		var scale := 0.95 + 0.22 * absf(sin(i * 1.9)) + (0.45 if i == 4 else 0.0)
+		var base: Color = paints[i % 5]
+		var skin: Material = place.weathered(base, base.lerp(Color(0.3, 0.17, 0.1), 0.6), 0.4, 0.55, 0.9)
+		var stripe: Material = place.weathered(marks[i % 5], (marks[i % 5] as Color).lerp(base, 0.6), 0.2, 0.7, 1.1)
+		var tilt := Vector3(-6.0 - 5.0 * sin(i * 2.3), 0, 5.0 * sin(i * 3.1))
+		var mirror := -1.0 if i % 2 == 1 else 1.0
+		var outline := PackedVector2Array()
+		var tall := 0.0
+		for p: Vector2 in SHAPES[i % 4]:
+			outline.append(Vector2(p.x * mirror, p.y) * scale)
+			tall = maxf(tall, p.y * scale)
+		var foot := -0.3
+		g.plate(out.x, out.y, foot, outline, 0.16, skin, turn, tilt)
+		# What stops people and shots: a slab a little narrower than the drawn piece.
+		place.solid(g.spot(out.x, out.y, foot + tall * 0.42), Vector3(2.9 * scale, tall * 0.84, 0.24), g.facing(turn), tilt)
+		var frame: Transform3D = place.pose(g.spot(out.x, out.y, foot), g.facing(turn), 1.0, tilt)
+		# Which side of the plate looks into the yard.
+		var middle: Vector3 = g.spot(0, 0, foot)
+		var face := signf((middle - frame.origin).dot(frame.basis.z))
+		for k in 2: # a stripe of the old owner's colours, cut to the outline
+			var low := tall * (0.44 if k == 0 else 0.56)
+			var band := Geometry2D.intersect_polygons(outline, PackedVector2Array([Vector2(-3, low), Vector2(3, low + 0.5 * mirror), Vector2(3, low + 0.5 * mirror + (0.24 if k == 0 else 0.07) * scale), Vector2(-3, low + (0.24 if k == 0 else 0.07) * scale)]))
+			for piece: PackedVector2Array in band:
+				g.plate(out.x, out.y, foot, piece, 0.176, stripe, turn, tilt)
+		for y in [0.3, 0.68]: # seams between the panels
+			for piece: PackedVector2Array in Geometry2D.intersect_polygons(outline, PackedVector2Array([Vector2(-3, tall * y), Vector2(3, tall * y), Vector2(3, tall * y + 0.03), Vector2(-3, tall * y + 0.03)])):
+				g.plate(out.x, out.y, foot, piece, 0.172, seam, turn, tilt)
+		for x in [-0.62, 0.55]:
+			for piece: PackedVector2Array in Geometry2D.intersect_polygons(outline, PackedVector2Array([Vector2(x * scale, 0), Vector2(x * scale + 0.03, 0), Vector2(x * scale + 0.03, tall), Vector2(x * scale, tall)])):
+				g.plate(out.x, out.y, foot, piece, 0.171, seam, turn, tilt)
+		for x in [-1.05, -0.05, 1.0]: # the stumps of its spars, at the foot
+			place.bar(frame * Vector3(x * scale, 0.15, face * 0.02), frame * Vector3(x * scale, 0.75, face * 0.13), 0.13, steel)
+		place.bar(frame * Vector3(0, tall * 0.62, -face * 0.1), g.spot(out.x * 1.26, out.y * 1.26, -0.8), 0.12, steel)
+		place.sign_text(str(i + 1), frame * Vector3(0.47 * scale, tall * 0.24, face * 0.14), g.facing(turn), 0.62, Color(0.95, 0.9, 0.8), false)
 	# The nose of the ninth one, which he sleeps in, over the back of the yard.
 	place.art("kenney/craft_cargoB", place.pose(g.spot(0.0, 14.6, -0.9), g.facing(205), 2.6, Vector3(14, 0, 9)), Color(0.8, 0.72, 0.62))
 	place.solid(g.spot(0.0, 14.6, 1.2), Vector3(6.4, 4.0, 5.4), g.facing(25))
+	g.box(0, 9.86, 4.35, Vector3(7.2, 1.0, 0.1), place.weathered(Color(0.3, 0.2, 0.14), Color(0.2, 0.13, 0.09), 0.1, 0.8, 0.8), 0.0, false)
 	place.sign_text("LOST AND FOUND", g.spot(0, 9.7, 4.35), g.facing(), 0.72, Color(1.0, 0.8, 0.45), true, 7.0)
 	place.bar(g.spot(-3.8, 9.9, 3.9), g.spot(3.8, 9.9, 3.9), 0.12, steel)
 	for x in [-3.8, 3.8]:
@@ -96,11 +135,11 @@ static func _wrecks(g: RefCounted) -> void:
 	var earth: Material = place.weathered(Color(0.42, 0.22, 0.13), Color(0.54, 0.32, 0.2), 0.0, 0.95, 0.3)
 	var hole: Material = place.paint(Color(0.01, 0.006, 0.004), 0.0, 0.0, 1.0)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
+	rng.seed = 44
 	for hill in [[-65.5, 71, 1.5], [-54.5, 82.5, 1.2], [-66, 84, 1.0]]:
 		var foot: Vector3 = place.on(hill[0], hill[1])
 		place.tube(foot - Vector3(0, 0.6, 0), hill[2] * 1.9, 1.25, earth, 0.5, true, 18)
 		place.tube(foot + Vector3(0, 0.62, 0), hill[2] * 0.8, 0.05, hole, 1.0, false, 18)
 		for i in 7:
-			var way: Vector2 = Vector2.from_angle(rng.randf() * TAU) * hill[2] * rng.randf_range(1.3, 2.0)
-			place.prop(["Prop_Mug", "Pickup_Jar", "Prop_Clamp"][i % 3], place.on(hill[0] + way.x, hill[1] + way.y, 0.05), rng.randf() * 360.0, 1.0)
+			var way: Vector2 = Vector2.from_angle(rng.randf() * TAU) * (hill[2] * 1.9 + rng.randf_range(0.3, 1.1))
+			place.prop(["Prop_Mug", "Pickup_Jar", "Prop_Clamp"][i % 3], place.on(hill[0] + way.x, hill[1] + way.y), rng.randf() * 360.0, 1.0)

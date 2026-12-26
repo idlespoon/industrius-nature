@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: Hovering drones duck under the beam of a door instead of getting stuck in front of it
+changed: Enemies who shoot come straight at you while they are too far away

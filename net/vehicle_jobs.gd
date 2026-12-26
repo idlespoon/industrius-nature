@@ -139,8 +139,9 @@ func _lane_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vecto
 		if Galaxy.site_at(terminal.global_position) == Galaxy.HOME_SITE:
 			all.append_array(_road_spots())
 	var out: Array[Vector3] = []
+	var reach := 1700.0 if Galaxy.SITES.get(Galaxy.site_at(terminal.global_position), {}).get("wide", false) else 420.0
 	for at in all:
-		if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
+		if at.distance_to(terminal.global_position) < reach and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
 			out.append(at)
 	return out
 

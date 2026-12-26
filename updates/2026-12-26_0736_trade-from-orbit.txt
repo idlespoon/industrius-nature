@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Trade terminals and the shipyard sell and buy again while your ship waits in orbit above

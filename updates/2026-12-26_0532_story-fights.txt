@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: The last fight at the dead station takes longer, and more joins in while it lasts.
+fixed: A story fight on Cinder could not end, because enemies got stuck out of reach.
+fixed: Enemies that fall off a ledge in a story fight come back, so that it can always be finished.

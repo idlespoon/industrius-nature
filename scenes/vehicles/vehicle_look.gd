@@ -62,6 +62,8 @@ func build(vehicle: Node3D) -> void:
 			_jets.append(_jet(Vector3(side * body.x * 0.22, body.y * 0.45, body.z * 0.5), glow, body.x * 0.1))
 	_spray = _particles(Color(0.85, 0.95, 1.0, 0.5) if str(def.domain) != Catalog.GROUND else Color(0.62, 0.54, 0.44, 0.35), 40)
 	_spray.position = Vector3(0, 0.15, body.z * 0.45)
+	if str(def.drive) == "wheels":
+		_raise_dust(body)
 	_smoke = _particles(Color(0.12, 0.12, 0.13, 0.75), 24)
 	_smoke.direction = Vector3.UP
 	_smoke.gravity = Vector3(0, 1.5, 0)
@@ -69,6 +71,29 @@ func build(vehicle: Node3D) -> void:
 	sounds = Sounds.new()
 	add_child(sounds)
 	sounds.build(vehicle)
+
+
+## Dust hangs behind the back wheels, spreads and thins out.
+func _raise_dust(body: Vector3) -> void:
+	_spray.amount = 110
+	_spray.lifetime = 1.7
+	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_spray.emission_box_extents = Vector3(body.x * 0.48, 0.1, 0.5)
+	_spray.direction = Vector3(0, 0.5, 1)
+	_spray.initial_velocity_min = 0.6
+	_spray.initial_velocity_max = 2.4
+	_spray.gravity = Vector3(0, 0.25, 0)
+	_spray.damping_min = 0.8
+	_spray.damping_max = 1.6
+	_spray.angle_max = 360.0
+	_spray.scale_amount_min = 1.0
+	_spray.scale_amount_max = 2.2
+	var grow := Curve.new()
+	grow.max_value = 3.0
+	grow.add_point(Vector2(0.0, 0.5))
+	grow.add_point(Vector2(1.0, 2.6))
+	_spray.scale_amount_curve = grow
+	_spray.color_ramp.set_color(0, Color(0.5, 0.43, 0.33, 0.2))
 
 
 func repaint(finish: Dictionary) -> void:

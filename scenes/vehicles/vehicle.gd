@@ -6,11 +6,14 @@ extends CharacterBody3D
 
 const Tuning = preload("res://game/vehicle_tuning.gd")
 const Catalog = preload("res://game/vehicle_catalog.gd")
+const Galaxy = preload("res://game/galaxy.gd")
 const Water = preload("res://game/water.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
 const MechLook = preload("res://scenes/vehicles/mech_look.gd")
 const Movement = preload("res://net/movement.gd")
 const GRAVITY := 18.0
+## How far a hull may dip into the steep ground of a wide world before it is held up.
+const DEEPEST := 0.3
 const BOOST := 1.45
 ## What a hovering vehicle glides over, and what big wheels climb.
 const MAX_LEDGE := 0.9
@@ -212,13 +215,16 @@ func exit_point() -> Vector3:
 		Vector3(-half.x - 0.8, 0, half.z), Vector3(half.x + 0.8, 0, half.z),
 	]:
 		var over := global_position + flat * offset + Vector3.UP * 2.0
+		var ground := wide_ground(over)
+		over.y = maxf(over.y, ground + 2.0)
 		var ray := PhysicsRayQueryParameters3D.create(over, over + Vector3.DOWN * 5.5, 1, [get_rid()])
 		var hit := space.intersect_ray(ray)
 		var wet := Water.surface(get_tree(), over)
 		var floor_y := -INF if hit.is_empty() else float(hit.position.y)
 		if not is_nan(wet) and wet < over.y and over.y - wet < 5.5:
 			floor_y = maxf(floor_y, wet - Water.SWIM_DEPTH)
-		if floor_y == -INF:
+		floor_y = maxf(floor_y, ground)
+		if floor_y == -INF or floor_y < over.y - 5.5:
 			continue
 		var stand := Vector3(over.x, floor_y + 0.08, over.z)
 		var query := PhysicsShapeQueryParameters3D.new()
@@ -517,6 +523,10 @@ func _advance(_delta: float) -> void:
 	var ahead := _tilt.cross(side).normalized()
 	global_basis = Basis(side, _tilt, -ahead).rotated(ahead, -_bank).orthonormalized()
 	move_and_slide()
+	var deep := wide_ground(global_position) - DEEPEST - global_position.y
+	if deep > 0.0:
+		global_position.y += deep
+		vertical = maxf(vertical, 0.0)
 	if get_slide_collision_count() > 0:
 		var real := get_real_velocity()
 		# Being pushed out of a wall must not count as speed.
@@ -543,6 +553,19 @@ func _ledge(ground: Dictionary, limit: float) -> float:
 		if not hit.is_empty() and (hit.normal as Vector3).y > 0.8:
 			most = maxf(most, hit.position.y - level)
 	return most if most > 0.12 else 0.0
+
+
+## Height of the ground under a point of a wide world, whose hills are steep enough to drive into. -INF elsewhere.
+func wide_ground(at: Vector3) -> float:
+	var id := Galaxy.site_at(at)
+	if id.is_empty() or not bool(Galaxy.SITES[id].get("wide", false)) or get_tree().current_scene == null:
+		return -INF
+	var sites: Variant = get_tree().current_scene.get("sites")
+	var site: Node3D = sites.get(id) if sites is Dictionary else null
+	if site == null:
+		return -INF
+	var middle := site.global_position
+	return middle.y + float(site.height(at.x - middle.x, at.z - middle.z))
 
 
 ## Down, or as good as down: at rest on a slope that keeps one side of the hull up.
@@ -591,6 +614,9 @@ func _probe(above: float, below: float = 60.0) -> Dictionary:
 		# Off the grid, because rays exactly on terrain mesh edges can slip through.
 		from += Vector3(0.0041, 0.0, 0.0033)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (above + below), 1, [get_rid()]))
+		if hit.is_empty() and str(def.domain) == Catalog.GROUND:
+			# This corner is under the slope: look again from higher up, or the hull would fall after it.
+			hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.UP * 5.0, from, 1, [get_rid()]))
 		_over_ground = _over_ground or not hit.is_empty()
 		found.append(hit.position if not hit.is_empty() else Vector3(from.x, global_position.y - below, from.z))
 	var front := (found[0] + found[1]) * 0.5

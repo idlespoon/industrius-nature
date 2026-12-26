@@ -38,6 +38,7 @@ var open := false
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
+var _hair_color: OptionButton
 var _preview: Control
 var _panel: PanelContainer
 var _scroll: ScrollContainer
@@ -50,6 +51,7 @@ var settings_only := false
 var _front: VBoxContainer
 var _settings: VBoxContainer
 var _show_tone := Callable()
+var _show_hair_color := Callable()
 var _quality_buttons := {}
 var _help: Label
 var _standard: Button
@@ -220,12 +222,18 @@ func _quit() -> void:
 		session.quit_game()
 
 
-func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
+func show_menu(model_id: String, skin_id: String, hair_id: String = "none", wears := ",,,", who := "") -> void:
+	_preview.wears = wears
+	_preview.who = who
 	_select(_model, CharacterCatalog.sanitize_model(model_id))
 	_select(_skin, CharacterCatalog.sanitize_skin(skin_id))
 	_show_tone.call()
 	_refresh_hair()
-	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
+	_select(_hair, CharacterCatalog.hair_style(CharacterCatalog.sanitize_hair(model_id, hair_id)))
+	var color := CharacterCatalog.hair_color_id(hair_id)
+	_select(_hair_color, color if CharacterCatalog.HAIR_COLORS.has(color) else CharacterCatalog.DEFAULT_HAIR_COLOR)
+	_show_hair_color.call()
+	_preview.whole()
 	_refresh_preview()
 	_sync_settings_controls()
 	_show_front(true)
@@ -293,6 +301,12 @@ func _build_character_page() -> VBoxContainer:
 	_show_tone = CharacterPreviewScript.add_swatches(_skin.get_parent(), _skin, _skin.get_parent().get_child(0))
 	_hair = _choice(left, "Hair")
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+	_hair_color = _choice(left, "Hair color")
+	for color: String in CharacterCatalog.HAIR_COLORS:
+		_hair_color.add_item(color.capitalize())
+		_hair_color.set_item_metadata(_hair_color.item_count - 1, color)
+	_hair_color.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+	_show_hair_color = CharacterPreviewScript.add_swatches(_hair_color.get_parent(), _hair_color, _hair_color.get_parent().get_child(0), "Hair color", func(id: String) -> Color: return CharacterCatalog.HAIR_COLORS[id])
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(gap)
@@ -567,8 +581,12 @@ func _apply_audio() -> void:
 func _apply() -> void:
 	var model_id := str(_model.get_item_metadata(_model.selected))
 	var skin_id := str(_skin.get_item_metadata(_skin.selected))
-	var hair_id := str(_hair.get_item_metadata(_hair.selected))
+	var hair_id := _hair_id()
 	appearance_chosen.emit(model_id, skin_id, hair_id)
+
+
+func _hair_id() -> String:
+	return "%s:%s" % [_hair.get_item_metadata(_hair.selected), _hair_color.get_item_metadata(_hair_color.selected)]
 
 
 func _refresh_hair() -> void:
@@ -595,7 +613,7 @@ func _refresh_preview() -> void:
 	_preview.show_appearance(
 		str(_model.get_item_metadata(_model.selected)),
 		str(_skin.get_item_metadata(_skin.selected)),
-		str(_hair.get_item_metadata(_hair.selected))
+		_hair_id()
 	)
 
 

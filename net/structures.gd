@@ -454,6 +454,8 @@ func _add_offices(world: Node3D) -> void:
 
 
 func office_point(world: Node3D, site: String) -> Vector3:
+	if fleet.PodPath.on: # beside the trade terminal, because there is only one deck left
+		return world.pad_position(site, 0) + Vector3(-6.4, 0, 2.6 * world._hatch_side(site))
 	return world.pad_position(site, 1) + Vector3(-6.4, 0, 5.6 * world._hatch_side(site))
 
 
@@ -496,9 +498,13 @@ func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
 	for keep: Array in keep_clear(site):
 		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
 			return str(keep[2])
-	for pad in Galaxy.pads(site):
+	for pad in range(Galaxy.pads(site)) if not fleet.PodPath.on else [fleet.world.BEACON_PAD if _wild(site) else 0]:
 		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
-			return "Keep the landing pads clear."
+			return "Keep the pod station clear." if fleet.PodPath.on else "Keep the landing pads clear."
+	if fleet.PodPath.on:
+		var stands: String = fleet.pods.in_the_way(spot, half.length())
+		if not stands.is_empty():
+			return stands
 	var room := Vector2(1.25, 1.25)
 	for index: int in structures:
 		var other: Dictionary = structures[index]
@@ -812,6 +818,8 @@ func _is_ground(body: Object) -> bool:
 func _scenery(site: String) -> Array:
 	if _loose.has(site) and _made_of.get(site) == fleet.world.sites.get(site):
 		return _loose[site]
+	if fleet.world.sites.has(site) and fleet.world.sites[site].has_method("obstacles"):
+		return [] # a wide world makes way by itself, as its rocks come and go with the ground
 	var out := []
 	var hosts: Array[Node] = []
 	if site == Galaxy.HOME_SITE:
@@ -883,6 +891,8 @@ func keep_clear(site: String) -> Array:
 	var out := []
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
+	if Galaxy.SITES[site].get("wide", false):
+		out.append_array(load("res://game/wide_worlds.gd").kept_clear(site))
 	for yard: Array in load("res://game/quests/origins.gd").kept_free(site):
 		out.append([middle + yard[0], yard[1], "A class trains here. Go a little further out."])
 	if fleet.world != null:
@@ -904,6 +914,10 @@ func keep_clear(site: String) -> Array:
 func _height(point: Vector3) -> float:
 	var hit: Dictionary = fleet.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3(0, 5, 0), point - Vector3(0, 120, 0), 1))
 	return hit.position.y if not hit.is_empty() else -INF
+
+
+func world_root() -> Node3D:
+	return fleet.world if fleet != null else null
 
 
 ## True where a structure stands, so nothing else is built into it.
@@ -1140,7 +1154,7 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				return
 			enter(player, index)
 		"works_panel":
-			if level(index, str(player.character_id)) == OWNER:
+			if level(index, str(player.character_id)) == OWNER or works.helps(str(player.character_id), data):
 				works.turn(Clock.now())
 				show_panel(player, "works", index)
 			else:
@@ -1464,7 +1478,7 @@ func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: Str
 	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
 		fleet.tell(peer_id, "You have to stand beside it.")
 		return "not here"
-	if level(index, str(player.character_id)) < OWNER:
+	if level(index, str(player.character_id)) < OWNER and not (kind in works.SHARED and works.helps(str(player.character_id), data)):
 		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
 		return "not yours"
 	var said := ""

@@ -120,6 +120,14 @@ func _test_guard(id: String) -> void:
 		_guards.wake(id)
 	_guards.step(0.3)
 	_guards.step(float(spec.delay) + 0.1)
+	var neighbour: Node3D = _guards._camps[id]._make(9999, "watcher", "normal", 1, Vector3.ZERO)
+	var yard := Node3D.new()
+	root.add_child(yard)
+	yard.global_position = place + Vector3(12, 2, 0)
+	yard.add_child(neighbour)
+	neighbour.global_position = yard.global_position
+	_guards.step(0.3)
+	_check(neighbour.calm and not _foes(id)[0].calm, id + ": other camps keep out of it")
 	for i in (spec.waves as Array).size():
 		var wave: Array = spec.waves[i]
 		_check(_foes(id).size() >= (wave[1] as Array).size(), "%s: wave %d is there" % [id, i + 1])
@@ -130,12 +138,19 @@ func _test_guard(id: String) -> void:
 			_guards.step(0.3)
 			_check(_foes(id).size() == before, id + ": the next wave waits")
 			for foe: Node in _foes(id):
-				_hurt(foe, 0.7)
+				_hurt(foe, 0.75)
 			_guards.step(0.3)
 		_check(woken or int(state.active[goal[0]].have[0]) == 0, id + " is not won yet")
+	# One of them falls into a hole: it comes back instead of leaving the fight without an end.
+	var lost: Node3D = _foes(id)[0]
+	lost.global_position = place + Vector3(3.0, -12.0, 3.0)
+	_guards.step(0.3)
+	_check(lost.global_position.y > place.y - 5.0, "%s: whoever falls comes back, to %s" % [id, lost.global_position])
 	_drop(id)
 	_guards.step(0.3)
 	_check(not _guards.fights.has(id), id + " is over")
+	_check(not neighbour.calm, id + ": and wake up again afterwards")
+	yard.free()
 	if not woken:
 		_check(int(state.active[goal[0]].stage) == int(goal[1]) + 1, id + " counts when it is won")
 	_guards.step(0.3)

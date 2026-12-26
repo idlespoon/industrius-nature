@@ -1,0 +1,11 @@
+build: 0.2.0a
+changed: Planets seen from space have broken cloud fields, softer land and a glowing rim of air, and the night sky has fewer, sharper stars.
+changed: Lakes on uncharted worlds are clear at the shore, dark where they are deep, with foam along the land.
+changed: The streets of Nocturne City are paved and wet, and mirror the lights above them.
+changed: Woods grow on far slopes, high peaks carry snow, and grass stands between the houses of Zephyr Isles.
+changed: The beach of Tidewater is pale sand.
+changed: Ships and stations have metal floors and plain walls instead of checkered ones.
+fixed: Grass no longer grows through landing pads, houses and other buildings of players.
+fixed: Branches right in front of your eyes thin out instead of blocking the view.
+fixed: A glaring white band in the sky of Frosthollow is gone.
+fixed: The storm of one world no longer hangs over another, and you can see some way through a storm.
