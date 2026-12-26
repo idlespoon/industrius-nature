@@ -1762,6 +1762,9 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
+		# Whoever left the game in the moment after a fall gets up again, or they would lie there for ever.
+		if not _health.alive or _health.current <= 0.0:
+			_health.setup(_health.max_health, _health.resistance)
 	if _kit:
 		_kit.from_dict(blob.get("gear", {}))
 	if _apply_level_ups(false):
