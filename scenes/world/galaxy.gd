@@ -135,6 +135,7 @@ func _refresh_ships() -> void:
 			_ships.add_child(inside)
 			if not cargo.is_empty():
 				inside.hold.apply_snapshot(cargo)
+		inside.set_decks(Fleet.upgrade(data, "decks"))
 		var hull := _ships.get_node_or_null("Hull_%d" % slot)
 		if hull == null or str(hull.hull_id) != hull_id:
 			if hull != null:
