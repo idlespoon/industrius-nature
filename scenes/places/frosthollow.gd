@@ -311,8 +311,8 @@ func _singing_field() -> void:
 		# Tall ones stand behind each singer, so it can be seen from the last.
 		for j in 5:
 			var way: float = out.angle() + (j - 2) * 0.62
-			if i == 0: # leave a wide way in on the side people come from
-				way += 0.75 if j >= 2 else -0.75
+			if i == 0: # three paths meet here: from town, to the second crystal and back from the last
+				way = deg_to_rad([50.0, 76.0, 101.0, 189.0, 204.0][j])
 			var spot := here + Vector2.from_angle(way) * (4.6 + (j % 2) * 1.2)
 			crystals(on(spot.x, spot.y), 5, [5.0, 3.6, 7.6, 3.4, 4.8][j], [CYAN, Color(0.55, 0.75, 1.0)][j % 2], 0.75, i * 9 + j, j == 2)
 		ring(on(here.x, here.y, 0.06), 2.1, 0.08, paint(CYAN, 2.5))

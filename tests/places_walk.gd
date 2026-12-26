@@ -136,6 +136,7 @@ func _walk_near(node: Node3D) -> bool:
 var _last_frame := 0
 var _gone_at := 0
 var _next_note := 0
+var _next_trace := 0
 
 
 ## Says where the game stood still for more than half a second.
@@ -152,6 +153,13 @@ func _process(_delta: float) -> bool:
 		var line: ENetPacketPeer = net.get_peer(1)
 		var spawner := root.find_children("*", "", true, false).filter(func(node: Node) -> bool: return "_quiet_sec" in node)
 		print("at link: rtt %s loss %s quiet %s  %.1f s" % [line.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) if line else -1.0, line.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) if line else -1.0, spawner[0]._quiet_sec if spawner else -9.0, now * 0.001])
+	if me != null and OS.get_environment("WALK_TRACE") != "" and now > _next_trace:
+		_next_trace = now + 400
+		var near := []
+		for foe in get_nodes_in_group("enemy"):
+			if foe.global_position.distance_to(me.global_position) < 14.0:
+				near.append("%s %.1f m %s" % [foe.get("kind_id"), foe.global_position.distance_to(me.global_position), foe.get("state")])
+		print("at trace ", (me.global_position - base).snapped(Vector3.ONE * 0.1), " health ", me._health.current if me.get("_health") != null else -1, " ", near, " %.1f s" % (now * 0.001))
 	_last_frame = now
 	return false
 
