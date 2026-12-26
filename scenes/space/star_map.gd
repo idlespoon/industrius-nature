@@ -358,5 +358,9 @@ func _draw() -> void:
 		draw_string(_font, at + Vector2(-80, 58 if id != here else 80), danger, HORIZONTAL_ALIGNMENT_CENTER, 160, 11, {"Patrolled": Color(0.5, 0.9, 0.7, 0.8), "Contested": Color(1.0, 0.75, 0.35, 0.9), "Lawless": Color(1.0, 0.4, 0.35, 0.95), "Uncharted": Color(0.75, 0.65, 1.0, 0.8)}.get(danger, CYAN))
 	draw_rect(Rect2(size.x - PANEL - 18, 0, PANEL + 18, size.y), Color(0.01, 0.06, 0.09, 0.94))
 	draw_line(Vector2(size.x - PANEL - 18, 0), Vector2(size.x - PANEL - 18, size.y), Color(CYAN, 0.5), 1.5)
+	var top := Color(0.008, 0.02, 0.045, 0.97) # the stars pass under the title
+	var wide := size.x - PANEL - 18
+	draw_rect(Rect2(0, 0, wide, 66), top)
+	draw_polygon([Vector2(0, 66), Vector2(wide, 66), Vector2(wide, 96), Vector2(0, 96)], [top, top, Color(top, 0), Color(top, 0)])
 	draw_string(_font, Vector2(26, 42), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, CYAN)
 	draw_string(_font, Vector2(26, 62), "Drag to move, wheel to zoom. The circle is as far as your fuel goes.", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.86, 0.92))

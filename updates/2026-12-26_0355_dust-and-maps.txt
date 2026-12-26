@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Dust in the air of uninhabited planets is finer. It no longer looks like snowballs in front of your eyes.
+changed: The list of landing sites always shows the site you picked.
+fixed: On the star map, systems no longer show through the title. On the landing map, the S of the compass no longer covers the key.

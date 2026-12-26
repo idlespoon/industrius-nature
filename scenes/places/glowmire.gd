@@ -313,7 +313,7 @@ func _rootcellar() -> void:
 		art(["Plant_1", "Plant_2", "Plant_3", "Bush_3"][i], pose(cave.on(11.0 + i * 1.6, 13.0 - absf(i - 1.5) * 0.5, 1.2), i * 80.0, 0.3))
 	lantern(cave.on(13, 9, 3.6), 0.5, TEAL)
 	anchor("terminal_1", cave.on(15.6, 7.6), 60)
-	person("Dov Harrow", "M_Casual_Hoodie", cave.on(-1.2, -7.0), 180, "Cellar keeper", {"lines": [
+	person("Dov Harrow", "M_Farmer", cave.on(-1.2, -7.0), 180, "Cellar keeper", {"lines": [
 		"Mind your head, mind the roots, mind the stew. The stew is mostly root. The roots are mostly tree. Everyone is very close here.",
 		"The tree lets us stay. I asked it. I took the not falling on me as a yes.",
 		"Tamsin used to sit where you are standing. Then she moved nearer the relay. Said it was lonely. The relay, not her."]}, "Idle")
