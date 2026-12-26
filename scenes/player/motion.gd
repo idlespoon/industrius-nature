@@ -98,6 +98,10 @@ var _seen_share := 0.0
 var _coming: Array[Array] = []
 var _code := 0
 var _newest_code := -1
+## The same for standing, running and falling: [time, posture].
+var _postures: Array[Array] = []
+var _posture := -1
+var _newest_posture := -1
 var _air := 0.0
 var _eager := 0.0
 ## When the last vault was seen, on every computer.
@@ -529,6 +533,7 @@ func _begin(kind: int, way: Vector3, seconds: float) -> void:
 ## What others see: the kind, a number that changes with each new one, and the way.
 ## The place has been changing since the message before the one that says why.
 const BEFORE := 0.1
+const POSTURE_BEFORE := 0.03
 
 
 func follow(newest: float, clock: float) -> void:
@@ -540,6 +545,27 @@ func follow(newest: float, clock: float) -> void:
 	_newest_code = code
 	while not _coming.is_empty() and (_coming[0][0] <= clock or _coming[0][0] > clock + 1.0):
 		_code = _coming.pop_front()[1]
+	_follow_posture(newest, clock)
+
+
+## Whoever lands is shown on the ground only when the shown place is there, too.
+func _follow_posture(newest: float, clock: float) -> void:
+	var now := int(player.locomotion)
+	if _newest_posture < 0 or Movement.LOCO_SEAT in [now, _newest_posture]:
+		_postures.clear()
+		_posture = now
+	elif now != _newest_posture:
+		_postures.append([newest - POSTURE_BEFORE, now])
+	_newest_posture = now
+	while not _postures.is_empty() and (_postures[0][0] <= clock or _postures[0][0] > clock + 1.0):
+		_posture = _postures.pop_front()[1]
+
+
+## The posture that fits the place where this player is shown.
+func posture() -> int:
+	if _posture < 0 or player.is_local_owner() or player.multiplayer.is_server():
+		return int(player.locomotion)
+	return _posture
 
 
 func shown() -> Array:

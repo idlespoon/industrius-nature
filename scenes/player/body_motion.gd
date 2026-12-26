@@ -32,6 +32,8 @@ const STEP_HIGH := 0.08
 const REACH_UP := 0.55
 const REACH_DOWN := 0.55
 const MOST_DROP := 0.42
+const SKIM_HIPS := 0.84 # share of the height when standing straight
+const SKIM_LOW := 0.72 # how much of the leap is taken away
 const MOST_TILT := 0.6
 
 ## Tests set this, so that everything runs without a camera.
@@ -90,6 +92,9 @@ var climb := {}
 var climb_share := 0.0
 ## 0 to 1: how tightly the legs are drawn in, in the middle of a roll.
 var tuck := 0.0
+## A quick step aside. The recorded one is a big leap into a deep squat; here the feet skim and the hips stay up.
+var skims := false
+var _skim := 0.0
 var _arms := []
 var _query := PhysicsRayQueryParameters3D.new()
 var _slip := 0.0 # for tests: how far the planted feet slid in the last frame
@@ -165,6 +170,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		for side in 2:
 			ankles[side] = world * skeleton.get_bone_global_pose(_bones[side][2])
 			balls[side] = world * skeleton.get_bone_global_pose(_bones[side][3]).origin
+	_skim = move_toward(_skim, 1.0 if skims and grounded else 0.0, delta * (14.0 if skims else 6.0))
+	if _skim > 0.001:
+		_skim_over(skeleton, world, ankles, balls, floor_y)
 	if not climb.is_empty():
 		_climb_body(skeleton, world, balls)
 	if _on <= 0.001:
@@ -483,6 +491,19 @@ func _tuck_in(skeleton: Skeleton3D, world: Transform3D, right: Vector3) -> void:
 		var spot := hips + front * 0.3 - back * 0.26 + right * (side * 0.22 - 0.11)
 		foot.origin = foot.origin.lerp(spot, tuck * 0.85)
 		_solve_leg(skeleton, _bones[side], into * foot, into.basis * (front + back * 0.6))
+
+
+func _skim_over(skeleton: Skeleton3D, world: Transform3D, ankles: Array[Transform3D], balls: Array[Vector3], floor_y: float) -> void:
+	var share := smoothstep(0.0, 1.0, _skim)
+	var pelvis := skeleton.get_bone_global_pose(_pelvis)
+	var high := (world * pelvis.origin).y - floor_y
+	var ready := (world.basis * skeleton.get_bone_global_rest(_pelvis).origin).y * SKIM_HIPS
+	pelvis.origin += world.affine_inverse().basis * Vector3.UP * ((ready - high) * share * 0.85)
+	skeleton.set_bone_global_pose(_pelvis, pelvis)
+	for side in 2:
+		var down := maxf(0.0, minf(ankles[side].origin.y - floor_y - _ankle_rest, balls[side].y - floor_y - _ball_rest)) * share * SKIM_LOW
+		ankles[side].origin.y -= down
+		balls[side].y -= down
 
 
 ## Going over an edge, the lower foot rises from the ground to the top, and the hands hold on to the edge.

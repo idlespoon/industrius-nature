@@ -1261,6 +1261,7 @@ static func _drive_body(anim: AnimationPlayer, tree: AnimationTree, host: Charac
 	layer.climb = {}
 	var rolled: float = moves.rolled() if moves != null else -1.0
 	layer.tuck = smoothstep(0.14, 0.27, rolled) * (1.0 - smoothstep(0.4, 0.54, rolled))
+	layer.skims = str(tree.get_meta("act_clip", "")).begins_with("Dodge_")
 	if moves != null and moves.climbed() >= 0.0:
 		layer.climb = moves.plan
 		layer.climb_share = moves.climbed()

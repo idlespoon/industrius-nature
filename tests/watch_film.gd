@@ -7,7 +7,8 @@ const Motion = preload("res://scenes/player/motion.gd")
 const Look = preload("res://scenes/player/character_visual.gd")
 const CELL := 300
 const COLUMNS := 7
-const NAMES := {Motion.ROLL: "roll", Motion.MANTLE: "mantle", Motion.VAULT: "vault"}
+const AIR := 100
+const NAMES := {AIR: "jump", Motion.STEP: "step", Motion.HARD_LAND: "hard_land", Motion.ROLL: "roll", Motion.MANTLE: "mantle", Motion.VAULT: "vault"}
 
 
 func _initialize() -> void:
@@ -39,6 +40,7 @@ func _run() -> void:
 	var count := 0
 	var after := 0
 	var last := 0
+	var high := 0.0
 	while is_instance_valid(other):
 		await process_frame
 		if not is_instance_valid(other):
@@ -55,6 +57,9 @@ func _run() -> void:
 			if not page.get_parent() is Control:
 				(page as Control).modulate.a = 0.0
 		var act := int(other._motion.shown()[0])
+		if act == Motion.NONE and int(other._motion.posture()) == 2 and absf(other.global_position.y - high) < 30.0:
+			act = AIR
+		high = other.global_position.y
 		if NAMES.has(act) and act != kind and kind == 0:
 			kind = act
 			after = 0
@@ -72,7 +77,7 @@ func _run() -> void:
 			shots.append(picture)
 			if OS.has_environment("TRACE"):
 				var body := other.get_node("Visual") as Node3D
-				print("WATCH   %d ms act %d place %s body %s soles %.2f frame %.0f ms share %.2f high %.2f" % [now, act, other.global_position.snappedf(0.01), body.global_position.snappedf(0.01), soles[0], root.get_process_delta_time() * 1000.0, other._motion.climbed(), float(other._motion.plan.get("high", -1.0))])
+				print("WATCH   %d ms act %d place %s body %s soles %.2f frame %.0f ms share %.2f high %.2f knees %.2f" % [now, act, other.global_position.snappedf(0.01), body.global_position.snappedf(0.01), soles[0], root.get_process_delta_time() * 1000.0, other._motion.climbed(), float(other._motion.plan.get("high", -1.0)), _knees(skeleton)])
 			after += int(act != kind)
 		if after >= 12 or shots.size() >= 35:
 			var sheet := Image.create(CELL * COLUMNS, CELL * ceili(shots.size() / float(COLUMNS)), false, Image.FORMAT_RGB8)
@@ -84,3 +89,8 @@ func _run() -> void:
 			shots.clear()
 			kind = 0
 	quit()
+
+
+func _knees(skeleton: Skeleton3D) -> float:
+	var layer := skeleton.find_child("BodyMotion", false, false) if skeleton != null else null
+	return layer._knees if layer != null else 0.0
