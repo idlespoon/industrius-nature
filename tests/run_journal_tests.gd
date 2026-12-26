@@ -132,7 +132,7 @@ func _test_contracts() -> void:
 				_check(job.finish == "board" or job.finish != board, "cargo goes somewhere else")
 				if do.type in ["bring", "harvest"]:
 					_check(_item(do.target), "job item %s exists" % do.target)
-	_check(kinds.size() == 9, "all kinds of jobs come up: %s" % kinds)
+	_check(kinds.size() == 10, "all kinds of jobs come up: %s" % kinds)
 	Contracts.now_override = -1.0
 
 
@@ -309,6 +309,16 @@ func _play(qid: String, option := "") -> void:
 					root.get_node("Vehicles").race_finished.emit(4, target, 0, 200.0)
 					_check(int(_state().active[qid].have[(stage.do as Array).find(do)]) == 0, "a race without a medal does not count")
 					root.get_node("Vehicles").race_finished.emit(4, target, 1, 60.0)
+				"salvage":
+					_fleet.signals.salvaged.emit(int(_fleet.ship_of(_cid).slot), "halcyon", "wreck", "x")
+					_check(int(_state().active[qid].have[0]) == 0, "salvage counts for who is on board")
+					_player.global_position = _fleet.origin(_fleet.ship_of(_cid)) + Vector3.UP
+					for i in int(do.need):
+						root.get_node("Fleet").signals.salvaged.emit(int(_fleet.ship_of(_cid).slot), "halcyon", "wreck", "x")
+				"logs":
+					_fleet.ship_of(_cid).logs = ["halcyon", "kestrel", "vesper", "tidewater", "ashmere"]
+					_journal._look_around()
+					_check(_state().codex.has("fleet_vesper"), "the logs can be read again")
 				"raider":
 					for i in int(do.need):
 						_journal.event(_player, "raider", "kestrel", 1, {"site": ""})
