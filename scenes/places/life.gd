@@ -5,6 +5,7 @@ extends Node3D
 ## A place fills in the lists below in its _build(); see walker(), critters(), flock() and weather() in place.gd.
 
 const SoundBox = preload("res://scenes/places/sound_box.gd")
+const Day = preload("res://scenes/places/day.gd")
 const NEAR := 85.0 ## People and animals further from the camera than this do not move and are not drawn.
 const WALK := 1.35
 const RUN := 3.3
@@ -26,6 +27,10 @@ var _shelter_check := 0.0
 var _call_wait := 6.0
 var _air: Environment
 var _air_color := Color.WHITE
+var _light: DirectionalLight3D
+var _base := {}
+var _lamps_at := -1.0
+var _lamps_known := 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -35,7 +40,7 @@ func _ready() -> void:
 		var node := Node3D.new()
 		node.visible = false
 		add_child(node)
-		_people.append({"node": node, "spec": spec, "leg": 0, "wait": _rng.randf_range(0.0, 4.0), "body": null, "doing": "", "wanted": {place.WORLDS + "people/" + spec.look + ".gltf": false}})
+		_people.append({"node": node, "spec": spec, "leg": 0, "wait": _rng.randf_range(0.0, 4.0), "body": null, "doing": "", "held": 0.0, "late": Day.is_night(), "home": _people.size() % 2 == 1, "wanted": {place.WORLDS + "people/" + spec.look + ".gltf": false}})
 		var points: Array = spec.points
 		var start: int = _rng.randi() % points.size()
 		_people[-1].leg = (start + 1) % points.size()
@@ -72,7 +77,10 @@ func _live(delta: float) -> void:
 	if not here:
 		return
 	var eye := to_local(camera.global_position)
+	_daylight(camera, eye)
 	_weather(camera, eye, delta)
+	for one in _beasts: # these go through the rooms below as well
+		_breach(one)
 	if eye.y < -20.0: # in one of the rooms below the ground
 		return
 	for one in _people:
@@ -86,8 +94,6 @@ func _live(delta: float) -> void:
 		_pass(one)
 	for one in _vents:
 		_vent(one)
-	for one in _beasts:
-		_breach(one)
 
 
 ## The ground, or a floor laid on it.
@@ -101,10 +107,66 @@ func _ground(x: float, z: float, from := 1000.0) -> Vector3:
 	return Vector3(x, base if hit.is_empty() else to_local(hit.position).y, z)
 
 
+# --- day and night -------------------------------------------------------------------------------
+
+## The sky, the sun and the haze of the hour. The space view sets a site up once, when somebody arrives, and only
+## the haze after that, so what is set here stays.
+func _daylight(camera: Camera3D, eye: Vector3) -> void:
+	var id: String = place.site_name()
+	var fixed: Dictionary = place.sky.get("fixed", {}) # worlds that do not turn
+	if not Day.LOOKS.has(id) and fixed.is_empty():
+		return
+	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if air == null or air.sky == null or not air.sky.sky_material is ShaderMaterial:
+		return
+	if _light == null:
+		var above: Node = place
+		while above != null and _light == null:
+			_light = above.get_node_or_null("Sun") as DirectionalLight3D
+			above = above.get_parent()
+		if _light == null:
+			return
+	var sky: ShaderMaterial = air.sky.sky_material
+	if _base.is_empty():
+		var biome: Dictionary = place.site.biome
+		var star: Variant = sky.get_shader_parameter("star_color")
+		_base = {"top": biome.top, "horizon": biome.horizon, "fog": biome.fog_color, "air": float(biome.air), "stars": float(biome.stars), "sun": float(biome.sun), "ambient": float(biome.ambient),
+			"ambient_color": (biome.horizon as Color).lerp(Color(0.7, 0.75, 0.85), 0.6), "sun_color": star if star is Color else Color(1.0, 0.9, 0.72)}
+	var now := Day.look(id, _base) if fixed.is_empty() else _base.merged(fixed, true)
+	if eye.y < -20.0 and fixed.is_empty(): # below the ground it is always the same
+		now = _base.merged({"dir": Vector3(0.45, 0.32, 0.6).normalized(), "disc": 1.0})
+	sky.set_shader_parameter("sky_top", now.top)
+	sky.set_shader_parameter("sky_horizon", now.horizon)
+	sky.set_shader_parameter("air", now.air)
+	sky.set_shader_parameter("stars", now.stars)
+	sky.set_shader_parameter("star_dir", now.dir)
+	sky.set_shader_parameter("star_color", (now.sun_color as Color) * float(now.disc))
+	air.ambient_light_color = now.ambient_color
+	air.ambient_light_energy = now.ambient
+	air.fog_light_color = now.fog
+	_air_color = now.fog
+	_light.look_at_from_position(Vector3.ZERO, -(now.dir as Vector3))
+	_light.light_color = now.sun_color
+	_light.light_energy = float(now.sun) * (1.0 - 0.45 * storm)
+	var dark := 1.0 - Day.light() if fixed.is_empty() else 1.0
+	if absf(dark - _lamps_at) > 0.01 or place.by_night.size() != _lamps_known:
+		_lamps_at = dark
+		_lamps_known = place.by_night.size()
+		for one: Array in place.by_night:
+			if is_instance_valid(one[0]):
+				one[0].set(one[1], lerpf(one[2], one[3], dark))
+
+
 # --- people ------------------------------------------------------------------------------------
 
 func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var node: Node3D = one.node
+	var late: bool = Day.is_night() and not place.sky.has("fixed")
+	if one.late != late and _unseen(node, eye):
+		one.late = not one.late # people come and go only where nobody is looking
+	if one.late and one.home:
+		node.visible = false
+		return
 	node.visible = node.position.distance_to(eye) < NEAR
 	if not node.visible:
 		return
@@ -123,6 +185,10 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	to_eye.y = 0.0
 	if to_eye.length() < 1.5 and to_eye.normalized().dot(away.normalized()) > 0.3:
 		_do(one, "Idle_Neutral") # somebody is in the way
+		one.held += delta
+		if one.held > 4.0: # and does not move, so they turn back
+			one.held = 0.0
+			one.leg = posmod(int(one.leg) - 1, one.spec.points.size())
 		return
 	if away.length() < 0.15:
 		one.leg = (int(one.leg) + 1) % one.spec.points.size()
@@ -138,6 +204,12 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var next := node.position + away.normalized() * minf(away.length(), (RUN if hurry else WALK * float(one.spec.pace)) * delta)
 	var floor_at := _ground(next.x, next.z, node.position.y)
 	node.position = Vector3(next.x, lerpf(node.position.y, floor_at.y, 1.0 - exp(-14.0 * delta)), next.z)
+
+
+func _unseen(node: Node3D, eye: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var far := node.position.distance_to(eye)
+	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
 
 
 func _do(one: Dictionary, what: String) -> void:
@@ -379,7 +451,8 @@ func _weather(camera: Camera3D, eye: Vector3, delta: float) -> void:
 		air.fog_sky_affect = storm * 0.9
 		if _air != air:
 			_air = air
-			_air_color = air.fog_light_color
+			if not Day.LOOKS.has(place.site_name()):
+				_air_color = air.fog_light_color
 		air.fog_light_color = _air_color.lerp(spec.get("haze", _air_color), storm)
 	elif _air != null:
 		_air.fog_sky_affect = 0.0
