@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Trade between worlds, a shipyard with upgrades, hulls and paint, and an autopilot.
+changed: You start in armor, and enemies look the part.

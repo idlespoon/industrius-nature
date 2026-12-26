@@ -1,0 +1,3 @@
+build: 0.1.0c.R2
+added: A reward for finishing the Industrial Outpost, doors that swing, and a name with a number that belongs to you.
+changed: Much more room in chests, containers and the bank.

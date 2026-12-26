@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Jobs that need a vehicle, a crew to hire for your ship, illegal freight and a hidden hold for it.
+changed: Deeper boss fights with attacks you can see coming.

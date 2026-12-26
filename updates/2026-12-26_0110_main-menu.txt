@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: A main menu: play, host a game, join a friend, your character, settings, what is new, and credits, with a ship passing by.
+added: What is new: this list, with every update since the first build.
+changed: Escape offers Resume, Settings, Main menu and Quit.
+fixed: Leaving a game takes you to the main menu and no longer drops you straight back in.
+fixed: Sound, mouse and picture settings are kept when the game is opened with its start file.

@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Energy blades start switched off, light up when used and go out again.
+removed: The races on the planets, with their courses, rewards and records. Drives across the map take their place in quests and contracts.
+fixed: Buildings on Cinder, Rustfall and Frosthollow no longer vanish while you are close.

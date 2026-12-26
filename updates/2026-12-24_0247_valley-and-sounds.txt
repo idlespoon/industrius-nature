@@ -1,0 +1,4 @@
+build: 0.1.1b.R3
+added: Industria Valley: an outpost with a workshop and a store, real hills, and an abandoned research facility to explore.
+added: Sounds for chopping, mining and shooting.
+changed: Calmer walking and running speeds, and a redrawn inventory with details of each item.

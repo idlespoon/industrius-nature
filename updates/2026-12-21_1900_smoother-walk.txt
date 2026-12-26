@@ -1,0 +1,2 @@
+build: 0.1.1b.R1
+fixed: Stutter when walking and stopping, and feet that sank into the ground.
