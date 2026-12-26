@@ -2,11 +2,16 @@ extends Node3D
 
 ## A flat square of water. Its surface is at this node's height.
 
+const Fx = preload("res://scenes/world/water_fx.gd")
+
 @export var size := Vector2(200, 200)
+## The sheet that is seen. It moves with the camera while that is near.
+var drawn: Node3D
 
 
 func _ready() -> void:
 	add_to_group("water_body")
+	Fx.start(get_tree())
 
 
 func surface_height(at: Vector3) -> float:
@@ -23,6 +28,7 @@ func surface_height(at: Vector3) -> float:
 
 var _murk: Environment
 var _dipped: Camera3D
+var _was_under := false
 
 
 ## Below the surface the view turns to dim blue-green haze.
@@ -33,6 +39,12 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var line := surface_height(camera.global_position) if camera else NAN
 	var under := camera != null and not is_nan(line) and camera.global_position.y < line - 0.05
+	if drawn != null and camera != null:
+		var eye := to_local(camera.global_position)
+		drawn.position = Vector3(eye.x, 0, eye.z) if maxf(absf(eye.x), absf(eye.z)) < size.x * 0.75 and absf(eye.y) < 400.0 else Vector3.ZERO
+	if under or _was_under:
+		Fx.dip(under, line)
+	_was_under = under
 	if _dipped != null and (not under or camera != _dipped):
 		if is_instance_valid(_dipped) and _dipped.environment == _murk:
 			_dipped.environment = null
