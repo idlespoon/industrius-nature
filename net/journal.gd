@@ -1144,6 +1144,8 @@ func _menu(player: Node, who: String) -> Array:
 		for i in offers.size():
 			if not state.contracts.has(offers[i].id) and not state.contract_done.has(offers[i].id):
 				out.append(_choice(who, "job", str(i), "%s  (%d credits)" % [str(offers[i].title), int(offers[i].reward.credits)]))
+	if counters.serves(who):
+		out.append(_choice(who, "counter", "menu", str(counters.Data.COUNTERS[who].ask)))
 	var shop := str(Story.NPCS.get(who, {}).get("shop", ""))
 	if not shop.is_empty():
 		out.append(_choice(who, "shop", "", "Show me what you sell"))

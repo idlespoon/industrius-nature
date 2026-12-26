@@ -457,7 +457,7 @@ func _cable_row() -> void:
 	neon("SLEEP IS A SUBSCRIPTION", Vector3(-39, 16.0, -32.2), 180, 0.95, CYAN)
 	blade("NOODLES", Vector3(45.6, 11.0, -45.9), Vector3(0, 0, 1), 1.0, AMBER)
 	blade("BATHS", Vector3(29.6, 11.0, -32.1), Vector3(0, 0, -1), 1.2, CYAN)
-	person("Little Moth", "F_Punk", Vector3(20.9, 0, -33.0), 0, "Sells lamps", {"lines": [
+	person("Little Moth", "F_Punk", Vector3(20.9, 0, -33.0), 0, "Keeps other people's light", {"lines": [
 		"This one is a sunrise. This one is a kitchen, about four in the afternoon. This one is just Tuesday.",
 		"Up on the roofs there is an old man with a radio. He listens to the day side. He says somebody over there is humming."]}, "Idle")
 	# A court behind the market that is only on the way to somewhere if you live here.
@@ -798,7 +798,7 @@ func _stacks() -> void:
 	person("Dov", "M_Punk", Vector3(1.9, 0, 80.6), 80, "Lives on the third floor", {"lines": [
 		"Boxes come down the lift full and go up empty. Except for these. These got off.",
 		"My kid has a nest on the top. Go up by the boards. If the flag is out, knock."]}, "Idle")
-	person("Sunniva", "F_Adventurer", Vector3(-4.6, 0, 77.6), 200, "Seamstress", {"lines": [
+	person("Sunniva", "F_Adventurer", Vector3(-4.6, 0, 77.6), 200, "Mends coats", {"lines": [
 		"Everybody wants pockets. Nobody says what for.",
 		"I had a coat that remembered the rain on Pelagos. I sold it by mistake. If you see somebody who smells of salt, stop them."]}, "Idle_Neutral")
 	anchor("noc_stacks", Vector3(4.6, 0, 78.2), 90)

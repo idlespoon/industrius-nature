@@ -33,6 +33,9 @@ func _page(player: Node, who: String, page: int) -> void:
 	if npc == null:
 		return
 	var lines: PackedStringArray = npc._lines()
+	if npc.get_script() == load("res://scenes/quests/quest_npc.gd"):
+		Journal.talk(player, who)
+		return
 	page = clampi(page, 0, lines.size() - 1)
 	var out := [Journal._choice(who, "counter", "menu", str(Data.COUNTERS[who].ask))]
 	if page < lines.size() - 1:
