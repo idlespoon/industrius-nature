@@ -17,7 +17,7 @@ func _ready() -> void:
 	_load_manifest()
 	# Weapons and armor, drawn from their models by tools/arms/make_icons.gd.
 	for data: Dictionary in Arsenal.item_dicts():
-		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % data.id}
+		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % str(data.icon_id).get_slice(".", 1)}
 	# Older items with a new look get the picture of that look.
 	for id: String in Arsenal.LOOKS:
 		for icon_id: String in ["tool." + id, "weapon." + id]:
