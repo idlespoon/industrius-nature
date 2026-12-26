@@ -762,8 +762,33 @@ func part_cinder() -> void:
 	note(await talk_to("oriel"), "Oriel answers")
 	await shot("oriel")
 	await leave_talk()
+	await part_pylons()
+
+
+## The song of the pylons. Their platform has one ramp, on the side of the camp.
+func part_pylons() -> void:
+	var middle := Vector3.ZERO
+	for spot: Node3D in get_nodes_in_group("quest_spot"):
+		if str(spot.spot_id) == "cin_shard":
+			middle = spot.global_position
+	await go(middle + Vector3(0, 0, 32), 2.5, 120.0)
+	note(await go(middle + Vector3(0, 0, 9), 1.5, 30.0), "walked up the ramp to the pylons, at %s, middle %s" % [me.global_position, middle])
+	await shot("pylons")
 	note(await at_spot("cin_log"), "read the maintenance post")
 	await shot("cinder_log")
+	await leave_talk()
+	for id: String in ["cin_violet", "cin_white", "cin_cyan", "cin_amber"]:
+		say("played %s, journal moved: %s" % [id, await at_spot(id)])
+		await leave_talk()
+	await shot("song")
+	note(await at_spot("cin_shard"), "took the singing shard")
+	await leave_talk()
+	await go(middle + Vector3(0, 0, 9), 1.5, 40.0)
+	await go(middle + Vector3(0, 0, 32), 2.5, 40.0)
+	note(await talk_to("oriel"), "back at Oriel")
+	await choose("Finish: ")
+	note(quest_state("cinder_song") == "done", "finished The Song on Cinder, level %d, %d credits" % [me.level, me.credits])
+	await shot("song_done")
 	await leave_talk()
 	say("journal %s" % [journal().mine.get("active", {}).get("cinder_song")])
 
