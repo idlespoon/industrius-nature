@@ -1322,6 +1322,7 @@ func _town_beacon(site: String) -> void:
 	if mark.call() == null:
 		return
 	await wait(1.0)
+	view.land.visible = false # founding a settlement opens its panel
 	var beacon: Node3D = (mark.call() as Node3D).get_node_or_null("PodBeacon")
 	note(beacon != null, "its beacon is there for the client")
 	if beacon == null:
