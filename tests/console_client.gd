@@ -627,3 +627,40 @@ func part_new() -> void:
 			check((await line("state")).contains("on the ground") and me.global_position.y > 900.0, "with a floor")
 			await line("rift leave")
 			await until(func() -> bool: return me.global_position.y < 900.0)
+
+
+## Home worlds of classes, and pods between the ground and the ship. Skipped where the game has none.
+func part_home() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 60.0)
+	await line("god on")
+	if ResourceLoader.exists("res://game/class_homes.gd"):
+		var homes: Dictionary = load("res://game/class_homes.gd").HOMES
+		for class_id: String in homes:
+			await line("home " + class_id)
+			check(last_kind == "ok" and await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), 60.0), "home %s: %s" % [class_id, said[0].replace("\n", " / ")])
+			await wait(3.0)
+			check((await line("state")).contains("on the ground"), "home %s stands on the ground" % class_id)
+	if fleet.get("pods") == null:
+		return
+	var slot := int(fleet.ship_of("alpha").slot)
+	var aboard := func() -> bool: return fleet.Galaxy.ship_slot_at(me.global_position) == slot
+	for site: String in ["cinder", "industria"]:
+		await line("ship " + site)
+		await line("tp " + site)
+		await wait(3.0)
+		await line("pod up")
+		check(last_kind == "ok", "pod up at %s: %s" % [site, said[0]])
+		await line("tp industria")
+		check(last_kind != "ok", "nobody is taken out of a pod")
+		check(await until(aboard, 60.0), "the pod from %s reaches the ship" % site)
+		await wait(2.0)
+		await line("pod down " + site)
+		check(last_kind == "ok", "pod down to %s: %s" % [site, said[0]])
+		if site == "industria":
+			await wait(2.0)
+			await line("pod skip")
+			check(last_kind == "ok", "pod skip: " + said[0])
+		check(await until(func() -> bool: return not aboard.call() and fleet.Galaxy.site_at(me.global_position) == site and str(me.held_by).is_empty(), 60.0), "and the ground of " + site)
+		await wait(2.0)
+		check((await line("state")).contains("on the ground"), "standing there")

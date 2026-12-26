@@ -16,6 +16,8 @@ const Tenants = preload("res://game/tenants.gd")
 const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
+const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const TownExterior = preload("res://scenes/structures/town_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
 signal changed
@@ -31,6 +33,8 @@ const ROUNDS := 15.0
 const BURIED := 3.5
 ## How high the floor may be above the ground at the door.
 const STEP_UP := 1.5
+## How high the floor may be when stairs lead up to it.
+const STAIRS_UP := 6.0
 const STOCK_LIMIT := 24
 const PRICE_LIMIT := 100000
 ## The road between the outpost and the research station, as tools/world/build_valley.gd lays it.
@@ -41,12 +45,16 @@ const VALLEY_ROAD: Array[Vector2] = [
 const VALLEY := Rect2(-55, -184, 110, 304)
 const WALK_STEP := 2.0
 ## Towns and stations that were here first: x, z and radius, from the middle of their world.
+const DOOR_WAIT_MS := 60000 # a slow computer needs half a minute to build a world
+
 const SETTLEMENTS := {
 	"industria": [Vector3(-3, 82, 45), Vector3(0, -150, 45)],
 	"cinder": [Vector3(0, -22, 42)],
 	"rustfall": [Vector3(0, -29, 40)],
 	"frosthollow": [Vector3(0, -28, 40)],
 	"glowmire": [Vector3(0, -32, 38)],
+	"nocturne": [Vector3(0, -30, 75), Vector3(86, 26, 28), Vector3(-88, -42, 34), Vector3(0, 82, 36), Vector3(76, 82, 20)],
+	"zephyr": [Vector3(0, -20, 42), Vector3(-4, -112, 16), Vector3(62, -88, 16), Vector3(-98, -38, 16), Vector3(106, -8, 14), Vector3(-78, -106, 18), Vector3(98, 70, 12), Vector3(-100, 58, 14)],
 }
 ## Small spots that others need: metres to stay away, and what to tell the player.
 const GAPS := {
@@ -73,26 +81,43 @@ var fleet: Node
 var structures := {} # index -> Dictionary, see _blank()
 var _root: Node3D
 var _walk := {} # squares of the home valley a player can walk to
+var _lost: Array[Dictionary] = [] # saved structures this build has no world or type for, kept as they are
+var _standing := {} # uncharted worlds with structures that are open now
 var _edge := {} # site -> metres from its middle
+var _round := {} # sites whose edge is a circle
 var _loose := {} # site -> rocks and trees that may be cleared away
+var _made_of := {} # site -> the node its rocks belong to: an uncharted world is made anew each time
 var _cleared := {} # what is cleared away -> its collision layer
 var _art_count := 0
+var _keep_at := {} # site -> where its middle was
 var _keep := {} # site -> Array[Vector3] of x, z, radius
 var _next_good := 1
 var _ready_since := {} # index of a house -> when it was ready for somebody to move in
 var _rounds: Timer
+var _eyes: Timer
+var works := preload("res://net/works.gd").new()
+var towns := preload("res://net/towns.gd").new()
 
 
 func setup(owner_fleet: Node) -> void:
 	fleet = owner_fleet
 	name = "Structures"
+	works.land = self
+	towns.land = self
 	set_process(false)
 	_rounds = Timer.new()
 	_rounds.wait_time = ROUNDS
 	_rounds.timeout.connect(func() -> void:
 		if fleet.active and fleet._online() and multiplayer.is_server():
-			visit(Clock.now()))
+			visit(Clock.now())
+			works.turn(Clock.now())
+			towns.turn(Clock.now())
+			_show_signs())
 	add_child(_rounds)
+	_eyes = Timer.new()
+	_eyes.wait_time = 0.5
+	_eyes.timeout.connect(_watch)
+	add_child(_eyes)
 
 
 ## Called while the world loads, before anything saved comes back.
@@ -104,6 +129,8 @@ func start(world: Node3D) -> void:
 	world.add_child(_root)
 	_ready_since.clear()
 	_rounds.start()
+	_eyes.start()
+	_standing.clear()
 	_loose.clear()
 	_walk.clear()
 	_edge.clear()
@@ -120,6 +147,7 @@ func stop() -> void:
 	structures.clear()
 	_keep.clear()
 	_rounds.stop()
+	_eyes.stop()
 	_root = null
 	set_process(false)
 
@@ -149,8 +177,8 @@ func _on_crew_changed(_crew_id: String) -> void:
 static func _blank(index: int, type: String) -> Dictionary:
 	return {
 		"index": index, "type": type, "owner": "", "owner_name": "Nomad", "name": Catalog.spec(type).name, "site": Galaxy.HOME_SITE,
-		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
-		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {},
+		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "steps": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
+		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {}, "work": {}, "rich": 0.0, "ore": "", "town": {},
 	}
 
 
@@ -159,11 +187,38 @@ func spec(data: Dictionary) -> Dictionary:
 
 
 func at(data: Dictionary) -> Vector3:
-	return Vector3(float(data.x), float(data.y), float(data.z))
+	var spot := Vector3(data.x, data.y, data.z)
+	return Galaxy.SITES[str(data.site)].at + spot if _wild(str(data.site)) else spot
+
+
+static func _wild(site: String) -> bool:
+	return str((Galaxy.SITES.get(site, {}) as Dictionary).get("kind", "")) == "wild"
+
+
+## True while the world of a structure is there. Uncharted worlds open and close; the rooms never do.
+func standing(data: Dictionary) -> bool:
+	return not _wild(str(data.site)) or _world_ready(str(data.site))
+
+
+func _world_ready(site: String) -> bool:
+	if fleet.world == null or not fleet.world.sites.has(site) or not (Galaxy.SITES[site].at as Vector3).is_finite():
+		return false
+	var wilds: Node = fleet.get("wilds")
+	if wilds != null and wilds.has_method("is_ready"):
+		return wilds.is_ready(site)
+	return bool(fleet.world.sites[site].get("built"))
+
+
+## The world a position belongs to, seen from the rooms as well. Uncharted worlds stay open for people in a house there.
+func site_for(point: Vector3) -> String:
+	var index := index_at(point)
+	return str(structures[index].site) if index >= 0 else Galaxy.site_at(point)
 
 
 func origin(index: int) -> Vector3:
-	var middle: Vector3 = Galaxy.SITES[str((structures.get(index, {}) as Dictionary).get("site", Galaxy.HOME_SITE))].at
+	# An uncharted world lies somewhere else each time it opens, so its rooms stay above the home valley.
+	var site := str((structures.get(index, {}) as Dictionary).get("site", Galaxy.HOME_SITE))
+	var middle: Vector3 = Galaxy.SITES[site if not _wild(site) else Galaxy.HOME_SITE].at
 	return middle + Vector3((index % 8) * 48.0 - 168.0, ALTITUDE, (index / 8) * 48.0 - 264.0)
 
 
@@ -228,17 +283,27 @@ func snapshots() -> Array:
 	var out := []
 	for index: int in structures:
 		out.append((structures[index] as Dictionary).duplicate(true))
-	return out
+	if not towns.owed.is_empty():
+		out.append({"index": works.BASE + works.LIMIT - 1, "type": "owed", "owed": towns.owed.duplicate(true)})
+	return out + _lost.duplicate(true)
 
 
 func restore(saved: Variant) -> void:
 	structures.clear()
+	_lost.clear()
+	towns.owed.clear()
 	for entry in saved if saved is Array else []:
+		if entry is Dictionary and str(entry.get("type", "")) == "owed":
+			towns.take_back(entry.get("owed"))
+			continue
 		if not entry is Dictionary or not typeof(entry.get("index")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var index := int(entry.index)
 		var type := str(entry.get("type", ""))
-		if index < 0 or index >= LIMIT or structures.has(index) or not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
+		if index < 0 or index >= works.BASE + works.LIMIT or structures.has(index) or type.is_empty() or (index >= LIMIT) != bare(type) and Catalog.TYPES.has(type):
+			continue
+		if not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
+			_lost.append(entry.duplicate(true))
 			continue
 		var data := _blank(index, type)
 		for key: String in data:
@@ -263,6 +328,11 @@ func restore(saved: Variant) -> void:
 			good.id = int(good.id)
 			good.price = int(good.price)
 			_next_good = maxi(_next_good, int(good.id) + 1)
+		if works.is_work(type):
+			data.work = works.Works.clean(data.work, Clock.now(), func(id: String) -> bool: return Items.catalog().get_def(id) != null)
+			data.rich = clampf(float(data.rich), 0.05, 1.0)
+		if towns.is_town(type):
+			data.town = towns.Towns.clean(data.town, Clock.now(), func(id: String) -> bool: return Items.catalog().get_def(id) != null)
 		structures[index] = data
 	refresh()
 
@@ -275,23 +345,33 @@ func refresh() -> void:
 		for index: int in structures:
 			var data: Dictionary = structures[index]
 			var outside := outside_of(index)
-			if outside != null and str(outside.type) != str(data.type):
+			if outside != null and (str(outside.type) != str(data.type) or outside.steps != float(data.steps)):
 				_drop(index)
 				outside = null
-			if outside == null:
-				outside = Exterior.new()
-				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground))
+			if outside != null and not standing(data):
+				_root.remove_child(outside)
+				outside.queue_free()
+				outside = null
+			if outside == null and standing(data):
+				outside = (TownExterior if towns.is_town(str(data.type)) else (Exterior if not works.is_work(str(data.type)) else WorksExterior)).new()
+				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground), float(data.steps))
 				outside.position = at(data)
 				outside.rotation_degrees.y = float(data.yaw)
 				_root.add_child(outside)
+			if inside_of(index) == null and not bare(str(data.type)):
 				var rooms := Interior.new()
 				rooms.setup(index, str(data.type), SLOT_BASE + index)
 				rooms.position = origin(index)
 				_root.add_child(rooms)
-			outside.get_node("Door").prompt_text = "Enter %s" % data.name
-			outside.dress(int(data.paint), str(data.name))
-			inside_of(index).set_finish(int(data.trim), int(data.deck))
-			_show_tenant(index)
+			if outside != null:
+				outside.position = at(data)
+				outside.get_node("Door").prompt_text = ("Enter %s" if not bare(str(data.type)) else "Look at %s") % data.name
+				outside.dress(int(data.paint), str(data.name))
+				if towns.is_town(str(data.type)):
+					outside.show_town(data.town)
+			if inside_of(index) != null:
+				inside_of(index).set_finish(int(data.trim), int(data.deck))
+				_show_tenant(index)
 		for child in _root.get_children():
 			if (str(child.name).begins_with("Out_") or str(child.name).begins_with("In_")) and not structures.has(int(child.index)):
 				_root.remove_child(child)
@@ -346,6 +426,7 @@ func _process(_delta: float) -> void:
 		if rooms != null:
 			rooms.set_art_visible(index == here)
 			rooms.visible = index == here
+		if outside_of(index) != null:
 			outside_of(index).visible = here < 0 and str(structures[index].site) == site
 
 
@@ -383,7 +464,7 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 	var type := str(def.get("structure", ""))
 	var yaw := posmod(roundi(yaw_deg / 15.0) * 15, 360)
 	var spot := Vector3(snappedf(aim.x, 0.5), aim.y, snappedf(aim.z, 0.5))
-	var out := {"position": spot, "yaw": yaw, "problem": "", "ground": 0.0}
+	var out := {"position": spot, "yaw": yaw, "problem": "", "ground": 0.0, "steps": 0.0}
 	if fleet == null or not fleet.active or fleet.world == null:
 		out.problem = "There is no open land here."
 		return out
@@ -392,24 +473,111 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 		return out
 	var found := survey(type, spot, yaw)
 	out.merge(found, true)
+	if str(out.problem).is_empty() and not multiplayer.is_server():
+		out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
 	return out
+
+
+## Why a rectangle on the ground would spoil something for others, or "". Used for a building and for its stairs.
+func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	var flat := _flat(spot)
+	for keep: Array in keep_clear(site):
+		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
+			return str(keep[2])
+	for pad in Galaxy.pads(site):
+		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
+			return "Keep the landing pads clear."
+	var room := Vector2(1.25, 1.25)
+	for index: int in structures:
+		var other: Dictionary = structures[index]
+		if str(other.site) != site:
+			continue
+		if _touch(flat, half + room, yaw, _flat(at(other)), Catalog.half(str(other.type)) + room, float(other.yaw)):
+			return "Too close to %s." % other.name
+		if float(other.steps) > 0.0:
+			var stairs := _stairs(str(other.type), at(other), Basis(Vector3.UP, deg_to_rad(float(other.yaw))), float(other.steps))
+			if _touch(flat, half + room, yaw, _flat(stairs[0]), stairs[1], float(other.yaw)):
+				return "Too close to the stairs of %s." % other.name
+	for group: String in GAPS:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			if not node is Node3D or not node.is_inside_tree() or (group == "interactable" and node.is_in_group("resource_node")) or (_root != null and _root.is_ancestor_of(node)):
+				continue
+			var there := (node as Node3D).global_position
+			if absf(there.y - spot.y) < 30.0 and _flat(there).distance_to(flat) < half.length() + 12.0 and _gap(turn, half, spot, there) < float(GAPS[group][0]):
+				return str(GAPS[group][1])
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		var there := (player as Node3D).global_position
+		if absf(there.y - spot.y) < 20.0 and _gap(turn, half, spot, there) < 0.6:
+			return "Somebody is standing there. Step back a little."
+	return ""
+
+
+## Middle and half size of the ground that the porch and stairs of a structure cover.
+static func _stairs(type: String, spot: Vector3, turn: Basis, steps: float) -> Array:
+	var long := (Exterior.PORCH + steps) * 0.5
+	return [spot + turn.z * (Catalog.half(type).y + long), Vector2(Exterior.STAIRS_WIDE * 0.5, long)]
+
+
+## Length of the stairs from a porch at this height down to ground somebody can walk on, or 0 when none fit.
+func _find_stairs(space: PhysicsDirectSpaceState3D, skip: Array[RID], site: String, type: String, porch: Vector3, turn: Basis, yaw: int) -> float:
+	var edge := Catalog.half(type).y + Exterior.PORCH
+	var wide := Exterior.STAIRS_WIDE * 0.5
+	var length := 0.0
+	while length <= Exterior.STAIRS_LONG:
+		var height := porch.y - length * Exterior.STAIRS_FALL
+		var low := INF
+		var high := -INF
+		for x: float in [-wide, 0.0, wide]:
+			var point := porch + turn * Vector3(x, 0, edge + length)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x + 0.013, porch.y + 6.0, point.z + 0.017), Vector3(point.x + 0.013, porch.y - 24.0, point.z + 0.017), 1, skip))
+			if hit.is_empty() or not _is_ground(hit.collider) or Water.depth(get_tree(), hit.position) > -0.1:
+				return 0.0
+			low = minf(low, hit.position.y)
+			high = maxf(high, hit.position.y)
+		if high > height + 1.0:
+			return 0.0 # a bank stands in the way
+		if low >= height - 0.25 and length >= 1.0:
+			var foot := porch + turn * Vector3(0, 0, edge + length + 0.8)
+			if not _way_in(space, skip, foot, turn, height):
+				return 0.0
+			if site == Galaxy.HOME_SITE and not _walkable().has(Vector2i((_flat(foot) / WALK_STEP).round())):
+				return 0.0
+			var ground := _stairs(type, porch, turn, length + 1.0)
+			if not _inside_box(site, ground[0], ground[1], turn) or not _spoils(site, ground[0], ground[1], yaw).is_empty():
+				return 0.0
+			# Hand-built walls beside the flight, ground excepted.
+			var room := BoxShape3D.new()
+			room.size = Vector3(ground[1].x * 2.0, 2.2, 0.8)
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = room
+			query.collision_mask = 1
+			query.exclude = skip
+			for step in int(length) + 1:
+				query.transform = Transform3D(turn, porch + turn * Vector3(0, 1.5 - step * Exterior.STAIRS_FALL, edge + step))
+				for hit: Dictionary in space.intersect_shape(query, 4):
+					if not _is_ground(hit.collider):
+						return 0.0
+			return length
+		length += 0.5
+	return 0.0
 
 
 ## Everything but the distance. Open ground is free by default. What is refused: settlements, landing pads,
 ## water, cliffs, and small spots that would spoil the game for others, such as doors and quest objects.
 func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
-	var out := {"position": spot, "ground": 0.0, "problem": ""}
+	var out := {"position": spot, "ground": 0.0, "steps": 0.0, "problem": ""}
 	var site := Galaxy.site_at(spot)
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
 		out.problem = "Structures stand on open ground."
 		return out
-	if str(Galaxy.SITES[site].kind) == "wild":
-		out.problem = "This world is uncharted. Nobody can own land here."
+	if _wild(site) and not _world_ready(site):
+		out.problem = "This world is still taking shape. Wait a moment."
 		return out
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
 		return out
-	if structures.size() >= LIMIT:
+	if structures.keys().filter(func(index: int) -> bool: return (index >= LIMIT) == bare(type)).size() >= (LIMIT if not bare(type) else works.LIMIT):
 		out.problem = "All the land is taken."
 		return out
 	var half := Catalog.half(type)
@@ -420,32 +588,9 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if not _inside_world(site, type, spot, turn):
 		out.problem = "Too close to the edge of the map."
 		return out
-	for keep: Array in keep_clear(site):
-		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
-			out.problem = str(keep[2])
-			return out
-	for pad in Galaxy.pads(site):
-		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
-			out.problem = "Keep the landing pads clear."
-			return out
-	for index: int in structures:
-		var other: Dictionary = structures[index]
-		if str(other.site) == site and _touch(flat, half + Vector2(1.25, 1.25), yaw, Vector2(other.x, other.z), Catalog.half(str(other.type)) + Vector2(1.25, 1.25), float(other.yaw)):
-			out.problem = "Too close to %s." % other.name
-			return out
-	for group: String in GAPS:
-		for node: Node in get_tree().get_nodes_in_group(group):
-			if not node is Node3D or not node.is_inside_tree() or (group == "interactable" and node.is_in_group("resource_node")) or (_root != null and _root.is_ancestor_of(node)):
-				continue
-			var there := (node as Node3D).global_position
-			if absf(there.y - spot.y) < 30.0 and _flat(there).distance_to(flat) < reach + 12.0 and _gap(turn, half, spot, there) < float(GAPS[group][0]):
-				out.problem = str(GAPS[group][1])
-				return out
-	for player: Node in get_tree().get_nodes_in_group("player"):
-		var there := (player as Node3D).global_position
-		if absf(there.y - spot.y) < 20.0 and _gap(turn, half, spot, there) < 0.6:
-			out.problem = "Somebody is standing there. Step back a little."
-			return out
+	out.problem = _spoils(site, spot, half, yaw)
+	if not str(out.problem).is_empty():
+		return out
 	# Rocks and plants do not count: they make room, see _tidy().
 	var skip: Array[RID] = []
 	for body: Node3D in _scenery(site):
@@ -483,15 +628,19 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 			high = maxf(high, height)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
-	var deck := clampf(high - BURIED, front, front + STEP_UP) + 0.05
+	var deck := clampf(high - BURIED, front, front + STAIRS_UP) + 0.05
 	if high - deck > BURIED or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
 		return out
-	if not _way_in(space, skip, spot + turn * Vector3(0, 0, half.y + 1.4), turn, front):
-		out.problem = "The ground at the door is too steep to walk on. Turn it with R or move a little."
-		return out
+	# Stairs lead up where the floor is high or the ground at the door too steep to stand on.
+	var steady := _door_walkable(site, type, spot, turn) and _way_in(space, skip, spot + turn * Vector3(0, 0, half.y + 1.4), turn, front)
+	if not steady or deck - front > 0.5:
+		out.steps = _find_stairs(space, skip, site, type, Vector3(spot.x, deck, spot.z), turn, yaw)
+		if float(out.steps) <= 0.0 and (not steady or deck - front > STEP_UP + 0.05):
+			out.problem = "The ground at the door is too steep, and stairs do not fit either. Turn it with R or move a little."
+			return out
 	out.position = Vector3(spot.x, deck, spot.z)
-	out.ground = front - deck
+	out.ground = front - deck if float(out.steps) <= 0.0 else 0.0
 	out.drop = deck - low
 	out.buried = high - deck
 	var room := BoxShape3D.new()
@@ -574,28 +723,47 @@ func edge_of(site: String) -> float:
 	var size := 0.0
 	var zone: Node = fleet.world.sites.get(site)
 	for part: Node in ([zone] + zone.get_children() if zone != null else []):
+		var square := float(part.get_script().get_script_constant_map().get("SIZE", 0.0)) if part.get_script() != null else 0.0
+		var wide: Variant = part.get("size")
+		if part.has_method("rim") and (square <= 0.0 or typeof(wide) == TYPE_FLOAT and wide > square): # a round world
+			_edge[site] = float(part.call("rim")) - 40.0
+			_round[site] = true
+			return _edge[site]
 		if part.get_script() != null:
 			size = maxf(size, float(part.get_script().get_script_constant_map().get("SIZE", 0.0)))
+	if size <= 0.0:
+		return 0.0 # not built yet
 	_edge[site] = maxf(0.0, size * 0.5 - 17.0)
 	return _edge[site]
 
 
 ## True when the building and the ground in front of its door lie where a player can be.
 func _inside_world(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
-	var half := Catalog.half(type)
+	var half := Catalog.half(type) + Vector2(0, 1.5)
+	return _inside_box(site, spot + turn.z * 1.5, half, turn)
+
+
+func _inside_box(site: String, spot: Vector3, half: Vector2, turn: Basis) -> bool:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var edge := edge_of(site)
-	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y + 3.0), Vector3(half.x, 0, half.y + 3.0)]:
+	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y), Vector3(half.x, 0, half.y)]:
 		var point := spot + turn * corner
-		if site != Galaxy.HOME_SITE and maxf(absf(point.x - middle.x), absf(point.z - middle.z)) > edge:
+		var away := _flat(point - middle)
+		if site != Galaxy.HOME_SITE and (away.length() if _round.has(site) else maxf(absf(away.x), absf(away.y))) > edge:
 			return false
 		if site == Galaxy.HOME_SITE and not VALLEY.has_point(_flat(point)):
 			return false
-	if site == Galaxy.HOME_SITE:
-		for side: float in [-1.0, 0.0, 1.0]:
-			var door := spot + turn * Vector3(side * 1.5, 0, half.y + 1.5)
-			if not _walkable().has(Vector2i((_flat(door) / WALK_STEP).round())):
-				return false
+	return true
+
+
+## True when a player could already walk to the ground in front of a door.
+func _door_walkable(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
+	if site != Galaxy.HOME_SITE:
+		return true
+	for side: float in [-1.0, 0.0, 1.0]:
+		var door := spot + turn * Vector3(side * 1.5, 0, Catalog.half(type).y + 1.5)
+		if not _walkable().has(Vector2i((_flat(door) / WALK_STEP).round())):
+			return false
 	return true
 
 
@@ -628,7 +796,7 @@ func _is_ground(body: Object) -> bool:
 
 ## Rocks and trees that chance put on a world. Hand-made places are not among them.
 func _scenery(site: String) -> Array:
-	if _loose.has(site):
+	if _loose.has(site) and _made_of.get(site) == fleet.world.sites.get(site):
 		return _loose[site]
 	var out := []
 	var hosts: Array[Node] = []
@@ -643,6 +811,7 @@ func _scenery(site: String) -> Array:
 				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.has_meta("wide") or child.get_child_count() == 1):
 					out.append(child)
 	_loose[site] = out
+	_made_of[site] = fleet.world.sites.get(site)
 	return out
 
 
@@ -654,24 +823,27 @@ func _tidy() -> void:
 	for index: int in structures:
 		var data: Dictionary = structures[index]
 		var site := str(data.site)
+		if not standing(data):
+			continue
 		var turn := Basis(Vector3.UP, deg_to_rad(float(data.yaw)))
 		var half := Catalog.half(str(data.type)) + Vector2(0.3, 0.3)
 		# A little more in front, so nothing grows in the doorway.
 		var spot := at(data) + turn.z * 1.5
 		half.y += 1.5
+		var stairs := _stairs(str(data.type), at(data), turn, float(data.steps) + 2.5) if float(data.steps) > 0.0 else []
 		var gone: Array[Vector2] = []
 		for body: Node3D in _scenery(site):
 			var wide: float = body.get_meta("wide", 0.5)
 			for child: Node in body.get_children():
 				if child is CollisionShape3D and child.shape is CylinderShape3D:
 					wide = child.shape.radius
-			if absf(body.global_position.y - spot.y) < 30.0 and _gap(turn, half, spot, body.global_position) < wide:
+			if absf(body.global_position.y - spot.y) < 30.0 and (_gap(turn, half, spot, body.global_position) < wide or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], body.global_position) < wide):
 				covered[body] = true
 				gone.append(_flat(body.global_position))
 		var art: Node = fleet.world.sites[site].get("_art") if fleet.world.sites.has(site) else null
 		if art != null:
 			for model: Node in art.get_children():
-				if model is Node3D and (_gap(turn, half, spot, model.global_position) < 0.5 or gone.any(func(p: Vector2) -> bool: return p.distance_to(_flat(model.global_position)) < 0.2)):
+				if model is Node3D and (_gap(turn, half, spot, model.global_position) < 0.5 or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], model.global_position) < 0.5 or gone.any(func(p: Vector2) -> bool: return p.distance_to(_flat(model.global_position)) < 0.2)):
 					covered[model] = true
 	for node: Node3D in covered:
 		if not _cleared.has(node):
@@ -691,10 +863,10 @@ func _tidy() -> void:
 
 ## What stays open at a site: [middle, radius, why].
 func keep_clear(site: String) -> Array:
-	if _keep.has(site):
+	var middle: Vector3 = Galaxy.SITES[site].at
+	if _keep.has(site) and _keep_at[site] == middle:
 		return _keep[site]
 	var out := []
-	var middle: Vector3 = Galaxy.SITES[site].at
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
 	if fleet.world != null:
@@ -709,6 +881,7 @@ func keep_clear(site: String) -> Array:
 			var spot := road.sample_baked(step * 3.0)
 			out.append([Vector3(spot.x, 0, spot.y), 3.0, "That would block the only road through the valley."])
 	_keep[site] = out
+	_keep_at[site] = middle
 	return out
 
 
@@ -723,9 +896,14 @@ func covers(point: Vector3, gap := 0.5) -> bool:
 		return false
 	for index: int in structures:
 		var data: Dictionary = structures[index]
+		if not standing(data):
+			continue
 		var near := (point - at(data)).rotated(Vector3.UP, -deg_to_rad(float(data.yaw)))
 		var half := Catalog.half(str(data.type))
 		if absf(near.y) < 14.0 and absf(near.x) < half.x + gap and absf(near.z) < half.y + gap + (2.0 if near.z > 0.0 else 0.0):
+			return true
+		var front := near.z - half.y
+		if float(data.steps) > 0.0 and absf(near.y) < 14.0 and absf(near.x) < Exterior.STAIRS_WIDE * 0.5 + gap and front > 0.0 and front < Exterior.PORCH + float(data.steps) + gap:
 			return true
 	return false
 
@@ -757,15 +935,24 @@ func find_spot(type: String, near: Vector3) -> Dictionary:
 # --- placing, on the server --------------------------------------------------------------------
 
 ## Why this character may not place another one, or "".
-func owner_problem(character_id: String) -> String:
-	return "You own %d structures already. Pack one up first." % OWNER_LIMIT if owned_by(character_id).size() >= OWNER_LIMIT else ""
+func owner_problem(character_id: String, type := "cabin", spot := Vector3.INF) -> String:
+	if spot.is_finite():
+		var why: String = towns.problem(character_id, type, spot)
+		if not why.is_empty():
+			return why
+	if towns.is_town(type):
+		return ""
+	if works.is_work(type):
+		return works.owner_problem(character_id, type)
+	var mine := owned_by(character_id).filter(func(index: int) -> bool: return index < LIMIT)
+	return "You own %d buildings already. Pack one up first." % OWNER_LIMIT if mine.size() >= OWNER_LIMIT else ""
 
 
 func raise(character_id: String, display_name: String, type: String, found: Dictionary, paint: int) -> int:
-	var index := 0
-	while structures.has(index):
+	var index: int = works.BASE if bare(type) else 0
+	while structures.has(index) or _lost.any(func(entry: Dictionary) -> bool: return int(entry.index) == index):
 		index += 1
-	if index >= LIMIT:
+	if index >= (works.BASE + works.LIMIT if bare(type) else LIMIT):
 		return -1
 	var data := _blank(index, type)
 	var label := display_name.get_slice("#", 0).strip_edges()
@@ -774,22 +961,126 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	data.name = ("%s's %s" % [data.owner_name, spec(data).name]).left(40)
 	var spot: Vector3 = found.position
 	data.site = Galaxy.site_at(spot)
+	_put_at(data, found)
+	if _wild(str(data.site)):
+		_standing[str(data.site)] = true
+	if _wild(str(data.site)) and fleet.get("wilds") != null and fleet.wilds.has_method("keep_version"):
+		fleet.wilds.keep_version(str(data.site))
+	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
+	if works.is_work(type):
+		works.begin(data, spot)
+	if towns.is_town(type):
+		towns.begin(data)
+	structures[index] = data
+	refresh()
+	broadcast()
+	Persist.mark_world_dirty()
+	if towns.is_town(type):
+		var founder: Node3D = fleet.player_of(Persist.peer_of_character(character_id))
+		if founder != null:
+			show_panel(founder, "town", index, "This is your settlement now. Give it a name.")
+	return index
+
+
+## Takes over where a survey says a structure stands. On uncharted worlds places are kept from the middle.
+func _put_at(data: Dictionary, found: Dictionary) -> void:
+	var spot: Vector3 = found.position
+	if _wild(str(data.site)):
+		spot -= Galaxy.SITES[str(data.site)].at
 	data.x = spot.x
 	data.y = spot.y
 	data.z = spot.z
 	data.yaw = int(found.yaw)
 	data.ground = float(found.get("ground", 0.0))
-	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
-	structures[index] = data
+	data.steps = float(found.get("steps", 0.0))
+
+
+## The settlements on a world, see towns.on(): for maps and for choosing where to land.
+func settlements(site: String) -> Array:
+	return towns.on(site)
+
+
+## Whether the player of this game has anything standing on a world, for the star map.
+func owns_on(site: String) -> bool:
+	var cid := own_character()
+	return not cid.is_empty() and structures.values().any(func(data: Dictionary) -> bool: return str(data.site) == site and str(data.owner) == cid)
+
+
+## On a client: who plays here. On a server: nobody.
+func own_character() -> String:
+	if multiplayer.is_server() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		return ""
+	var player: Node3D = fleet.player_of(multiplayer.get_unique_id())
+	return str(player.character_id) if player != null else ""
+
+
+## Whether a type has no rooms: machines and settlements.
+func bare(type: String) -> bool:
+	return works.is_work(type) or towns.is_town(type)
+
+
+## Looks twice a second whether an uncharted world with structures on it opened or closed.
+func _watch() -> void:
+	if fleet == null or not fleet.active or _root == null:
+		return
+	if multiplayer.is_server():
+		towns.watch(_eyes.wait_time)
+	else:
+		var me: Node3D = fleet.player_of(multiplayer.get_unique_id())
+		if me != null:
+			towns.notice(me)
+	var now := {}
+	for index: int in structures:
+		if _wild(str(structures[index].site)) and standing(structures[index]):
+			now[str(structures[index].site)] = true
+	if now.hash() == _standing.hash():
+		return
+	var opened := now.keys().filter(func(site: String) -> bool: return not _standing.has(site))
+	_standing = now
+	for site: String in opened:
+		_loose.erase(site)
+		_keep.erase(site)
+		_edge.erase(site)
+		if multiplayer.is_server():
+			_settle(site)
 	refresh()
-	broadcast()
-	Persist.mark_world_dirty()
-	return index
+
+
+## An uncharted world is made again each time, by rules that may change in a later build. A structure whose ground
+## is not where it was gets a new height, or moves to the nearest good place.
+func _settle(site: String) -> void:
+	var moved := false
+	for index: int in structures.keys():
+		var data: Dictionary = structures[index]
+		if str(data.site) != site or outside_of(index) != null: # that one was just built
+			continue
+		var spot := at(data)
+		structures.erase(index) # not in its own way
+		var found := survey(str(data.type), spot, int(data.yaw))
+		if str(found.problem).is_empty():
+			found.yaw = data.yaw
+			if absf(found.position.y - spot.y) > 0.25 or absf(float(found.steps) - float(data.steps)) > 0.6:
+				_put_at(data, found)
+				moved = true
+		elif not str(found.problem).begins_with("Somebody"):
+			found = find_spot(str(data.type), spot)
+			if not found.is_empty():
+				_put_at(data, found)
+				moved = true
+				_tell_owner(data, "The land under %s has changed. It stands %d m further on now." % [data.name, spot.distance_to(at(data))])
+		structures[index] = data
+	if moved:
+		Persist.mark_world_dirty()
+		broadcast()
 
 
 ## What still has to leave a structure before it can be packed up, or "".
 func pack_problem(index: int) -> String:
 	var data: Dictionary = structures[index]
+	if works.is_work(str(data.type)):
+		return works.pack_problem(data)
+	if towns.is_town(str(data.type)):
+		return towns.pack_problem(data)
 	var pieces := pieces_in(index).size()
 	if pieces > 0:
 		return "Pick up the furniture first. %d pieces are left." % pieces
@@ -829,6 +1120,20 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				fleet.tell(peer_id, "%s is locked. Only people on its list may come in." % data.name)
 				return
 			enter(player, index)
+		"works_panel":
+			if level(index, str(player.character_id)) == OWNER:
+				works.turn(Clock.now())
+				show_panel(player, "works", index)
+			else:
+				fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
+		"town_panel", "town_stall":
+			towns.turn(Clock.now())
+			show_panel(player, "town" if action == "town_panel" else "stall", index)
+		"town_bank":
+			if (data.town.staff as Dictionary).has("banker"):
+				player.server_open_bank(peer_id)
+			else:
+				fleet.tell(peer_id, "Nobody works at the bank. The founder can hire a banker at the marker.")
 		"structure_exit":
 			leave(player, index)
 		"structure_panel":
@@ -849,8 +1154,50 @@ func enter(player: Node3D, index: int) -> void:
 
 
 func leave(player: Node3D, index: int) -> void:
+	go_to_door(player, index, PI)
+
+
+## Moves somebody to a front door. An uncharted world that is closed opens first; when there is no room for it,
+## they wake up aboard their ship.
+func go_to_door(player: Node3D, index: int, turned := 0.0) -> void:
 	var data: Dictionary = structures[index]
-	fleet.move_player(player, door_point(data), deg_to_rad(float(data.yaw)) + PI)
+	var peer_id := int(player.owner_peer_id)
+	var wilds: Node = fleet.get("wilds")
+	# Players build only the world they are at, so theirs may still be missing when the server has it.
+	var there := func() -> bool:
+		return standing(structures[index]) and (not _wild(str(structures[index].site)) or not wilds.has_method("has_built") or wilds.has_built(peer_id, str(structures[index].site)))
+	if not there.call():
+		if wilds == null or not wilds.open(str(data.site)):
+			_to_ship(player, "There is no way down to %s right now. You are back aboard your ship." % Galaxy.SITES[str(data.site)].name)
+			return
+		fleet.tell(peer_id, "The door opens in a moment.")
+		var until := Time.get_ticks_msec() + DOOR_WAIT_MS
+		var next := Time.get_ticks_msec() + 8000
+		while is_instance_valid(player) and structures.has(index) and not there.call():
+			if Time.get_ticks_msec() > next:
+				next += 8000
+				fleet.tell(peer_id, "The world outside is still taking shape. The door opens as soon as it can.")
+			if Time.get_ticks_msec() > until:
+				_to_ship(player, "The door is stuck. You are back aboard your ship.")
+				return
+			await get_tree().create_timer(0.2).timeout
+		if not is_instance_valid(player) or player.is_queued_for_deletion() or not structures.has(index):
+			return
+		_watch()
+		await get_tree().physics_frame
+		data = structures[index]
+	if fleet.world.has_method("ready_ground"):
+		fleet.world.ready_ground(str(data.site), door_point(data))
+	fleet.move_player(player, door_point(data), deg_to_rad(float(data.yaw)) + turned)
+
+
+func _to_ship(player: Node3D, why: String) -> void:
+	var home: Dictionary = fleet.ship_of(str(player.character_id))
+	if home.is_empty():
+		fleet.move_player(player, fleet.world.pad_position(Galaxy.HOME_SITE, 0) + Vector3(0, 1, 0), 0.0)
+	else:
+		fleet.board_at_airlock(player, home)
+	fleet.tell(int(player.owner_peer_id), why)
 
 
 func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
@@ -863,6 +1210,10 @@ func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
 		var data: Dictionary = structures[index]
 		state.level = level(index, cid)
 		state.note = data.note
+		if works.is_work(str(data.type)):
+			state.works = works.show(player, data)
+		if towns.is_town(str(data.type)):
+			state.town = towns.show(player, data)
 		if str(spec(data).kind) == "home":
 			state.home = _home(player, data, what == "tenant" and int(state.level) == OWNER)
 		if str(spec(data).kind) == "shop":
@@ -1019,6 +1370,10 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 		return _buy_deed(player, peer_id, id)
 	if kind.begins_with("test_"):
 		return _test(player, peer_id, kind.trim_prefix("test_"), id)
+	if structures.has(index) and works.is_work(str(structures[index].type)):
+		return _order_work(player, peer_id, index, kind, id, value)
+	if structures.has(index) and towns.is_town(str(structures[index].type)):
+		return _order_town(player, peer_id, index, kind, id, value)
 	if not structures.has(index) or index_at(player.global_position) != index:
 		fleet.tell(peer_id, "You have to be inside for that.")
 		return "not here"
@@ -1054,6 +1409,65 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 	refresh()
 	broadcast()
 	show_panel(player, panel, index, said)
+	return said
+
+
+## Orders at the marker or the stall of a settlement: from anybody, and towns.order says who may do what.
+func _order_town(player: Node3D, peer_id: int, index: int, kind: String, id: String, value: int) -> String:
+	var data: Dictionary = structures[index]
+	if not standing(data) or player.global_position.distance_to(at(data)) > towns.REACH or not player.is_alive():
+		fleet.tell(peer_id, "You are too far away from the marker.")
+		return "not here"
+	towns.turn(Clock.now())
+	var said := ""
+	if kind == "pack" or kind == "paint":
+		if str(data.owner) != str(player.character_id):
+			said = "Only %s can do that." % data.owner_name
+		else:
+			said = _pack(player, index) if kind == "pack" else _change(player, peer_id, data, kind, id, value)
+		if not structures.has(index):
+			fleet.tell(peer_id, said)
+			return said
+	else:
+		said = towns.order(player, peer_id, data, kind, id, value)
+	player._push_credits()
+	player._mark_persist_dirty()
+	Persist.mark_world_dirty()
+	refresh()
+	broadcast()
+	show_panel(player, "stall" if kind.begins_with("stall_") or kind == "earnings" else "town", index, said)
+	return said
+
+
+## Orders at a machine: from its owner, standing beside it.
+func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: String, value: int) -> String:
+	var data: Dictionary = structures[index]
+	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
+		fleet.tell(peer_id, "You have to stand beside it.")
+		return "not here"
+	if level(index, str(player.character_id)) < OWNER:
+		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
+		return "not yours"
+	var said := ""
+	if kind == "pack":
+		said = _pack(player, index)
+		if not structures.has(index):
+			fleet.tell(peer_id, said)
+			return said
+	elif kind == "paint" or kind == "name":
+		said = _change(player, peer_id, data, kind, id, value)
+		player._push_credits()
+		refresh()
+		broadcast()
+	else:
+		said = works.order(player, data, kind, id, value)
+		if player.has_method("_push_inventory"):
+			player._push_inventory()
+		works.turn(Clock.now())
+	_show_signs()
+	# The bag and the machine are saved together, so nothing is there twice after a crash.
+	Persist.commit_related([str(player.character_id)], true)
+	show_panel(player, "works", index, said)
 	return said
 
 
@@ -1128,6 +1542,8 @@ func _lend_to_company(cid: String, data: Dictionary, lend: bool) -> String:
 
 func _pack(player: Node3D, index: int) -> String:
 	var data: Dictionary = structures[index]
+	if not standing(data):
+		return "Its world is out of reach right now. Go there first."
 	var problem := pack_problem(index)
 	if not problem.is_empty():
 		return problem
@@ -1136,8 +1552,11 @@ func _pack(player: Node3D, index: int) -> String:
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)
 	if player.inventory.find_fit(deed).x < 0:
 		return "The deed needs room in your bag."
-	leave(player, index)
+	if not bare(str(data.type)):
+		leave(player, index)
 	player.inventory.add_or_stack(deed)
+	if towns.is_town(str(data.type)):
+		towns.send_home(data)
 	structures.erase(index)
 	refresh()
 	broadcast()
@@ -1148,7 +1567,7 @@ func _pack(player: Node3D, index: int) -> String:
 
 func _buy_deed(player: Node3D, peer_id: int, type: String) -> String:
 	var site := Galaxy.site_at(player.global_position)
-	if site.is_empty() or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
+	if site.is_empty() or str(Galaxy.SITES[site].kind) == "wild" or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
 		fleet.tell(peer_id, "Use the land office.")
 		return "not here"
 	var said := ""
@@ -1340,10 +1759,16 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				return "unknown"
 			var near := player.global_position
 			var site := Galaxy.site_at(near)
-			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) in ["station", "wild"]:
+			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) == "station" or _wild(site) and not _world_ready(site):
 				# From a ship or a room: beside the landing pads of the same world.
-				site = site if not site.is_empty() and not str(Galaxy.SITES[site].kind) in ["station", "wild"] else Galaxy.HOME_SITE
+				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" and (not _wild(site) or _world_ready(site)) else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
+			if towns.is_town(id):
+				for index: int in towns.all():
+					if str(structures[index].owner) == cid:
+						go_to_door(player, index)
+						fleet.tell(peer_id, "You have a settlement already. This is it.")
+						return "moved"
 			var found := find_spot(id, near)
 			for other: String in Galaxy.SITES:
 				# This world is full, so another one has to do.
@@ -1373,7 +1798,7 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			var index := int(id) if id.is_valid_int() else -1
 			if not structures.has(index):
 				return "unknown"
-			fleet.move_player(player, door_point(structures[index]), deg_to_rad(float(structures[index].yaw)))
+			go_to_door(player, index)
 			return "moved"
 		"ship":
 			var home: Dictionary = fleet.ship_of(cid)
@@ -1382,6 +1807,29 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			else:
 				fleet.board_at_airlock(player, home)
 				return "moved"
+		"works":
+			var ran := 0
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					ran += 1
+					if str(structures[index].type) == "generator":
+						structures[index].work.fuel = works.Works.FUEL_ROOM
+			works.turn(Clock.now())
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					structures[index].work.at = float(structures[index].work.at) - 7200.0
+			works.turn(Clock.now())
+			_show_signs()
+			said = "%d machines ran for two hours." % ran if ran > 0 else "You have no machines yet."
+		"towns": # a day passes for everybody who works in a settlement of this player
+			said = "You have not founded a settlement yet."
+			for index: int in towns.all():
+				if str(structures[index].owner) == cid:
+					for role: String in structures[index].town.staff:
+						structures[index].town.staff[role].until = float(structures[index].town.staff[role].until) - 86400.0
+					structures[index].town.sold_at = float(structures[index].town.sold_at) - 86400.0
+					towns.turn(Clock.now())
+					said = "A day has passed in %s." % structures[index].name
 		"tenant":
 			var index := index_at(player.global_position)
 			if index < 0 or not _furniture().has(index):
@@ -1417,9 +1865,48 @@ func _public(data: Dictionary, character_id: String) -> Dictionary:
 	var out := {"mine": level(int(data.index), character_id)}
 	var tenant: Dictionary = data.tenant
 	out.tenant = {} if tenant.is_empty() else {"kind": tenant.kind, "name": tenant.name}
-	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "paint", "trim", "deck", "open", "crew"]:
+	if towns.is_town(str(data.type)):
+		var staff := {}
+		for role: String in data.town.staff:
+			staff[role] = {"name": data.town.staff[role].name, "look": data.town.staff[role].look, "down": towns.is_down(int(data.index), role)}
+		# Of the members players see only how many there are, and whether they are one.
+		out.town = {"rule": data.town.rule, "join": data.town.join, "staff": staff, "members": {}, "count": data.town.members.size(), "old": [character_id] if (data.town.old as Array).has(character_id) else []}
+		if data.town.members.has(character_id):
+			out.town.members[character_id] = data.town.members[character_id]
+	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "steps", "paint", "trim", "deck", "open", "crew"]:
 		out[key] = data[key]
 	return out
+
+
+## Something short-lived in a settlement, for players whose game shows it.
+func tell_near(data: Dictionary, what: String, words: Array) -> void:
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		if fleet._remote(int(player.owner_peer_id)) and player.global_position.distance_to(at(data)) < 150.0:
+			_in_town.rpc_id(int(player.owner_peer_id), what, words)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _in_town(what: String, words: Array) -> void:
+	var outside := outside_of(int(words[0]))
+	if outside != null and what in ["guard_shot", "guard_state"] and outside.has_method(what):
+		outside.call(what, words[1], words[2])
+
+
+## What machines are doing changes all the time, so it goes to players apart from the rest.
+func _show_signs() -> void:
+	var now: Dictionary = works.signs()
+	if now.hash() == works.seen.hash() or not fleet._online():
+		return
+	works.seen = now
+	_read_signs.rpc(now)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _read_signs(now: Dictionary) -> void:
+	works.seen = now
+	for index: int in now:
+		if structures.has(index) and outside_of(index) != null and outside_of(index).has_method("show_sign"):
+			outside_of(index).show_sign(now[index])
 
 
 func broadcast() -> void:
@@ -1434,6 +1921,8 @@ func sync_peer(peer_id: int) -> void:
 	var player: Node3D = fleet.player_of(peer_id)
 	var cid := str(player.character_id) if player != null else ""
 	_receive.rpc_id(peer_id, structures.values().map(func(data: Dictionary) -> Dictionary: return _public(data, cid)))
+	if not works.signs().is_empty():
+		_read_signs.rpc_id(peer_id, works.signs())
 
 
 @rpc("authority", "reliable", "call_remote")

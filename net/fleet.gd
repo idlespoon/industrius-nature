@@ -4,12 +4,14 @@ extends Node
 ## stick input, and draw what the server reports. Only active in the galaxy world.
 
 const Galaxy = preload("res://game/galaxy.gd")
+const LandingSites = preload("res://game/landing_sites.gd")
 const Layout = preload("res://game/ship_layout.gd")
 const SpaceCombat = preload("res://net/space_combat.gd")
 const SpaceSignals = preload("res://net/space_signals.gd")
 const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
+const Wilds = preload("res://net/wilds.gd")
 const Teleporters = preload("res://net/teleporters.gd")
 const Clock = preload("res://game/clock.gd")
 const Structures = preload("res://net/structures.gd")
@@ -48,6 +50,7 @@ var ships := {} # slot -> Dictionary
 var combat: Node
 var signals: Node
 var homes: Node
+var wilds: Node
 var teleporters: Node
 var structures: Node
 var _next_name := 0
@@ -69,6 +72,10 @@ func _ready() -> void:
 	homes.name = "Homes"
 	add_child(homes)
 	homes.setup(self)
+	wilds = Wilds.new()
+	wilds.name = "Wilds"
+	add_child(wilds)
+	wilds.setup(self)
 	teleporters = Teleporters.new()
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
@@ -86,6 +93,7 @@ func start(galaxy_world: Node3D) -> void:
 	combat.reset()
 	signals.reset()
 	homes.reset()
+	wilds.reset()
 	teleporters.reset()
 	structures.start(world)
 	set_physics_process(true)
@@ -273,6 +281,8 @@ func restore(saved: Array) -> void:
 		data["shield"] = clampf(float(entry.get("shield", 0.0)), 0.0, max_shield(data))
 		if str(data.site).is_empty():
 			data.mode = FLYING
+		elif not wilds.open(str(data.site)):
+			_put_in_orbit(data)
 		ships[slot] = data
 	ships_changed.emit()
 
@@ -299,6 +309,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	if _remote(peer_id):
 		_receive_clock.rpc_id(peer_id, Clock.now())
 	var cid := str(player.character_id)
+	wilds.sync_peer(peer_id)
 	var mine := ship_of(cid)
 	if mine.is_empty():
 		var label := str(player.display_name).get_slice("#", 0).strip_edges()
@@ -320,7 +331,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
 		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
-		if (slot >= 0 and not ships.has(slot)) or no_home:
+		if (slot >= 0 and not ships.has(slot)) or no_home or Galaxy.Frontier.holds(player.global_position): # an uncharted world is another one by now
 			board(player, mine)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
@@ -477,6 +488,10 @@ func board_at_airlock(player: Node3D, data: Dictionary) -> void:
 
 func leave(player: Node3D, data: Dictionary) -> void:
 	if world == null or not world.has_method("pad_exit"):
+		return
+	if not wilds.has_built(int(player.owner_peer_id), str(data.site)):
+		tell(int(player.owner_peer_id), "Preparing the landing site. The airlock opens in a moment, try again.")
+		print("The airlock waits: peer %d has not built %s yet" % [int(player.owner_peer_id), data.site])
 		return
 	var way: Dictionary = world.pad_exit(str(data.site), int(data.pad))
 	move_player(player, way.position, float(way.yaw))
@@ -731,6 +746,8 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 	var site := Galaxy.site_at(aim)
 	if site.is_empty():
 		return {"problem": "There is nothing to build on here."}
+	if Galaxy.is_wild(site):
+		return {"problem": "This world has no land office. You can't build on uncharted worlds."}
 	if str(Galaxy.SITES[site].kind) == "station":
 		return {"problem": "Meridian security does not allow building here."}
 	if str(Galaxy.SITES[site].kind) == "valley" or world == null:
@@ -767,7 +784,7 @@ func guest_problem(character_id: String, at: Vector3) -> String:
 		return "" if structures.level(structures.index_at(at), character_id) >= Structures.HELPER else "Only the owner and trusted helpers can furnish this place."
 	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
 		return "Only the owner can furnish this home."
-	return ""
+	return structures.towns.problem(character_id, "", at) if active else "" # a settlement decides who builds on its ground
 
 
 func build_problem(def: Dictionary, at: Vector3) -> String:
@@ -921,7 +938,13 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 			if body_id.is_empty():
 				return "Nothing to land on nearby. Fly closer to a planet or station."
 			var site := str(Galaxy.body(str(data.system), body_id).site)
-			var pad := _free_pad(site, int(data.slot))
+			if not wilds.open(site):
+				return "Four other expeditions hold every landing beacon. Wait in orbit until one leaves."
+			# On an uncharted world the order names one of its landing sites, see game/landing_sites.gd.
+			var pick := int(target) if target.is_valid_int() and Galaxy.is_wild(site) else -1
+			var pad := _free_pad(site, int(data.slot), pick)
+			if pad < 0 and pick >= 0:
+				return "Both landing pads there are taken. Choose another landing site." if pick > 0 else "The pads by the beacon are taken. Choose another landing site."
 			if pad < 0:
 				return "Every landing pad at %s is taken." % Galaxy.SITES[site].name
 			data.site = site
@@ -976,13 +999,13 @@ func _set_mode(data: Dictionary, mode: String, seconds := 0.0) -> void:
 	data.timer = seconds
 
 
-func _free_pad(site: String, slot: int) -> int:
+func _free_pad(site: String, slot: int, landing_site := -1) -> int:
 	var taken := {}
 	for other: int in ships:
 		var data: Dictionary = ships[other]
 		if other != slot and str(data.site) == site and str(data.mode) in [DOCKED, LANDING, LAUNCHING]:
 			taken[int(data.pad)] = true
-	for i in Galaxy.pads(site):
+	for i: int in (LandingSites.pads_of(clampi(landing_site, 0, Galaxy.Frontier.PLOTS)) if landing_site >= 0 else range(Galaxy.pads(site))):
 		if not taken.has(i):
 			return i
 	return -1
@@ -1010,6 +1033,7 @@ func _physics_process(delta: float) -> void:
 		step_ship(ships[slot], delta)
 	combat.step(delta)
 	signals.step(delta)
+	wilds.step(delta)
 	_fall_check -= delta
 	if _fall_check <= 0.0:
 		_fall_check = 0.25
@@ -1059,6 +1083,12 @@ func _bring_back(player: Node3D, at: Vector3) -> void:
 	tell(peer_id, "You fell out of the world and were brought back.")
 
 
+## Free fuel for a ship that waits somewhere, up to what one long jump needs.
+func refuel(data: Dictionary, delta: float) -> void:
+	if float(data.fuel) < DOCKED_FUEL_FLOOR:
+		data.fuel = minf(DOCKED_FUEL_FLOOR, float(data.fuel) + delta * 2.0)
+
+
 func step_ship(data: Dictionary, delta: float) -> void:
 	var mends := Crew.adds(data, "repair")
 	if mends > 0.0 and float(data.hp) < max_hp(data):
@@ -1066,8 +1096,7 @@ func step_ship(data: Dictionary, delta: float) -> void:
 	match str(data.mode):
 		DOCKED:
 			data.speed = 0.0
-			if float(data.fuel) < DOCKED_FUEL_FLOOR:
-				data.fuel = minf(DOCKED_FUEL_FLOOR, float(data.fuel) + delta * 0.5)
+			refuel(data, delta)
 			data.shield = minf(max_shield(data), float(data.shield) + delta * 12.0)
 			return
 		LAUNCHING:
@@ -1217,6 +1246,8 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 	if float(data.hp) > 0.0:
 		return
 	data.hp = max_hp(data) * 0.35
+	if not wilds.open(str(data.last_site)):
+		data.last_site = Galaxy.HOME_SITE
 	data.site = data.last_site
 	data.system = str(Galaxy.SITES[str(data.site)].system)
 	data.course = ""
@@ -1285,14 +1316,22 @@ func _receive_ships(list: Array) -> void:
 	ships_changed.emit()
 
 
+var _docked_state := {} # slot -> what the players were last told about a ship that stands on its pad
+
+
 func _send_motion() -> void:
 	if not _online():
 		return
 	var packed := []
 	for slot: int in ships:
 		var data: Dictionary = ships[slot]
-		if str(data.mode) == DOCKED:
-			continue
+		if str(data.mode) == DOCKED: # only when its tank or its shield has filled a little
+			var state := Vector3i(int(data.fuel), int(data.shield), int(data.hp))
+			if _docked_state.get(slot) == state:
+				continue
+			_docked_state[slot] = state
+		else:
+			_docked_state.erase(slot)
 		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer, data.boost])
 	if not packed.is_empty():
 		_receive_motion.rpc(packed)

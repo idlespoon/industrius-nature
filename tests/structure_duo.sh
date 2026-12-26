@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: tests/structure_duo.sh <port> [window]. Alpha builds structures, bravo visits, then the server restarts on the same save.
 # FIRST=captain SECOND=member tests a company hall instead, without the restart.
+# PARTS=works AGAIN=works_back runs some parts with one client, and others after a restart on the same save.
 # Without "window" both clients run headless and take no pictures.
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/structures"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; P="$R/$O/save_$(date +%s)"; PORT=$1
@@ -15,6 +16,7 @@ client() { # name parts tag
 }
 if [ -n "$PARTS" ]; then
 	server 1; client alpha "$PARTS" solo; kill $S 2>/dev/null; wait $S 2>/dev/null; tags=solo
+	[ -n "$AGAIN" ] && { server 2; client alpha "$AGAIN" again; kill $S 2>/dev/null; wait $S 2>/dev/null; tags="solo again"; }
 else
 	server 1; client alpha "${FIRST:-build}" a1 & A=$!; client bravo "${SECOND:-visit}" b1 & B=$!; wait $A $B
 	kill $S 2>/dev/null; wait $S 2>/dev/null # the hard way

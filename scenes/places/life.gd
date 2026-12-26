@@ -6,6 +6,7 @@ extends Node3D
 
 const SoundBox = preload("res://scenes/places/sound_box.gd")
 const Day = preload("res://scenes/places/day.gd")
+const Ambience = preload("res://scenes/places/ambience.gd")
 const NEAR := 85.0 ## People and animals further from the camera than this do not move and are not drawn.
 const WALK := 1.35
 const RUN := 3.3
@@ -22,6 +23,7 @@ var _grit: GPUParticles3D
 var _bed: AudioStreamPlayer
 var _gale: AudioStreamPlayer
 var _bed_wanted := {}
+var _ambience: Ambience
 var _sheltered := 0.0
 var _shelter_check := 0.0
 var _call_wait := 6.0
@@ -31,6 +33,7 @@ var _light: DirectionalLight3D
 var _base := {}
 var _lamps_at := -1.0
 var _lamps_known := 0
+var _bolt := -1.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -79,6 +82,7 @@ func _live(delta: float) -> void:
 	var eye := to_local(camera.global_position)
 	_daylight(camera, eye)
 	_weather(camera, eye, delta)
+	_under(camera, eye)
 	for one in _beasts: # these go through the rooms below as well
 		_breach(one)
 	if eye.y < -20.0: # in one of the rooms below the ground
@@ -114,7 +118,7 @@ func _ground(x: float, z: float, from := 1000.0) -> Vector3:
 func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	var id: String = place.site_name()
 	var fixed: Dictionary = place.sky.get("fixed", {}) # worlds that do not turn
-	if not Day.LOOKS.has(id) and fixed.is_empty():
+	if not Day.LOOKS.has(id) and not Day.more.has(id) and fixed.is_empty():
 		return
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
 	if air != null and air.has_meta("source"): # the picture behind a ship's windows copies the real one
@@ -158,6 +162,35 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 			if is_instance_valid(one[0]):
 				one[0].set(one[1], lerpf(one[2], one[3], dark))
 
+
+## A sea of clouds and the dark land beneath it: place.sky.under holds y, fog, thick, light and ambient.
+func _under(camera: Camera3D, eye: Vector3) -> void:
+	var spec: Dictionary = place.sky.get("under", {})
+	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if spec.is_empty() or air == null or _light == null:
+		return
+	var y: float = spec.y
+	var part := 1.0 - smoothstep(y - 1.5, y + 1.0, eye.y) if eye.y > -20.0 else 0.0
+	var inside := exp(-absf(eye.y - y) * 1.1) * 0.22 if eye.y > -20.0 else 0.0
+	if part <= 0.0 and inside < 0.002:
+		air.fog_sky_affect = 0.0
+		return
+	var bolt := 0.0
+	var t := Time.get_ticks_msec() * 0.001
+	var round := floorf(t / 6.5)
+	var into := fmod(t, 6.5)
+	if into < 0.5 and fmod(round * 7.31, 1.0) > 0.35:
+		bolt = exp(-into * 9.0) + 0.6 * exp(-absf(into - 0.22) * 22.0)
+	if bolt > 0.5 and _bolt != round and part > 0.5:
+		_bolt = round
+		_voice("rumble", eye + Vector3(fmod(round * 37.0, 90.0) - 45.0, 20.0, -50.0), 4.0, 400.0, 1.3)
+	var tint: Color = (spec.fog as Color).lerp(Color(0.6, 0.7, 1.0), bolt * 0.5)
+	air.fog_light_color = air.fog_light_color.lerp(tint, part)
+	air.fog_density = lerpf(air.fog_density, float(spec.thick), part) + inside
+	air.fog_sky_affect = maxf(part, clampf(inside * 6.0, 0.0, 1.0))
+	air.ambient_light_color = air.ambient_light_color.lerp(spec.ambient_color, part)
+	air.ambient_light_energy = lerpf(air.ambient_light_energy, float(spec.ambient) + bolt * 2.5, part)
+	_light.light_energy *= 1.0 - part * (1.0 - float(spec.light))
 
 # --- people ------------------------------------------------------------------------------------
 
@@ -217,6 +250,12 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	node.position = Vector3(next.x, lerpf(node.position.y, floor_at.y, 1.0 - exp(-14.0 * delta)), next.z)
 
 
+func _unseen(node: Node3D, eye: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var far := node.position.distance_to(eye)
+	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
+
+
 func _player_near(node: Node3D) -> Node3D:
 	var best: Node3D = null
 	var nearest := 4.0
@@ -226,12 +265,6 @@ func _player_near(node: Node3D) -> Node3D:
 			nearest = far
 			best = player
 	return best
-
-
-func _unseen(node: Node3D, eye: Vector3) -> bool:
-	var camera := get_viewport().get_camera_3d()
-	var far := node.position.distance_to(eye)
-	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
 
 
 func _do(one: Dictionary, what: String) -> void:
@@ -514,6 +547,9 @@ func _make_grit(spec: Dictionary) -> GPUParticles3D:
 	var quad := QuadMesh.new()
 	quad.size = spec.grain
 	var look: StandardMaterial3D = load("res://scenes/places/place.gd")._mote_material(float(spec.get("glow", 0.0))).duplicate()
+	look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # none right in front of the eye, where a grain is a ball
+	look.distance_fade_min_distance = 0.8
+	look.distance_fade_max_distance = 3.0
 	if spec.grain.y > spec.grain.x * 2.0: # streaks lie along the wind
 		look.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -551,6 +587,11 @@ func _sound(here: bool, delta: float) -> void:
 			player.play()
 		elif player.volume_db <= -58.0 and player.playing:
 			player.stop()
+	if _ambience == null:
+		_ambience = Ambience.new()
+		_ambience.setup(place.site_name(), place.site.spec if "spec" in place.site else {})
+		add_child(_ambience)
+	_ambience.play(here, 1.0 - Day.light(), storm, 1.0 if below else _sheltered, loud, delta)
 	_call_wait -= delta
 	if here and not below and _call_wait < 0.0 and not _birds.is_empty():
 		_call_wait = _rng.randf_range(7.0, 20.0)

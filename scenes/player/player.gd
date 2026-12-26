@@ -3,6 +3,7 @@ extends CharacterBody3D
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
+const Winds = preload("res://game/winds.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
@@ -220,6 +221,10 @@ func _ready() -> void:
 	_kit.name = "Kit"
 	add_child(_kit)
 	_ensure_capsule()
+	var saved: Dictionary = Persist.load_character_blob(character_id) if multiplayer.is_server() and _persist_has_save else {}
+	if not saved.is_empty():
+		# The body is built once, with the look it was saved with.
+		_take_look(saved)
 	_build_body()
 	_build_animations()
 	$CameraRig.position.y = 1.2
@@ -227,8 +232,7 @@ func _ready() -> void:
 	_refresh_held_visual()
 	if multiplayer.is_server():
 		if _persist_has_save:
-			var blob: Dictionary = Persist.load_character_blob(character_id)
-			apply_persist_blob(blob)
+			apply_persist_blob(saved)
 		else:
 			_seed_starter_items()
 			Economy.ensure_wallet(owner_peer_id)
@@ -445,7 +449,7 @@ func _process(_delta: float) -> void:
 		elif _quest_tracker != null and _panel_open():
 			_quest_tracker.visible = false
 	if _shown_model != model_id or _shown_skin != skin_id or _shown_hair != hair_id:
-		_rebuild_visual()
+		_dress()
 	elif _shown_gear != gear_look:
 		_shown_gear = gear_look
 		GearVisual.apply(self, gear_look)
@@ -1192,6 +1196,15 @@ func server_receive_damage(amount: float, source_id: int) -> void:
 	_push_stats()
 
 
+## Harm from within, such as heat or bad air: neither armour nor a shield keeps it out.
+func server_suffer(amount: float) -> void:
+	if not multiplayer.is_server() or not is_alive() or amount <= 0.0:
+		return
+	_hurt_at = Time.get_ticks_msec()
+	_health.apply_damage(amount, 0)
+	_push_stats()
+
+
 func _on_player_died() -> void:
 	if not multiplayer.is_server():
 		return
@@ -1692,10 +1705,8 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	credits = int(blob.get("credits", Economy.STARTING_CREDITS))
 	Economy.set_credits(owner_peer_id, credits)
 	_yaw = float(blob.get("yaw", _yaw))
-	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
-	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
-	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
-	_rebuild_visual()
+	_take_look(blob)
+	_dress()
 	if $Visual:
 		$Visual.rotation.y = _yaw
 
@@ -2692,6 +2703,21 @@ func _build_body() -> void:
 	add_child(_nameplate)
 
 
+func _take_look(blob: Dictionary) -> void:
+	model_id = CharacterCatalog.sanitize_model(str(blob.get("model_id", model_id)))
+	skin_id = CharacterCatalog.sanitize_skin(str(blob.get("skin_id", skin_id)))
+	hair_id = CharacterCatalog.sanitize_hair(model_id, str(blob.get("hair_id", hair_id)))
+
+
+## Builds the body only if it does not look like this already.
+func _dress() -> void:
+	if _anim != null and _shown_model == model_id and (CharacterVisual.unseen or (_shown_skin == skin_id and _shown_hair == hair_id)):
+		_shown_skin = skin_id
+		_shown_hair = hair_id
+		return
+	_rebuild_visual()
+
+
 func _rebuild_visual() -> void:
 	_shown_model = model_id
 	_shown_skin = skin_id
@@ -2964,6 +2990,7 @@ func _predict_local(delta: float) -> void:
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
 func _swim(result: Dictionary, leap: bool, delta: float) -> void:
+	Winds.carry(get_tree(), global_position, velocity, _wish, result, _jump_held, get_physics_process_delta_time())
 	var depth := Water.depth(get_tree(), global_position)
 	if depth < Water.WADE_DEPTH:
 		return
@@ -3218,7 +3245,7 @@ func request_appearance(next_model: String, next_skin: String, next_hair: String
 	model_id = CharacterCatalog.sanitize_model(next_model)
 	skin_id = CharacterCatalog.sanitize_skin(next_skin)
 	hair_id = CharacterCatalog.sanitize_hair(model_id, next_hair)
-	_rebuild_visual()
+	_dress()
 	_mark_persist_dirty()
 
 

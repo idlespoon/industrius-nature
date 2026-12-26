@@ -9,6 +9,8 @@ const DAY_PART := 0.625 ## How much of that the sun is up: fifteen minutes of da
 const EAST := Vector3(0.8, 0.0, -0.6)
 const NOON := Vector3(0.3, 0.866, 0.4)
 
+static var more := {} ## Looks of worlds that nobody drew, added when they are built.
+
 const LOOKS := {
 	"cinder": {
 		"day": {},
@@ -24,6 +26,11 @@ const LOOKS := {
 		"day": {"top": Color(0.17, 0.4, 0.58), "horizon": Color(0.6, 0.8, 0.84), "fog": Color(0.56, 0.74, 0.8), "stars": 0.0, "air": 0.95, "sun": 1.45, "ambient": 0.68},
 		"dusk": {"top": Color(0.13, 0.16, 0.34), "horizon": Color(0.86, 0.5, 0.48), "fog": Color(0.6, 0.46, 0.54), "sun_color": Color(1.0, 0.68, 0.5), "stars": 0.5},
 		"night": {"top": Color(0.012, 0.045, 0.085), "horizon": Color(0.08, 0.23, 0.26), "fog": Color(0.11, 0.24, 0.29), "air": 0.65, "stars": 1.0, "ambient_color": Color(0.5, 0.68, 0.85), "ambient": 0.52, "moon": 0.5, "sun_color": Color(0.72, 0.88, 1.0)},
+	},
+	"zephyr": {
+		"day": {},
+		"dusk": {"top": Color(0.16, 0.13, 0.4), "horizon": Color(1.0, 0.46, 0.34), "fog": Color(0.86, 0.45, 0.42), "sun_color": Color(1.0, 0.6, 0.36), "stars": 0.4},
+		"night": {"top": Color(0.012, 0.02, 0.07), "horizon": Color(0.1, 0.13, 0.28), "fog": Color(0.1, 0.13, 0.25), "air": 0.7, "stars": 1.0, "ambient_color": Color(0.5, 0.58, 0.9), "ambient": 0.7, "moon": 0.8, "sun_color": Color(0.72, 0.8, 1.0)},
 	},
 	"glowmire": {
 		"day": {"top": Color(0.17, 0.08, 0.36), "horizon": Color(0.66, 0.36, 0.64), "fog": Color(0.46, 0.25, 0.52), "stars": 0.25, "sun": 1.25, "ambient": 0.78},
@@ -70,7 +77,7 @@ static func is_night(at := hour()) -> bool:
 
 ## Everything the sky and the light of a site need at an hour. base is how the site looks without a time of day.
 static func look(site: String, base: Dictionary, at := hour()) -> Dictionary:
-	var spec: Dictionary = LOOKS[site]
+	var spec: Dictionary = LOOKS[site] if LOOKS.has(site) else more[site]
 	var day := base.merged(spec.day, true)
 	var night := base.merged(spec.night, true)
 	var dusk := _between(night, day, 0.5).merged(spec.dusk, true)
