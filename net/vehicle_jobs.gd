@@ -136,10 +136,25 @@ func _lane_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vecto
 			all.append(places.to_global(at))
 	if domain == "ground" and Vehicles._scene.has_method("ground_height"):
 		all.append_array(OpenGround.stops(Vehicles._scene, Galaxy.site_at(terminal.global_position)))
+		if Galaxy.site_at(terminal.global_position) == Galaxy.HOME_SITE:
+			all.append_array(_road_spots())
 	var out: Array[Vector3] = []
 	for at in all:
 		if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
 			out.append(at)
+	return out
+
+
+## Free places along the road through the home valley.
+func _road_spots() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var road: Array = preload("res://net/structures.gd").VALLEY_ROAD
+	for i in road.size() - 1:
+		for step in 3:
+			var at: Vector2 = (road[i] as Vector2).lerp(road[i + 1], step / 3.0)
+			var hit := _ground_at(Vector3(at.x, 0, at.y))
+			if not hit.is_empty() and (hit.normal as Vector3).y > 0.85 and _is_free(hit.position):
+				out.append(hit.position + Vector3.UP * 0.5)
 	return out
 
 

@@ -243,7 +243,7 @@ func _village() -> void:
 	person("Rook", "M_Punk", Vector3(-15.6, DECK + 0.02, -17.6), 130, "Hunter", {"lines": [
 		"East is the brood. South is the old stones, and what lives in them. North is the mire. West is the Sleeper, and we do not hunt west.",
 		"If a hill has a pulse, walk round it. That is not a proverb. That is directions."]}, "Idle_Neutral")
-	person("Casimir Bold", "M_Casual_2", Vector3(16.0, DECK + 0.02, -17.4), -150, "Maps and seeds", {"lines": [
+	person("Casimir Bold", "M_Casual_2", Vector3(16.0, DECK + 0.02, -17.4), -150, "Draws maps that disagree", {"lines": [
 		"I have mapped this valley eleven times. Eleven maps. They do not agree.",
 		"The trees move, I think. Not far. Only when nobody is being paid to watch."]}, "Idle")
 

@@ -180,13 +180,14 @@ func _strew() -> void:
 		var big := piece.contains("Large")
 		var size := rng.randf_range(0.6, 2.2) if big else rng.randf_range(0.3, 1.4)
 		var turn := rng.randf() * 360.0
-		if not _free(way) or (big and way.length() < 90.0):
+		var wide := Solids.reach(piece) * size
+		if not _free(way) or (big and way.length() < 90.0) or _plots.any(func(one: Vector3) -> bool: return Vector2(one.x, one.y).distance_to(way) < one.z + wide):
 			continue
 		_tile(way, 420.0)
 		var foot := on(way.x, way.y, -0.3)
 		art(Art.NATURE + piece + ".gltf", pose(foot, turn, size), tone)
-		if size > 0.55:
-			solid_round(foot, (3.2 if big else 1.2) * size, (6.0 if big else 3.0) * size)
+		Solids.add_rock(_solids, piece, pose(foot, turn, size))
+		clear(way.x, way.y, wide * 0.8) # what there is to gather keeps out of it
 		await site.breathe()
 	if (look.plants as Array).is_empty():
 		return

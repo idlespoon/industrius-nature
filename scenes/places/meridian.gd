@@ -165,7 +165,7 @@ func _row() -> void:
 		"Noodles. Hot. Do not ask what they are made of; ask what they were made of last week, and be grateful.",
 		"The station has two rules. Pay your berth, and do not ask Sable Vance how she knows your name.",
 		"Six years those crates have been there. I dust them. You would be surprised who thanks me."]}, "Idle_Neutral")
-	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Living things", {"lines": [
+	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Raises singing plants", {"lines": [
 		"Seeds from Glowmire. Keep them in the dark or they will start singing. Not loudly. Just enough.",
 		"That one is not for sale. That one is my business partner."]}, "Idle")
 
@@ -290,7 +290,7 @@ func _berth() -> void:
 		tween.tween_interval(6.0))
 	anchor("terminal_1", BERTH + Vector3(17.6, 0, 13.6), 200)
 	anchor("landmark_1", BERTH + Vector3(10, 0, 3.0), 0)
-	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Keeps the bar", {"lines": [
+	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Bar: tea and spirits", {"lines": [
 		"This was a freighter once. Docked for one night, forty years ago. The captain said wait for the all clear. So.",
 		"House rule. If your ship is on the wall, your drink is free. Do not hope for a free drink.",
 		"There is a hatch behind the pipes. I do not know about it, and it sticks, so push."]}, "Idle")
