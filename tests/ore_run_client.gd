@@ -87,7 +87,9 @@ func _run() -> void:
 	var stuck := 0
 	var top := 0.0
 	var near := INF
-	while Time.get_ticks_msec() - began < 150000:
+	var mark := Vector2.INF
+	var backed := INF
+	while Time.get_ticks_msec() - began < 200000:
 		var at := Vector2(craft.global_position.x - base.x, craft.global_position.z - base.z)
 		near = at.distance_to(goal)
 		if near < 12.0:
@@ -100,22 +102,33 @@ func _run() -> void:
 			Input.action_press("move_left" if off > 0.0 else "move_right", clampf(absf(off) * 2.0, 0.2, 1.0))
 		Input.action_press("move_forward", clampf(near / 60.0, 0.35, 1.0))
 		top = maxf(top, craft.velocity.length())
-		slow = slow + 1 if craft.velocity.length() < 1.0 else 0
+		# A boulder in the way: back off, then drive past it, on the other side each time.
+		slow = slow + 1 if at.distance_to(mark) < 2.0 else 0
+		if slow == 0:
+			mark = at
 		if slow > 15:
 			stuck += 1
 			slow = 0
-			Input.action_release("move_forward")
+			var side := "move_left" if stuck % 2 else "move_right"
+			var other := "move_right" if stuck % 2 else "move_left"
+			for action: String in ["move_forward", "move_left", "move_right"]:
+				Input.action_release(action)
 			Input.action_press("move_back")
-			Input.action_press("move_left")
-			await create_timer(1.6).timeout
+			Input.action_press(other)
+			await create_timer(2.0).timeout
+			var off_it := Vector2(craft.global_position.x - base.x, craft.global_position.z - base.z).distance_to(at)
+			backed = minf(backed, off_it)
 			Input.action_release("move_back")
-			Input.action_release("move_left")
+			Input.action_release(other)
 			Input.action_press("move_forward")
-			await create_timer(1.5).timeout
+			Input.action_press(side, 0.6)
+			await create_timer(1.0).timeout
+			Input.action_release(side)
+			await create_timer(1.5 + 0.5 * stuck).timeout
 		await create_timer(0.1).timeout
 	for action: String in ["move_forward", "move_left", "move_right"]:
 		Input.action_release(action)
-	_note(near < 12.0, "drove there in %.0f s, %.0f m short, at most %.0f m/s, stuck %d times" % [(Time.get_ticks_msec() - began) / 1000.0, near, top, stuck])
+	_note(near < 12.0, "drove there in %.0f s, %.0f m short, at most %.0f m/s, stuck %d times, backed off at least %.1f m" % [(Time.get_ticks_msec() - began) / 1000.0, near, top, stuck, backed])
 	await _until(func() -> bool: return craft.velocity.length() < 0.5, 8.0)
 	vehicles.request_leave.rpc_id(1)
 	_note(await _until(func() -> bool: return me.riding == null, 5.0), "gets out")
