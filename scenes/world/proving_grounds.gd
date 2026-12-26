@@ -60,3 +60,9 @@ func _build_enemies() -> void:
 		mesh.material_override = material
 		wall.add_child(mesh)
 		add_child(wall)
+
+
+## The settlement's pale floor glares here, and nobody builds in an arena.
+func _build_construction() -> void:
+	super()
+	get_node("Settlement/SettlementPad").queue_free()

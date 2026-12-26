@@ -63,7 +63,23 @@ func fill() -> void:
 func _add(entry: String, spot: Vector3) -> void:
 	_next += 1
 	var at := global_position + spot
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 12.0, at + Vector3.DOWN * 30.0, 1))
+	var space := get_world_3d().direct_space_state
+	# Under a roof the search starts below it, so that a cave's enemies do not end up on the hill above.
+	var top := global_position + Vector3.UP * 0.5
+	var roof := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.UP * 12.0, 1))
+	# Nobody starts inside a wall: stop short of whatever stands between the middle and the spot.
+	var reach := spot.length()
+	if reach > 0.1 and not roof.is_empty():
+		var body := float(Bestiary.kind(entry.get_slice(":", 0)).radius) + 0.4
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3.UP * 0.5, top + Vector3.UP * 0.5 + spot / reach * (reach + body), 1))
+		if not wall.is_empty():
+			at = global_position + spot / reach * maxf(0.0, top.distance_to(wall.position) - body)
+	var high := 12.0
+	if not roof.is_empty():
+		# A cave's ceiling comes down towards its edges.
+		var own := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.UP * 13.0, 1))
+		high = 1.0 if own.is_empty() else maxf(1.0, float(own.position.y) - at.y - 0.3)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * high, at + Vector3.DOWN * 30.0, 1))
 	if not hit.is_empty():
 		at = hit.position + Vector3.UP * 0.1
 	var enemy := _spawner.spawn({"id": _next, "kind": entry.get_slice(":", 0), "rank": entry.get_slice(":", 1) if entry.contains(":") else "normal", "level": level, "at": at})

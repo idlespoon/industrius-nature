@@ -63,6 +63,60 @@ static func _fade(node: MeshInstance3D, time: float) -> Tween:
 	return tween
 
 
+static var _quad: QuadMesh
+static var _art := {}
+
+
+static func _texture(file: String) -> Texture2D:
+	if not _art.has(file):
+		var path := "res://assets/scifi_runtime/arms/fx/%s.png" % file
+		_art[file] = load(path) if ResourceLoader.exists(path) else null
+	return _art[file]
+
+
+## A painted flash, spark or puff that faces the camera, turned at random, and grows as it fades.
+static func sprite(world: Node, file: String, at: Vector3, color: Color, size: float, time: float, grow: float = 1.35, smoke := false) -> void:
+	var camera := world.get_viewport().get_camera_3d()
+	var texture := _texture(file)
+	if camera == null or texture == null:
+		return
+	if _quad == null:
+		_quad = QuadMesh.new()
+	var material := glow(color, 1.0 if smoke else 2.4, 0.5 if smoke else 1.0)
+	material.albedo_texture = texture
+	if smoke:
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	var node := _place(world, _quad, material)
+	var turned := Basis(camera.global_basis.z.normalized(), randf_range(0, TAU)) * camera.global_basis.orthonormalized()
+	node.global_transform = Transform3D(turned.scaled_local(Vector3.ONE * size), at)
+	node.create_tween().tween_property(node, "scale", Vector3.ONE * size * grow, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_fade(node, time)
+
+
+## A burn on the ground under an explosion.
+static func scorch(world: Node, at: Vector3, color: Color, size: float) -> void:
+	var texture := _texture("scorch_02")
+	var space := world.get_viewport().world_3d.direct_space_state
+	if texture == null or space == null:
+		return
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.6, 1))
+	if hit.is_empty():
+		return
+	if _quad == null:
+		_quad = QuadMesh.new()
+	var up: Vector3 = hit.normal
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	for layer: Array in [[Color(0.02, 0.02, 0.025, 0.85), false, 5.0], [color, true, 0.9]]:
+		var material := glow(layer[0], 1.6 if layer[1] else 1.0, (layer[0] as Color).a)
+		material.albedo_texture = texture
+		if not layer[1]:
+			material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		var node := _place(world, _quad, material)
+		var flat := Basis(side, up.cross(side), up) * Basis(Vector3.BACK, randf_range(0, TAU))
+		node.global_transform = Transform3D(flat.scaled_local(Vector3.ONE * size), hit.position + up * (0.03 if layer[1] else 0.02))
+		_fade(node, layer[2])
+
+
 static func line(world: Node, from: Vector3, to: Vector3, color: Color, width: float, time: float) -> void:
 	var length := from.distance_to(to)
 	if length < 0.02:
@@ -111,6 +165,7 @@ static func flash(world: Node, at: Vector3, color: Color, size: float = 0.12) ->
 	node.create_tween().tween_property(node, "scale", Vector3.ONE * size * 0.2, 0.07)
 	_fade(node, 0.07)
 	light(world, at, color, 2.5, 5.0, 0.09)
+	sprite(world, ["muzzle_01", "muzzle_04", "star_08"].pick_random(), at, color, size * 5.0, 0.08)
 
 
 static func sparks(world: Node, at: Vector3, color: Color, count: int = 7, reach: float = 0.7) -> void:
@@ -126,22 +181,29 @@ static func sparks(world: Node, at: Vector3, color: Color, count: int = 7, reach
 static func impact(world: Node, at: Vector3, color: Color) -> void:
 	flash(world, at, color, 0.1)
 	sparks(world, at, color)
+	sprite(world, ["spark_04", "spark_05", "spark_06"].pick_random(), at, color, 0.7, 0.16, 1.6)
+	sprite(world, "smoke_04", at, Color(0.35, 0.36, 0.4), 0.35, 0.5, 2.4, true)
 
 
 static func burst(world: Node, at: Vector3, color: Color, radius: float) -> void:
-	var core := _place(world, _unit_ball(), glow(color.lerp(Color.WHITE, 0.55), 2.6, 0.9))
-	core.global_position = at
-	core.scale = Vector3.ONE * radius * 0.15
-	core.create_tween().tween_property(core, "scale", Vector3.ONE * radius * 0.55, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_fade(core, 0.28)
-	var shell := _place(world, _unit_ball(), glow(color, 0.8, 0.3))
+	var hot := color.lerp(Color(1.0, 0.95, 0.85), 0.45)
+	sprite(world, "flare_01", at, hot, radius * 2.6, 0.16, 1.3)
+	sprite(world, "light_01", at, hot, radius * 1.1, 0.12, 1.5)
+	for i in 6:
+		var off := Vector3(randf_range(-1, 1), randf_range(-0.1, 1), randf_range(-1, 1)) * radius * 0.35
+		sprite(world, ["flame_03", "muzzle_01", "flame_03"][i % 3], at + off, color.lerp(hot, randf() * 0.5), radius * randf_range(0.7, 1.1), randf_range(0.25, 0.5), 1.8)
+	for i in 6:
+		var off := Vector3(randf_range(-1, 1), randf_range(0.1, 1.1), randf_range(-1, 1)) * radius * 0.45
+		sprite(world, "smoke_07" if i % 2 else "smoke_04", at + off, Color(0.13, 0.13, 0.15), radius * randf_range(0.8, 1.2), randf_range(1.0, 1.9), 1.9, true)
+	var shell := _place(world, _unit_ball(), glow(color, 0.6, 0.14))
 	shell.global_position = at
 	shell.scale = Vector3.ONE * radius * 0.2
-	shell.create_tween().tween_property(shell, "scale", Vector3.ONE * radius, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_fade(shell, 0.36)
-	ring(world, at, color, radius * 1.15, 0.4)
-	sparks(world, at, color, 16, radius * 0.9)
-	light(world, at, color, 8.0, radius * 3.0, 0.35)
+	shell.create_tween().tween_property(shell, "scale", Vector3.ONE * radius, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_fade(shell, 0.24)
+	ring(world, at, color, radius * 1.15, 0.35)
+	sparks(world, at, color, 18, radius * 1.2)
+	light(world, at, color, 8.0, radius * 3.0, 0.4)
+	scorch(world, at, color, radius * 2.0)
 
 
 static func ring(world: Node, at: Vector3, color: Color, radius: float, time: float) -> void:
