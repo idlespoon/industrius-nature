@@ -36,6 +36,12 @@ class Actor extends Node3D:
 	func _push_credits() -> void:
 		pass
 
+	func is_alive() -> bool:
+		return true
+
+	func server_suffer(_amount: float) -> void:
+		pass
+
 	func _mark_persist_dirty() -> void:
 		pass
 
@@ -51,6 +57,13 @@ func ok(good: bool, text: String) -> void:
 
 
 func _initialize() -> void:
+	await _start()
+	await _parts()
+	print("%s %s checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", get_script().resource_path.get_file().get_basename(), checks, failed])
+	quit(1 if failed else 0)
+
+
+func _start() -> void:
 	await process_frame
 	fleet = root.get_node("Fleet")
 	land = fleet.structures
@@ -59,14 +72,16 @@ func _initialize() -> void:
 	root.add_child(world)
 	for i in 30:
 		await physics_frame
+
+
+func _parts() -> void:
 	_catalog()
 	_slots()
-	_ground()
+	await _ground()
 	_edges()
 	await _rocks()
+	await _tenants()
 	await _life()
-	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
-	quit(1 if failed else 0)
 
 
 func _catalog() -> void:
@@ -90,7 +105,7 @@ func _slots() -> void:
 		land.structures[index] = data
 	for index: int in land.structures:
 		var spot: Vector3 = land.inside_point(index)
-		if land.index_at(spot) != index or Galaxy.site_at(spot) != str(land.structures[index].site) or not Galaxy.PLAY_BOUNDS.has_point(spot) or Galaxy.ship_slot_at(spot) >= 0 or fleet.homes.index_at(spot) >= 0:
+		if land.index_at(spot) != index or Galaxy.site_at(spot) != (Galaxy.HOME_SITE if land._wild(str(land.structures[index].site)) else str(land.structures[index].site)) or not Galaxy.PLAY_BOUNDS.has_point(spot) or Galaxy.ship_slot_at(spot) >= 0 or fleet.homes.index_at(spot) >= 0:
 			ok(false, "structure %d has rooms of its own" % index)
 	land.structures.clear()
 
@@ -98,6 +113,8 @@ func _slots() -> void:
 ## There is room for a small and for the largest structure near the pads of every world.
 func _ground() -> void:
 	for site: String in Galaxy.SITES:
+		if land._wild(site):
+			continue # see _uncharted()
 		var pad: Vector3 = world.pad_position(site, 0)
 		if str(Galaxy.SITES[site].kind) == "station":
 			ok(not str(land.survey("cabin", pad + Vector3(20, 0, 20), 0).problem).is_empty(), "nothing is built on the station")
@@ -118,9 +135,86 @@ func _ground() -> void:
 			square.y = world.ground_height(site, square.x, square.z)
 			ok(str(land.survey("cabin", square, 0).problem).contains("settlement"), "%s: no houses in town" % site)
 		_map(site)
+		await _climb(site)
 
 
 ## How much of the open ground takes a homestead when the door may turn. MAP=1 draws it: . is free, letters say why not.
+## Somebody walks from the foot of the stairs to the door and back, on the longest flights that fit.
+func _climb(site: String) -> void:
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var tried := 0
+	var good := 0
+	var longest := 0.0
+	for z in range(-126, 127, 14):
+		for x in range(-126, 127, 14):
+			if tried >= 6:
+				break
+			var top := middle + Vector3(x + 0.013, 0, z + 0.017)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 150, 0), top - Vector3(0, 90, 0), 1))
+			if hit.is_empty():
+				continue
+			for yaw: int in [0, 90, 180, 270]:
+				var found: Dictionary = land.survey("cabin", hit.position, yaw)
+				if not str(found.problem).is_empty() or float(found.steps) < 1.0:
+					continue
+				tried += 1
+				longest = maxf(longest, found.steps)
+				found.yaw = yaw
+				var index: int = land.raise("climber", "Climber", "cabin", found, 0)
+				await physics_frame
+				await physics_frame
+				good += int(await _walk_up(index))
+				land.structures.erase(index)
+				land.refresh()
+				await physics_frame
+				break
+	print("STAIRS %s %d of %d climbed, longest %.1f m" % [site, good, tried, longest])
+	ok(good == tried, "%s: every flight of stairs can be walked, %d of %d" % [site, good, tried])
+
+
+func _walk_up(index: int) -> bool:
+	var data: Dictionary = land.structures[index]
+	var turn := Basis(Vector3.UP, deg_to_rad(float(data.yaw)))
+	var base: Vector3 = land.at(data)
+	var half: Vector2 = Catalog.half(str(data.type))
+	var walker := CharacterBody3D.new()
+	walker.collision_layer = 0
+	walker.floor_max_angle = deg_to_rad(45.0)
+	walker.floor_snap_length = 0.4
+	if absf(base.x) > 9000.0:
+		walker.safe_margin = 0.005 # so far out the usual 0.001 is less than the numbers can tell apart
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.shape.radius = 0.35
+	shape.shape.height = 1.8
+	shape.position.y = 0.9
+	walker.add_child(shape)
+	world.add_child(walker)
+	var door := base + turn * Vector3(0, 0.05, half.y + 1.0)
+	var foot := base + turn * Vector3(0, 0, half.y + 2.4 + float(data.steps) + 1.2)
+	walker.global_position = door
+	var fine := true
+	for goal: Vector3 in [foot, door]:
+		var ticks := 0
+		while Vector2(goal.x - walker.global_position.x, goal.z - walker.global_position.z).length() > 0.4 and ticks < 500:
+			var way := goal - walker.global_position
+			way.y = 0.0
+			way = way.normalized() * 5.0
+			walker.velocity = Vector3(way.x, walker.velocity.y - 0.4 if not walker.is_on_floor() else 0.0, way.z)
+			walker.move_and_slide()
+			ticks += 1
+			if ticks % 40 == 0:
+				await physics_frame
+		fine = fine and ticks < 500
+	fine = fine and absf(walker.global_position.y - base.y) < 0.4
+	if not fine:
+		print("STUCK %s at %s, door %s, foot %s, steps %.1f" % [data.site, walker.global_position, door, foot, data.steps])
+		for hit in walker.get_slide_collision_count():
+			print("  against %s, normal %s" % [walker.get_slide_collision(hit).get_collider(), walker.get_slide_collision(hit).get_normal()])
+	walker.queue_free()
+	return fine
+
+
 func _map(site: String) -> void:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var why := {}
@@ -160,14 +254,15 @@ func _edges() -> void:
 	print("WALK %d squares, %s to %s" % [walk.size(), box.position, box.end])
 	# Nothing stands at or past the edge of any world, and no door opens onto it.
 	for site: String in Galaxy.SITES:
-		if str(Galaxy.SITES[site].kind) == "station":
+		if str(Galaxy.SITES[site].kind) == "station" or land._wild(site):
 			continue
 		var middle: Vector3 = Galaxy.SITES[site].at
-		var rim := Rect2(-143, -143, 286, 286)
+		var edge: float = land.edge_of(site)
+		var rim := Rect2(-edge, -edge, edge * 2.0, edge * 2.0)
 		if site == Galaxy.HOME_SITE:
 			rim = land.VALLEY
-		elif site == "tidewater":
-			rim = Rect2(-390, -390, 780, 780)
+		else:
+			ok(edge > 100.0, "%s: its edge is known, %d m" % [site, edge])
 		var wrong := 0
 		var tried := 0
 		for step in 24:
@@ -210,6 +305,126 @@ func _rocks() -> void:
 				break
 		ok(done, "%s: found a rock or tree to build on, of %d" % [site, land._scenery(site).size()])
 		await physics_frame
+
+
+## A furnished house gets a tenant who pays, gives jobs, walks between the furniture and leaves when it goes.
+func _tenants() -> void:
+	var Tenants = load("res://game/tenants.gd")
+	var registry: Node = root.get_node("BuildingRegistry")
+	var Tenant = load("res://scenes/structures/tenant.gd")
+	var economy: Node = root.get_node("Economy")
+	var build: Node = root.get_node("Construction")
+	for kind: String in Tenants.KINDS:
+		for id: String in Tenants.KINDS[kind].likes:
+			ok(not registry.get_def(id).is_empty(), "%s is furniture" % id)
+		for id: String in Tenants.KINDS[kind].wants:
+			ok(land.Market.SUPPLIES.has(id) and Items.catalog().get_def(id) != null, "%s can be bought" % id)
+	ok(Tenants.judge(["bunk", "sofa", "rug", "stool", "mug"]).missing.size() == 1, "a dark house is not enough")
+	ok(Tenants.judge(["bunk", "lamp_floor", "rug", "stool", "mug"]).kind == "settler", "a plain house brings a settler")
+	ok(Tenants.judge(["bunk", "lamp_floor", "planter", "planter", "computer"]).kind == "botanist", "plants bring a botanist")
+	ok(Tenants.judge(["bunk", "lamp_floor", "planter", "crew_furnace", "computer"]).kind == "engineer", "machines bring an engineer")
+	ok(Tenants.clean({"kind": "ghost"}, {}).is_empty() and Tenants.clean(7, {}).is_empty(), "damaged tenants are left out")
+	var ann := Actor.new(2, "ann")
+	var bob := Actor.new(3, "bob")
+	world.get_node("Players").add_child(ann)
+	world.get_node("Players").add_child(bob)
+	var index: int = land.raise("ann", "Ann", "house", land.find_spot("house", world.pad_position("cinder", 0)), 0)
+	var data: Dictionary = land.structures[index]
+	ann.global_position = land.inside_point(index)
+	bob.global_position = land.inside_point(index)
+	land.visit(1000.0)
+	land.visit(5000.0)
+	ok(data.tenant.is_empty(), "nobody moves into an empty house")
+	for row: Array in land.Catalog.SAMPLES["house"]:
+		build.furnish("ann", row[0], land.origin(index) + row[1], row[2], row[3])
+	await physics_frame
+	var now: float = land.Clock.now() - 4000.0
+	land.visit(now)
+	ok(data.tenant.is_empty(), "it takes a while")
+	land.visit(now + 61.0)
+	ok(not data.tenant.is_empty(), "a tenant moves in")
+	if data.tenant.is_empty():
+		return
+	var body: Node3D = land.inside_of(index).get_node_or_null("Tenant")
+	ok(body != null and body.display_name == data.tenant.name, "%s stands in the house" % data.tenant.name)
+	# Walking.
+	body._plan()
+	ok(body.route.size() >= 3, "has somewhere to walk, %d stops" % body.route.size())
+	var boxes := []
+	for piece: Node3D in land.pieces_in(index):
+		var def: Dictionary = registry.get_def(piece.def_id)
+		var away: Vector3 = piece.global_position - land.origin(index)
+		if def.size.y >= 0.15 and away.y - def.size.y * 0.5 <= 2.1:
+			boxes.append([Vector2(away.x, away.z), Vector2(def.size.x, def.size.z) * 0.5, piece.global_rotation.y])
+	var hits := 0
+	var last: Vector3 = body.where(0.0).at
+	var jump := 0.0
+	for step in 1200:
+		var here: Vector3 = body.where(step * 0.25).at
+		jump = maxf(jump, here.distance_to(last))
+		last = here
+		hits += int(not land.Catalog.in_room("house", here, 0.0) or not Tenant._free(Vector2(here.x, here.z), boxes.map(func(b: Array) -> Array: return [b[0], b[1] - Vector2.ONE * 0.3, b[2]])))
+	ok(hits == 0 and jump < 0.4, "never walks through furniture or walls, %d hits, longest step %.2f" % [hits, jump])
+	# Rent.
+	economy.set_credits(2, 0)
+	economy.set_credits(3, 0)
+	land.order(3, index, "rent")
+	ok(economy.credits_of(3) == 0, "a guest cannot take the rent")
+	land.order(2, index, "rent")
+	var first: int = economy.credits_of(2)
+	ok(first >= 15 and first <= 17, "an hour of rent is %d credits" % first)
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) == first, "only once")
+	data.tenant.paid = land.Clock.now() - 40 * 3600.0
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) - first == 120, "the box holds 120 credits at most, %d" % (economy.credits_of(2) - first))
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) - first == 120, "and is empty then")
+	# Jobs.
+	ok(land._home(bob, data, true).job.is_empty(), "guests hear of no job")
+	var task: Dictionary = land._home(ann, data, true).job
+	ok(not task.is_empty(), "the owner hears of a job")
+	economy.set_credits(2, 0)
+	land.order(2, index, "job")
+	ok(economy.credits_of(2) == 0 and not data.tenant.job.is_empty(), "no pay without the goods")
+	if not task.is_empty():
+		var qty: int = task.qty
+		while qty > 0:
+			var part: int = mini(qty, Items.catalog().get_def(task.item).max_stack)
+			ann.inventory.add_or_stack(Items.catalog().make_instance(task.item, part))
+			qty -= part
+		land.order(2, index, "job")
+		ok(economy.credits_of(2) == task.pay and ann.inventory.count_def(task.item) == 0, "%d %s for %d credits" % [task.qty, task.item, task.pay])
+		ok(land._home(ann, data, true).job.is_empty(), "the next job takes a while")
+	# Saving.
+	var saved: Array = JSON.parse_string(JSON.stringify(land.snapshots()))
+	var who: String = data.tenant.name
+	land.restore(saved)
+	data = land.structures[index]
+	ok(data.tenant.get("name", "") == who and land.inside_of(index).has_node("Tenant"), "%s still lives there after a restart" % who)
+	ok(land._public(data, "bob").tenant.keys() == ["kind", "name"], "others learn only who lives there")
+	# Leaving.
+	ok(land._pack(ann, index).begins_with("Pick up"), "a furnished house is not packed up")
+	for piece: Node in land.pieces_in(index):
+		piece.get_parent().remove_child(piece)
+		piece.queue_free()
+	now = land.Clock.now()
+	data.tenant.paid = now - 7200.0
+	land.visit(now)
+	ok(not data.tenant.is_empty(), "a tenant gives you time")
+	land.visit(now + 181.0)
+	ok(data.tenant.is_empty() and not land.inside_of(index).has_node("Tenant"), "and leaves an empty house")
+	ok(int(data.till) == 30, "what they owed stays in the box, %d" % int(data.till))
+	economy.set_credits(2, 0)
+	land.order(2, index, "rent")
+	ok(economy.credits_of(2) == 30 and land.pack_problem(index) == "Somebody is still inside.", "the owner takes it: %s" % land.pack_problem(index))
+	land.structures.clear()
+	land.refresh()
+	for actor: Node in [ann, bob]:
+		actor.get_parent().remove_child(actor)
+		actor.queue_free()
+	economy.set_credits(2, 0)
+	economy.set_credits(3, 0)
 
 
 func _life() -> void:
@@ -298,6 +513,7 @@ func _life() -> void:
 	ok(land.outside_of(index) != null and land.outside_of(index).position.distance_to(stood) < 0.01, "it stands where it stood: %s, %s" % [stood, land.outside_of(index).position])
 	land.restore([{"index": -1}, {"index": 200, "type": "cabin"}, "x", {"index": 1, "type": "castle", "site": "cinder"}] + blob.structures)
 	ok(land.structures.size() == 1, "broken records are dropped")
+	ok(land.snapshots().size() == 2, "a structure of a world this build does not know is kept in the save")
 	data = land.structures[index]
 	# Packing up.
 	ann.global_position = land.inside_point(index)
@@ -318,6 +534,9 @@ func _life() -> void:
 	land.order(2, -1, "test_spawn", "shop")
 	ok(land.structures.is_empty(), "no test tools on a normal server")
 	session.dev_cheats = true
+	land.restore(blob.structures)
+	land.structures.clear()
+	land.refresh()
 	for type: String in Catalog.ORDER:
 		land.order(2, -1, "test_spawn", type)
 		var last: Dictionary = land.structures.get(land.structures.size() - 1, {})
