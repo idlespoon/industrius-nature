@@ -28,9 +28,21 @@ var _check := 0.0
 
 func _ready() -> void:
 	add_to_group("encounter")
+	# The game opens a second connection once the world is loaded, and the server knows nobody on it yet.
+	multiplayer.connected_to_server.connect(_ask)
 	var peer := multiplayer.multiplayer_peer
 	if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not multiplayer.is_server():
-		ask_for_enemies.rpc_id.call_deferred(1)
+		_ask.call_deferred()
+
+
+func _ask() -> void:
+	if not is_inside_tree():
+		return
+	for child in get_children():
+		if child is Robot:
+			remove_child(child)
+			child.queue_free()
+	ask_for_enemies.rpc_id(1)
 
 
 @rpc("any_peer", "reliable", "call_remote")
