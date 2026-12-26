@@ -316,8 +316,9 @@ func _physics_process(delta: float) -> void:
 			_stance = stance
 			_applied_stance = stance
 			_apply_stance_shape()
+			var before := velocity
 			move_and_slide()
-			_try_step_up()
+			_try_step_up(before)
 			_motion.turn(delta)
 			locomotion = int(result.locomotion)
 		return
@@ -2796,7 +2797,8 @@ func _detect_climb() -> bool:
 	return not space.intersect_ray(query).is_empty()
 
 
-func _try_step_up() -> void:
+## A step in the way is climbed without losing the speed that the walk had before it.
+func _try_step_up(before: Vector3 = Vector3.ZERO) -> void:
 	if not is_on_floor() or not is_on_wall():
 		return
 	if _stance == Movement.STANCE_PRONE:
@@ -2815,13 +2817,18 @@ func _try_step_up() -> void:
 	if test_move(raised, forward * 0.24):
 		return
 	global_position.y += step
-	var advance := move_and_collide(forward * 0.28)
+	var pace := Vector2(before.x, before.z).length()
+	# The round end of the capsule must come far enough over the edge to stand on it.
+	var advance := move_and_collide(forward * (clampf(pace * get_physics_process_delta_time() + 0.08, 0.14, 0.28) if Movement.weighty else 0.28))
 	if advance != null and advance.get_travel().length() < 0.04:
 		global_transform = start
 		return
 	var drop := move_and_collide(Vector3.DOWN * (step + 0.06))
 	if drop == null or global_position.y < start.origin.y + 0.08:
 		global_transform = start
+	elif Movement.weighty:
+		velocity.x = before.x * 0.85
+		velocity.z = before.z * 0.85
 
 
 func _keep_local_pose() -> void:
@@ -2950,8 +2957,9 @@ func _predict_local(delta: float) -> void:
 	_swim(result)
 	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
+	var before := velocity
 	move_and_slide()
-	_try_step_up()
+	_try_step_up(before)
 	_motion.turn(delta)
 	locomotion = int(result.locomotion)
 	_applied_stance = _stance

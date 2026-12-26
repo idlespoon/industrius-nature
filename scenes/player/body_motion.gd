@@ -153,6 +153,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		goal.origin = ankles[side].origin.lerp(goal.origin, _on)
 		goal.basis = Basis(ankles[side].basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), _on)).scaled(ankles[side].basis.get_scale())
 		_solve_leg(skeleton, _bones[side], into * goal, into.basis * (-body.z))
+	if force:
+		set_meta("final", [world * skeleton.get_bone_global_pose(_bones[0][3]).origin, world * skeleton.get_bone_global_pose(_bones[1][3]).origin])
 
 
 ## Follows speed, turning and tiredness, each at its own pace.
@@ -248,8 +250,12 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 			down = false
 		foot.air = 0.0 if down else float(foot.get("air", 0.0)) + delta
 		if foot.has("lock"):
+			if not foot.has("hold"):
+				foot.hold = 1.0
 			var gap: Vector3 = foot.lock - ball
 			gap.y = 0.0
+			if force and down:
+				set_meta("pull", gap.length())
 			var most := lerpf(HOLD_STANDING, HOLD_RUNNING, clampf(speed / 6.0, 0.0, 1.0))
 			if gap.length() > most:
 				# Dragged along rather than let go, so that nothing jumps.
@@ -291,6 +297,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 			shift = away
 			ankle.basis = Basis(Vector3.UP, wrapf(float(foot.yaw) - turn, -PI, PI)) * ankle.basis
 		down = arc <= 0.0
+		foot.hold = 1.0
 		foot.air = 0.0
 	if moving:
 		foot.erase("still")

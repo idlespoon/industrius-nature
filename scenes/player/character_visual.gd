@@ -981,9 +981,9 @@ static func _set_ring(anim: AnimationPlayer, tree: AnimationTree, locomotion: in
 	var angle := atan2(way.x, way.y) if speed > 0.05 else 0.0
 	# A sideways step is short. Turning the hips lets the body run where it goes and still look at its target.
 	var hip := 0.0
-	if speed > 1.2:
+	if speed > 0.5:
 		var side := angle if absf(angle) < 1.95 else angle - signf(angle) * PI
-		hip = clampf(side, -HIP_TURN, HIP_TURN) * smoothstep(1.2, 2.6, speed)
+		hip = clampf(side, -HIP_TURN, HIP_TURN) * smoothstep(0.5, 1.5, speed)
 	hip = lerp_angle(float(tree.get_meta("hip", 0.0)), hip, 1.0 - exp(-9.0 * delta))
 	tree.set_meta("hip", hip)
 	angle = wrapf(angle - hip, -PI, PI)
