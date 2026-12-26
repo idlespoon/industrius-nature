@@ -17,6 +17,7 @@ const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const SignPost = preload("res://scenes/space/sign_post.gd")
 const BareGround = preload("res://scenes/structures/bare_ground.gd")
 const TownExterior = preload("res://scenes/structures/town_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
@@ -444,14 +445,7 @@ func _add_offices(world: Node3D) -> void:
 		if DisplayServer.get_name() == "headless":
 			continue
 		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if side > 0.0 else 180.0))
-		var sign := Label3D.new()
-		sign.text = "LAND OFFICE"
-		sign.position = Vector3(0, 1.25, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(0.55, 1.0, 0.6)
-		desk.add_child(sign)
+		SignPost.add(desk, "LAND OFFICE", Vector3(-0.95, -0.9, 0), Color(0.4, 0.9, 0.5))
 
 
 func office_point(world: Node3D, site: String) -> Vector3:
@@ -462,10 +456,10 @@ func office_point(world: Node3D, site: String) -> Vector3:
 
 # --- where a structure may stand ---------------------------------------------------------------
 
-## Where a structure would stand and what stops it. The preview and the server work it out the same way.
 var _seen := {} # what the preview was told last
 
 
+## Where a structure would stand and what stops it. The preview and the server work it out the same way.
 func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dictionary:
 	var type := str(def.get("structure", ""))
 	var yaw := posmod(roundi(yaw_deg / 15.0) * 15, 360)
