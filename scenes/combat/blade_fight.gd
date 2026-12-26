@@ -14,6 +14,9 @@ var phase := "" # "", "wind" or "rest"
 var heavy := false
 var step := 0
 
+## For tests and tuning: what happened so far.
+var tally := {"swings": 0, "heavies": 0, "hits": 0, "staggers": 0, "blocks": 0, "parries": 0, "breaks": 0, "cut": 0}
+
 var _left := 0.0
 var _age := 0.0
 var _beat := 0.4
@@ -71,6 +74,7 @@ func press(def: ItemDef, w: Dictionary) -> bool:
 
 func _begin(move: Dictionary, clip: int, wind: float, share: float) -> void:
 	phase = "wind"
+	tally["heavies" if heavy else "swings"] += 1
 	_left = wind
 	kit.player._attack_cd = 1.0
 	kit.player._play_action(Tempo.clip(_w, clip, wind))
@@ -87,6 +91,7 @@ func released() -> void:
 ## A dodge ends whatever the arms were doing.
 func dodged() -> void:
 	if phase == "wind":
+		tally.cut += 1
 		phase = ""
 		heavy = false
 		kit.player._attack_cd = 0.2
@@ -128,7 +133,7 @@ func _land() -> void:
 	_chain_until = Time.get_ticks_msec() + int((_left + Tempo.CHAIN_SEC) * 1000.0)
 	if heavy:
 		_chain_until = 0
-	kit.blade_hits(_def, _w, {
+	tally.hits += kit.blade_hits(_def, _w, {
 		"damage": float(move.damage) * (Tempo.TIRED_DAMAGE if _tired and not heavy else 1.0), "poise": float(move.poise) * Tempo.heft(_w),
 		"knock": float(move.get("knock", 0.0)), "reach": float(move.get("reach", 0.0)), "crit": _crit,
 	})
@@ -184,16 +189,19 @@ func meet(attacker: Node3D, amount: float) -> float:
 		var fresh := (now - _guard_at) / 1000.0 - minf(kit.player_delay(), Tempo.LAG_MAX)
 		if _parry_ready and fresh <= Tempo.PARRY_SEC:
 			_parry_ready = false
+			tally.parries += 1
 			kit.flux = minf(kit.max_flux, kit.flux + Tempo.PARRY_FLUX)
 			kit.show_guard("parry", attacker)
 			if attacker.has_method("server_stagger"):
 				attacker.server_stagger(Tempo.PARRY_STAGGER)
 			return 0.0
 		if spend(amount * Tempo.GUARD_COST):
+			tally.blocks += 1
 			return amount
 		kit._set_guard(false)
 		_guard_lock_until = now + int(Tempo.BREAK_LOCK * 1000.0)
 		kit.show_guard("broken", attacker)
+		tally.breaks += 1
 		stagger(Tempo.BREAK_STAGGER, -way)
 		return amount
 	if poise.wear(amount * (Tempo.HEAVY_STANDS if phase == "wind" and heavy else 1.0), now):
@@ -202,6 +210,7 @@ func meet(attacker: Node3D, amount: float) -> float:
 
 
 func stagger(sec: float, push: Vector3) -> void:
+	tally.staggers += 1
 	poise.steady(Time.get_ticks_msec(), sec)
 	cancel(sec)
 	kit.player._play_action(_hit_clip(sec, push))

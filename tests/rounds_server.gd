@@ -39,6 +39,10 @@ func _run() -> void:
 	await create_timer(4.0).timeout
 	_player = get_first_node_in_group("player")
 	_kit = _player._kit
+	# The idle player behind this character sends "stand still, look north" all the time. The fighter here decides instead.
+	physics_frame.connect(func() -> void:
+		if is_instance_valid(_player):
+			_player._inputs.clear())
 	for part: String in _list("CAMPS", ["DawnRaiders"]):
 		for camp: Node3D in get_nodes_in_group("encounter"):
 			if not str(camp.name).contains(part):
@@ -131,7 +135,10 @@ func _fight(id: String, camp: Node3D) -> void:
 	var lowest := 1.0
 	var next_power := 0.0
 	var press_until := 0.0
+	var trace_at := 0.0
 	answers = [0, 0]
+	for key: String in _kit.fight.tally:
+		_kit.fight.tally[key] = 0
 	_guard_until = 0.0
 	var next_heal := 0.0
 	var turn_at := 0.0
@@ -201,14 +208,18 @@ func _fight(id: String, camp: Node3D) -> void:
 		_kit._aim = (body.low + body.high) * 0.5 + drift
 		if blade:
 			# Taps for light attacks, and now and then holds on for a heavy one.
-			if now > press_until and _kit.fight.phase.is_empty():
+			if now > press_until and gap < float(held.get("range", 2.4)) and _kit.fight.phase.is_empty():
 				press_until = now + (0.5 if randf() < HEAVY_SHARE else 0.1)
-			_kit._trigger = gap < 6.0 and now < press_until and _guard_until < now
+			_kit._trigger = now < press_until and _guard_until < now
 			if not _kit._trigger:
 				_kit.fight.released()
 		else:
 			_kit._trigger = gap < float(held.get("range", 40.0))
 		_react(now, blade)
+		if OS.has_environment("TRACE") and now > trace_at:
+			trace_at = now + 2.0
+			var body_node: Node = _player.get_node("Motion")
+			print("TRACE at %s vel %s wish %s climb %s floor %s wall %s stance %s foe %s | %.0f %s held %s kind %s gap %.1f sees %s cd %.2f phase '%s' act %s committed %.2f can %s stamina %.0f trigger %s guard %s" % [_player.global_position.snapped(Vector3.ONE * 0.1), _player.velocity.snapped(Vector3.ONE * 0.1), _player._wish.snapped(Vector2.ONE * 0.1), _player._climb, _player.is_on_floor(), _player.get_slide_collision(0).get_collider() if _player.get_slide_collision_count() > 0 else null, _player._stance, foe.global_position.snapped(Vector3.ONE * 0.1), now, id, _player.held_def, held.get("kind", "none"), gap, sees, _player._attack_cd, _kit.fight.phase, body_node.act, body_node._committed, body_node.can_act("attack"), body_node.stamina, _kit._trigger, _kit.has_buff("guard")])
 		_kit._trigger_age = 0.0
 		if now > next_power and gap < 20.0 and sees:
 			next_power = now + 1.3
@@ -227,8 +238,8 @@ func _fight(id: String, camp: Node3D) -> void:
 	for foe in foes:
 		if is_instance_valid(foe) and foe.health.alive:
 			left += foe.health.current
-	print("ROUND %-11s L%d at %-12s %s in %3.0f s, lowest %3d%%, gels used %d, enemy health left %3d%%, powers %s, blocks and dodges %s, start %d+%d  [%s]" % [id, _player.level, str(camp.name).trim_prefix("Camp_"),
-		"WON " if camp._alive.is_empty() else ("DIED" if not _player.is_alive() else "SLOW"), now - maxf(0.0, first), roundi(lowest * 100.0), gels - _player.inventory.count_def("med_gel"), roundi(left / pool * 100.0), used, answers, health.max_health, _kit.max_shield, ", ".join(kinds)])
+	print("ROUND %-11s L%d at %-12s %s in %3.0f s, lowest %3d%%, gels used %d, enemy health left %3d%%, powers %s, blocks and dodges %s %s, start %d+%d  [%s]" % [id, _player.level, str(camp.name).trim_prefix("Camp_"),
+		"WON " if camp._alive.is_empty() else ("DIED" if not _player.is_alive() else "SLOW"), now - maxf(0.0, first), roundi(lowest * 100.0), gels - _player.inventory.count_def("med_gel"), roundi(left / pool * 100.0), used, answers, _kit.fight.tally, health.max_health, _kit.max_shield, ", ".join(kinds)])
 
 
 ## Sees a blow coming, or not, as often as SKILL says. A blade blocks half of the time, everything else dodges.

@@ -1007,11 +1007,11 @@ func _in_reach(w: Dictionary, extra: float = 0.0) -> Array[Node3D]:
 	return struck
 
 
-## The moment an attack lands. move says how hard: damage, poise, knock, reach and crit.
-func blade_hits(def: ItemDef, w: Dictionary, move: Dictionary) -> void:
+## The moment an attack lands. move says how hard: damage, poise, knock, reach and crit. Returns how many it hit.
+func blade_hits(def: ItemDef, w: Dictionary, move: Dictionary) -> int:
 	var struck := _in_reach(w, float(move.reach))
 	if struck.is_empty():
-		return
+		return 0
 	fx_cue.rpc(Arsenal.landing(def.id), _middle(struck[0]), -3.0, 45.0)
 	var most := struck.size() if w.has("sweep") else 2
 	for i in mini(most, struck.size()):
@@ -1021,6 +1021,7 @@ func blade_hits(def: ItemDef, w: Dictionary, move: Dictionary) -> void:
 		opts.poise = move.poise
 		opts.knock = maxf(float(opts.get("knock", 0.0)), float(move.knock))
 		deal(struck[i], (float(w.damage) + float(player.strength)) * _weapon_strength("melee") * float(move.damage), opts)
+	return mini(most, struck.size())
 
 
 ## Starts a lunge when nobody is in reach but somebody is close. True if it did.
