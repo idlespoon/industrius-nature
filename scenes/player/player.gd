@@ -3322,6 +3322,11 @@ func request_open_bank() -> void:
 	server_open_bank(owner_peer_id)
 
 
+## True on this player's own computer while their conversation with the character is open.
+func talks_to(npc: Node) -> bool:
+	return _dialogue != null and bool(_dialogue.visible) and str(_dialogue.partner()) == str(npc.get("npc_id"))
+
+
 @rpc("authority", "reliable", "call_remote")
 func client_open_dialogue(payload: Dictionary) -> void:
 	if _dialogue:

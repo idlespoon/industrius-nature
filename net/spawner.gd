@@ -77,7 +77,7 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 	if not blob.is_empty() and blob.has("position"):
 		var pos: Dictionary = blob.get("position", {})
 		origin = Vector3(float(pos.get("x", origin.x)), float(pos.get("y", origin.y)), float(pos.get("z", origin.z)))
-	origin = _sanitize_spawn_origin(origin, marker.global_position)
+	origin = out_of_walls(_sanitize_spawn_origin(origin, marker.global_position))
 	$MultiplayerSpawner.spawn({
 		"id": peer_id,
 		"character_id": cid,
@@ -230,7 +230,7 @@ func _spawn_claimed(peer_id: int, cid: String) -> void:
 	if not blob.is_empty() and blob.has("position"):
 		var pos: Dictionary = blob.get("position", {})
 		origin = Vector3(float(pos.get("x", origin.x)), float(pos.get("y", origin.y)), float(pos.get("z", origin.z)))
-	origin = _sanitize_spawn_origin(origin, marker.global_position)
+	origin = out_of_walls(_sanitize_spawn_origin(origin, marker.global_position))
 	$MultiplayerSpawner.spawn({
 		"id": peer_id,
 		"character_id": cid,
@@ -290,6 +290,35 @@ func _sanitize_spawn_origin(saved: Vector3, fallback: Vector3) -> Vector3:
 		print("Spawn sanitized to marker (saved was %.1f,%.1f,%.1f)" % [saved.x, saved.y, saved.z])
 		return fallback
 	return saved
+
+
+## Worlds change between versions. Whoever left the game where a building or a rock stands now comes back on open
+## ground beside it.
+func out_of_walls(at: Vector3) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = get_viewport().world_3d.direct_space_state if is_inside_tree() else null
+	if space == null or _fits(space, at):
+		return at
+	for ring in 14:
+		for i in 12:
+			var spot := at + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 12.0) * (ring + 1) * 1.5
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 3.0, spot + Vector3.DOWN * 8.0, 1))
+			if ground.is_empty() or ground.normal.y < 0.75:
+				continue
+			spot.y = ground.position.y + 0.1
+			if _fits(space, spot) and _fits(space, spot + Vector3.UP * 0.4):
+				print("Spawn moved out of a wall from %s to %s" % [at, spot])
+				return spot
+	return at
+
+
+func _fits(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = CapsuleShape3D.new()
+	query.shape.radius = 0.25
+	query.shape.height = 1.3
+	query.collision_mask = 1
+	query.transform.origin = at + Vector3(0, 0.95, 0)
+	return space.intersect_shape(query, 1).is_empty()
 
 
 func _spawn(data: Variant) -> Node:

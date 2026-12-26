@@ -111,5 +111,5 @@ func _build_art() -> void:
 		make.light(Vector3(-56 + i * 16, 7, 6 + (i % 2) * 34), Color(0.7, 0.85, 1.0), 3.0, 20.0)
 	for x in [-60.0, -30.0, 0.0, 30.0, 60.0]:
 		make.kit("Column_Hollow", Vector3(x, 0, 46.5))
-	for spot: Vector3 in [Vector3(-52, 0, 2), Vector3(-48, 0, 1), Vector3(22, 0, 1), Vector3(50, 0, 3), Vector3(56, 0, 40), Vector3(-57, 0, 42)]:
+	for spot: Vector3 in [Vector3(-52, 0, 2), Vector3(-48, 0, 1), Vector3(56, 0, 40), Vector3(-57, 0, 42)]:
 		make.prop(["Prop_Crate_Large", "Prop_Crate_Tarp_Large", "Prop_Crate"][int(absf(spot.x)) % 3], spot, spot.x * 7.0)
