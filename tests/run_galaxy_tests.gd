@@ -235,6 +235,13 @@ func _autopilot() -> void:
 					fleet._fly(data, 1.0 / 60.0)
 					ticks += 1
 				_check(str(data.course).is_empty(), "autopilot flies from %s to %s in %d s" % [from, to, ticks / 60])
+				# Afterwards it stays, looks at the place, and may hold or land there.
+				for tick in 60 * 9:
+					fleet._fly(data, 1.0 / 60.0)
+				var place: Dictionary = Galaxy.SYSTEMS[system].bodies[to]
+				var nose := ((data.rot as Quaternion) * Vector3.FORWARD).angle_to((place.at as Vector3) - (data.pos as Vector3))
+				_check(float(data.speed) == 0.0 and nose < 0.02, "at %s it stands still and looks at it, off by %.3f" % [to, nose])
+				_check(str(place.get("site", "")).is_empty() or fleet.landable(data) == to, "and %s can be entered from there, found '%s', %d m away, site %s" % [to, fleet.landable(data), (data.pos as Vector3).distance_to(place.at), place.get("site", "")])
 	data.mode = fleet.DOCKED
 
 

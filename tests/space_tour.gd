@@ -1472,7 +1472,7 @@ func part_voyage() -> void:
 		i += 1
 	note(str(ship().course).is_empty() and fleet.landable(ship()) == goal, "reached %s after %d s" % [goal, (Time.get_ticks_msec() - from) / 1000])
 	view.chase = false
-	await wait(2.0)
+	await wait(6.0)
 	await shot("vo_there")
 	view.chase = true
 	await wait(1.0)

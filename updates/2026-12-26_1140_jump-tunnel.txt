@@ -2,3 +2,4 @@ build: 0.2.0a
 changed: The jump between stars leads through a tunnel of torn gas and light.
 changed: The keys at the helm are shown for the first 25 seconds, then only the star map, the outside view and leaving the seat.
 fixed: Names of planets and stations in space no longer cover each other, and their marks sit on them in the outside view too.
+fixed: The autopilot stops at the place it was sent to and turns the nose towards it. The ship used to drift past, sometimes until the station was out of sight.

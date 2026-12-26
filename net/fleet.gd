@@ -25,7 +25,7 @@ const FALLING_FAR := 90.0
 
 signal ships_changed
 signal goods_sold(character_id: String, site: String, good: String, qty: int)
-## Short messages for the pilot display and sound: kind is "launch", "warp", "arrive", "land", "docked", "alert".
+## Short messages for the pilot display and sound: kind is "launch", "warp", "arrive", "hold", "land", "docked", "alert".
 signal ship_event(slot: int, kind: String, text: String)
 
 const CRUISE := 170.0
@@ -1280,10 +1280,13 @@ func _fly(data: Dictionary, delta: float) -> void:
 		var way := target - (data.pos as Vector3)
 		if way.length() < 60.0:
 			var there := str(Galaxy.body(str(data.system), str(data.course)).name)
+			var arrived := str(data.course)
 			data.course = ""
 			data.throttle = 0.0
 			goal = 0.0
-			_event(data, "arrive", "Holding at %s" % there)
+			data.facing = arrived
+			data.arrived_msec = Time.get_ticks_msec()
+			_event(data, "hold", "Holding at %s" % there)
 			_broadcast()
 		else:
 			way = _way_around(str(data.system), data.pos, target) - (data.pos as Vector3)
@@ -1295,11 +1298,22 @@ func _fly(data: Dictionary, delta: float) -> void:
 			stick = Vector3.ZERO
 	elif bool(data.boost) and float(data.throttle) > 0.05:
 		goal = speed_limit(data)
+	if data.has("facing"): # the autopilot is done: the nose swings round to the place, until the pilot steers
+		var to := (Galaxy.body(str(data.system), str(data.facing)).get("at", data.pos) as Vector3) - (data.pos as Vector3)
+		var look := Quaternion(Basis.looking_at(to.normalized(), Vector3.UP if absf(to.normalized().y) < 0.95 else Vector3.RIGHT)) if to.length() > 1.0 else rot
+		var left := rot.angle_to(look)
+		if left < 0.004 or stick.length() > 0.1 or not str(data.course).is_empty() \
+				or (float(data.throttle) > 0.05 and Time.get_ticks_msec() - int(data.arrived_msec) > 1000): # what the pilot sent before hearing of it
+			data.erase("facing")
+		else:
+			rot = rot.slerp(look, minf(1.0, minf(0.7, left * 1.6 + 0.05) * delta / left))
 	data.spin = (data.spin as Vector3).lerp(stick * TURN, 1.0 - exp(-7.0 * delta))
 	var spin: Vector3 = data.spin
 	rot = (rot * Quaternion(Vector3.RIGHT, spin.x * delta) * Quaternion(Vector3.UP, spin.y * delta) * Quaternion(Vector3.BACK, spin.z * delta)).normalized()
 	data.rot = rot
-	data.speed = move_toward(float(data.speed), goal, delta * maxf(260.0 if goal > float(data.speed) else 380.0, float(data.speed) * 0.5))
+	# The autopilot slows down by 0.7 of its speed each second, so its brakes have to be stronger than that.
+	var grip := 0.5 if str(data.course).is_empty() or goal > float(data.speed) else 0.9
+	data.speed = move_toward(float(data.speed), goal, delta * maxf(260.0 if goal > float(data.speed) else 380.0, float(data.speed) * grip))
 	var pos: Vector3 = (data.pos as Vector3) + rot * Vector3.FORWARD * float(data.speed) * delta
 	data.pos = _keep_clear(data, pos)
 	if float(data.speed) > top_speed(data) * BOOST * 1.05:

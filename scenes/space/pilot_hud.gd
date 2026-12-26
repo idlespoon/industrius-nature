@@ -138,7 +138,7 @@ func _draw() -> void:
 		if Galaxy.is_wild(there):
 			_center(Vector2(mid.x, line), "[{build_lock}]  CHOOSE A LANDING SITE ON %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
 		else:
-			_center(Vector2(mid.x, line), ("[{build_lock}]  HOLD ABOVE %s" if Fleet.waits_above(there) else "[{build_lock}]  LAND AT %s") % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
+			_center(Vector2(mid.x, line), (("[{build_lock}]  HOLD AT %s" if str(Galaxy.body(str(data.system), near).kind) == "station" else "[{build_lock}]  HOLD ABOVE %s") if Fleet.waits_above(there) else "[{build_lock}]  LAND AT %s") % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
 		_center(Vector2(mid.x, line), "AUTOPILOT   %s   %s" % [str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), _left(data)], CYAN, 15)
 	_keys([["Mouse", "Steer"], ["{move_forward} {move_back}", "Throttle"], ["{move_left} {move_right}", "Roll"], ["{sprint}", "Boost"], ["{attack}", "Fire"], ["{jump}", "Stop"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
@@ -223,7 +223,7 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 		if not spot.seen or not Rect2(Vector2.ZERO, area).grow(20.0).has_point(spot.at):
 			continue
 		spot.body = bodies[id]
-		spot.aim = (spot.at as Vector2).distance_to(area * 0.5)
+		spot.aim = (spot.at as Vector2).distance_to(area * 0.5) if str(data.course).is_empty() else (0.0 if id == str(data.course) else INF)
 		marks.append(spot)
 		var half := Vector2.ONE * (maxf(7.0, float(spot.wide)) if float(spot.wide) < area.y * 0.3 else 0.0)
 		_taken.append(Rect2(spot.at - half, half * 2.0))
@@ -243,6 +243,8 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 			r = wide + 5.0
 			for i in 4:
 				draw_arc(at, r, PI * 0.5 * i + PI * 0.25 - 0.22, PI * 0.5 * i + PI * 0.25 + 0.22, 10, Color(color, 0.8), 1.5, true)
+		if wide >= area.y * 0.3: # it fills the picture; the line below names it
+			continue
 		var aimed: bool = float(spot.aim) < AIMED and is_same(spot, marks[0])
 		_label(at, r + 3.0, str(body.name), _far(gap) + ("  asteroids" if str(body.kind) == "belt" else ("  landing site" if lands and aimed else "")), color, aimed)
 	for id: String in Fleet.signals.open_to(data):

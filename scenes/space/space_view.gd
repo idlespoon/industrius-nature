@@ -911,6 +911,9 @@ func _on_ship_event(event_slot: int, kind: String, text: String) -> void:
 			play("forceField_000", -8.0)
 			_shake = 0.2
 			_throttle = 0.25
+		"hold": # the engines stay off, or the ship drifts past the place it was sent to
+			play("forceField_000", -14.0)
+			_throttle = 0.0
 		"docked":
 			play("impactMetal_002", -10.0)
 			play("doorClose_001", -8.0, 0.35)
