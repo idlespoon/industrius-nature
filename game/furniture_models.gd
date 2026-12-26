@@ -178,6 +178,12 @@ static func _make(root: Node3D, what: String, def: Dictionary) -> void:
 			_tube(root, Vector3(0, 0.06, 0), 0.18, 0.12, dark)
 			_tube(root, Vector3(0, 0.95, 0), 0.09, 1.7, glow, 2.6)
 			_tube(root, Vector3(0, 1.84, 0), 0.14, 0.12, dark)
+		"teleporter":
+			_tube(root, Vector3(0, 0.02, 0), 0.85, 0.04, dark)
+			_tube(root, Vector3(0, 0.035, 0), 0.76, 0.04, glow, 2.2)
+			_tube(root, Vector3(0, 0.04, 0), 0.68, 0.045, pale)
+			_tube(root, Vector3(0, 0.045, 0), 0.3, 0.045, glow, 1.6)
+			_tube(root, Vector3(0, 0.05, 0), 0.24, 0.045, dark)
 		"drill":
 			for i in 3:
 				var leg := _tube(root, Vector3(0, 1.0, 0) + Vector3(0.45, 0, 0).rotated(Vector3.UP, TAU * i / 3.0), 0.05, 2.1, dark)
