@@ -62,7 +62,7 @@ func part_start() -> void:
 func part_journal() -> void:
 	await _ready_up()
 	var pages: GDScript = load("res://scenes/quests/journal_pages.gd")
-	for page in ["Quests", "Codex", "Standing", "Fabrication"]:
+	for page in ["Quests", "Goals", "Codex", "Standing", "Fabrication"]:
 		pages.page = page
 		me._open_systems("quests")
 		await wait(0.3)
@@ -521,7 +521,7 @@ func _do_quest(qid: String) -> bool:
 		return false
 	await press("Finish: " + str(def.title))
 	if def.has("options"):
-		await press(str(def.options[0].label))
+		await press(str(def.options[int(OS.get_environment("ENDING"))].label))
 	note(await until(func() -> bool: return journal.mine.done.has(qid), 4.0), "%s is done %s" % [qid, _clock()])
 	await shot("done_" + qid)
 	_shut()
@@ -804,12 +804,12 @@ func _make(item: String, count: int, depth := 0) -> bool:
 		return false
 	var runs := ceili(float(count) / int(recipe.outputs[0].qty))
 	for need: Dictionary in recipe.inputs:
-		var short: int = int(need.qty) * runs - me.inventory.count_def(str(need.def_id))
+		var short: int = int(need.qty) * runs - journal.held(me, str(need.def_id))
 		if short > 0 and not await _make(str(need.def_id), short, depth + 1):
 			return false
 	# Making one part can use up another part's materials.
 	for need: Dictionary in recipe.inputs:
-		var short: int = int(need.qty) * runs - me.inventory.count_def(str(need.def_id))
+		var short: int = int(need.qty) * runs - journal.held(me, str(need.def_id))
 		if short > 0 and not await _make(str(need.def_id), short, depth + 1):
 			return false
 	var station: Node3D = null
@@ -821,29 +821,16 @@ func _make(item: String, count: int, depth := 0) -> bool:
 		return false
 	while runs > 0:
 		var batch := mini(runs, 3)
-		var goal: int = me.inventory.count_def(item) + batch * int(recipe.outputs[0].qty)
-		for need: Dictionary in recipe.inputs:
-			var left: int = int(need.qty) * batch
-			while left > 0:
-				var before: int = me.inventory.count_def(str(need.def_id))
-				for uid: String in me.inventory.items:
-					var it: Object = me.inventory.items[uid].item
-					if str(it.def_id) == str(need.def_id):
-						station.request_deposit.rpc_id(1, uid, -1, -1, mini(left, it.quantity), "")
-						break
-				if not await until(func() -> bool: return me.inventory.count_def(str(need.def_id)) < before, 3.0):
-					note(false, "%s does not take %s for %s: %s" % [station.name, need.def_id, item, me._status_text() if me.has_method("_status_text") else ""])
-					return false
-				left -= before - me.inventory.count_def(str(need.def_id))
+		var goal: int = journal.held(me, item) + batch * int(recipe.outputs[0].qty)
 		for i in batch:
 			_craft_runs += 1
-			station.request_start.rpc_id(1, str(recipe.id), "tour_%d" % _craft_runs)
+			station.request_start.rpc_id(1, str(recipe.id), "tour_%d_%d" % [Time.get_ticks_msec(), _craft_runs])
 		var stop := Time.get_ticks_msec() + int((float(recipe.duration_sec) * batch + 12.0) * 1000.0)
-		while me.inventory.count_def(item) < goal and Time.get_ticks_msec() < stop:
+		while journal.held(me, item) < goal and Time.get_ticks_msec() < stop:
 			for uid: String in station.output_inventory.items.keys():
 				station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "")
 			await wait(0.5)
-		if me.inventory.count_def(item) < goal:
+		if journal.held(me, item) < goal:
 			note(false, "%s x%d never came out of the %s, block '%s' %s" % [item, batch, station.name, journal.recipe_block(journal.mine, str(recipe.id)), _clock()])
 			await shot("stuck_" + item)
 			return false
@@ -893,6 +880,7 @@ func _bells() -> void:
 	await shot("bells")
 	stone.request_interact.rpc_id(1)
 	for long in [3, 4, 5]:
+		await wait(1.1) # the bell rung last goes dark first
 		var heard: Array[String] = []
 		var lit := {}
 		var stop := Time.get_ticks_msec() + 9000
@@ -914,3 +902,55 @@ func _bells() -> void:
 			await wait(0.4)
 	note(await until(func() -> bool: return journal.mine.done.has("seven_bells"), 3.0), "sang back all three phrases %s" % _clock())
 	await shot("bells_done")
+
+
+## The bells, then the last quest with the ending that ENDING names (0 to 2). From save_answer.
+func part_answer() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	if not journal.mine.done.has("seven_bells"):
+		await _bells()
+	_shut()
+	await _do_quest("the_answer")
+	print("at ending ", journal.mine.ending, " rep ", journal.mine.rep, " offers ", journal.offers if "offers" in journal else "")
+
+
+## The workshop as a player sees it: the case, a crafted weapon, a calling. Run with SERVER=core_server.
+func part_craft() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	if not await _go_site("industria") or not await _reach("industria", func() -> Vector3: return Vector3(-20.0, 0, 83), 2.5):
+		note(false, "could not get to the workshop %s" % _clock())
+		return
+	var ore: int = me.inventory.count_def("iron_ore")
+	journal.request_case.rpc_id(1, "stow", "")
+	note(await until(func() -> bool: return me.inventory.count_def("iron_ore") == 0 and journal.held(me, "iron_ore") == ore, 4.0), "%d ore in the case, bag empty of it" % ore)
+	await wait(4.0)
+	journal.request_calling.rpc_id(1, "gunsmith")
+	note(await until(func() -> bool: return journal.mine.get("calling", "") == "gunsmith", 3.0), "a gunsmith now")
+	await wait(4.0)
+	for type: String in ["furnace", "workbench", "fabricator"]:
+		for node: Node3D in get_nodes_in_group("production_station"):
+			if str(node.station_type) == type and await _road(node.global_position, 2.0, true, 20.0):
+				node.request_interact.rpc_id(1)
+				await wait(1.2)
+				await shot("panel_" + type)
+				me._prod_ui.close()
+				break
+	note(await _make("iron_plate", 4), "four plates from the case %s" % _clock())
+	var scenes: GDScript = load("res://scenes/quests/journal_pages.gd")
+	scenes.page = "Fabrication"
+	me._open_systems("quests")
+	await wait(0.4)
+	await shot("journal_fabrication")
+	for scroll: Node in me._systems.find_children("*", "ScrollContainer", true, false):
+		scroll.scroll_vertical = 420
+	await wait(0.3)
+	await shot("journal_fabrication_2")
+	for scroll: Node in me._systems.find_children("*", "ScrollContainer", true, false):
+		scroll.scroll_vertical = 840
+	await wait(0.3)
+	await shot("journal_fabrication_3")
+	me._systems.close_panel()
