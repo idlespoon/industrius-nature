@@ -151,7 +151,24 @@ func _enter_world() -> void:
 	await physics_frame
 
 
+## Settlements, rocks and trees must leave the vehicle terminals and their bays free.
+func _bays(world: World3D) -> void:
+	for spot: Dictionary in load("res://game/vehicle_layout.gd").terminals_for("res://scenes/world/galaxy.tscn"):
+		for part: String in ["at", "bay"]:
+			var room := PhysicsShapeQueryParameters3D.new()
+			room.shape = BoxShape3D.new()
+			room.shape.size = Vector3(4.5, 1.5, 6.0) if part == "bay" else Vector3(1.6, 1.5, 1.6)
+			room.transform.origin = (spot[part] as Vector3) + Vector3(0, 2.2, 1.6 if part == "at" else 0.0)
+			room.collision_mask = 1
+			var found := []
+			for hit: Dictionary in world.direct_space_state.intersect_shape(room, 6):
+				if not "/Vehicles/terminal_" in str(hit.collider.get_path()):
+					found.append(str(hit.collider.get_path()))
+			_check(found.is_empty(), "room at the %s of %s: %s" % [part, spot.key, found])
+
+
 func _test_places() -> void:
+	_bays(_player.get_world_3d())
 	_check(_journal.active, "the journal runs in the galaxy")
 	_check(_journal.spots.size() == Story.SPOTS.size(), "every place is in the world")
 	for id: String in _journal.spots:

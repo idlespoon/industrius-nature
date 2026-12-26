@@ -365,7 +365,7 @@ func _process(_delta: float) -> void:
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()):
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -895,6 +895,8 @@ func handle_cancel() -> bool:
 		_dialogue.close()
 		return true
 	if Fleet and Fleet.handle_cancel():
+		return true
+	if Vehicles.handle_cancel():
 		return true
 	if _systems != null and bool(_systems.visible):
 		_systems.close_panel()
