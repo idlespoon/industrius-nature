@@ -15,6 +15,8 @@ const GLASS := Vector3(-20, -46, -20)
 const LAKE := Vector3(97, -4.6, 24)
 const ARRAY := Vector2(24, -112)
 const DRILL := Vector2(-74, 66)
+const BORE := Vector3(-74, -46, 72)
+const GOLD := Color(1.0, 0.74, 0.34)
 
 var white: Material
 var steel: Material
@@ -25,6 +27,7 @@ var ember: Material
 var glass: Material
 var orange: Material
 var under: Cavern
+var bore: Cavern
 
 
 func _build() -> void:
@@ -43,6 +46,7 @@ func _build() -> void:
 	clear_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass = clear_glass
 	under = _dig()
+	bore = _dig_bore()
 	_town()
 	_common_house()
 	_laboratory()
@@ -53,6 +57,7 @@ func _build() -> void:
 	_array()
 	_lake()
 	_drill()
+	_under_the_drill()
 
 
 ## A drift or a cap of snow: a flattened ball that does not block.
@@ -306,6 +311,8 @@ func _singing_field() -> void:
 		# Tall ones stand behind each singer, so it can be seen from the last.
 		for j in 5:
 			var way: float = out.angle() + (j - 2) * 0.62
+			if i == 0: # three paths meet here: from town, to the second crystal and back from the last
+				way = deg_to_rad([50.0, 76.0, 101.0, 189.0, 204.0][j])
 			var spot := here + Vector2.from_angle(way) * (4.6 + (j % 2) * 1.2)
 			crystals(on(spot.x, spot.y), 5, [5.0, 3.6, 7.6, 3.4, 4.8][j], [CYAN, Color(0.55, 0.75, 1.0)][j % 2], 0.75, i * 9 + j, j == 2)
 		ring(on(here.x, here.y, 0.06), 2.1, 0.08, paint(CYAN, 2.5))
@@ -570,3 +577,124 @@ func _drill() -> void:
 	cache("DrillManifest", on(-80.4, 71.4), 120, "Open the unmarked crate", [["steel_component", 6], ["circuit_board", 3], ["ammo_ball", 40], ["copper_coil", 2]])
 	clear(DRILL.x - 2, DRILL.y, 15)
 	camp("DrillGuards", on(-69, 65, 0.4), ["enforcer", "syndicate_trooper", "syndicate_trooper"], 9, 8.0)
+
+
+# --- under the drill ---------------------------------------------------------------------------
+
+func _dig_bore() -> Cavern:
+	var cave := Cavern.new(BORE, 1931)
+	cave.rough = 0.3
+	cave.domes = [[Vector2(0, -26), 6.5, 6.0], [Vector2(0, 4), 19.0, 18.0], [Vector2(-25, 12), 6.5, 5.5]]
+	cave.tunnels = [[Vector2(0, -26), Vector2(0, -10), 2.6, 4.6], [Vector2(-12, 8), Vector2(-25, 12), 1.7, 3.2]]
+	return cave
+
+
+## The drill was never after ore. It stopped when it broke through the roof of this.
+func _under_the_drill() -> void:
+	# The crew lift, in a cabin on the side that faces the town.
+	var site_zone := on(DRILL.x, DRILL.y - 8.6)
+	zone("BoreLift", site_zone, 90.0)
+	var grey := paint(Color(0.3, 0.32, 0.37), 0.0, 0.3, 0.55)
+	block(site_zone + Vector3(0, 1.4, 0.3), Vector3(3.2, 3.4, 1.8), grey)
+	block(site_zone + Vector3(0, 3.2, 0.1), Vector3(3.6, 0.22, 2.4), dark, 0, false)
+	block(site_zone + Vector3(0, 1.3, -0.64), Vector3(1.9, 2.5, 0.08), dark, 0, false)
+	for i in 5:
+		block(site_zone + Vector3(-0.76 + i * 0.38, 1.3, -0.7), Vector3(0.05, 2.4, 0.05), orange, 0, false)
+	var alarm := paint(Color(1.0, 0.15, 0.1), 4.0)
+	block(site_zone + Vector3(0, 2.75, -0.7), Vector3(1.9, 0.1, 0.1), alarm, 0, false)
+	light(site_zone + Vector3(0, 2.4, -1.8), Color(1.0, 0.25, 0.18), 2.0, 7.0)
+	sign_text("CREW ONLY   NO SAMPLES TO THE SURFACE", site_zone + Vector3(0, 3.0, -0.72), 180, 0.17, Color(1.0, 0.85, 0.8), false)
+	var cave := bore
+	passage("BoreLift", site_zone + Vector3(0, 1.2, -0.7), "Ride the crew lift down", cave.on(0, -26.5, 0.15), 180.0, Vector3(2.2, 2.5, 0.8))
+
+	zone("Bore", BORE + Vector3(0, 4, 0), 75.0)
+	cavern(cave, {"rock": Color(0.3, 0.5, 0.68), "dark": Color(0.05, 0.13, 0.26), "dust": Color(0.66, 0.82, 0.92), "vein_color": GOLD, "vein": 0.9, "rough": 0.18}, Color(0.36, 0.56, 0.75), 0.75)
+	var land := cave.on(0, -30.2)
+	block(land + Vector3(0, 1.7, -0.6), Vector3(3.6, 3.9, 1.6), grey)
+	block(land + Vector3(0, 1.3, 0.22), Vector3(1.9, 2.5, 0.08), dark, 0, false)
+	for i in 5:
+		block(land + Vector3(-0.76 + i * 0.38, 1.3, 0.28), Vector3(0.05, 2.4, 0.05), orange, 0, false)
+	block(land + Vector3(0, 2.75, 0.28), Vector3(1.9, 0.1, 0.1), alarm, 0, false)
+	light(land + Vector3(0, 2.4, 1.6), Color(1.0, 0.3, 0.2), 1.8, 7.0)
+	passage("BoreLiftUp", land + Vector3(0, 1.2, 0.35), "Ride the crew lift up", on(DRILL.x, DRILL.y - 11.4, 0.3), 0.0, Vector3(2.2, 2.5, 0.8))
+	# Their working lights lead in.
+	for spot in [[-1.9, -21.0], [1.8, -16.0], [-2.0, -11.5]]:
+		var foot := cave.on(spot[0], spot[1])
+		tube(foot, 0.05, 1.9, steel, 1.0, false, 8)
+		block(foot + Vector3(0, 1.9, 0), Vector3(0.5, 0.26, 0.16), paint(WARM, 5.0), 20, false)
+		light(foot + Vector3(0, 2.0, 0), WARM, 1.6, 8.0)
+	for spec in [["Prop_Crate_Large", 4.2, -26.0, 90.0], ["Prop_Crate_Tarp", -4.0, -27.5, 20.0], ["Prop_Barrel1", -4.4, -25.4, 0.0], ["Prop_Computer", 6.8, -7.6, 30.0], ["Prop_Desk_Medium", 9.2, -6.6, 38.0], ["Prop_Crate", -8.6, -7.2, 40.0]]:
+		prop(spec[0], cave.on(spec[1], spec[2]), spec[3], 1.0, Color(0.72, 0.74, 0.82))
+
+	# The wheel. Older than the relays, and still going round.
+	var metal := weathered(Color(0.1, 0.1, 0.12), Color(0.2, 0.17, 0.13), 0.7, 0.35, 0.25)
+	var gold := paint(GOLD, 3.4)
+	var hub := cave.on(0, 9.0, 6.4)
+	job(func(data: Dictionary) -> void:
+		for spec in [[9.4, 0.62, 95.0, 0.0], [7.0, 0.36, -61.0, 1.0], [4.6, 0.26, 37.0, -1.0]]:
+			var wheel := Node3D.new()
+			wheel.position = hub + Vector3(0, 0, spec[3] * 0.9)
+			data.node.add_child(wheel)
+			var pieces := 24
+			for i in pieces:
+				var way := TAU * i / pieces
+				var part := MeshInstance3D.new()
+				part.mesh = BoxMesh.new()
+				part.mesh.size = Vector3(TAU * spec[0] / pieces * (1.03 if i % 4 else 0.72), spec[1] * 1.5, spec[1] * 2.2)
+				part.position = Vector3(cos(way), sin(way), 0) * spec[0]
+				part.rotation.z = way + PI * 0.5
+				part.material_override = metal
+				wheel.add_child(part)
+				if i % 4 == 0:
+					var mark := MeshInstance3D.new()
+					mark.mesh = BoxMesh.new()
+					mark.mesh.size = Vector3(spec[1] * 0.5, spec[1] * 1.7, spec[1] * 2.3)
+					mark.position = part.position
+					mark.rotation = part.rotation
+					mark.material_override = gold
+					wheel.add_child(mark)
+			wheel.create_tween().set_loops().tween_property(wheel, "rotation:z", signf(spec[2]) * TAU, absf(spec[2])).as_relative()
+		var heart := MeshInstance3D.new()
+		heart.mesh = SphereMesh.new()
+		heart.mesh.radius = 1.3
+		heart.mesh.height = 2.6
+		heart.position = hub
+		heart.material_override = paint(Color(1.0, 0.86, 0.6), 3.2)
+		data.node.add_child(heart)
+		var beat := heart.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		beat.tween_property(heart, "scale", Vector3.ONE * 1.16, 1.6)
+		beat.tween_property(heart, "scale", Vector3.ONE, 2.6))
+	light(hub + Vector3(0, 0, -2.4), GOLD, 7.0, 24.0, true)
+	light(hub + Vector3(0, -3.0, 3.0), CYAN, 3.0, 14.0)
+	hum("forceField_002", hub, -4.0, 45.0, 0.3)
+	motes(hub, Vector3(18, 12, 10), 110, Color(1.0, 0.85, 0.55, 0.9), 0.07, 0.12, 0.35, 2.5, 8.0)
+	# It stands in a trough, with the ice still holding its feet.
+	for side in [-1.0, 1.0]:
+		var foot := cave.on(side * 9.6, 9.0)
+		block(foot + Vector3(0, 2.6, 0), Vector3(2.4, 6.0, 3.6), metal, 0, true, Vector3(0, 0, side * 7.0))
+		block(foot + Vector3(-side * 1.1, 2.9, -1.85), Vector3(0.18, 4.4, 0.1), gold, 0, false, Vector3(0, 0, side * 7.0))
+		for i in 4:
+			var spot := Vector2(side * (7.6 + i * 1.7), 5.6 + (i % 2) * 7.0)
+			crystals(cave.on(spot.x, spot.y), 5, 1.8 + (i % 3) * 0.8, Color(0.6, 0.9, 1.0), 0.5, 200 + i + int(side) * 9, false)
+	solid(cave.on(0, 9.0, 0.6), Vector3(15.0, 3.0, 2.6))
+	block(cave.on(0, 9.0, -0.1), Vector3(17.0, 0.9, 3.4), metal, 0, false)
+	block(cave.on(0, 7.25, 0.36), Vector3(16.0, 0.08, 0.1), gold, 0, false)
+	# The bit that came through the roof, and stopped.
+	var tip := cave.on(-9.5, -2.0, 7.4)
+	tube(tip + Vector3(0, 1.6, 0), 0.75, 9.0, steel, 1.0, false, 14)
+	tube(tip, 0.15, 1.6, orange, 5.0, false, 10)
+	for i in 5:
+		block(cave.on(-9.5 + cos(i * 1.3) * 2.2, -2.0 + sin(i * 1.3) * 2.0, 0.15), Vector3(0.9, 0.6, 0.7), ice, i * 50.0, false, Vector3(i * 17.0, 0, 20))
+	light(tip + Vector3(0, -1.0, -1.0), Color(1.0, 0.3, 0.2), 1.6, 8.0)
+	# Someone has been counting its turns on the ice.
+	sign_text("ONE TURN FOR EVERY SHIP", cave.on(7.6, -9.6, 3.0), 150, 0.24, Color(0.85, 0.95, 1.0), false)
+	anchor("fro_bore", cave.on(0, 3.6), 0)
+	# A pocket the crew has not found: whoever built the wheel sat here to watch it.
+	var seat := cave.on(-27.0, 13.0)
+	block(seat + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 3.4), metal, -18)
+	block(seat + Vector3(-0.85, 1.6, 0), Vector3(0.3, 2.9, 3.4), metal, -18)
+	for i in 4:
+		block(seat + Vector3(-0.66, 0.9 + i * 0.5, 0), Vector3(0.05, 0.06, 2.4 - i * 0.4), gold, -18, false)
+	light(cave.on(-25.0, 11.5, 2.4), GOLD, 2.2, 9.0)
+	cache("WatchersBox", cave.on(-23.4, 15.8), 200, "Open the watcher's box", [["circuit_board", 6], ["copper_coil", 5], ["steel_component", 6], ["repair_kit", 2]])
+	camp("BoreCrew", cave.on(8.0, -4.0, 0.3), ["syndicate_trooper", "syndicate_trooper", "enforcer"], 9, 4.0)

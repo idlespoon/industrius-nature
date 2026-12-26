@@ -33,6 +33,7 @@ var _home_environment: Environment
 var _home_sun := {}
 var _space_environment: Environment
 var _site_environments := {}
+var _haze := {} # environment -> its fog at ground level
 var _sky: ShaderMaterial
 var _space: Node3D
 var _drawn := {} # key -> Node3D
@@ -256,6 +257,17 @@ func _process(delta: float) -> void:
 		if inside != null:
 			inside.set_art_visible(other == slot)
 			inside.visible = other == slot and not (chase and piloting())
+	var home: int = Fleet.homes.index_at(me.global_position)
+	for index: int in Fleet.homes.homes:
+		var rooms: Node3D = world.home_rooms(index)
+		if rooms != null:
+			rooms.set_art_visible(index == home)
+			rooms.visible = index == home
+	# High up in a home the air is clear, so the window shows the land below instead of mist.
+	var air := _environment.environment
+	if not _haze.has(air):
+		_haze[air] = air.fog_density
+	air.fog_density = float(_haze[air]) * (0.12 if home >= 0 else 1.0)
 	var data := ship()
 	if place == "ship" and not data.is_empty():
 		_follow(data, delta)

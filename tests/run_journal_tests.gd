@@ -41,6 +41,8 @@ func _run() -> void:
 	_test_way_to_the_core()
 	_test_gear()
 	_test_anomaly_waits()
+	_test_roads()
+	_test_levels()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -460,13 +462,13 @@ func _test_side_stories() -> void:
 
 
 func _test_secrets() -> void:
-	for id: String in Story.spots_of("echo") + Story.spots_of("cache"):
+	for id: String in Story.spots_of("echo") + Story.spots_of("cache") + Story.spots_of("room"):
 		_player.global_position = _journal.spots[id].global_position + Vector3(12, 1, 0)
 		_journal._scan_at.clear()
 		var echoes: Array = _journal.scan(_player)
 		_check(_state().found.has(id) or echoes.any(func(e: Dictionary) -> bool: return (e.at as Vector3).distance_to(_journal.spots[id].global_position) < 0.1), "the scanner finds " + id)
 		_speak(id)
-	_check(_state().done.has("echoes") and _state().done.has("buried_past"), "finding everything completes both mysteries")
+	_check(_state().done.has("echoes") and _state().done.has("buried_past") and _state().done.has("rooms_below"), "finding everything completes the three mysteries")
 	_journal._scan_at.clear()
 	_player.global_position = Galaxy.SITES.cinder.at + Vector3(0, 2, 0)
 	_journal.scan(_player)
@@ -632,11 +634,21 @@ func _test_camps() -> void:
 	await physics_frame
 	await physics_frame
 	var fallen_through := []
+	var calm_ones := 0
 	for camp: Node3D in camps:
 		if camp.members.is_empty():
 			continue
 		camp.fill()
 		_check(camp._alive.size() == camp.members.size(), "%s fills" % camp.name)
+		if camp.members[0].ends_with(":calm"):
+			calm_ones += 1
+			var keeper: Node3D = camp._alive.values()[0]
+			_player.global_position = keeper.global_position + Vector3(8, 1, 0)
+			keeper._update_ai(0.1)
+			_check(keeper._target == null, "%s leaves people alone" % camp.name)
+			keeper._last_source = int(_player.owner_peer_id)
+			keeper._update_ai(0.1)
+			_check(keeper._target == _player, "%s fights back" % camp.name)
 		for enemy: Node3D in camp._alive.values():
 			var ray := PhysicsRayQueryParameters3D.create(enemy.global_position + Vector3.UP * 2.0, enemy.global_position + Vector3.DOWN * 4.0, 1)
 			if root.world_3d.direct_space_state.intersect_ray(ray).is_empty():
@@ -644,6 +656,7 @@ func _test_camps() -> void:
 		for enemy: Node in camp._alive.values():
 			enemy.queue_free()
 		camp._alive.clear()
+	_check(calm_ones == 1, "the vault keeper on Rustfall is calm: %d" % calm_ones)
 	_check(fallen_through.is_empty(), "ground under every enemy: %s" % ", ".join(fallen_through))
 
 
@@ -662,3 +675,55 @@ func _test_anomaly_waits() -> void:
 	anomalies.step(0.1)
 	_check(int(anomalies.here.cinder.slot) == anomalies.slot_of("cinder"), "and moves on when they leave")
 	anomalies.now_override = -1.0
+
+
+## The marker leads round the hill by road, and points straight at what is close or on a world without a road.
+func _test_roads() -> void:
+	var goal := Vector3(0, 0, -143)
+	var at := Vector3(5, 0, 74)
+	var longest := 0.0
+	var steps := 0
+	while steps < 60:
+		var next: Dictionary = _journal.along_road("industria", at, goal)
+		if next.is_empty():
+			break
+		if steps == 0:
+			longest = float(next.left)
+		longest = maxf(longest, at.distance_to(next.at))
+		_check(at.distance_to(next.at) < 30.0, "the next bend is near, %s from %s" % [next.at, at])
+		at = at.move_toward(next.at, 6.0)
+		steps += 1
+	_check(steps > 20 and steps < 60 and at.distance_to(goal) < 32.0, "the road ends at the station: %d steps, %s" % [steps, at])
+	_check(longest > 217.0 and longest < 320.0, "the way by road is longer than the straight one: %d m" % int(longest))
+	_check(not _journal.along_road("industria", goal, Vector3(5, 0, 90)).is_empty(), "the road leads back as well")
+	_check(_journal.along_road("industria", Vector3(0, 0, 97), Vector3(7, 0, 74)).is_empty(), "people in the outpost are marked directly")
+	_check(_journal.along_road("cinder", Vector3(1500, 0, 90), Vector3(1500, 0, -90)).is_empty(), "no road, no detour")
+
+
+## Somebody who does the main story, its side quests and two contracts on each world is strong enough for the next one.
+func _test_levels() -> void:
+	var data: Node = root.get_node("GameData")
+	var level_at := func(xp: int) -> int:
+		var level := 1
+		while level < 20 and xp >= data.xp_to_reach(level + 1):
+			level += 1
+		return level
+	var steps := [
+		[["wake_up", "honest_work", "dead_station", "first_kit", "iris_ledger", "cold_eyes"], "ind_board", 3, "cinder"],
+		[["cinder_song", "brothers_marker", "moon_metal"], "cin_board", 5, "rustfall"],
+		[["meridian_price", "station_dues", "red_ledger", "dead_reckoning", "bone_yard"], "rus_board", 7, "frosthollow"],
+		[["ice_remembers", "small_warmth", "sea_legs", "cove_cleaning"], "fro_board", 10, "glowmire"],
+	]
+	var xp := 0
+	for step: Array in steps:
+		for qid: String in step[0]:
+			xp += int(Story.QUESTS[qid].reward.xp)
+		var level: int = level_at.call(xp)
+		for i in 2:
+			xp += int(Contracts.offers(step[1], level)[i].reward.xp)
+		xp += 80 # landing there for the first time
+		print("level %d with %d xp on arrival at %s" % [level_at.call(xp), xp, step[3]])
+		_check(level_at.call(xp) >= int(step[2]), "strong enough for %s: level %d of %d" % [step[3], level_at.call(xp), step[2]])
+	for qid: String in Story.QUESTS:
+		_check(int(Story.QUESTS[qid].get("level", 0)) <= 11, qid + " asks for a level that can be reached")
+	_check(_journal._level_hint(7, 4).contains("Suggested level 7") and _journal._level_hint(7, 7).is_empty(), "offers warn only those who are too weak")
