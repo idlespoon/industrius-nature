@@ -83,7 +83,7 @@ vec4 pits(vec3 p, float px) { // craters of several sizes: height and slope
 			float d = length(way) / r;
 			if (d > 1.7) continue;
 			float bowl = d < 1.0 ? (d * d - 1.0) * 0.55 : 0.0;
-			float lip = exp(-pow((d - 1.0) * 4.5, 2.0)) * 0.42;
+			float lip = exp(-(d - 1.0) * (d - 1.0) * 20.25) * 0.42;
 			float db = d < 1.0 ? 1.1 * d : 0.0;
 			float dl = -lip * 2.0 * (d - 1.0) * 20.25;
 			v += vec4((bowl + lip) * a, way / max(length(way), 0.001) * (db + dl) * a * 0.45) * seen;
@@ -104,7 +104,7 @@ void fragment() {
 	vec3 sun = normalize(star_dir);
 	mat3 turned = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
 	vec3 n = turned * p;
-	vec3 seen = normalize(CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(p, 1.0)).xyz);
+	vec3 seen = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float day = dot(n, sun);
 	float facing = clamp(dot(n, seen), 0.0, 1.0);
 
@@ -116,12 +116,12 @@ void fragment() {
 		vec3 swirl = fbm(p * vec3(3.0, 5.0, 3.0) + seed, px * 4.0, 5, 0.5).yzw * 0.05;
 		vec3 q = p + swirl;
 		float stripe = fbm(vec3(q.y * 7.0, seed, 2.0) + q * 0.35, px * 7.0, 6, 0.55).x;
-		float shred = fbm(vec3(q.x * 5.0, q.y * 34.0, q.z * 5.0) + seed, px * 22.0, 7, 0.55).x;
+		float shred = fbm(vec3(q.x * 5.0, q.y * 34.0, q.z * 5.0) + seed, px * 34.0, 7, 0.55).x;
 		h = stripe * 0.72 + shred * 0.3;
 		ground = mix(mix(low, mid, smoothstep(0.34, 0.55, h)), high, smoothstep(0.53, 0.72, h));
 		vec3 eye = normalize(vec3(0.62, -0.32, 0.72));
 		float storm = length((p - eye) * vec3(1.0, 1.9, 1.0));
-		ground = mix(ground, mix(low, high, 0.35 + 0.4 * sin(storm * 80.0 + shred * 9.0) * 0.5), smoothstep(0.17, 0.12, storm) * 0.7);
+		ground = mix(ground, mix(low, high, 0.35 + 0.4 * sin(storm * 80.0 + shred * 9.0) * 0.5 * (1.0 - smoothstep(0.004, 0.02, px))), smoothstep(0.17, 0.12, storm) * 0.7);
 	} else {
 		vec3 at = p * 2.1 + seed;
 		vec3 warp = fbm(at * 1.3 + 7.0, px * 2.7, 2, 0.4).yzw;
@@ -133,7 +133,8 @@ void fragment() {
 			h += hit.x * 0.13 * craters;
 			slope = slope * 0.35 + hit.yzw * 1.1 * craters;
 		}
-		float coast = smoothstep(0.492, 0.500, h);
+		float soft = fwidth(h);
+		float coast = smoothstep(0.492 - soft, 0.500 + soft, h);
 		sea = wet * (1.0 - coast);
 		float up = smoothstep(0.50, 0.70, h);
 		float dry = fbm(at * 2.3 + 31.0, px * 5.0, 6, 0.55).x;
@@ -142,7 +143,7 @@ void fragment() {
 		land = mix(land, high, smoothstep(0.35, 0.95, up + (dry - 0.5) * 0.5));
 		vec3 deep = mix(low * 0.55, low * 1.15, smoothstep(0.38, 0.497, h));
 		ground = mix(mix(deep, mix(low, mid, smoothstep(0.36, 0.52, h)) , 1.0 - wet), land, mix(smoothstep(0.42, 0.56, h), coast, wet));
-		ground = mix(ground, mix(low, mid, 0.6) * 1.35, wet * coast * (1.0 - smoothstep(0.500, 0.512, h)) * 0.6);
+		ground = mix(ground, mix(low, mid, 0.6) * 1.35, wet * coast * (1.0 - smoothstep(0.500 - soft, 0.512 + soft, h)) * 0.6);
 		float ice = smoothstep(0.80, 0.90, abs(p.y) + (dry - 0.5) * 0.35) * (1.0 - craters) * (1.0 - glow);
 		ground = mix(ground, mix(high, vec3(0.9), 0.6), ice * 0.85);
 		slope *= 1.0 - sea;
@@ -164,7 +165,8 @@ void fragment() {
 		vec4 mass = fbm(c + curl.yzx * 0.20, px * 2.9, 11, 0.56);
 		float line = mix(0.66, 0.44, clouds);
 		white = smoothstep(line, line + 0.15, mass.x);
-		vec3 way = turned * (mass.yzw - p * dot(mass.yzw, p));
+		vec3 g = transpose(roll) * (mass.yzw * vec3(1.0, 1.55, 1.0));
+		vec3 way = turned * (g - p * dot(g, p));
 		cloud_lit = clamp(dot(normalize(n - way * 0.10), sun), 0.0, 1.0) * edge;
 		vec3 toward = roll * normalize(p + (transpose(turned) * sun - p * day) * 0.012) * vec3(1.0, 1.55, 1.0) * 1.9 + seed * 1.7;
 		float over = smoothstep(line, line + 0.15, fbm(toward + curl.yzx * 0.20, px * 2.9 + 0.03, 7, 0.56).x);
@@ -185,7 +187,7 @@ void fragment() {
 	col = mix(col, air * shine * lighted * 0.95, clamp(path * 0.85 + 0.07 * length(air), 0.0, 0.92) * step(0.02, length(air)));
 	col += air * dusk * pow(1.0 - facing, 7.0) * lighted * 0.7;
 	col += ground * 0.004;
-	col += mid * glow * smoothstep(0.47, 0.5, h) * smoothstep(0.53, 0.5, h) * (1.0 - lighted * 0.8) * 2.2;
+	col += mid * glow * smoothstep(0.47, 0.5, h) * (1.0 - smoothstep(0.5, 0.53, h)) * (1.0 - lighted * 0.8) * 2.2;
 	ALBEDO = vec3(0.0);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

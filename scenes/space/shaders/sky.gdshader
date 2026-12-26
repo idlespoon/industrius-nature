@@ -65,12 +65,16 @@ vec3 star_layer(vec3 d, float scale, float amount, float px, float power) {
 	return tint * exp(-away * away / (wide * wide)) * (0.06 + 1.9 * bright);
 }
 
+float square(float x) {
+	return x * x;
+}
+
 vec3 space_glow(vec3 d) {
 	vec3 axis = normalize(vec3(0.35, 0.8, 0.15));
 	float off = dot(d, axis);
 	float rough = fbm(d * 3.0 + 4.0);
-	float band = exp(-pow(off * 2.6 + (rough - 0.5) * 0.7, 2.0) * 3.2);
-	float dust = smoothstep(0.42, 0.68, fbm(d * 6.5 + 31.0)) * exp(-pow(off * 5.0 + (rough - 0.5) * 0.9, 2.0));
+	float band = exp(-square(off * 2.6 + (rough - 0.5) * 0.7) * 3.2);
+	float dust = smoothstep(0.42, 0.68, fbm(d * 6.5 + 31.0)) * exp(-square(off * 5.0 + (rough - 0.5) * 0.9));
 	vec3 glow = mix(vec3(0.16, 0.13, 0.12), nebula * 1.2 + 0.04, 0.55) * band * (0.25 + rough) * (1.0 - dust * 0.85) * 0.42;
 	float cloud = smoothstep(0.5, 0.95, fbm(d * 1.9 + 9.0) + 0.15 * rough);
 	glow += nebula * cloud * cloud * 0.85 * (0.35 + 1.1 * pow(fbm(d * 7.0 + 2.0), 1.7));
@@ -109,7 +113,7 @@ float shell(vec3 d, float high) { // how far along the view a height is reached 
 
 float cloud_at(vec3 p, float tall, bool fine) {
 	vec2 drift = vec2(TIME * 6.0, TIME * 2.5);
-	vec2 w = texture(weather_tex, (p.xz + drift) / vec2(21000.0, mix(21000.0, 7000.0, wispy))).rg;
+	vec2 w = textureLod(weather_tex, (p.xz + drift) / vec2(21000.0, mix(21000.0, 7000.0, wispy)), 0.0).rg;
 	float want = cover + storm * 0.6;
 	float mass = clamp((w.r - (0.86 - want * 0.72)) * 3.4, 0.0, 1.0);
 	if (mass <= 0.0) return 0.0;
@@ -125,13 +129,13 @@ float cloud_at(vec3 p, float tall, bool fine) {
 vec4 clouds(vec3 d, vec2 at) {
 	if (d.y < 0.012 || cover + storm <= 0.01) return vec4(0.0);
 	float from = shell(d, LOW_EDGE);
-	float to = min(shell(d, HIGH_EDGE), from + 9000.0);
+	float to = min(shell(d, HIGH_EDGE), from + 7000.0);
 	const int STEPS = 44;
 	float stride = (to - from) / float(STEPS);
 	float dither = fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 	vec3 sun = normalize(star_dir + vec3(0.0, 0.04, 0.0));
 	float mu = dot(d, sun);
-	float phase = mix(0.85, 0.55 + 1.9 * pow(max(mu, 0.0), 10.0), 0.6) ;
+	float phase = mix(0.85, 0.85 + 1.6 * pow(max(mu, 0.0), 10.0), 0.6) ;
 	float day = bright_of(sky_horizon);
 	vec3 lit = star_color * cloud_tint * (0.18 + day * 2.15) * (1.0 - storm * 0.72);
 	vec3 above = mix(sky_top, sky_horizon, 0.45) * cloud_tint * (0.95 - storm * 0.45);
@@ -141,7 +145,7 @@ vec4 clouds(vec3 d, vec2 at) {
 	float mean = 0.0;
 	float weight = 0.0;
 	for (int i = 0; i < STEPS; i++) {
-		float t = from + (float(i) + 0.2 + dither * 0.6) * stride;
+		float t = from + (float(i) + 0.35 + dither * 0.3) * stride;
 		vec3 p = d * t;
 		float high = length(p + vec3(0.0, GLOBE, 0.0)) - GLOBE;
 		float tall = (high - LOW_EDGE) / (HIGH_EDGE - LOW_EDGE);
@@ -169,7 +173,7 @@ vec4 clouds(vec3 d, vec2 at) {
 	float full = 1.0 - through;
 	if (full < 0.003) return vec4(0.0);
 	// Distance drains a cloud into the air in front of it.
-	float haze = exp(-mean / max(weight, 0.001) / 26000.0) * smoothstep(0.012, 0.07, d.y);
+	float haze = exp(-mean / max(weight, 0.001) / 26000.0) * smoothstep(0.02, 0.13, d.y);
 	return vec4(seen, full) * haze;
 }
 
@@ -181,7 +185,7 @@ vec3 curtain(vec3 d) {
 		vec2 p = d.xz / (d.y + 0.12) * high;
 		float fold = texture(weather_tex, p * 0.045 + vec2(TIME * 0.0011, 0.0)).r;
 		float ray = texture(weather_tex, vec2(p.x * 0.35 + fold * 1.6 + TIME * 0.002, p.y * 0.02)).g;
-		float edge = exp(-pow((fold - 0.5) * 17.0, 2.0));
+		float edge = exp(-square((fold - 0.5) * 17.0));
 		float k = float(i) / 14.0;
 		sum += mix(aurora_color, aurora_color.brg * vec3(1.0, 0.45, 1.0), k * k) * edge * (0.35 + ray) * exp(-k * 2.2);
 	}
@@ -191,7 +195,7 @@ vec3 curtain(vec3 d) {
 void sky() {
 	vec3 d = normalize(turn * EYEDIR);
 	if (AT_HALF_RES_PASS) {
-		vec4 c = air > 0.05 ? clouds(d, FRAGCOORD.xy) : vec4(0.0);
+		vec4 c = air > 0.05 && !AT_CUBEMAP_PASS ? clouds(d, FRAGCOORD.xy) : vec4(0.0);
 		COLOR = c.rgb;
 		ALPHA = c.a;
 	} else {

@@ -41,16 +41,16 @@ static func mesh(label: String, colors := {}) -> ArrayMesh:
 		if base == null:
 			continue
 		if base.resource_name.begins_with("Bark"):
-			made.surface_set_material(i, _bark(base, colors))
+			made.surface_set_material(i, _bark(base, colors, family(label)))
 		else:
 			made.surface_set_material(i, _leaf(base, made.surface_get_arrays(i)[Mesh.ARRAY_VERTEX], family(label), colors))
 	_meshes[key] = made
 	return made
 
 
-static func _bark(base: BaseMaterial3D, colors: Dictionary) -> ShaderMaterial:
+static func _bark(base: BaseMaterial3D, colors: Dictionary, kind: String) -> ShaderMaterial:
 	var tint: Color = colors.get("bark", Color(0.72, 0.68, 0.64))
-	var key := "%s %s" % [base.resource_name, tint.to_html()]
+	var key := "%s %s %s" % [base.resource_name, tint.to_html(), kind]
 	if not _barks.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = load("res://scenes/look/shaders/bark.gdshader")
@@ -59,6 +59,8 @@ static func _bark(base: BaseMaterial3D, colors: Dictionary) -> ShaderMaterial:
 		material.set_shader_parameter("tint", tint)
 		material.set_shader_parameter("moss", (colors.get("leaf", Color(0.2, 0.26, 0.08)) as Color).darkened(0.25))
 		material.set_shader_parameter("wind_noise", Look.weather())
+		if kind == "Pine":
+			material.set_shader_parameter("give", 0.0018) # as much as its crown
 		_barks[key] = material
 	return _barks[key]
 

@@ -111,6 +111,7 @@ func _far_land() -> void:
 	material.set_shader_parameter("patch_color", Color(0.17, 0.25, 0.1))
 	material.set_shader_parameter("steep_color", Color(0.42, 0.38, 0.34))
 	material.set_shader_parameter("strata", 0.25)
+	material.set_shader_parameter("snow_at", 165.0)
 	var middle := _from + Vector2(_size) * 0.5
 	var half := Vector2(_size) * 0.5 - Vector2.ONE * 1.5
 	var rim := func(way: Vector2) -> float: return minf(half.x / maxf(absf(way.x), 0.0001), half.y / maxf(absf(way.y), 0.0001))
@@ -128,7 +129,7 @@ func _woods(shape: Array, middle: Vector3) -> void:
 	rng.seed = 404
 	var points: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
 	var index: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
-	var inner := mini(index.size(), 40 * 360 * 6)
+	var inner := mini(index.size(), 40 * Vista.SPOKES * 6)
 	var where := []
 	for i in 9000:
 		var k := (rng.randi() % (inner / 3)) * 3
@@ -174,7 +175,7 @@ func _meadow() -> void:
 			await get_tree().process_frame
 			last = Time.get_ticks_msec()
 	var image := Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBF, data.to_byte_array())
-	var spec := {"grass": 1.0, "tall": 0.85, "stones": 0.5, "tip": Color(0.33, 0.42, 0.11), "dry": Color(0.52, 0.47, 0.2), "flower_size": 0.42, "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
+	var spec := {"grass": 1.0, "tall": 0.85, "stones": 0.5, "tip": Color(0.33, 0.42, 0.11), "dry": Color(0.52, 0.47, 0.2), "flowers": ["Flower_3_Group", "Flower_4_Group", "Fern_1", "Clover_1"]}
 	var cover := Meadow.make(image, _from, 1.0, Ground.layers(spec, Color(0.13, 0.17, 0.05), Color(0.3, 0.28, 0.12), Color(0.4, 0.38, 0.35), -10000.0, 0.2))
 	add_child(cover)
 	if _terrain.get("instancer") != null: # the old, thin grass

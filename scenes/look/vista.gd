@@ -4,7 +4,7 @@ extends RefCounted
 ## make() joins it to the last points of the real ground, so there is no gap and no wall.
 
 const RINGS := 84
-const SPOKES := 360
+const SPOKES := 600
 
 
 ## rim(way: Vector2) -> float gives how far out the real ground ends in that direction, height(x, z) how high it is
@@ -45,7 +45,7 @@ static func _shape(rims: PackedFloat32Array, edges: PackedFloat32Array, form: Di
 	peaks.seed = int(form.get("seed", 1)) + 9
 	peaks.frequency = 1.0
 	peaks.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	peaks.fractal_octaves = 5
+	peaks.fractal_octaves = 4
 	var relief: float = form.get("relief", 60.0)
 	var wave: float = form.get("wave", 700.0)
 	var base: float = form.get("base", 0.0)
@@ -79,7 +79,7 @@ static func _shape(rims: PackedFloat32Array, edges: PackedFloat32Array, form: Di
 		for spoke in SPOKES:
 			var a := ring * (SPOKES + 1) + spoke
 			var b := a + SPOKES + 1
-			index.append_array([a, a + 1, b, a + 1, b + 1, b])
+			index.append_array([a, b, a + 1, a + 1, b, b + 1])
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_smooth_group(0)

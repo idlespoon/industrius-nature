@@ -42,6 +42,46 @@ const ROUTES := {
 }
 
 
+## In at the outpost gate, through its three buildings and out again.
+const OUTPOST: Array[Vector2] = [Vector2(0.6, 97), Vector2(-0.5, 88), Vector2(-6, 84.5), Vector2(-11, 83.8), Vector2(-17, 83.6), Vector2(-20, 80), Vector2(-20, 76.2), Vector2(-20, 74), Vector2(-20, 77.8), Vector2(-17, 78.8), Vector2(-11, 78.8), Vector2(0, 82), Vector2(6, 86.1), Vector2(11, 86.1), Vector2(12.6, 87.5), Vector2(13.6, 86.1), Vector2(12, 86.1), Vector2(6, 86.1), Vector2(3, 78), Vector2(6, 69), Vector2(14, 68)]
+## Things to walk against from four sides: name, middle, where to start, and how near a player may get.
+const BLOCKS := {
+	"industria": [["dome", Vector2(-46, 104), 16.0, 6.5], ["big base", Vector2(-46.5, 80), 9.5, 4.0], ["long house", Vector2(-24, 106), 8.0, 2.0], ["round house", Vector2(-10, 112), 7.0, 3.0],
+		["hangar", Vector2(49, 84), 13.0, 5.0], ["dish", Vector2(27.5, 93.7), 6.0, 1.5], ["small dome", Vector2(38, 66), 5.4, 3.0], ["rover", Vector2(-8.6, 67.6), 6.0, 1.2], ["water dish", Vector2(-27.6, 66.5), 4.5, 0.4]],
+	"cinder": [["west home", Vector2(-15, -31), 8.5, 4.5], ["east home", Vector2(15, -30), 8.5, 4.5], ["greenhouse", Vector2(28, -29), 8.5, 4.5], ["round house", Vector2(-26.5, -30), 6.0, 2.6],
+		["rover", Vector2(-31, 4), 5.5, 1.2], ["boulder", Vector2(42.3, 63.9), 5.5, 1.0], ["boulder 2", Vector2(45.3, 73.7), 5.5, 1.0], ["boulder 3", Vector2(-10, 69.9), 5.0, 0.7]],
+}
+
+
+func _against_things() -> void:
+	near_enough = 0.3
+	for spec: Array in BLOCKS.get(site, []):
+		if OS.has_environment("ONLY") and not str(spec[0]) in OS.get_environment("ONLY").split(","):
+			continue
+		for i in 4:
+			var way := Vector2.from_angle(TAU * i / 4.0 + 0.2)
+			var from: Vector2 = spec[1] + way * float(spec[2])
+			if not await _stroll_to(_spot(from.x, from.y)):
+				print("at no room to start against ", spec[0], " side ", i)
+				continue
+			await wait(0.6)
+			var goal := base + Vector3(spec[1].x, 0, spec[1].y)
+			var nearest := [INF]
+			await until(func() -> bool:
+				var away := goal - me.global_position
+				away.y = 0
+				nearest[0] = minf(nearest[0], away.length())
+				look(atan2(-away.x, -away.z))
+				Input.action_press("move_forward")
+				if OS.has_environment("TRACE") and Engine.get_process_frames() % 30 == 0:
+					print("at ", (me.global_position - base).snapped(Vector3.ONE * 0.01))
+				return away.length() < 0.4, 2.2 + float(spec[2]) * 0.25)
+			Input.action_release("move_forward")
+			note(nearest[0] >= float(spec[3]), "%s from side %d: stopped %.1f m from the middle, began at %.1f, now at %s" % [spec[0], i, nearest[0], spec[2], me.global_position - base])
+
+
+
+
 func note(ok: bool, text: String) -> void:
 	super(ok, "%s  [%.1f s]" % [text, Time.get_ticks_msec() * 0.001])
 
@@ -76,7 +116,7 @@ var site := ""
 var base := Vector3.ZERO
 
 
-func _go(to: Vector3) -> bool:
+func _stroll_to(to: Vector3) -> bool:
 	var file := FileAccess.open(OS.get_environment("WALK_OUT") + "/part.txt", FileAccess.WRITE)
 	file.store_string("%f,%f,%f" % [to.x, to.y, to.z])
 	file.close()
@@ -85,12 +125,14 @@ func _go(to: Vector3) -> bool:
 
 
 func _spot(x: float, z: float) -> Vector3:
+	if site == "industria":
+		return Vector3(x, current_scene.get_node("Terrain3D").data.get_height(Vector3(x, 0, z)) + 0.4, z)
 	return base + Vector3(x, current_scene.sites[site].height(x, z) + 0.3, z)
 
 
 func part_places() -> void:
 	site = OS.get_environment("WALK_SITE")
-	note(await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
+	note(await until(func() -> bool: return site == "industria" or current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
 	var part := OS.get_environment("WALK_PART")
 	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
 	if part == "solid":
@@ -101,7 +143,7 @@ func part_places() -> void:
 		await _against_things()
 		return
 	var places: Node3D = current_scene.sites[site].get_node("Places")
-	await _go(_spot(0, 12))
+	await _stroll_to(_spot(0, 12))
 	await wait(2.0)
 	if part == "winds":
 		await _ride_winds(places)
@@ -129,7 +171,7 @@ func part_places() -> void:
 		if near == null:
 			note(false, "%s has a partner" % door.name)
 			continue
-		await _go(places.to_global(near.to))
+		await _stroll_to(places.to_global(near.to))
 		await wait(0.4)
 		note(door.can_reach(me.global_position) or await _walk_near(door), "%s: walked to it" % door.name)
 		door.request_interact.rpc_id(1)
@@ -138,7 +180,7 @@ func part_places() -> void:
 		note(absf(me.global_position.y - out_spot.y) < 1.5, "%s: stands on the other side" % door.name)
 		await shot("%s_%s" % [site, door.name])
 	for person in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("town_npc")) if part in ["", "people"] else []:
-		await _go(person.global_position + person.global_basis.z * -1.9 + Vector3(0, 0.3, 0))
+		await _stroll_to(person.global_position + person.global_basis.z * -1.9 + Vector3(0, 0.3, 0))
 		await wait(0.5)
 		var way: Vector3 = person.global_position - me.global_position
 		look(atan2(-way.x, -way.z))
@@ -253,7 +295,7 @@ func _ride_winds(places: Node3D) -> void:
 	for ride: Array in [["Porch", places.HARP], ["Porch", places.ORCHARD], ["Mill", places.MILLS], ["East", places.REST], ["Rest", places.NEEDLE], ["Falls", places.FALLS], ["Harp", places.HOLD], ["Home", Vector3(20, 0, 50)], ["Return", Vector3(40, 0, 40)]]:
 		var wind: Node3D = places.get_node("Wind_" + ride[0])
 		var goal: Vector3 = base + ride[1]
-		await _go(wind.global_position + Vector3(0.5, 0.5, 0.5))
+		await _stroll_to(wind.global_position + Vector3(0.5, 0.5, 0.5))
 		var began := Time.get_ticks_msec()
 		var top: float = wind.global_position.y + float(wind.get_meta("top"))
 		var up := await until(func() -> bool: return me.global_position.y > top - 4.5, 15.0)
@@ -280,7 +322,7 @@ func _breathe_bad_air() -> void:
 	var hazards: GDScript = load("res://game/hazards.gd")
 	var mine := root.multiplayer.get_unique_id()
 	var strain := func() -> float: return float(fleet.wilds.strain.get(mine, 0.0))
-	await _go(_spot(0, 30))
+	await _stroll_to(_spot(0, 30))
 	var there: Dictionary = hazards.at(self, me.global_position)
 	note(not there.is_empty(), "the air is bad here: %s" % there)
 	await wait(4.0)
@@ -300,6 +342,6 @@ func _breathe_bad_air() -> void:
 	note(shelters.size() >= 2, "%d shelters" % shelters.size())
 	if shelters.is_empty():
 		return
-	await _go(shelters[0].global_position + Vector3(0, 0.4, 0))
+	await _stroll_to(shelters[0].global_position + Vector3(0, 0.4, 0))
 	note(hazards.at(self, me.global_position).is_empty(), "the shelter keeps it out")
 	note(await until(func() -> bool: return strain.call() <= 0.01, 18.0), "the suit recovers there")

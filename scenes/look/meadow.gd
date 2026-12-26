@@ -48,8 +48,9 @@ func _add(layer: Dictionary) -> void:
 	var reach: float = layer.get("reach", 40.0)
 	material.set_shader_parameter("gone_at", reach)
 	material.set_shader_parameter("gone_from", reach * 0.55)
-	if mesh.has_meta("painted"):
-		material.set_shader_parameter("painted", 1.0)
+	if mesh.has_meta("picture_two"):
+		material.set_shader_parameter("picture_two", mesh.get_meta("picture_two"))
+		material.set_shader_parameter("paired", 1.0)
 	if mesh.has_meta("picture"):
 		material.set_shader_parameter("picture", mesh.get_meta("picture"))
 		material.set_shader_parameter("textured", 1.0)
@@ -211,9 +212,15 @@ static func pebbles() -> ArrayMesh:
 		var part := ball.get_mesh_arrays()
 		var first := points.size()
 		var squash := Vector3(rng.randf_range(0.9, 1.4), rng.randf_range(0.5, 0.75), rng.randf_range(0.7, 1.0))
+		var cuts: Array[Vector3] = []
+		for i in 7:
+			cuts.append(Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized())
 		for p: Vector3 in part[Mesh.ARRAY_VERTEX]:
-			var bump := 1.0 + noise.get_noise_3dv(p * 0.9 + stone[0] * 40.0) * 0.55
-			points.append(stone[0] + p * bump * squash * float(stone[1]) + Vector3(0, float(stone[1]) * 0.15, 0))
+			var q := p
+			for cut in cuts:
+				q *= minf(1.0, 0.72 / maxf(q.dot(cut), 0.01))
+			var bump := 1.0 + noise.get_noise_3dv(p * 0.9 + stone[0] * 40.0) * 0.14
+			points.append(stone[0] + q * bump * squash * float(stone[1]) + Vector3(0, float(stone[1]) * 0.15, 0))
 			normals.append(Vector3.ZERO)
 			twos.append(Vector2(0, clampf(p.y * 0.5 + 0.75, 0.3, 1.0)))
 		for i: int in part[Mesh.ARRAY_INDEX]:
@@ -248,9 +255,8 @@ static func _taken(label: String) -> Mesh:
 	var twos := PackedVector2Array()
 	var index := PackedInt32Array()
 	var box := mesh.get_aabb()
-	var picture: Texture2D
 	var colors := PackedColorArray()
-	var pictures := {}
+	var pictures: Array[Texture2D] = []
 	for i in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(i)
 		var first := points.size()
@@ -262,21 +268,15 @@ static func _taken(label: String) -> Mesh:
 		for k: int in arrays[Mesh.ARRAY_INDEX]:
 			index.append(first + k)
 		var material := mesh.surface_get_material(i) as BaseMaterial3D
-		if picture == null and material != null:
-			picture = material.albedo_texture
-		# Petals and leaves have a picture each. Small plants take their colours from them point by point.
-		var face: Image
-		if material != null and material.albedo_texture != null:
-			pictures[material.albedo_texture] = true
-			face = material.albedo_texture.get_image()
-			if face.is_compressed():
-				face.decompress()
-		for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV]:
-			colors.append(face.get_pixel(int(fposmod(uv.x, 1.0) * (face.get_width() - 1)), int(fposmod(uv.y, 1.0) * (face.get_height() - 1))) if face != null else Color(0.3, 0.4, 0.2))
+		if material != null and material.albedo_texture != null and not pictures.has(material.albedo_texture):
+			pictures.append(material.albedo_texture)
+		var second := material != null and pictures.find(material.albedo_texture) == 1
+		for k in (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+			colors.append(Color(1, 0, 0) if second else Color(0, 0, 0)) # petals have a picture of their own
 	var many := pictures.size() > 1
 	var made := _build(points, normals, uvs, twos, index, colors if many else PackedColorArray())
+	if not pictures.is_empty():
+		made.set_meta("picture", pictures[0])
 	if many:
-		made.set_meta("painted", true)
-	elif picture != null:
-		made.set_meta("picture", picture)
+		made.set_meta("picture_two", pictures[1])
 	return made

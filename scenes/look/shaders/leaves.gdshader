@@ -27,7 +27,7 @@ void vertex() {
 	float scale = length(MODEL_MATRIX[1].xyz);
 	seed = fract(sin(dot(floor(at.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
 	if (gone_at > 0.0) {
-		float far = distance(at, CAMERA_POSITION_WORLD) + seed * 6.0;
+		float far = distance(at, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) + seed * 6.0;
 		VERTEX *= 1.0 - smoothstep(gone_from, gone_at, far);
 	}
 	float tall = clamp((VERTEX.y - crown_low) / max(crown_high - crown_low, 0.01), 0.0, 1.0);
@@ -53,7 +53,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * size;
-	vec3 col = mix(tone * leaf.g * 1.45, leaf.rgb * mix(vec3(1.0), tone * 2.2, 0.35), painted);
+	vec3 col = mix(tone * leaf.g * 1.45, pow(leaf.rgb, vec3(2.2)) * mix(vec3(1.0), tone * 2.2, 0.35), painted);
 	col *= mix(0.42, 1.0, inside);
 	ALBEDO = col;
 	if (!FRONT_FACING) NORMAL = -NORMAL;

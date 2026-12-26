@@ -49,6 +49,7 @@ static func mesh(which: int, colors: Dictionary, weather: Texture2D) -> ArrayMes
 		scene.free()
 		shader.set_shader_parameter("tint", colors.get("bark", Color(1.0, 0.95, 0.85)))
 		shader.set_shader_parameter("mossy", 0.0)
+		shader.set_shader_parameter("give", 0.006)
 		shader.set_shader_parameter("wind_noise", weather)
 		made.surface_set_material(0, shader)
 	else:

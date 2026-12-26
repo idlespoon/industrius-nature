@@ -13,6 +13,8 @@ uniform float low_at = -1000.0; // under this height the ground has another colo
 uniform vec3 low_color : source_color = vec3(0.1);
 uniform float shore_at = -1000.0; // the water line: wet below it, sand a little above
 uniform float shore_wide = 1.7;
+uniform float under = 0.0; // how thick grass stands on it
+uniform float snow_at = 10000.0; // the height where snow stays
 uniform vec3 shore_color : source_color = vec3(0.6, 0.52, 0.38);
 uniform float strata = 0.0; // layers in the rock faces
 uniform float cliff = 0.78; // how upright ground may stand before rock shows
@@ -50,8 +52,8 @@ vec4 grain(sampler2D tex, vec2 uv) {
 }
 
 vec3 bump(sampler2D tex, vec2 uv) { // x and z of the slope, and how rough
-	vec3 n = texture(tex, uv).rgb;
-	return vec3(n.xy * 2.0 - 1.0, n.z);
+	vec4 n = texture(tex, uv);
+	return vec3(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, n.a);
 }
 
 void fragment() {
@@ -79,9 +81,9 @@ void fragment() {
 
 	// Where the second soil lies: big shapes with ragged edges, higher grains showing through first.
 	float where = broad * 0.55 + medium * 0.35 + vast * 0.25 + (fine - 0.5) * 0.12 * middle;
-	float ragged = mix(0.16, 0.07, close);
+	float ragged = mix(0.34, 0.07, close);
 	float two = smoothstep(-ragged, ragged, where - 0.575 + (bits.a - soil.a) * 0.09 * close);
-	vec3 col = mix(flat_color * soil_look, patch_color * bits_look, two);
+	vec3 col = mix(flat_color * soil_look, patch_color * bits_look, two * mix(0.6, 1.0, close));
 
 	// Rock where it is too steep for soil to lie, seen from the side it faces.
 	float lean = n.y + (medium - 0.5) * 0.16 + (fine - 0.5) * 0.10 * middle;
@@ -102,19 +104,25 @@ void fragment() {
 		vec3 na = bump(rock_bump, world_pos.zy / rock_wide);
 		vec3 nb = bump(rock_bump, at / rock_wide);
 		vec3 nc = bump(rock_bump, world_pos.xy / rock_wide);
-		rock_slope = vec3(0.0, -na.y, na.x) * w.x + vec3(nb.x, 0.0, nb.y) * w.y + vec3(nc.x, -nc.y, 0.0) * w.z;
+		rock_slope = vec3(0.0, na.y, na.x) * w.x + vec3(nb.x, 0.0, nb.y) * w.y + vec3(nc.x, nc.y, 0.0) * w.z;
 		rock_rough = na.z * w.x + nb.z * w.y + nc.z * w.z;
-		float high = world_pos.y + (medium - 0.5) * 1.2 + (broad - 0.5) * 7.0;
+		float high = world_pos.y + (medium - 0.5) * 0.35 + (broad - 0.5) * 0.8 + (vast - 0.5) * 5.0;
 		float bands = texture(noise_tex, vec2(high * 0.017, 0.37)).r * 0.65 + texture(noise_tex, vec2(high * 0.085, 0.71)).r * 0.35;
-		bands = smoothstep(0.32, 0.68, bands);
+		bands = smoothstep(0.4, 0.6, bands);
 		rock_look *= mix(1.0, 0.5 + bands * 0.95, strata);
 	}
 	vec3 rock = steep_color * rock_look;
 	rock = mix(rock, mix(rock, flat_color * soil_look, 0.55), smoothstep(0.55, 0.9, n.y) * (1.0 - steep * 0.5)); // dust on the ledges
 	col = mix(col, rock, steep);
+	// Grass shades the soil between its blades.
+	col *= mix(1.0, 0.62, under * (1.0 - steep) * (1.0 - smoothstep(30.0, 85.0, far)));
+	if (snow_at < 9000.0) {
+		float snow = smoothstep(snow_at, snow_at + 45.0, world_pos.y + (broad - 0.5) * 60.0 + (medium - 0.5) * 25.0) * smoothstep(0.42, 0.72, n.y + (medium - 0.5) * 0.2);
+		col = mix(col, vec3(0.80, 0.85, 0.92), snow);
+	}
 
 	// Weather and distance: broad light and dark, a little warmer here and cooler there.
-	col *= (0.78 + vast * 0.24 + broad * 0.20) * mix(1.0, 0.82 + medium * 0.36, 0.8);
+	col *= (0.78 + vast * 0.24 + broad * 0.20) * mix(1.0, 0.82 + medium * 0.36, mix(0.35, 0.8, middle));
 	col *= mix(vec3(1.05, 1.0, 0.94), vec3(0.95, 1.0, 1.06), vast);
 	col = mix(low_color * (0.7 + broad * 0.7), col, smoothstep(low_at - 2.5, low_at + 1.0, world_pos.y));
 	float wet = 0.0;
@@ -160,7 +168,8 @@ void fragment() {
 	AO = mix(1.0, 0.65 + 0.35 * mix(soil.a, bits.a, two), close * contrast);
 	AO_LIGHT_AFFECT = 0.25;
 	if (sparkle > 0.0) { // snow
-		float s = texture(noise_tex, at * 3.1 + VIEW.xz * 0.35).r;
-		ROUGHNESS = mix(ROUGHNESS, 0.25, step(0.80, s) * close * sparkle);
+		vec3 eye = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+		float s = texture(noise_tex, at * 3.1 + eye.xz * 0.35).r;
+		ROUGHNESS = mix(ROUGHNESS, 0.25, smoothstep(0.74, 0.86, s) * close * sparkle);
 	}
 }
