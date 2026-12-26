@@ -28,6 +28,7 @@ var _patrol_t := 0.0
 var _patrol_dir := Vector3.FORWARD
 var _anim: AnimationPlayer
 var _visual: Node3D
+var _known_by := {} # peer ids whose game has this enemy
 var _sync_left := 0.0
 var _net_ready := false
 var _net_from := Vector3.ZERO
@@ -100,8 +101,26 @@ func _physics_process(delta: float) -> void:
 		_sync_left -= delta
 		if _sync_left <= 0.0:
 			_sync_left += SYNC_INTERVAL
-			sync_enemy.rpc(global_position, state, health.current, health.alive, locomotion, _visual.rotation.y if _visual else 0.0)
+			_tell_position(global_position, state, health.current, health.alive, locomotion, _visual.rotation.y if _visual else 0.0)
 	_animate()
+
+
+## Camp enemies appear while people play. A position that arrives before the enemy itself is an error on
+## that computer, and slow ones drown in them, so only players who said they have this enemy get it.
+func _tell_position(pos: Vector3, now_state: String, hp: float, is_alive: bool, loco: int, yaw: float) -> void:
+	if not get_parent().is_in_group("encounter"):
+		sync_enemy.rpc(pos, now_state, hp, is_alive, loco, yaw)
+		return
+	var here := multiplayer.get_peers()
+	for peer: int in _known_by:
+		if here.has(peer):
+			sync_enemy.rpc_id(peer, pos, now_state, hp, is_alive, loco, yaw)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func i_have_this_enemy() -> void:
+	if multiplayer.is_server():
+		_known_by[multiplayer.get_remote_sender_id()] = true
 
 
 func _process(delta: float) -> void:

@@ -64,6 +64,11 @@ func _initialize() -> void:
 		for someone in places.find_children("*", "Node3D", true, false):
 			if someone.has_method("show_model"):
 				someone.show_model()
+	if OS.has_environment("BIG"):
+		for seen: VisualInstance3D in site.find_children("*", "VisualInstance3D", true, false):
+			var size := (seen.global_transform * seen.get_aabb()).size
+			if size.length() > 80.0:
+				print("big draws ", seen.get_path(), " ", seen.get_class(), " ", size)
 	print("art ms ", Time.get_ticks_msec() - began)
 	for item in args[2].split(";", false):
 		var label := item.get_slice(":", 0)
