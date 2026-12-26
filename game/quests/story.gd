@@ -529,7 +529,7 @@ const QUESTS := {
 		"offer": "You have noticed the door. Everybody notices the door, and then everybody finds something urgent to do elsewhere. When the singing stops, a way in stays open until the next one starts. Behind it are rooms. My surveyors drew them, and no two drawings agree. Take friends if you have any. Up to five fit.",
 		"stages": [
 			{"text": "Calm an anomaly, then step through the door it leaves behind. The rooms open one after another, and something keeps the last one.", "do": [{"type": "rift", "target": "", "need": 1, "title": "Bring down the keeper of a rift"}]},
-			{"text": "One of the drawings shows a room that no door leads to. Inside a rift, a survey pulse (U) points at hollow walls. Look for a loose plate.", "do": [{"type": "vault", "target": "", "need": 1, "title": "Find the room that is on no plan"}, {"type": "rift", "target": "", "need": 2, "title": "Bring down two more keepers"}]}],
+			{"text": "One of the drawings shows a room that no door leads to. Inside a rift, a survey pulse ({scan}) points at hollow walls. Look for a loose plate.", "do": [{"type": "vault", "target": "", "need": 1, "title": "Find the room that is on no plan"}, {"type": "rift", "target": "", "need": 2, "title": "Bring down two more keepers"}]}],
 		"done": "Writing on the walls. In a hand I know, that is the horrible part. Every one of those hidden rooms has a page, and I do not think they are for me. If you find them all, do what they ask. They will ask something small.",
 		"reward": {"xp": 900, "credits": 420, "items": [["choir_fragment", 5]], "rep": {"wayfinders": 140}}},
 	# ----- for people a faction has come to trust -----
