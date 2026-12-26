@@ -82,6 +82,8 @@ func show_town(now: Dictionary) -> void:
 	for role: String in staff:
 		if not _people.has(role):
 			_people[role] = _person(role, staff[role])
+		if bool(staff[role].get("down", false)) != bool(_down.get(role, false)):
+			guard_state(role, not bool(_down.get(role, false)))
 
 
 func _person(role: String, who: Dictionary) -> Node3D:

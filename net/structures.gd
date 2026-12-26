@@ -45,6 +45,8 @@ const VALLEY_ROAD: Array[Vector2] = [
 const VALLEY := Rect2(-55, -184, 110, 304)
 const WALK_STEP := 2.0
 ## Towns and stations that were here first: x, z and radius, from the middle of their world.
+const DOOR_WAIT_MS := 60000 # a slow computer needs half a minute to build a world
+
 const SETTLEMENTS := {
 	"industria": [Vector3(-3, 82, 45), Vector3(0, -150, 45)],
 	"cinder": [Vector3(0, -22, 42)],
@@ -281,13 +283,19 @@ func snapshots() -> Array:
 	var out := []
 	for index: int in structures:
 		out.append((structures[index] as Dictionary).duplicate(true))
+	if not towns.owed.is_empty():
+		out.append({"index": works.BASE + works.LIMIT - 1, "type": "owed", "owed": towns.owed.duplicate(true)})
 	return out + _lost.duplicate(true)
 
 
 func restore(saved: Variant) -> void:
 	structures.clear()
 	_lost.clear()
+	towns.owed.clear()
 	for entry in saved if saved is Array else []:
+		if entry is Dictionary and str(entry.get("type", "")) == "owed":
+			towns.take_back(entry.get("owed"))
+			continue
 		if not entry is Dictionary or not typeof(entry.get("index")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var index := int(entry.index)
@@ -1163,8 +1171,12 @@ func go_to_door(player: Node3D, index: int, turned := 0.0) -> void:
 			_to_ship(player, "There is no way down to %s right now. You are back aboard your ship." % Galaxy.SITES[str(data.site)].name)
 			return
 		fleet.tell(peer_id, "The door opens in a moment.")
-		var until := Time.get_ticks_msec() + 15000
+		var until := Time.get_ticks_msec() + DOOR_WAIT_MS
+		var next := Time.get_ticks_msec() + 8000
 		while is_instance_valid(player) and structures.has(index) and not there.call():
+			if Time.get_ticks_msec() > next:
+				next += 8000
+				fleet.tell(peer_id, "The world outside is still taking shape. The door opens as soon as it can.")
 			if Time.get_ticks_msec() > until:
 				_to_ship(player, "The door is stuck. You are back aboard your ship.")
 				return
@@ -1543,6 +1555,8 @@ func _pack(player: Node3D, index: int) -> String:
 	if not bare(str(data.type)):
 		leave(player, index)
 	player.inventory.add_or_stack(deed)
+	if towns.is_town(str(data.type)):
+		towns.send_home(data)
 	structures.erase(index)
 	refresh()
 	broadcast()
@@ -1854,7 +1868,7 @@ func _public(data: Dictionary, character_id: String) -> Dictionary:
 	if towns.is_town(str(data.type)):
 		var staff := {}
 		for role: String in data.town.staff:
-			staff[role] = {"name": data.town.staff[role].name, "look": data.town.staff[role].look}
+			staff[role] = {"name": data.town.staff[role].name, "look": data.town.staff[role].look, "down": towns.is_down(int(data.index), role)}
 		# Of the members players see only how many there are, and whether they are one.
 		out.town = {"rule": data.town.rule, "join": data.town.join, "staff": staff, "members": {}, "count": data.town.members.size(), "old": [character_id] if (data.town.old as Array).has(character_id) else []}
 		if data.town.members.has(character_id):

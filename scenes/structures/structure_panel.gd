@@ -357,7 +357,7 @@ func _list_rules(data: Dictionary) -> void:
 		else:
 			_button(line, "Choose", ask.bind("rule", rule))
 	_button(_row("New members: %s" % ("anybody may join" if bool(town.join) else "only those you take in"), "What somebody has built stays, whoever leaves."), "Close it" if bool(town.join) else "Open it", ask.bind("joining"))
-	var pack := _row("Give up the settlement", "The deed goes back into your bag and everybody who works here leaves. Buildings stay. The chest and the stall must be empty.", GOLD)
+	var pack := _row("Give up the settlement", "The deed goes back into your bag and everybody who works here leaves. Buildings stay. Empty the chest first. What is on the stall goes to its owners' bank storage.", GOLD)
 	_button(pack, "Yes, give it up" if _sure else "Give up", func() -> void:
 		if _sure:
 			ask("pack")

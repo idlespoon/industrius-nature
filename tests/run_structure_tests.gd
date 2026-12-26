@@ -19,6 +19,7 @@ class Actor extends Node3D:
 	var display_name := "Ann#0001"
 	var velocity := Vector3.ZERO
 	var inventory := InventoryGrid.new()
+	var bank := InventoryGrid.new()
 	var said := ""
 	var combat_flags := 0
 	var level := 1
@@ -28,6 +29,7 @@ class Actor extends Node3D:
 		character_id = id
 		display_name = id.capitalize()
 		inventory.setup(8, 10, "bag_" + id)
+		bank.setup(8, 10, "bank_" + id)
 		add_to_group("player")
 
 	func _push_inventory() -> void:
