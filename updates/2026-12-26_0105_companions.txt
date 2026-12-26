@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Catch weakened creatures with a bond snare, name them, level them up and have one fight beside you.

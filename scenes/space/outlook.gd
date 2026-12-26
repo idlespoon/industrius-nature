@@ -295,6 +295,7 @@ func _process(_delta: float) -> void:
 		plain.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		plain.tonemap_exposure = 1.0
 		plain.glow_enabled = false
+		plain.set_meta("source", air)
 		_flat[air] = plain
 	var flat: Environment = _flat[air]
 	flat.fog_density = air.fog_density
