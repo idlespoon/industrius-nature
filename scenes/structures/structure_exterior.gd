@@ -7,7 +7,7 @@ const Art = preload("res://game/art.gd")
 const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const KitRoom = preload("res://scenes/space/kit_room.gd")
-const DEPTH := 7.0 # how far the foundation reaches down a slope
+const DEPTH := 16.0 # how far the foundation reaches down a slope
 const STEEL := Color(0.13, 0.15, 0.18)
 const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0)}
 

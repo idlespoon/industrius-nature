@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_catalog()
 	_slots()
 	_ground()
+	await _rocks()
 	await _life()
 	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
@@ -69,7 +70,6 @@ func _initialize() -> void:
 
 func _catalog() -> void:
 	var registry: Node = root.get_node("BuildingRegistry")
-	ok(str(land.survey("hall", world.pad_position(Galaxy.HOME_SITE, 0) + Vector3(-30, 0, -20), 0).problem) == land.HALL_AWAY, "the valley says why a hall is refused")
 	for type: String in Catalog.ORDER:
 		var spec: Dictionary = Catalog.TYPES[type]
 		ok(registry.has_def(Catalog.PREFIX + type) and Items.catalog().has_def(Catalog.DEED + type), "%s has a piece and a deed" % type)
@@ -109,33 +109,70 @@ func _ground() -> void:
 		for type: String in ["cabin", "hall"]:
 			var began := Time.get_ticks_msec()
 			var found: Dictionary = land.find_spot(type, pad)
-			# The home valley is small: houses and shops fit there, a hall goes to another world.
-			ok(found.is_empty() == (site == Galaxy.HOME_SITE and type == "hall"), "%s has room for a %s" % [site, type])
+			ok(not found.is_empty(), "%s has room for a %s" % [site, type])
 			if not found.is_empty():
 				print("SPOT %s %s %s, %d m from the pad, yaw %d, step %.2f, %d ms" % [site, type, found.position - Galaxy.SITES[site].at, found.position.distance_to(pad), found.yaw, found.ground, Time.get_ticks_msec() - began])
-		if OS.has_environment("MAP"):
-			_map(site)
+		for town: Vector3 in land.SETTLEMENTS.get(site, []):
+			var square: Vector3 = Galaxy.SITES[site].at + Vector3(town.x, 0, town.y)
+			square.y = world.ground_height(site, square.x, square.z)
+			ok(str(land.survey("cabin", square, 0).problem).contains("settlement"), "%s: no houses in town" % site)
+		_map(site)
 
 
-## . is free for a homestead, letters say why not.
+## How much of the open ground takes a homestead when the door may turn. MAP=1 draws it: . is free, letters say why not.
 func _map(site: String) -> void:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var why := {}
-	for z in range(-150, 151, 12):
+	var free := 0
+	var all := 0
+	var count := {}
+	for z in range(-126, 127, 12):
 		var line := ""
-		for x in range(-150, 151, 6):
+		for x in range(-126, 127, 12):
 			var top := middle + Vector3(x, 0, z)
-			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 90, 0), top - Vector3(0, 60, 0), 1))
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 150, 0), top - Vector3(0, 90, 0), 1))
+			if hit.is_empty():
+				line += " "
+				continue
 			var problem := ""
-			for yaw: int in [0, 90, 180, 270]:
-				problem = land.survey("house", hit.position if not hit.is_empty() else top, yaw).problem
-				if problem.is_empty() or problem != land.STEEP:
+			for yaw: int in [0, 90, 180, 270, 45, 135, 225, 315]:
+				problem = land.survey("house", hit.position, yaw).problem
+				if not problem.contains("too steep"):
 					break
+			all += 1
+			free += int(problem.is_empty())
+			count[problem] = int(count.get(problem, 0)) + 1
 			if not problem.is_empty() and not why.has(problem):
 				why[problem] = char(97 + why.size())
 			line += "." if problem.is_empty() else str(why[problem])
-		print("MAP %s %5d %s" % [site, z, line])
-	print("MAP ", why)
+		if OS.has_environment("MAP"):
+			print("MAP %s %5d %s" % [site, z, line])
+	print("FREE %s %d%% of %d spots, %s" % [site, 100 * free / maxi(1, all), all, count])
+
+
+## Rocks and trees make room for a structure and come back when it is gone.
+func _rocks() -> void:
+	for site: String in ["cinder", "glowmire", Galaxy.HOME_SITE]:
+		var done := false
+		for body: StaticBody3D in land._scenery(site):
+			var spot := body.global_position
+			spot.y = world.ground_height(site, spot.x, spot.z) if site != Galaxy.HOME_SITE else spot.y
+			for yaw: int in [0, 90, 180, 270]:
+				var found: Dictionary = land.survey("cabin", spot, yaw)
+				if not str(found.problem).is_empty():
+					continue
+				found.yaw = yaw
+				var index: int = land.raise("ann", "Ann", "cabin", found, 0)
+				ok(not body.visible and body.collision_layer == 0, "%s: a rock or tree makes room" % site)
+				land.structures.erase(index)
+				land.refresh()
+				ok(body.visible and body.collision_layer == 1, "%s: and comes back" % site)
+				done = true
+				break
+			if done:
+				break
+		ok(done, "%s: found a rock or tree to build on, of %d" % [site, land._scenery(site).size()])
+		await physics_frame
 
 
 func _life() -> void:

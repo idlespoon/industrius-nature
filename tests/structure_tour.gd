@@ -81,7 +81,6 @@ func part_build() -> void:
 	var found: Dictionary = land().find_spot("house", me.global_position)
 	note(not found.is_empty(), "the client finds free ground too, %d m away" % found.position.distance_to(me.global_position))
 	var spot: Vector3 = found.position
-	await _walk([me.global_position.lerp(spot, maxf(0.0, 1.0 - 22.0 / spot.distance_to(me.global_position)))])
 	# The real build mode, aimed at the same spot. There is none without a window.
 	var build: Node = me.get_node_or_null("BuildMode")
 	if build != null:
@@ -101,8 +100,9 @@ func part_build() -> void:
 		note(false, "placed a house")
 		return
 	note(me.inventory.count_def("deed_house") == 0 or await until(func() -> bool: return me.inventory.count_def("deed_house") == 0, 3.0), "placed a house, the deed is used up")
+	# To the door with the test menu: a level 1 player who gets stuck on the way is eaten by wildlife.
 	var index := mine_of("house")
-	await _walk([land().door_point(land().structures[index])])
+	await _to_door(index)
 	await go_in(index)
 	await pictures("house_empty", [0.0, PI])
 	# Free materials from here on; the deed above was a real one.
@@ -208,6 +208,46 @@ func _to_door(index: int) -> void:
 	land().request_order.rpc_id(1, -1, "test_goto", str(index), 0)
 	note(await until(func() -> bool: return me.global_position.distance_to(door) < 3.0, 5.0), "stands at the door of %s" % land().structures[index].name)
 	await wait(0.6)
+
+
+## Houses on the steepest ground around: one with a deep foundation, one dug into the hill. For pictures.
+func part_slopes() -> void:
+	await with_view()
+	me.request_dev_cheat.rpc_id(1)
+	await order("test_spawn", "cabin")
+	view.land.close()
+	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
+	await wait(1.0)
+	for want: String in ["drop", "buried"]:
+		var best := {}
+		for x in range(-33, 34, 6):
+			for z in range(-33, 34, 6):
+				var top := me.global_position + Vector3(x, 60, z)
+				var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 120, 0), 1))
+				if hit.is_empty() or Vector2(x, z).length() > 33.0:
+					continue
+				for yaw: int in [0, 90, 180, 270]:
+					var found: Dictionary = land().survey("house", hit.position, yaw)
+					if str(found.problem).is_empty() and float(found[want]) > float(best.get(want, 0.0)):
+						found.yaw = yaw
+						best = found
+		note(not best.is_empty(), "%s: %.1f m" % [want, best.get(want, 0.0)])
+		if best.is_empty():
+			continue
+		var had: int = land().structures.size()
+		root.get_node("Construction").request_place.rpc_id(1, "structure_house", best.position.x, best.position.y, best.position.z, float(best.yaw), "slope-" + want, 0)
+		note(await until(func() -> bool: return land().structures.size() == had + 1, 5.0), "placed it")
+		var index: int = land().structures.keys().max()
+		await order("test_goto", str(index))
+		await wait(1.0)
+		var data: Dictionary = land().structures[index]
+		var turn := Basis(Vector3.UP, deg_to_rad(data.yaw))
+		for side: Array in [[Vector3(3, 0, 12), 0.2], [Vector3(16, 0, -4), 1.4]]:
+			await _walk([land().door_point(data) + turn * (side[0] as Vector3)])
+			var way: Vector3 = land().at(data) - me.global_position
+			look(atan2(-way.x, -way.z), -0.05)
+			await wait(0.8)
+			await shot("slope_%s_%d" % [want, int(side[1])])
 
 
 ## A company hall for two. Needs a build with companies.
