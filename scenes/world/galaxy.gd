@@ -11,6 +11,7 @@ const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const HomeInterior = preload("res://scenes/homes/home_interior.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Art = preload("res://game/art.gd")
 
@@ -20,6 +21,7 @@ const GONE := Vector3(0, -4000, 0)
 
 var sites := {} # site id -> Node3D
 var _ships: Node3D
+var _homes: Node3D
 var _valley: Array[Node3D] = [] # what belongs to the home valley only
 var _view: Node
 
@@ -32,6 +34,9 @@ func _ready() -> void:
 	_ships = Node3D.new()
 	_ships.name = "Ships"
 	add_child(_ships)
+	_homes = Node3D.new()
+	_homes.name = "Homes"
+	add_child(_homes)
 	_clear_pads()
 	for i in VALLEY_PADS.size():
 		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
@@ -48,8 +53,10 @@ func _ready() -> void:
 		if kind == "planet":
 			_add_vehicles(site)
 	_add_terminals()
+	_add_residences()
 	Fleet.start(self)
 	Fleet.ships_changed.connect(_refresh_ships)
+	Fleet.homes.changed.connect(_refresh_homes)
 	super()
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
 		load("res://scenes/world/colony.gd").dress(self)
@@ -63,6 +70,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Fleet.world == self:
 		Fleet.ships_changed.disconnect(_refresh_ships)
+		Fleet.homes.changed.disconnect(_refresh_homes)
 		Fleet.stop()
 
 
@@ -195,6 +203,63 @@ func _add_terminals() -> void:
 		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		sign.modulate = Color(1.0, 0.8, 0.4)
 		desk.add_child(sign)
+
+
+# --- homes -------------------------------------------------------------------------------------
+
+## The way up to the residence tower, across the deck from the trade terminal of every world.
+func residence_door(site: String) -> Vector3:
+	return pad_position(site, 0) + Vector3(6.4, 0, 5.6 * _hatch_side(site))
+
+
+func residence_exit(site: String) -> Dictionary:
+	var way := _hatch_side(site)
+	return {"position": pad_position(site, 0) + Vector3(4.4, 0.15, 5.6 * way), "yaw": PI if way > 0.0 else 0.0}
+
+
+func _add_residences() -> void:
+	for site: String in Galaxy.SITES:
+		var lift: Node3D = Console.make("Residences_" + site, -1, "home", "Residence tower", Vector3(1.8, 2.4, 1.8), residence_door(site) + Vector3(0, 1.2, 0))
+		add_child(lift)
+		if DisplayServer.get_name() == "headless":
+			continue
+		var plate := Art.place(lift, Art.KIT + "Prop_Teleporter.gltf", Art.at(Vector3(0, -1.2, 0)))
+		if plate != null:
+			plate.scale = Vector3.ONE * 0.62
+		var sign := Label3D.new()
+		sign.text = "HOMES"
+		sign.position = Vector3(0, 1.0, 0)
+		sign.pixel_size = 0.006
+		sign.font_size = 56
+		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sign.modulate = Color(0.5, 0.9, 1.0)
+		lift.add_child(sign)
+
+
+func _refresh_homes() -> void:
+	for index: int in Fleet.homes.homes:
+		var home: Dictionary = Fleet.homes.homes[index]
+		var rooms := home_rooms(index)
+		if rooms == null or int(rooms.size_id) != int(home.size):
+			var kept := {}
+			if rooms != null:
+				kept = rooms.vault.snapshot()
+				_homes.remove_child(rooms)
+				rooms.queue_free()
+			rooms = HomeInterior.new()
+			rooms.setup(index, int(home.size))
+			rooms.position = Fleet.homes.origin(index)
+			_homes.add_child(rooms)
+			if not kept.is_empty():
+				rooms.vault.apply_snapshot(kept)
+		rooms.set_finish(int(home.trim))
+	for child in _homes.get_children():
+		if not Fleet.homes.homes.has(int(child.index)):
+			child.queue_free()
+
+
+func home_rooms(index: int) -> Node3D:
+	return _homes.get_node_or_null("Home_%d" % index)
 
 
 # --- client view -------------------------------------------------------------------------------
