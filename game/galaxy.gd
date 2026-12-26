@@ -145,12 +145,22 @@ const Frontier = preload("res://game/frontier.gd")
 
 const PADS_PER_SITE := 4
 
+## How large space is. The places of the bodies in SYSTEMS and in frontier.gd are written small and stretched once,
+## at the start. Everything reads a planet's size from body(...).radius afterwards.
+const WIDE := 20.0
+const GROWN := 4.0
+
 
 ## The uncharted worlds join the ones that were made by hand.
 static func _static_init() -> void:
 	for id: String in SITES:
 		placed[id] = SITES[id].at
 	Frontier.chart(SITES, SYSTEMS, SYSTEM_ORDER)
+	for system: String in SYSTEMS:
+		for spec: Dictionary in SYSTEMS[system].bodies.values():
+			spec.at = (spec.at as Vector3) * WIDE
+			if not str(spec.kind) in ["belt", "station"]:
+				spec.radius = float(spec.radius) * GROWN
 
 
 ## Every site that is somewhere now: site id -> its middle.
@@ -218,7 +228,18 @@ static func orbit_point(system_id: String, body_id: String, slot: int = 0) -> Ve
 	if spec.is_empty():
 		return arrival_point(system_id, slot)
 	var away := Vector3((slot % 5 - 2) * 0.12, 0.25, 1.0).normalized()
-	return (spec.at as Vector3) + away * (float(spec.radius) + 260.0)
+	return (spec.at as Vector3) + away * (float(spec.radius) + maxf(260.0, float(spec.radius) * 0.3))
+
+
+## The body whose surface is nearest, and how far it is: [id, metres].
+static func nearest_body(system_id: String, pos: Vector3) -> Array:
+	var best := ["", INF]
+	var bodies: Dictionary = SYSTEMS[system_id].bodies
+	for id: String in bodies:
+		var gap := pos.distance_to(bodies[id].at) - float(bodies[id].radius)
+		if gap < float(best[1]):
+			best = [id, gap]
+	return best
 
 
 static func ship_origin(slot: int) -> Vector3:

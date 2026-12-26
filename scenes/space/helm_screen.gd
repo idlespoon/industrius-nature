@@ -137,7 +137,7 @@ func _radar() -> void:
 		var tone := GOOD if id == course else (Color(0.75, 0.85, 0.95) if str(bodies[id].get("site", "")).is_empty() else CYAN)
 		if id == course:
 			draw_line(mid, at, Color(GOOD, 0.35), 2.0, true)
-		draw_circle(at, 9.0 if float(bodies[id].radius) > 450.0 else 6.0, tone if str(bodies[id].kind) != "belt" else Color(tone, 0.35))
+		draw_circle(at, 9.0 if float(bodies[id].radius) > 1500.0 else 6.0, tone if str(bodies[id].kind) != "belt" else Color(tone, 0.35))
 		if bodies.size() <= 5 or id == course:
 			_say(at + Vector2(14, 7), str(bodies[id].name), Color(tone, 0.8), 18)
 	for id: int in Fleet.combat.raiders:
@@ -151,4 +151,4 @@ func _place(at: Vector3) -> Vector2:
 	var away: Vector3 = (data.rot as Quaternion).inverse() * (at - (data.pos as Vector3))
 	var flat := Vector2(away.x, away.z)
 	var far := flat.length()
-	return flat / maxf(far, 1.0) * (150.0 * far / (far + 1600.0)) * Vector2(1.75, 1.0)
+	return flat / maxf(far, 1.0) * (150.0 * far / (far + 9000.0)) * Vector2(1.75, 1.0)

@@ -261,7 +261,7 @@ func part_flight() -> void:
 
 func _travel(body: String) -> void:
 	fleet.request_flight.rpc_id(1, "course", body)
-	note(await until(func() -> bool: return fleet.landable(ship()) == body, 90.0), "autopilot reached %s, %s" % [body, fleet.landable(ship())])
+	note(await until(func() -> bool: return fleet.landable(ship()) == body, 240.0), "autopilot reached %s, %s" % [body, fleet.landable(ship())])
 	print("at pos ", ship().pos, " speed ", ship().speed, " course ", ship().course, " mode ", ship().mode, " hp ", ship().hp)
 	await wait(0.5)
 	await shot("near_" + body)
@@ -569,7 +569,7 @@ func part_fight() -> void:
 	var system := str(ship().system)
 	var belt: String = _belt(system)
 	fleet.request_flight.rpc_id(1, "course", belt)
-	note(await until(func() -> bool: return str(ship().mode) == "flying" and (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[system].bodies[belt].at) < 1100.0, 45.0), "reached the belt")
+	note(await until(func() -> bool: return str(ship().mode) == "flying" and (ship().pos as Vector3).distance_to(fleet.Galaxy.SYSTEMS[system].bodies[belt].at) < 1100.0, 240.0), "reached the belt")
 	fleet.request_flight.rpc_id(1, "stop", "")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var gone: int = fleet.combat.broken.size()
@@ -805,7 +805,7 @@ func part_circuit() -> void:
 			return
 		var goals := _bodies_with_sites(system)
 		fleet.request_flight.rpc_id(1, "course", goals[0])
-		var close := await until(func() -> bool: return fleet.landable(ship()) == goals[0], 60.0)
+		var close := await until(func() -> bool: return fleet.landable(ship()) == goals[0], 240.0)
 		await shot("circuit_" + system)
 		fleet.request_flight.rpc_id(1, "land", "")
 		note(close and await until(func() -> bool: return ship().mode == "docked", 16.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
@@ -889,7 +889,7 @@ func part_smuggle() -> void:
 	var deck: Vector3 = fleet.origin(ship())
 	if ship().mode == "flying":
 		fleet.request_flight.rpc_id(1, "course", "glowmire")
-		await until(func() -> bool: return fleet.landable(ship()) == "glowmire", 60.0)
+		await until(func() -> bool: return fleet.landable(ship()) == "glowmire", 240.0)
 		fleet.request_flight.rpc_id(1, "land", "")
 		await until(func() -> bool: return ship().mode == "docked", 16.0)
 	note(str(ship().site) == "glowmire", "docked on %s" % ship().site)
@@ -1071,7 +1071,7 @@ func part_launch() -> void:
 			fleet.request_flight.rpc_id(1, "jump", system)
 			note(await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 25.0), "jumped to %s" % system)
 		fleet.request_flight.rpc_id(1, "course", body)
-		await until(func() -> bool: return fleet.landable(ship()) == body, 60.0)
+		await until(func() -> bool: return fleet.landable(ship()) == body, 240.0)
 		await _sequence("land", "la_%s_in" % body, false)
 	await wait(1.0)
 	await shot("la_%s_docked" % body)
@@ -1220,3 +1220,45 @@ func part_worlds() -> void:
 				await shot("look_%s_%d" % [site, i])
 			print("at %s %d: %d fps" % [site, i, Engine.get_frames_per_second()])
 			i += 1
+
+
+## From one planet to the next as a passenger sees it: orbit, the long way, the approach. BODY is where it goes.
+func part_voyage() -> void:
+	var goal := OS.get_environment("BODY") if OS.has_environment("BODY") else "cinder"
+	var view := current_scene.get_node("SpaceView")
+	var deck: Vector3 = fleet.origin(ship())
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0, 0, -10.6)])
+	use("PilotSeat")
+	note(await until(func() -> bool: return int(ship().pilot) != 0, 4.0), "sits in the seat")
+	await wait(1.0)
+	fleet.request_flight.rpc_id(1, "launch", "")
+	await until(func() -> bool: return ship().mode == "flying", 25.0)
+	var system := OS.get_environment("TOUR_SYSTEM")
+	if not system.is_empty() and ship().system != system:
+		fleet.request_flight.rpc_id(1, "jump", system)
+		note(await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 25.0), "jumped to %s" % system)
+		await wait(1.0)
+		await shot("vo_arrived")
+	else:
+		await wait(1.0)
+		await shot("vo_orbit")
+		view.chase = true
+		await wait(1.0)
+		await shot("vo_orbit_out")
+		view.chase = false
+	var from := Time.get_ticks_msec()
+	fleet.request_flight.rpc_id(1, "course", goal)
+	var i := 0
+	while str(ship().course) == goal and Time.get_ticks_msec() - from < 240000:
+		view.chase = i % 2 == 1
+		await wait(5.0)
+		print("at voyage %d: %d m/s, %.1f km to go, %d fps, raiders %d" % [i, ship().speed, (fleet.Galaxy.body(str(ship().system), goal).at as Vector3).distance_to(ship().pos) / 1000.0, Engine.get_frames_per_second(), fleet.combat.raiders.size()])
+		await shot("vo_%02d" % i)
+		i += 1
+	note(str(ship().course).is_empty() and fleet.landable(ship()) == goal, "reached %s after %d s" % [goal, (Time.get_ticks_msec() - from) / 1000])
+	view.chase = false
+	await wait(2.0)
+	await shot("vo_there")
+	view.chase = true
+	await wait(1.0)
+	await shot("vo_there_out")

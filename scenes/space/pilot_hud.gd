@@ -131,7 +131,7 @@ func _draw() -> void:
 		else:
 			_center(Vector2(mid.x, line), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[there].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
-		_center(Vector2(mid.x, line), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
+		_center(Vector2(mid.x, line), "AUTOPILOT   %s   %s" % [str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), _left(data)], CYAN, 15)
 	_keys([["Mouse", "Steer"], ["{move_forward} {move_back}", "Throttle"], ["{move_left} {move_right}", "Roll"], ["{sprint}", "Boost"], ["{attack}", "Fire"], ["{jump}", "Stop"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 	if _log_left > 0.0:
 		_draw_log(area)
@@ -141,7 +141,7 @@ func _numbers(data: Dictionary, mode: String, speed: float, throttle: float, are
 	_bar(Vector2(24, low - 34), 190, throttle, CYAN, "THROTTLE", "%d%%" % int(throttle * 100))
 	_bar(Vector2(24, low), 190, float(data.fuel) / Galaxy.MAX_FUEL, WARN if float(data.fuel) < 25.0 else CYAN, "JUMP FUEL", "%d" % int(data.fuel))
 	_text(Vector2(24, low - 62), "%d" % int(speed), CYAN, 30)
-	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if mode == Fleet.FLYING and speed > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
+	_text(Vector2(96, low - 62), "M/S" + (("   CRUISE" if speed > Fleet.top_speed(data) * Fleet.BOOST * 1.05 else "   BOOST") if mode == Fleet.FLYING and speed > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
 	var hull: float = float(data.hp) / Fleet.max_hp(data)
 	var right := area.x - 214.0
 	_bar(Vector2(right, low - 34), 190, float(data.shield) / maxf(1.0, Fleet.max_shield(data)), Color(0.45, 0.7, 1.0), "SHIELD", "%d" % int(data.shield))
@@ -237,7 +237,18 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 			_center(spot.at + Vector2(0, -18), "%s  %s" % [mate.name, _far(float(spot.far))], CYAN, 12)
 
 
+## How long the autopilot still needs, as a pilot would say it.
+func _left(data: Dictionary) -> String:
+	var way := Galaxy.orbit_point(str(data.system), str(data.course), int(data.slot)).distance_to(data.pos)
+	var fast := Fleet.LONG_CRUISE * Fleet.top_speed(data) / Fleet.CRUISE
+	var brake := fast / Fleet.CRUISE_NEAR
+	var sec := maxf(0.0, way - brake) / fast + 4.0 + 9.0 * minf(1.0, way / brake)
+	return "%d MIN %02d" % [int(sec) / 60, int(sec) % 60] if sec >= 60.0 else "%d S" % (ceili(sec / 5.0) * 5)
+
+
 static func _far(metres: float) -> String:
+	if metres >= 10000.0:
+		return "%d km" % int(metres / 1000.0)
 	return "%.1f km" % (metres / 1000.0) if metres >= 1000.0 else "%d m" % int(metres)
 
 

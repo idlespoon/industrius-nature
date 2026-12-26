@@ -177,7 +177,7 @@ func _signals() -> void:
 	for i in 80:
 		signals.step(0.1)
 	_check(not signals.found.has(id) and not data.has("work") and Market.freight_used(data.cargo) > 0, "a wreck gives freight and is gone")
-	data.pos = signals.LOST[str(data.system)].at + Vector3(0, 0, 150)
+	data.pos = signals.LOST[str(data.system)].at * Galaxy.WIDE + Vector3(0, 0, 150)
 	fleet._order(data, "salvage", "")
 	for i in 100:
 		signals.step(0.1)
@@ -227,7 +227,7 @@ func _autopilot() -> void:
 				data.speed = 0.0
 				data.course = to
 				var ticks := 0
-				while not str(data.course).is_empty() and ticks < 60 * 90:
+				while not str(data.course).is_empty() and ticks < 60 * 330:
 					fleet._fly(data, 1.0 / 60.0)
 					ticks += 1
 				_check(str(data.course).is_empty(), "autopilot flies from %s to %s in %d s" % [from, to, ticks / 60])
