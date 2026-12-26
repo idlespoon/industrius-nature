@@ -21,7 +21,9 @@ func _initialize() -> void:
 	var wanted := OS.get_cmdline_user_args()
 	var total := 0
 	for id: String in Galaxy.SITES:
-		if not ResourceLoader.exists("res://scenes/places/%s.tscn" % id) or (not wanted.is_empty() and not wanted.has(id)):
+		if Galaxy.is_wild(id) and not wanted.has(id):
+			continue # there are over a hundred: name the ones to check
+		if not (Galaxy.is_wild(id) or ResourceLoader.exists("res://scenes/places/%s.tscn" % id)) or (not wanted.is_empty() and not wanted.has(id)):
 			continue
 		total += 1
 		await _check(id)
@@ -31,9 +33,16 @@ func _initialize() -> void:
 
 
 func _check(id: String) -> void:
-	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) == "planet" else "station")).new()
+	if Galaxy.is_wild(id):
+		Galaxy.put(id, Galaxy.Frontier.SPOTS[0])
+	var began := Time.get_ticks_msec()
+	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
 	site.setup(id)
 	root.add_child(site)
+	if Galaxy.is_wild(id):
+		await site.finished
+	if Galaxy.is_wild(id):
+		print("%s %s, %s: built in %d ms" % [id, Galaxy.SITES[id].name, Galaxy.SITES[id].wild, Time.get_ticks_msec() - began])
 	for _i in 3:
 		await physics_frame
 	var places := site.get_node("Places")
@@ -44,7 +53,7 @@ func _check(id: String) -> void:
 			ok(not names.has(label), "%s has one anchor called %s" % [id, label])
 			names[label] = true
 			_stands(site, mark.global_position, "%s anchor %s" % [id, label], 0.4)
-	ok(not names.is_empty(), "%s has anchors" % id)
+	ok(Galaxy.is_wild(id) or not names.is_empty(), "%s has anchors" % id)
 	var ids := {}
 	for node in places.find_children("*", "Node3D", true, false):
 		if node.is_in_group("interactable"):
@@ -66,6 +75,8 @@ func _check(id: String) -> void:
 		var at: Vector3 = site.global_position + site.pad_spot(pad)
 		for corner in [Vector3.ZERO, Vector3(6, 0, 11), Vector3(-6, 0, 11), Vector3(6, 0, -11), Vector3(-6, 0, -11)]:
 			ok(_free(site, at + corner + Vector3(0, 2.0, 0), 1.0, 1.9), "%s pad %d is clear at %s" % [id, pad, corner])
+	if Galaxy.is_wild(id):
+		Galaxy.put(id, Vector3.INF)
 	site.queue_free()
 	await process_frame
 
