@@ -4,47 +4,42 @@ extends RefCounted
 ## Only rules and numbers. Places are kept by net/structures.gd, art is in scenes/structures/works_exterior.gd.
 ## A unit is {"type", "rich", "ore", "work": state}. All units that share power are moved forward together.
 
-const REACH := 60.0 # metres a generator carries power
+const Variety = preload("res://items/variety.gd")
+const REACH := 60.0 # metres a generator carries power, and machines pass things on
 const POWER := 10.0 # what one generator gives
-const NEEDS := {"well": 2.0, "mine": 4.0, "factory": 4.0}
-const MOST := {"generator": 2, "well": 3, "mine": 3, "factory": 2} # per owner
-const FUEL := {"wood": 6.0, "charcoal": 15.0} # minutes a generator runs on one piece at full load
+const NEEDS := {"well": 2.0, "mine": 4.0, "factory": 4.0, "pumpjack": 3.0, "gas_tap": 2.0, "refinery": 4.0}
+const MOST := {"generator": 2, "well": 3, "mine": 3, "factory": 2, "pumpjack": 3, "gas_tap": 2, "refinery": 2} # per owner
+const FUEL := {"wood": 6.0, "charcoal": 15.0, "refined_fuel": 30.0} # minutes a generator runs on one piece at full load
+const KEEP_FUEL := 240.0 # minutes a generator keeps in its tank when another machine makes fuel for it
+const MAKERS := ["factory", "refinery"] # these take orders and need materials
 const FUEL_ROOM := 2880.0 # minutes
-const PER_HOUR := {"well": 40.0, "mine": 40.0} # on the best ground
-const RARE := {"cobalt_ore": 0.28, "lunite_ore": 0.3, "cryo_crystal": 0.16, "lumen_resin": 0.2} # rare ores come up more slowly, so no mine earns more than one for iron
+const PER_HOUR := {"well": 40.0, "mine": 40.0, "pumpjack": 40.0, "gas_tap": 40.0} # on the best ground
+const RARE := {"titanium_ore": 0.5, "cobalt_ore": 0.28, "lunite_ore": 0.3, "cryo_crystal": 0.16, "lumen_resin": 0.2} # rare ores come up more slowly, so no mine earns more than one for iron
 const LEAST := {"well": 0.25, "mine": 0.15} # what the poorest ground gives
-const ROOM := {"well": 200, "mine": 240}
+const ROOM := {"well": 200, "mine": 240, "pumpjack": 240, "gas_tap": 240}
 const STOCK_ROOM := 400 # pieces of material a factory holds, and as many finished ones
 const SLOWER := 4.0 # a factory takes this much longer for a piece than somebody at a workbench, but never rests
 const COOLANT := 1 # water a factory uses for every piece
 const BATCH_LIMIT := 200
 const CATCH_UP := 72.0 * 3600.0 # a server that was off for longer than this loses the rest
 const STRIDE := 300.0
+const MOST_EXTRA := 0.25 # more pieces from the purest materials
 
 
 static func blank(now: float) -> Dictionary:
-	return {"at": now, "fuel": 0.0, "store": {}, "made": 0.0, "inputs": {}, "recipe": "", "left": 0, "state": ""}
-
-
-## Stand-in until the worlds say themselves what lies under them. 0 to 1 for each, the same for everybody.
-static func richness(site: String, x: float, z: float) -> Dictionary:
-	var out := {}
-	for kind: String in ["ore", "water", "vein"]:
-		var noise := FastNoiseLite.new()
-		noise.seed = hash(site + kind)
-		noise.frequency = 0.011
-		out[kind] = clampf(0.55 + noise.get_noise_2d(x, z) * 0.9, 0.15, 1.0)
-	return out
-
-
-## What a mine digs up at a point: one kind of ore, from its vein.
-static func ore_of(rich: Dictionary) -> String:
-	return "iron_ore" if float(rich.vein) > 0.62 else "copper_ore" if float(rich.vein) > 0.42 else "stone"
+	return {"at": now, "fuel": 0.0, "store": {}, "made": 0.0, "inputs": {}, "recipe": "", "left": 0, "state": "", "extra": 0.0, "feed": true, "endless": false}
 
 
 ## Pieces an hour at full power.
 static func per_hour(type: String, rich: float, ore: String) -> float:
-	return float(PER_HOUR.get(type, 0.0)) * rich * (float(RARE.get(ore, 1.0)) if type == "mine" else 1.0)
+	if ore.is_empty() and type in ["mine", "pumpjack", "gas_tap"]:
+		return 0.0
+	return float(PER_HOUR.get(type, 0.0)) * rich * (float(RARE.get(Variety.base(ore), 1.0)) if type == "mine" else 1.0)
+
+
+## Seconds a machine works on one piece. The times of a refinery are its own.
+static func seconds_for(recipe: Dictionary) -> float:
+	return maxf(1.0, float(recipe.duration_sec) * (1.0 if str(recipe.get("station_type", "")) == "refinery" else SLOWER))
 
 
 static func amount(stock: Dictionary) -> int:
@@ -58,12 +53,13 @@ static func amount(stock: Dictionary) -> int:
 static func possible(work: Dictionary, recipe: Dictionary) -> int:
 	var most := int(work.left)
 	for need: Dictionary in _needs(recipe):
-		most = mini(most, int(work.inputs.get(need.def_id, 0)) / int(need.qty))
+		most = mini(most, Variety.count(work.inputs, str(need.def_id)) / int(need.qty))
 	return most
 
 
+## What one piece takes. A factory is cooled with water, a refinery is not.
 static func _needs(recipe: Dictionary) -> Array:
-	return recipe.get("inputs", []) + [{"def_id": "water", "qty": COOLANT}]
+	return recipe.get("inputs", []) + ([] if str(recipe.get("station_type", "")) == "refinery" else [{"def_id": "water", "qty": COOLANT}])
 
 
 ## Why a unit stands still, or "" while it can work.
@@ -72,7 +68,7 @@ static func idle(unit: Dictionary, recipes: Callable) -> String:
 	match str(unit.type):
 		"generator":
 			return "" if float(work.fuel) > 0.0 else "Out of fuel"
-		"factory":
+		"factory", "refinery":
 			if int(work.left) <= 0:
 				return "No order"
 			var recipe: Dictionary = recipes.call(str(work.recipe))
@@ -81,7 +77,45 @@ static func idle(unit: Dictionary, recipes: Callable) -> String:
 			if amount(work.store) + int(recipe.outputs[0].qty) > STOCK_ROOM:
 				return "Store is full"
 			return "" if possible(work, recipe) > 0 else "Missing materials"
+		"mine", "pumpjack", "gas_tap":
+			if str(unit.ore).is_empty():
+				return "Nothing to dig here" if str(unit.type) == "mine" else "Nothing to pump here"
 	return "Store is full" if amount(work.store) >= int(ROOM[str(unit.type)]) else ""
+
+
+## Machines that share power pass things on: orders take their materials out of the stores around them, and a
+## generator takes refined fuel. Nobody has to carry anything.
+static func _feed(units: Array, recipes: Callable) -> void:
+	var stores := units.filter(func(unit: Dictionary) -> bool: return str(unit.type) != "generator" and not (unit.work.store as Dictionary).is_empty())
+	if stores.is_empty():
+		return
+	for unit: Dictionary in units:
+		var work: Dictionary = unit.work
+		if not bool(work.get("feed", true)):
+			continue
+		if str(unit.type) == "generator":
+			for other: Dictionary in stores:
+				while float(work.fuel) < KEEP_FUEL and Variety.count(other.work.store, "refined_fuel") > 0:
+					Variety.take(other.work.store, "refined_fuel", 1)
+					work.fuel = float(work.fuel) + float(FUEL.refined_fuel)
+			continue
+		if not str(unit.type) in MAKERS or int(work.left) <= 0:
+			continue
+		var recipe: Dictionary = recipes.call(str(work.recipe))
+		if recipe.is_empty():
+			continue
+		# Enough for this stride and the next, so that two factories share what there is.
+		var ahead := mini(int(work.left), 2 + ceili(2.0 * STRIDE / seconds_for(recipe)))
+		for need: Dictionary in _needs(recipe):
+			var missing := int(need.qty) * ahead - Variety.count(work.inputs, str(need.def_id))
+			for other: Dictionary in stores:
+				if missing <= 0:
+					break
+				if is_same(other.work, work):
+					continue
+				var got := Variety.take(other.work.store, str(need.def_id), missing)
+				missing -= amount(got)
+				Variety.add(work.inputs, got)
 
 
 ## Moves a group that shares power to a point in time. recipes: Callable(id) -> recipe.
@@ -101,6 +135,10 @@ static func advance(units: Array, now: float, recipes: Callable) -> void:
 
 
 static func _step(units: Array, span: float, recipes: Callable) -> void:
+	for unit: Dictionary in units:
+		if bool(unit.work.get("endless", false)) and not str(unit.work.recipe).is_empty():
+			unit.work.left = BATCH_LIMIT
+	_feed(units, recipes)
 	var burning := units.filter(func(unit: Dictionary) -> bool: return str(unit.type) == "generator" and float(unit.work.fuel) > 0.0)
 	var working := []
 	var wanted := 0.0
@@ -128,19 +166,23 @@ static func _step(units: Array, span: float, recipes: Callable) -> void:
 
 static func _work(unit: Dictionary, seconds: float, recipes: Callable) -> void:
 	var work: Dictionary = unit.work
-	if str(unit.type) == "factory":
+	if str(unit.type) in MAKERS:
 		var recipe: Dictionary = recipes.call(str(work.recipe))
-		var each := maxf(1.0, float(recipe.duration_sec) * SLOWER)
+		var each := seconds_for(recipe)
 		var made: Dictionary = recipe.outputs[0]
 		work.made = float(work.made) + seconds / each
 		var room := (STOCK_ROOM - amount(work.store)) / int(made.qty)
 		var pieces := mini(floori(float(work.made)), mini(room, possible(work, recipe)))
-		if pieces > 0:
+		for i in maxi(0, pieces):
+			var used := {}
 			for need: Dictionary in _needs(recipe):
-				work.inputs[need.def_id] = int(work.inputs[need.def_id]) - int(need.qty) * pieces
-				if int(work.inputs[need.def_id]) <= 0:
-					work.inputs.erase(need.def_id)
-			work.store[made.def_id] = int(work.store.get(made.def_id, 0)) + int(made.qty) * pieces
+				Variety.add(used, Variety.take(work.inputs, str(need.def_id), int(need.qty)))
+			# Pure materials give more, saved up until it is a whole piece.
+			work.extra = float(work.get("extra", 0.0)) + int(made.qty) * MOST_EXTRA * float(Variety.grade(used).purity)
+			var more := floori(float(work.extra))
+			work.extra = float(work.extra) - more
+			Variety.add(work.store, {Variety.carry(str(made.def_id), used): int(made.qty) + more})
+		if pieces > 0:
 			work.left = int(work.left) - pieces
 			work.made = float(work.made) - pieces
 		if possible(work, recipe) <= 0:
@@ -161,16 +203,19 @@ static func clean(saved: Variant, now: float, known: Callable) -> Dictionary:
 	var out := blank(now)
 	if not saved is Dictionary:
 		return out
-	for key: String in ["at", "fuel", "made"]:
+	for key: String in ["at", "fuel", "made", "extra"]:
 		if typeof(saved.get(key)) in [TYPE_INT, TYPE_FLOAT]:
 			out[key] = maxf(0.0, float(saved[key]))
 	out.at = minf(out.at, now)
 	out.fuel = minf(out.fuel, FUEL_ROOM)
 	for key: String in ["store", "inputs"]:
 		var stock: Variant = saved.get(key, {})
-		for id: Variant in stock if stock is Dictionary else {}:
-			if known.call(str(id)) and int(stock[id]) > 0:
-				out[key][str(id)] = mini(int(stock[id]), STOCK_ROOM)
+		for saved_id: Variant in stock if stock is Dictionary else {}:
+			var id := Variety.safe(str(saved_id))
+			if known.call(id) and int(stock[saved_id]) > 0:
+				out[key][id] = mini(int(out[key].get(id, 0)) + int(stock[saved_id]), STOCK_ROOM)
+	out.feed = bool(saved.get("feed", true))
+	out.endless = bool(saved.get("endless", false))
 	out.recipe = str(saved.get("recipe", ""))
 	out.left = clampi(int(saved.get("left", 0)), 0, BATCH_LIMIT)
 	return out

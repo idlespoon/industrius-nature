@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-## Quest markers, discovery banners and the survey scanner (U) on the player's screen.
+## Quest markers, discovery banners and the answers of the survey pulse on the player's screen.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
@@ -18,7 +18,6 @@ var _points: Array = []
 var _refresh := 0.0
 var _echoes: Array = []
 var _echo_for := 0.0
-var _ready_at := 0
 
 
 func _ready() -> void:
@@ -109,16 +108,6 @@ func _beep(name: String) -> void:
 	sound.finished.connect(sound.queue_free)
 	add_child(sound)
 	sound.play()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("scan"):
-		return
-	var player := _player()
-	if player == null or not Session.steering() or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
-		return
-	_ready_at = Time.get_ticks_msec() + int(Journal.SCAN_SEC * 1000.0)
-	Journal.request_scan.rpc_id(1)
 
 
 func _process(delta: float) -> void:

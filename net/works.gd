@@ -9,6 +9,8 @@ const Market = preload("res://game/market.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
 const Clock = preload("res://game/clock.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const Strata = preload("res://game/strata.gd")
+const Variety = preload("res://items/variety.gd")
 const BASE := 200 # numbers below this are for buildings with rooms
 const LIMIT := 240
 
@@ -35,49 +37,44 @@ func ground(type: String, point: Vector3) -> Dictionary:
 	if site.is_empty():
 		return {}
 	var away: Vector3 = point - Galaxy.SITES[site].at
-	var path := "res://game/riches.gd"
-	var rich := {}
-	var ore := ""
-	if ResourceLoader.exists(path): # the worlds say themselves what lies under them
-		var riches: Variant = load(path)
-		rich = riches.richness(site, away)
-		ore = str(riches.ore_of(site))
-	else:
-		rich = Works.richness(site, away.x, away.z)
-		ore = Works.ore_of(rich)
-	if type == "mine":
-		return {"rich": clampf(float(rich.get("ore", 0.5)), Works.LEAST.mine, 1.0), "ore": ore}
-	if type == "well":
-		return {"rich": clampf(float(rich.get("water", 0.5)), Works.LEAST.well, 1.0), "ore": ""}
+	match type:
+		"mine":
+			var here := Strata.ore_at(site, away)
+			return {"rich": clampf(float(here.rich), Works.LEAST.mine, 1.0), "ore": str(here.variety)}
+		"well":
+			return {"rich": clampf(Strata.density(site, Strata.WATER, away), Works.LEAST.well, 1.0), "ore": ""}
+		"pumpjack", "gas_tap":
+			var here := Strata.look(site, Strata.OIL if type == "pumpjack" else Strata.GAS, away)
+			return {"rich": float(here.rich), "ore": str(here.variety) if float(here.rich) > 0.0 else ""}
 	return {"rich": 1.0, "ore": ""}
 
 
 ## One line for the preview.
 func says(type: String, point: Vector3) -> String:
 	var here := ground(type, point)
-	if here.is_empty() or not type in ["mine", "well"]:
+	if here.is_empty() or not Works.PER_HOUR.has(type):
 		return ""
+	if type != "well" and str(here.ore).is_empty():
+		return "There is nothing for it under this world"
 	var hour := roundi(Works.per_hour(type, float(here.rich), str(here.ore)))
-	return "%d %s an hour here%s" % [hour, _title("water" if type == "well" else str(here.ore)).to_lower(), _richer(type, point, float(here.rich))]
+	return "%d %s an hour here%s" % [hour, _title("water" if type == "well" else str(here.ore)), _richer(type, point, float(here.rich), str(here.ore))]
 
 
 ## Points the way to the nearest place that is clearly better, so nobody has to try every hill.
-func _richer(type: String, point: Vector3, rich: float) -> String:
-	var path := "res://game/riches.gd"
-	if not ResourceLoader.exists(path):
-		return ""
+func _richer(type: String, point: Vector3, rich: float, ore: String) -> String:
 	var site: String = Galaxy.site_at(point)
+	var material := Strata.WATER if type == "well" else Variety.base(ore)
 	var away: Vector3 = point - Galaxy.SITES[site].at
 	var best := INF
 	var way := Vector2.ZERO
-	for spot: Dictionary in load(path).spots(site):
+	for spot: Dictionary in Strata.deposits(site, material):
 		var to: Vector2 = spot.at - Vector2(away.x, away.z)
-		if str(spot.kind) == ("water" if type == "well" else "ore") and float(spot.power) > rich + 0.15 and to.length() < best:
+		if float(spot.power) > rich + 0.15 and to.length() < best:
 			best = to.length()
 			way = to
 	if best == INF:
 		return ""
-	return ". Richer ground: %d m %s" % [roundi(best / 5.0) * 5, ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"][posmod(roundi(way.angle() / (PI / 4.0)), 8)]]
+	return ". Richer ground: %d m %s" % [roundi(best / 5.0) * 5, Strata.direction(way)]
 
 
 func _title(item: String) -> String:
@@ -97,7 +94,7 @@ static func recipe(id: String) -> Dictionary:
 
 static func _allowed(id: String) -> Dictionary:
 	var found: Dictionary = RecipeRegistry.get_recipe(id)
-	if found.is_empty() or (found.outputs as Array).size() != 1:
+	if found.is_empty() or (found.outputs as Array).size() != 1 or str(found.outputs[0].def_id).begins_with(Catalog.DEED):
 		return {}
 	var made: Dictionary = found.outputs[0]
 	var cost := 0.0
@@ -131,8 +128,13 @@ static func _worth(item: String, deep := 0) -> float:
 	return best # endless when it has to be gathered by hand
 
 
-static func all_recipes() -> Array:
-	return Array(RecipeRegistry.all_ids()).map(recipe).filter(func(one: Dictionary) -> bool: return not one.is_empty())
+## What a factory can make, or a refinery.
+static func all_recipes(type := "factory") -> Array:
+	return Array(RecipeRegistry.all_ids()).map(recipe).filter(func(one: Dictionary) -> bool: return not one.is_empty() and fits(one, type))
+
+
+static func fits(one: Dictionary, type: String) -> bool:
+	return (str(one.station_type) == "refinery") == (type == "refinery")
 
 
 ## A new machine learns what is under it.
@@ -177,7 +179,11 @@ func signs() -> Dictionary:
 func show(player: Node3D, data: Dictionary) -> Dictionary:
 	var work: Dictionary = data.work
 	var out := {"state": work.state, "fuel": work.fuel, "store": work.store, "inputs": work.inputs, "recipe": work.recipe, "left": work.left, "rich": data.rich, "ore": data.ore, "bag": {}}
-	var ids := {"wood": true, "charcoal": true}
+	out.feed = work.feed
+	out.endless = work.endless
+	var ids := {}
+	for id: String in Works.FUEL:
+		ids[id] = true
 	for need: Dictionary in _needs(work):
 		ids[str(need.def_id)] = true
 	for id: String in ids:
@@ -193,9 +199,9 @@ func show(player: Node3D, data: Dictionary) -> Dictionary:
 				else:
 					wanted += float(Works.NEEDS[str(unit.type)])
 	out.power = [given, wanted]
-	if str(data.type) == "factory":
+	if str(data.type) in Works.MAKERS:
 		out.locked = {}
-		for one: Dictionary in all_recipes():
+		for one: Dictionary in all_recipes(str(data.type)):
 			var why := _locked(player, one)
 			if not why.is_empty():
 				out.locked[str(one.id)] = why
@@ -213,7 +219,7 @@ func _near(data: Dictionary) -> Array:
 
 func _needs(work: Dictionary) -> Array:
 	var wanted := recipe(str(work.recipe)) if not str(work.recipe).is_empty() else {}
-	return wanted.inputs + [{"def_id": "water", "qty": Works.COOLANT}] if not wanted.is_empty() else []
+	return Works._needs(wanted) if not wanted.is_empty() else []
 
 
 ## Orders from the owner's panel. Returns what to tell them.
@@ -231,7 +237,7 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 			if many <= 0:
 				return "The tank is full." if room <= 0 else "You have no %s with you." % _title(id).to_lower()
 			player.inventory.consume_def(id, many)
-			work.fuel = float(work.fuel) + many * float(Works.FUEL[id])
+			work.fuel = minf(Works.FUEL_ROOM, float(work.fuel) + many * float(Works.FUEL[id]))
 			return "%d %s in the tank." % [many, _title(id).to_lower()]
 		"take":
 			var got := 0
@@ -246,39 +252,45 @@ func order(player: Node3D, data: Dictionary, kind: String, id: String, value: in
 			if got == 0:
 				return "There is nothing to take." if Works.amount(work.store) == 0 else "Your bag is full."
 			return "%d pieces are in your bag." % got
+		"feed":
+			work.feed = value == 1
+			return "It takes what it needs from your machines around it." if work.feed else "It only gets what you bring."
 		"make":
-			if str(data.type) != "factory":
+			if not str(data.type) in Works.MAKERS:
 				return "It makes one thing only."
 			var wanted := recipe(id)
-			if wanted.is_empty():
+			if wanted.is_empty() or not fits(wanted, str(data.type)):
 				return "It cannot make that."
 			var why := _locked(player, wanted)
 			if not why.is_empty():
 				return why
-			if value < 1 or value > Works.BATCH_LIMIT:
+			# 0 means until somebody stops it.
+			if value < 0 or value > Works.BATCH_LIMIT:
 				return "Between 1 and %d at a time." % Works.BATCH_LIMIT
 			if str(work.recipe) != id:
 				work.made = 0.0
 			work.recipe = id
-			work.left = value
+			work.left = value if value > 0 else Works.BATCH_LIMIT
+			work.endless = value == 0
 			# What the new order has no use for goes to the finished goods, to be taken out.
 			var useful := _needs(work).map(func(need: Dictionary) -> String: return str(need.def_id))
 			for item: String in (work.inputs as Dictionary).keys():
-				if not useful.has(item):
+				if not useful.has(Variety.base(item)):
 					work.store[item] = int(work.store.get(item, 0)) + int(work.inputs[item])
 					work.inputs.erase(item)
-			return "Order taken: %d times %s." % [value, _title(str(wanted.outputs[0].def_id)).to_lower()]
+			return "Order taken: %s, %s." % [_title(str(wanted.outputs[0].def_id)).to_lower(), "until you stop it" if value == 0 else "%d times" % value]
 		"supply":
 			var put := 0
 			for need: Dictionary in _needs(work):
 				var item := str(need.def_id)
-				var many := mini(int(need.qty) * int(work.left) - int(work.inputs.get(item, 0)), player.inventory.count_def(item))
-				if many > 0 and player.inventory.consume_def(item, many):
-					work.inputs[item] = int(work.inputs.get(item, 0)) + many
+				var many := mini(mini(int(need.qty) * int(work.left), Works.STOCK_ROOM) - Variety.count(work.inputs, item), player.inventory.count_def(item))
+				if many > 0:
+					Variety.add(work.inputs, player.inventory.take_def(item, many))
 					put += many
-			return "%d pieces went into the factory." % put if put > 0 else "You carry nothing it still needs."
+			return "%d pieces went into the machine." % put if put > 0 else "You carry nothing it still needs."
 		"stop":
 			work.left = 0
+			work.endless = false
 			work.made = 0.0
 			for item: String in (work.inputs as Dictionary).keys():
 				work.store[item] = int(work.store.get(item, 0)) + int(work.inputs[item])

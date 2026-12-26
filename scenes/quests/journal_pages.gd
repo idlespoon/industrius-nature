@@ -233,6 +233,11 @@ static func _professions(panel: Node, body: VBoxContainer, state: Dictionary, pl
 		var top: bool = rank >= Professions.STEPS.size()
 		_text(body, "%s rank %d. %d%% chance of one more each time.%s" % [Professions.MASTERIES[skill].title, rank, roundi(Professions.extra(rank) * 100.0), "" if top else " Next rank at %d, you have %d." % [Professions.STEPS[rank], points]], 12, UiTheme.TEXT)
 		_bar(body, 1.0 if top else float(points - int(Professions.STEPS[rank - 1])) / float(int(Professions.STEPS[rank]) - int(Professions.STEPS[rank - 1])), UiTheme.OK)
+	var found := int((state.get("mastery", {}) as Dictionary).get(Professions.PROSPECTING, 0))
+	var level := Professions.rank(found)
+	var last: bool = level >= Professions.STEPS.size()
+	_text(body, "Prospecting rank %d. Your scanner ({scan}) reaches %d metres.%s %d varieties sampled." % [level, roundi(Journal.prospecting.reach_at(level, player.inventory)), "" if last else " Next rank at %d, you have %d." % [Professions.STEPS[level], found], (state.get("assays", []) as Array).size()], 12, UiTheme.TEXT)
+	_bar(body, 1.0 if last else float(found - int(Professions.STEPS[level - 1])) / float(int(Professions.STEPS[level]) - int(Professions.STEPS[level - 1])), UiTheme.OK)
 	var prisms: int = player.inventory.count_def(Professions.PRISM)
 	var row := HBoxContainer.new()
 	body.add_child(row)
@@ -270,7 +275,7 @@ static func _case(panel: Node, body: VBoxContainer, state: Dictionary) -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 4)
 	body.add_child(grid)
-	for def_id: String in Crafting.VALUES:
+	for def_id: String in inside:
 		if int(inside.get(def_id, 0)) > 0:
 			var out := _button("%s x%d" % [Story.item_name(def_id), int(inside[def_id])], func() -> void:
 				Journal.request_case.rpc_id(1, "take", def_id)

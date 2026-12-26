@@ -174,28 +174,41 @@ func _list_works(data: Dictionary) -> void:
 	var store: Dictionary = now.store
 	_button(_row("Ready: %s" % _count(store), "Goes into your bag, as much as fits."), "Take it", ask.bind("take"), not store.is_empty())
 	_row("Power", "Needs %d. Around here %d is given and %d needed." % [int(Works.NEEDS[type]), int(now.power[0]), int(now.power[1])])
-	if type != "factory":
+	if not type in Works.MAKERS:
 		var item := "water" if type == "well" else str(now.ore)
 		_row("%d %s an hour" % [roundi(Works.per_hour(type, float(now.rich), str(now.ore))), _title_of(item)], "This spot is %d%% as rich as the best. Holds up to %d." % [roundi(float(now.rich) * 100.0), int(Works.ROOM[type])])
 		return
 	var recipe: Dictionary = Machines.recipe(str(now.recipe)) if not str(now.recipe).is_empty() else {}
+	var feeds := bool(now.get("feed", true))
+	_button(_row("Takes materials from your machines nearby: %s" % ("yes" if feeds else "no"), "Everything of yours that shares its power, whatever stands ready there."), "Switch off" if feeds else "Switch on", ask.bind("feed", "", 0 if feeds else 1))
 	if not recipe.is_empty() and int(now.left) > 0:
 		var parts := []
-		for need: Dictionary in recipe.inputs + [{"def_id": "water", "qty": Works.COOLANT}]:
-			parts.append("%s %d of %d (you have %d)" % [_title_of(str(need.def_id)), int(now.inputs.get(need.def_id, 0)), int(need.qty) * int(now.left), int(bag.get(need.def_id, 0))])
-		var row := _row("Making %s, %d to go" % [_title_of(str(recipe.outputs[0].def_id)), int(now.left)], "In the factory: %s." % ", ".join(parts), GREEN)
+		var endless := bool(now.get("endless", false))
+		for need: Dictionary in Works._needs(recipe):
+			var inside := Works.Variety.count(now.inputs, str(need.def_id))
+			parts.append("%s %s (you have %d)" % [_title_of(str(need.def_id)), str(inside) if endless else "%d of %d" % [inside, int(need.qty) * int(now.left)], int(bag.get(need.def_id, 0))])
+		var row := _row("Making %s, %s" % [_title_of(str(recipe.outputs[0].def_id)), "until you stop it" if endless else "%d to go, %s of work" % [int(now.left), _time(Works.seconds_for(recipe) * int(now.left))]], "In the machine: %s." % ", ".join(parts), GREEN)
 		_button(row, "Bring materials", ask.bind("supply"))
 		_button(row, "Stop", ask.bind("stop"))
 	_text(_list, "Pick what it makes, and how many times.", 13, SOFT)
-	for one: Dictionary in Machines.all_recipes():
+	for one: Dictionary in Machines.all_recipes(type):
 		var made: Dictionary = one.outputs[0]
 		var needs := ", ".join((one.inputs as Array).map(func(need: Dictionary) -> String: return "%d %s" % [int(need.qty), _title_of(str(need.def_id))]))
-		var row := _row("%s   x%d" % [_title_of(str(made.def_id)), int(made.qty)], "%s and %d water. %d seconds each." % [needs, Works.COOLANT, roundi(float(one.duration_sec) * Works.SLOWER)])
+		var cool := " and %d water" % Works.COOLANT if type == "factory" else ""
+		var row := _row("%s   x%d" % [_title_of(str(made.def_id)), int(made.qty)], "%s%s. %s each, %s for 50." % [needs, cool, _time(Works.seconds_for(one)), _time(Works.seconds_for(one) * 50)])
 		if (now.get("locked", {}) as Dictionary).has(str(one.id)):
 			_text(row, str(now.locked[str(one.id)]), 13, SOFT)
 			continue
 		for many: int in [10, 50, 200]:
 			_button(row, str(many), ask.bind("make", str(one.id), many))
+		_button(row, "Always", ask.bind("make", str(one.id), 0))
+
+
+static func _time(seconds: float) -> String:
+	if seconds < 100.0:
+		return "%d s" % roundi(seconds)
+	var minutes := roundi(seconds / 60.0)
+	return "%d min" % minutes if minutes < 100 else "%d h %02d min" % [minutes / 60, minutes % 60]
 
 
 func _list_care(data: Dictionary) -> void:

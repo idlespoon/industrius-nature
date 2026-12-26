@@ -4,9 +4,12 @@ extends "res://scenes/structures/structure_exterior.gd"
 ## A label says what it is doing to whoever walks up, and its moving part turns while it runs.
 
 const PROPS := "res://art/props/factory/" # Kenney factory kit, CC0
-const TINT := {"generator": Color(1.0, 0.72, 0.25), "well": Color(0.35, 0.75, 1.0), "mine": Color(1.0, 0.5, 0.25), "factory": Color(0.5, 1.0, 0.7)}
+const Extractors = preload("res://scenes/structures/extractor_art.gd") # the pump jack, gas extractor and refinery
+const TINT := {"pumpjack": Color(0.8, 0.5, 1.0), "gas_tap": Color(0.6, 1.0, 0.6), "refinery": Color(1.0, 0.6, 0.35), "generator": Color(1.0, 0.72, 0.25), "well": Color(0.35, 0.75, 1.0), "mine": Color(1.0, 0.5, 0.25), "factory": Color(0.5, 1.0, 0.7)}
 
 var running := false
+var _time := 0.0 # of the extractors: stands still when they do
+var _speed := 0.0
 var _label: Label3D
 
 
@@ -63,6 +66,13 @@ func show_sign(now: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	if _art != null and type in Extractors.TYPES and is_visible_in_tree():
+		var was := _speed
+		_speed = move_toward(_speed, 1.0 if running else 0.0, delta * 0.6)
+		_time += delta * _speed
+		if _speed > 0.0 or was > 0.0:
+			Extractors.pose(_art, type, _time, _speed)
+		return
 	if _art == null or not running or not is_visible_in_tree():
 		return
 	var part := _art.get_node_or_null("Moves") as Node3D
@@ -95,6 +105,8 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 	moves.name = "Moves"
 	root.add_child(moves)
 	match what:
+		"pumpjack", "gas_tap", "refinery":
+			Extractors.make(root, what, glow)
 		"generator":
 			_drum(root, Vector3(0, 1.1, -0.4), 1.25, 2.0, Color(0.3, 0.32, 0.36))
 			_lamp(root, Vector3(0, 1.1, -0.4), Vector3(2.56, 0.14, 0.5), glow)

@@ -1,0 +1,10 @@
+build: 0.2.0a
+added: a resource scanner. Tap the scan key to see where ore, oil, gas, water and sand lie around you, on a map and as lights on the ground. The P key picks what to look for.
+added: hold the scan key to drill a sample. It gives a few pieces and tells you which variety lies there and how good it is.
+added: Prospecting, a skill that grows with every scan and sample. Your scanner reaches farther and shows finer differences.
+added: 54 named varieties of ore, sand, oil and gas. Any variety works in any recipe. Pure ones give more, strong ones make better gear, rich ones burn longer or work faster.
+added: the pump jack and the gas extractor. Put them over a deposit, give them power, and they fill up while you are away.
+added: the refinery. It turns oil and gas into fuel, ore into metal and sand into wafers. Large batches take hours.
+added: machines that share power pass materials on by themselves. A refinery takes oil from your pump jack, and a generator takes the fuel it needs.
+added: an order for a factory or refinery can go on until you stop it.
+changed: a mine digs the richest ore under it, so scan before you place one.

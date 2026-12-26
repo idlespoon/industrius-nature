@@ -956,6 +956,9 @@ func handle_cancel() -> bool:
 	if _dialogue != null and bool(_dialogue.visible):
 		_dialogue.close()
 		return true
+	var scanner := get_tree().get_first_node_in_group("scanner_hud")
+	if scanner != null and scanner.close_list():
+		return true
 	if Fleet and Fleet.handle_cancel():
 		return true
 	if Vehicles.handle_cancel():
