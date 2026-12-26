@@ -915,10 +915,6 @@ func _clear_peer() -> void:
 func _on_connected_to_server() -> void:
 	connect_deadline = 0.0
 	_connected_msec = Time.get_ticks_msec()
-	# ENet gives up on a server that says nothing for about five seconds. The spawner decides that, and it waits longer.
-	var line := _peer.get_peer(1) if _peer != null else null
-	if line != null:
-		line.set_timeout(32, 20000, 30000)
 	client_connected.emit()
 
 
