@@ -4,15 +4,12 @@ extends Node
 ## sits where and where each vehicle is. A world gets vehicles from nodes in the group "vehicle_pad" with the
 ## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
 
-## A player finished a timed course. Server only. medal is 0 to 3, 3 for gold.
-## Races are gone. The signal stays until nothing listens for it any more.
-signal race_finished(peer_id: int, course_id: String, medal: int, seconds: float)
-
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
+const Skyfall = preload("res://net/skyfall.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
@@ -45,6 +42,7 @@ var _panel: CanvasLayer
 var guns: Node
 var workshop: Node
 var jobs: Node
+var falls: Node
 
 
 func _ready() -> void:
@@ -58,6 +56,9 @@ func _ready() -> void:
 	jobs = Jobs.new()
 	jobs.name = "Jobs"
 	add_child(jobs)
+	falls = Skyfall.new()
+	falls.name = "Falls"
+	add_child(falls)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -108,6 +109,7 @@ func _enter(scene: Node) -> void:
 	_listeners.clear()
 	_pads.clear()
 	jobs.clear()
+	falls.clear()
 	_leave_seat()
 	if scene == null or not scene.has_node("Spawner"):
 		return
@@ -115,6 +117,7 @@ func _enter(scene: Node) -> void:
 	_host.name = HOST
 	scene.add_child(_host)
 	_add_terminals()
+	falls.add_camps(_host)
 	if _serving():
 		# Walls can only be felt after the world has been through a few steps.
 		_scan = 0.1
@@ -324,6 +327,7 @@ func request_vehicles() -> void:
 		if not vehicle.is_queued_for_deletion():
 			list.append(_describe(vehicle))
 	add_vehicles.rpc_id(peer, list)
+	falls.send_all(peer)
 
 
 func _describe(vehicle: Node3D) -> Dictionary:
