@@ -23,6 +23,7 @@ var _tag: LineEdit
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
+var _hair_color: OptionButton
 var _preview: SubViewportContainer
 var _connect: Button
 var _host: Button
@@ -442,6 +443,15 @@ func _appearance_panel(side: VBoxContainer) -> void:
 		if str(tone_id) == catalog.sanitize_skin(Session.skin_id):
 			_skin.select(_skin.item_count - 1)
 	_hair = _choice(tone, "Hair")
+	_hair_color = _choice(tone, "Hair color")
+	var Looks := load("res://game/character_catalog.gd")
+	for color: String in Looks.HAIR_COLORS:
+		_hair_color.add_item(color.capitalize())
+		_hair_color.set_item_metadata(_hair_color.item_count - 1, color)
+		var worn: String = Looks.hair_color_id(Session.hair_id)
+		if color == (worn if not worn.is_empty() else Looks.DEFAULT_HAIR_COLOR):
+			_hair_color.select(_hair_color.item_count - 1)
+	_hair_color.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	_model.item_selected.connect(func(_index: int) -> void: _refresh_hair_and_preview())
 	_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
@@ -649,7 +659,7 @@ func _read_form() -> bool:
 	if _skin:
 		Session.skin_id = str(_skin.get_item_metadata(_skin.selected))
 	if _hair and _hair.selected >= 0:
-		Session.hair_id = str(_hair.get_item_metadata(_hair.selected))
+		Session.hair_id = _hair_id()
 	Session.playtest_join = true
 	Session.save_client_settings()
 	return true
@@ -694,12 +704,15 @@ func _on_connected() -> void:
 		get_tree().change_scene_to_file.call_deferred(_world_path())
 
 
+func _hair_id() -> String:
+	return "%s:%s" % [_hair.get_item_metadata(_hair.selected), _hair_color.get_item_metadata(_hair_color.selected)]
+
 func _refresh_hair_and_preview() -> void:
 	if _model == null or _hair == null:
 		return
 	var catalog := load("res://game/character_catalog.gd")
 	var model_id := str(_model.get_item_metadata(_model.selected))
-	var previous := Session.hair_id
+	var previous: String = catalog.hair_style(Session.hair_id)
 	if _hair.selected >= 0:
 		previous = str(_hair.get_item_metadata(_hair.selected))
 	_hair.clear()
@@ -721,7 +734,7 @@ func _refresh_preview() -> void:
 	_preview.show_appearance(
 		str(_model.get_item_metadata(_model.selected)),
 		str(_skin.get_item_metadata(_skin.selected)),
-		str(_hair.get_item_metadata(_hair.selected))
+		_hair_id()
 	)
 
 

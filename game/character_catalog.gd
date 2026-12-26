@@ -28,9 +28,21 @@ const LEGACY_MODELS := {
 	"feminine": "regular_female",
 }
 
+## "dark" and "light" are the names of the two textures, which differ in the underwear only. Characters from old saves are
+## "dark" and look tan, so that name stays with that look.
 const TONES := {
-	"dark": "Dark",
+	"pale": "Pale",
 	"light": "Light",
+	"dark": "Tan",
+	"brown": "Brown",
+	"deep": "Deep brown",
+	"ebony": "Ebony",
+}
+
+## Laid over the texture.
+const TONE_TINTS := {
+	"pale": Color(1.42, 1.62, 1.95), "light": Color(1.24, 1.32, 1.42), "dark": Color(1, 1, 1),
+	"brown": Color(0.74, 0.68, 0.64), "deep": Color(0.5, 0.45, 0.43), "ebony": Color(0.33, 0.29, 0.29),
 }
 
 const TONE_TEXTURES := {
@@ -62,6 +74,14 @@ const HAIR := {
 	"teen_female_bob": "res://assets/quaternius_runtime/hair/Female/Hair_Bob_Teen.gltf",
 	"teen_female_long": "res://assets/quaternius_runtime/hair/Female/Hair_Long_Teen.gltf",
 }
+
+## The textures are grey. These colors are laid over them.
+const HAIR_COLORS := {
+	"black": Color(0.085, 0.08, 0.085), "dark_brown": Color(0.2, 0.125, 0.08), "brown": Color(0.36, 0.22, 0.13), "auburn": Color(0.42, 0.15, 0.08),
+	"ginger": Color(0.72, 0.3, 0.1), "blond": Color(0.86, 0.64, 0.34), "platinum": Color(0.97, 0.9, 0.74), "silver": Color(1.0, 1.0, 1.0),
+	"teal": Color(0.06, 0.46, 0.5), "violet": Color(0.36, 0.15, 0.58),
+}
+const DEFAULT_HAIR_COLOR := "dark_brown"
 
 const HAIR_LABELS := {
 	"none": "None",
@@ -124,7 +144,24 @@ static func hair_ids_for(model_id: String) -> Array[String]:
 
 
 static func sanitize_hair(model_id: String, hair_id: String) -> String:
-	return hair_id if hair_id in hair_ids_for(model_id) else "none"
+	var style := hair_style(hair_id)
+	if not style in hair_ids_for(model_id):
+		style = "none"
+	var color := hair_color_id(hair_id)
+	return style + ":" + color if HAIR_COLORS.has(color) else style
+
+
+## A hair id is a style, and after a colon its color: female_bob:auburn.
+static func hair_style(hair_id: String) -> String:
+	return hair_id.get_slice(":", 0)
+
+
+static func hair_color_id(hair_id: String) -> String:
+	return hair_id.get_slice(":", 1) if ":" in hair_id else ""
+
+
+static func hair_color(hair_id: String) -> Color:
+	return HAIR_COLORS.get(hair_color_id(hair_id), HAIR_COLORS[DEFAULT_HAIR_COLOR])
 
 
 static func model_path(model_id: String) -> String:
@@ -134,6 +171,8 @@ static func model_path(model_id: String) -> String:
 static func tone_texture_path(model_id: String, tone_id: String) -> String:
 	var model := sanitize_model(model_id)
 	var tone := sanitize_tone(tone_id)
+	if not TONE_TEXTURES[model].has(tone):
+		tone = "dark"
 	return BODY_TEXTURE_DIR + str(TONE_TEXTURES[model][tone])
 
 
@@ -142,7 +181,7 @@ static func skin_path(skin_id: String) -> String:
 
 
 static func hair_path(hair_id: String) -> String:
-	return str(HAIR.get(hair_id, ""))
+	return str(HAIR.get(hair_style(hair_id), ""))
 
 
 static func default_skin_for_peer(peer_id: int) -> String:

@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: Ten hair colors to choose from, with eyebrows to match. Until now everybody had silver hair.
+added: Six skin tones. The two old ones had the same skin, only the underwear differed. Your present look is now called Tan.
+added: Suits and armor have a stand-up collar.
+changed: The picture of your character in the menus is larger and smooth, wears clothes, and moves to the face when you change hair or skin. The mouse wheel goes nearer.
+fixed: Bodies with wide hips no longer have a wrong pattern on their trousers.

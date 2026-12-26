@@ -445,10 +445,25 @@ static func _apply_tone(model: Node, model_id: String, tone_id: String) -> void:
 		else:
 			toned = StandardMaterial3D.new()
 		toned.albedo_texture = texture
+		toned.albedo_color = CharacterCatalog.TONE_TINTS[CharacterCatalog.sanitize_tone(tone_id)]
 		mesh.set_surface_override_material(0, toned)
 
 
+## Hair and eyebrows share one color.
+static func _tint(mesh: MeshInstance3D, color: Color) -> void:
+	for i in mesh.mesh.get_surface_count():
+		var source := mesh.get_active_material(i) as StandardMaterial3D
+		if source == null:
+			continue
+		var tinted := source.duplicate() as StandardMaterial3D
+		tinted.albedo_color = color
+		mesh.set_surface_override_material(i, tinted)
+
+
 static func _attach_hair(model: Node, hair_id: String) -> void:
+	var brows := model.find_child("Eyebrows", true, false) as MeshInstance3D
+	if brows != null and brows.mesh != null:
+		_tint(brows, CharacterCatalog.hair_color(hair_id).darkened(0.25))
 	var path := CharacterCatalog.hair_path(hair_id)
 	if path.is_empty():
 		return
@@ -469,6 +484,7 @@ static func _attach_hair(model: Node, hair_id: String) -> void:
 		return
 	var hair := source.duplicate() as MeshInstance3D
 	hair.name = "Hair"
+	_tint(hair, CharacterCatalog.hair_color(hair_id))
 	skeleton.add_child(hair)
 	hair.skeleton = hair.get_path_to(skeleton)
 	hair_root.free()

@@ -12,6 +12,7 @@ var open := false
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
+var _hair_color: OptionButton
 var _preview: SubViewportContainer
 var _panel: PanelContainer
 var _scroll: ScrollContainer
@@ -162,11 +163,16 @@ func _quit() -> void:
 		session.quit_game()
 
 
-func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
+func show_menu(model_id: String, skin_id: String, hair_id: String = "none", wears := ",,,", who := "") -> void:
+	_preview.wears = wears
+	_preview.who = who
 	_select(_model, CharacterCatalog.sanitize_model(model_id))
 	_select(_skin, CharacterCatalog.sanitize_skin(skin_id))
 	_refresh_hair()
-	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
+	_select(_hair, CharacterCatalog.hair_style(CharacterCatalog.sanitize_hair(model_id, hair_id)))
+	var color := CharacterCatalog.hair_color_id(hair_id)
+	_select(_hair_color, color if CharacterCatalog.HAIR_COLORS.has(color) else CharacterCatalog.DEFAULT_HAIR_COLOR)
+	_preview.whole()
 	_refresh_preview()
 	_sync_settings_controls()
 	_show_front(true)
@@ -210,7 +216,7 @@ func _fit_panel() -> void:
 	_panel.custom_maximum_size = Vector2(width, height)
 	_panel.size = Vector2(width, height)
 	if _preview:
-		var preview_height := 96.0 if view.y < 640.0 else 150.0
+		var preview_height := clampf(view.y - 370.0, 96.0, 260.0)
 		_preview.custom_minimum_size = Vector2(140.0, preview_height)
 
 
@@ -234,14 +240,27 @@ func _build_character_page() -> VBoxContainer:
 		_skin.set_item_metadata(_skin.item_count - 1, tone_id)
 	_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	box.add_child(_skin)
-	box.add_child(_label("Hair"))
+	box.add_child(_label("Hair and its color"))
+	var hair_row := HBoxContainer.new()
+	hair_row.add_theme_constant_override("separation", 8)
+	box.add_child(hair_row)
 	_hair = OptionButton.new()
 	_hair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UiTheme.apply_dropdown(_hair)
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
-	box.add_child(_hair)
+	hair_row.add_child(_hair)
+	_hair_color = OptionButton.new()
+	_hair_color.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_dropdown(_hair_color)
+	for color: String in CharacterCatalog.HAIR_COLORS:
+		_hair_color.add_item(color.capitalize())
+		_hair_color.set_item_metadata(_hair_color.item_count - 1, color)
+	_hair_color.item_selected.connect(func(_index: int) -> void: _refresh_preview())
+	hair_row.add_child(_hair_color)
 	_preview = CharacterPreviewScript.new()
-	_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview.custom_minimum_size.y = 190
 	box.add_child(_preview)
 	var apply := Button.new()
 	apply.text = "Apply appearance"
@@ -438,9 +457,12 @@ func _apply_audio() -> void:
 func _apply() -> void:
 	var model_id := str(_model.get_item_metadata(_model.selected))
 	var skin_id := str(_skin.get_item_metadata(_skin.selected))
-	var hair_id := str(_hair.get_item_metadata(_hair.selected))
+	var hair_id := _hair_id()
 	appearance_chosen.emit(model_id, skin_id, hair_id)
 
+
+func _hair_id() -> String:
+	return "%s:%s" % [_hair.get_item_metadata(_hair.selected), _hair_color.get_item_metadata(_hair_color.selected)]
 
 func _refresh_hair() -> void:
 	if _model == null or _hair == null:
@@ -466,7 +488,7 @@ func _refresh_preview() -> void:
 	_preview.show_appearance(
 		str(_model.get_item_metadata(_model.selected)),
 		str(_skin.get_item_metadata(_skin.selected)),
-		str(_hair.get_item_metadata(_hair.selected))
+		_hair_id()
 	)
 
 

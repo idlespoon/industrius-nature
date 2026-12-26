@@ -1012,7 +1012,7 @@ func handle_cancel() -> bool:
 	if _ui != null and _ui.handle_cancel():
 		return true
 	if _menu != null:
-		_menu.show_menu(model_id, skin_id, hair_id)
+		_menu.show_menu(model_id, skin_id, hair_id, gear_look, character_id)
 		return true
 	return false
 
