@@ -254,6 +254,11 @@ func part_ring() -> void:
 	for spot: Node3D in get_nodes_in_group("quest_spot"):
 		if str(spot.spot_id) == "cin_shard":
 			middle = spot.global_position
+	# A saved bag may have given the gel another place.
+	for uid: String in me.inventory.items.keys():
+		if me.inventory.items[uid].item.def_id == "med_gel" and me.hotbar.find(uid) < 0:
+			me.request_hotbar_bind.rpc_id(1, 3, uid)
+	await wait(1.0)
 	say("back at %s with %d health, stage %d" % [me.global_position, me._health.current, stage_of("cinder_song")])
 	await go(middle + Vector3(0, 0, 32), 2.5, 120.0)
 	await go(middle + Vector3(0, 0, 4), 1.5, 30.0)

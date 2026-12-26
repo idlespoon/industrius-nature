@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: While you defend a place in a story fight, enemies from other camps nearby stay out of it unless you hit them.
