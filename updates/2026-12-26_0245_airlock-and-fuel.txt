@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: A docked ship gathers free fuel four times faster, so you can jump again within half a minute.
+fixed: The fuel gauge now fills while your ship is docked. It used to stand still until you took off.
+fixed: The airlock could stay shut after a landing on an uncharted world. The message now also says why you wait.
+fixed: The ship's hatch no longer ignores you when the server is a moment behind.

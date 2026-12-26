@@ -334,6 +334,7 @@ func _ready() -> void:
 	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
 	_bind_key("lock_on", KEY_L)
 	_bind_key("scan", KEY_U)
+	_bind_key("admin_console", KEY_QUOTELEFT)
 	_bind_key("accept_invite", KEY_F6)
 	_bind_key("hide_guide", KEY_H)
 	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)

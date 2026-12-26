@@ -8,12 +8,12 @@ const SELL_CUT := 0.94
 
 ## Trade goods live in the ship's freight bay, not in a backpack. home sells cheap, wants pays well.
 const GOODS := {
-	"water_ice": {"name": "Water Ice", "price": 8, "home": ["frosthollow", "tidewater"], "wants": ["cinder", "rustfall"]},
+	"water_ice": {"name": "Water Ice", "price": 8, "home": ["frosthollow", "tidewater", "zephyr"], "wants": ["cinder", "rustfall"]},
 	"rations": {"name": "Hydroponic Rations", "price": 12, "home": ["industria", "tidewater"], "wants": ["cinder", "frosthollow", "nocturne"]},
-	"refined_metal": {"name": "Refined Metal", "price": 18, "home": ["cinder", "rustfall"], "wants": ["meridian", "tidewater"]},
+	"refined_metal": {"name": "Refined Metal", "price": 18, "home": ["cinder", "rustfall"], "wants": ["meridian", "tidewater", "zephyr"]},
 	"coolant": {"name": "Reactor Coolant", "price": 24, "home": ["frosthollow"], "wants": ["meridian", "rustfall"]},
-	"biogel": {"name": "Living Biogel", "price": 36, "home": ["glowmire"], "wants": ["meridian", "industria"]},
-	"medicine": {"name": "Medicine", "price": 42, "home": ["meridian", "nocturne"], "wants": ["glowmire", "rustfall", "cinder"]},
+	"biogel": {"name": "Living Biogel", "price": 36, "home": ["glowmire", "zephyr"], "wants": ["meridian", "industria"]},
+	"medicine": {"name": "Medicine", "price": 42, "home": ["meridian", "nocturne"], "wants": ["glowmire", "rustfall", "cinder", "zephyr"]},
 	"machine_parts": {"name": "Machine Parts", "price": 55, "home": ["industria", "meridian"], "wants": ["tidewater", "frosthollow", "glowmire", "nocturne"]},
 	"relics": {"name": "Precursor Fragments", "price": 95, "home": ["rustfall", "glowmire"], "wants": ["meridian"]},
 	"ghost_cores": {"name": "Ghost Cores", "price": 160, "home": ["glowmire", "nocturne"], "wants": ["industria", "tidewater"], "illegal": true},

@@ -19,7 +19,7 @@ const HOST := "Vehicles"
 const SEND_EVERY := 2
 const PAD_SCAN_SEC := 1.0
 const OPEN_ROAD := 45.0
-const MAX_VEHICLES := 72
+const MAX_VEHICLES := 88
 ## Longest drop, in metres, from which people may step out of a flyer.
 const SAFE_DROP := 4.0
 
@@ -161,11 +161,35 @@ func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
 			spot = _blob_position(blob)
 			turn = float(blob.get("yaw", yaw))
 			hull = float(blob.get("hull", -1.0))
+			if spot.distance_to(at) > 1300.0: # an uncharted world that lies somewhere else this time
+				spot = at
+				turn = yaw
 	var vehicle := spawn_vehicle(kind, spot, turn, key)
 	if vehicle:
 		vehicle.home = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.6)
 		if hull > 0.0:
 			vehicle.hull = minf(hull, float(vehicle.def.hull))
+
+
+## Server only, when an uncharted world closes: its own vehicles go with it. One that somebody called goes back to
+## its owner's garage, which is the list in owned, and anything else goes home.
+func clear_site(root: Node3D, at: Vector3, reach: float) -> void:
+	if not is_instance_valid(_scene) or not is_instance_valid(root):
+		return
+	var mine := "pad:%s/" % _scene.get_path_to(root)
+	for vehicle: Node3D in all():
+		if vehicle.is_queued_for_deletion():
+			continue
+		if str(vehicle.pad_key).begins_with(mine):
+			remove_vehicle(vehicle)
+		elif vehicle.global_position.distance_to(at) < reach:
+			if str(vehicle.pad_key).begins_with("call:"):
+				remove_vehicle(vehicle)
+			else:
+				server_restore(vehicle)
+	for key: String in _pads.keys():
+		if key.begins_with(mine):
+			_pads.erase(key)
 
 
 ## The nearest place around a parking spot where the vehicle fits, in case something was built there.

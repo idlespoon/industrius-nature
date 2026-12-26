@@ -101,7 +101,7 @@ const PIECES: Array[Array] = [
 
 
 ## What an ore drill brings up on each world.
-const DRILL_ORE := {"industria": "iron_ore", "cinder": "copper_ore", "rustfall": "scrap_metal", "frosthollow": "cobalt_ore", "glowmire": "lunite_ore", "tidewater": "copper_ore", "nocturne": "scrap_metal"}
+const DRILL_ORE := {"industria": "iron_ore", "cinder": "copper_ore", "rustfall": "scrap_metal", "frosthollow": "cobalt_ore", "glowmire": "lunite_ore", "tidewater": "copper_ore", "nocturne": "scrap_metal", "zephyr": "cobalt_ore"}
 const MED_KIT_SECONDS := 180
 const MED_KIT_HEALS := 60.0
 

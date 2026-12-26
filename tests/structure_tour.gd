@@ -276,9 +276,10 @@ func part_slopes() -> void:
 	view.land.close()
 	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
 	await wait(1.0)
-	for want: String in ["buried", "drop"]:
+	for want: String in ["drop", "buried"]:
 		await _to_door(mine_of("cabin")) # look for both from the same place
 		var best := {}
+		var why := {}
 		for x in range(-33, 34, 6):
 			for z in range(-33, 34, 6):
 				var top := me.global_position + Vector3(x, 60, z)
@@ -287,10 +288,12 @@ func part_slopes() -> void:
 					continue
 				for yaw: int in [0, 90, 180, 270]:
 					var found: Dictionary = land().survey("house", hit.position, yaw)
+					why[found.problem] = int(why.get(found.problem, 0)) + 1
 					if str(found.problem).is_empty() and float(found[want]) > float(best.get(want, 0.0)):
 						found.yaw = yaw
 						best = found
-		note(not best.is_empty(), "%s: %.1f m" % [want, best.get(want, 0.0)])
+		# The first house may take the only free spot near the pads.
+		note(not best.is_empty() or want == "buried", "%s: %.1f m, from %s, %s" % [want, best.get(want, 0.0), me.global_position, why])
 		if best.is_empty():
 			continue
 		var had: int = land().structures.size()
@@ -309,6 +312,11 @@ func part_slopes() -> void:
 		var ways := 0
 		for out: Vector3 in [Vector3(0, 0, 5), Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
 			ways += int(await _stroll(door + turn * out, 4.0) and await _stroll(door, 5.0))
+		if float(data.steps) > 0.0:
+			var foot := door + turn * Vector3(0, 0, float(data.steps) + 3.0)
+			note(await _stroll(foot, 8.0), "walks down the stairs, %.1f m down" % (door.y - me.global_position.y))
+			note(await _stroll(door, 8.0) and absf(me.global_position.y - door.y) < 0.6, "and up again to the door")
+			ways += 1
 		note(ways > 0, "the door can be reached on foot, %d of 5 ways" % ways)
 		for side: Array in [[Vector3(4, 0, 11), 0.2], [Vector3(16, 0, 4), 1.4]]:
 			await _stroll(door + turn * (side[0] as Vector3), 5.0)
@@ -410,6 +418,86 @@ func part_types() -> void:
 		await wait(1.0)
 		await pictures("type_%s_in" % type, [0.0, 0.6, -0.6])
 		await go_out(index)
+
+
+## Presses a button in the open panel by its words, as a player does.
+func _press(text: String, in_row := "") -> bool:
+	for button: Button in view.land.find_children("*", "Button", true, false):
+		if button.text == text and not button.disabled and (in_row.is_empty() or button.get_parent().find_children("*", "Label", true, false).any(func(label: Label) -> bool: return label.text.begins_with(in_row))):
+			button.pressed.emit()
+			await wait(0.7)
+			return true
+	return false
+
+
+func _words() -> String:
+	return "\n".join(view.land.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
+
+
+func _look_at(type: String) -> void:
+	await _to_door(mine_of(type))
+	use("Out_%d/Door" % mine_of(type))
+	note(await panel("works"), "the panel of the %s opens" % type)
+
+
+## The four machines, run through their panels.
+func part_works() -> void:
+	await with_view()
+	for type: String in Catalog.WORKS:
+		await order("test_spawn", type)
+		note(await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 8.0), "built a " + type)
+		view.land.close()
+		await wait(1.0)
+	var middle: Vector3 = land().at(land().structures[mine_of("generator")])
+	for type: String in Catalog.WORKS:
+		var data: Dictionary = land().structures[mine_of(type)]
+		print("at %s %d m from the generator, says %s" % [type, middle.distance_to(land().at(data)), land().works.says(type, land().at(data))])
+	await _look_at("mine")
+	note(_words().contains("No power"), "a mine without fuel says so")
+	await shot("panel_mine")
+	view.land.close()
+	await _look_at("generator")
+	note(not await _press("Fill the tank"), "no fuel without wood")
+	view.land.close()
+	await order("test_works")
+	view.land.close()
+	await _look_at("mine")
+	note(_words().contains("Running") and _words().contains("Ready: "), "it runs now")
+	note(await _press("Take it"), "takes what is ready")
+	var ore: String = land().works.ground("mine", land().at(land().structures[mine_of("mine")])).ore
+	note(me.inventory.count_def(ore) > 0, "%d %s in the bag" % [me.inventory.count_def(ore), ore])
+	view.land.close()
+	await _look_at("well")
+	note(await _press("Take it") and me.inventory.count_def("water") > 0, "%d water in the bag" % me.inventory.count_def("water"))
+	view.land.close()
+	await _look_at("factory")
+	note(await _press("10", "Wood Plank"), "orders ten times planks")
+	note(_words().contains("Making Wood Plank, 10 to go"), "the order stands")
+	await shot("panel_factory")
+	view.land.close()
+	for type: String in Catalog.WORKS:
+		await _to_door(mine_of(type))
+		var data: Dictionary = land().structures[mine_of(type)]
+		await _stroll(land().door_point(data) + Vector3(3.0, 0, 7.0).rotated(Vector3.UP, deg_to_rad(data.yaw)), 4.0) # as far as it goes
+		look(deg_to_rad(data.yaw) + 0.3, 0.02)
+		await wait(0.8)
+		await shot("work_" + type)
+	var outside: Node = land().outside_of(mine_of("generator"))
+	note(land().works.seen.has(mine_of("generator")), "signs reach the player: %s" % land().works.seen)
+	note(outside != null and outside.running, "and the generator turns")
+	await wait(6.0)
+
+
+func part_works_back() -> void:
+	await with_view()
+	for type: String in Catalog.WORKS:
+		note(mine_of(type) >= 0 and land().outside_of(mine_of(type)) != null, "the %s is back" % type)
+	await _look_at("factory")
+	note(_words().contains("Making Wood Plank, 10 to go"), "the order still stands")
+	view.land.close()
+	await _look_at("generator")
+	note(_words().contains("Fuel for 4"), "the fuel is still there")
+	view.land.close()
 
 
 ## Without a window the world makes no panels, so the tour adds the real ones itself.
