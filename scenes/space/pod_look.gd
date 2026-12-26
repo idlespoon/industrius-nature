@@ -357,12 +357,12 @@ static func _desk(station: Node3D, x: float, white: Material, steel: Material, o
 	var desk := Node3D.new()
 	desk.position = Vector3(x, 0, station.desk_z)
 	station.add_child(desk)
-	add(desk, shape("desk foot", func() -> Mesh: return turned([Vector2(0.44, 0.0), Vector2(0.42, 0.06), Vector2(0.2, 0.12), Vector2(0.15, 0.3), Vector2(0.15, 0.86), Vector2(0.26, 0.96)])), white)
+	add(desk, shape("desk foot", func() -> Mesh: return turned([Vector2(0.44, 0.0), Vector2(0.42, 0.06), Vector2(0.2, 0.12), Vector2(0.15, 0.3), Vector2(0.15, 0.84), Vector2(0.17, 0.88), Vector2(0.0, 0.89)])), white)
 	add(desk, shape("desk band", func() -> Mesh: return turned([Vector2(0.155, 0.5), Vector2(0.165, 0.51), Vector2(0.165, 0.57), Vector2(0.155, 0.58)])), orange)
 	# Steep enough to be read over somebody's shoulder.
 	var slab := box(desk, Vector3(1.0, 0.07, 0.66), Vector3(0, 1.17, 0.0), steel)
 	slab.rotation.x = 0.87
-	add(desk, shape("desk neck", func() -> Mesh: return turned([Vector2(0.15, 0.9), Vector2(0.12, 1.16)])), white)
+	add(desk, shape("desk neck", func() -> Mesh: return turned([Vector2(0.07, 0.86), Vector2(0.07, 1.07)])), white)
 	# A little pod of light turns above it.
 	var sign := Node3D.new()
 	sign.position = Vector3(0, 1.62, -0.12)
