@@ -132,8 +132,8 @@ func _spot(x: float, z: float) -> Vector3:
 
 func part_places() -> void:
 	site = OS.get_environment("WALK_SITE")
-	note(await until(func() -> bool: return site == "industria" or current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
 	var part := OS.get_environment("WALK_PART")
+	note(site == "industria" or await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
 	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
 	if part == "solid":
 		await _stroll_to(_spot(0, 12))

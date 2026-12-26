@@ -10,6 +10,7 @@ const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const PlanetSite = preload("res://scenes/space/planet_site.gd")
 const PilotHud = preload("res://scenes/space/pilot_hud.gd")
 const StarMap = preload("res://scenes/space/star_map.gd")
+const LandingPicker = preload("res://scenes/space/landing_picker.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
 const Outlook = preload("res://scenes/space/outlook.gd")
 const Look = preload("res://scenes/look/look.gd")
@@ -26,6 +27,7 @@ var place := "" # site id, or "ship"
 var slot := -1
 var hud: Control
 var map: Control
+var picker: LandingPicker
 var services: Control
 var land: Control
 var pos := Vector3.ZERO
@@ -110,6 +112,10 @@ func setup(galaxy_world: Node3D) -> void:
 	map.view = self
 	map.visible = false
 	top.add_child(map)
+	picker = LandingPicker.new()
+	picker.visible = false
+	picker.chosen.connect(func(_site: String, index: int, _at: Vector3) -> void: order("land", str(index)))
+	top.add_child(picker)
 	services = ServicePanel.new()
 	services.view = self
 	services.visible = false
@@ -191,7 +197,7 @@ func piloting() -> bool:
 
 
 func blocks_input() -> bool:
-	return map != null and (map.visible or services.visible or land.visible)
+	return map != null and (map.visible or services.visible or land.visible or picker.visible)
 
 
 func handle_cancel() -> bool:
@@ -200,6 +206,9 @@ func handle_cancel() -> bool:
 		return true
 	if land.visible:
 		land.close()
+		return true
+	if picker.visible:
+		picker.close()
 		return true
 	if map.visible:
 		map.close()
@@ -705,7 +714,9 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	_seat_blend = move_toward(_seat_blend, 1.0, delta / SEAT_SEC)
 	hud.modulate.a = smoothstep(0.6, 1.0, _seat_blend)
 	_place_camera(data)
-	var busy := map.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	if picker.visible and (str(data.mode) != Fleet.FLYING or Fleet.landable(data).is_empty()):
+		picker.close() # the ship has been moved meanwhile
+	var busy := map.visible or picker.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
 	var roll := 0.0
 	var boost := false
 	var firing := false
@@ -720,7 +731,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			order({Fleet.DOCKED: "launch", Fleet.LAUNCHING: "skip", Fleet.LANDING: "skip"}.get(str(data.mode), "stop"))
 			_throttle = 0.0
 		if Input.is_action_just_pressed("build_lock"):
-			order("land")
+			_choose_landing(data)
 		if Input.is_action_just_pressed("pickup_object"):
 			order("salvage")
 		if Input.is_action_just_pressed("crouch"):
@@ -740,6 +751,18 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	if _send_left <= 0.0:
 		_send_left = 0.033
 		Fleet.pilot_input.rpc_id(1, Vector3(-_stick.y, -_stick.x, roll), _throttle, boost, firing)
+
+
+## An uncharted world has several places to come down: the pilot picks one while the ship waits.
+func _choose_landing(data: Dictionary) -> void:
+	var near: String = Fleet.landable(data)
+	var site := str(Galaxy.body(str(data.system), near).get("site", ""))
+	if str(data.mode) != Fleet.FLYING or not Galaxy.is_wild(site):
+		order("land")
+		return
+	order("stop")
+	_throttle = 0.0
+	picker.open(site)
 
 
 func order(what: String, target := "") -> void:

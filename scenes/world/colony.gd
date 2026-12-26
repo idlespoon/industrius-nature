@@ -263,7 +263,7 @@ static func _sky_worlds(world: Node3D) -> void:
 ## Townspeople in work clothes. Who they are and what they say does not change.
 static func _townspeople(world: Node3D) -> void:
 	var clothes := {"quartermaster": "F_SciFi", "banker": "M_Suit"}
-	var spare := ["M_Worker", "F_Worker", "M_Adventurer", "F_Soldier", "M_Punk"]
+	var spare := ["M_Worker", "F_Adventurer", "M_Casual_2", "F_Worker", "M_Adventurer", "F_Soldier", "M_Casual_Hoodie", "F_Casual", "M_Swat"]
 	var index := 0
 	for someone in world.get_node("TownNpcs").get_children():
 		var file := "res://assets/scifi_runtime/worlds/people/%s.gltf" % str(clothes.get(str(someone.get("npc_id")), spare[index % spare.size()]))

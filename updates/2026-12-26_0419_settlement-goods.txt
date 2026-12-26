@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: When a settlement is given up, goods and earnings left on its stall go to the bank storage of the members they belong to, as soon as they play again.
+fixed: The door of a house on an uncharted world waits until the world outside is ready, also on a slow computer.
+fixed: Everybody sees when a guard is hurt, also those who arrive later.

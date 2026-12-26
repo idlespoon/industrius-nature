@@ -587,7 +587,7 @@ func _place(peer_id: int, def_id: String, aim: Vector3, yaw_deg: float, request_
 	if problem.is_empty():
 		problem = Fleet.guest_problem(_character(player), position)
 	if problem.is_empty() and str(def.get("role", "")) == "structure":
-		problem = Fleet.structures.owner_problem(_character(player))
+		problem = Fleet.structures.owner_problem(_character(player), str(def.structure), position)
 	if problem.is_empty() and str(def.get("role", "")) == "decor" and not _is_supported(position, def, yaw):
 		problem = support_text(def)
 	if not problem.is_empty():

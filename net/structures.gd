@@ -16,6 +16,8 @@ const Tenants = preload("res://game/tenants.gd")
 const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
+const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const TownExterior = preload("res://scenes/structures/town_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
 signal changed
@@ -43,6 +45,8 @@ const VALLEY_ROAD: Array[Vector2] = [
 const VALLEY := Rect2(-55, -184, 110, 304)
 const WALK_STEP := 2.0
 ## Towns and stations that were here first: x, z and radius, from the middle of their world.
+const DOOR_WAIT_MS := 60000 # a slow computer needs half a minute to build a world
+
 const SETTLEMENTS := {
 	"industria": [Vector3(-3, 82, 45), Vector3(0, -150, 45)],
 	"cinder": [Vector3(0, -22, 42)],
@@ -91,17 +95,24 @@ var _next_good := 1
 var _ready_since := {} # index of a house -> when it was ready for somebody to move in
 var _rounds: Timer
 var _eyes: Timer
+var works := preload("res://net/works.gd").new()
+var towns := preload("res://net/towns.gd").new()
 
 
 func setup(owner_fleet: Node) -> void:
 	fleet = owner_fleet
 	name = "Structures"
+	works.land = self
+	towns.land = self
 	set_process(false)
 	_rounds = Timer.new()
 	_rounds.wait_time = ROUNDS
 	_rounds.timeout.connect(func() -> void:
 		if fleet.active and fleet._online() and multiplayer.is_server():
-			visit(Clock.now()))
+			visit(Clock.now())
+			works.turn(Clock.now())
+			towns.turn(Clock.now())
+			_show_signs())
 	add_child(_rounds)
 	_eyes = Timer.new()
 	_eyes.wait_time = 0.5
@@ -167,7 +178,7 @@ static func _blank(index: int, type: String) -> Dictionary:
 	return {
 		"index": index, "type": type, "owner": "", "owner_name": "Nomad", "name": Catalog.spec(type).name, "site": Galaxy.HOME_SITE,
 		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "steps": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
-		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {},
+		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {}, "work": {}, "rich": 0.0, "ore": "", "town": {},
 	}
 
 
@@ -272,18 +283,24 @@ func snapshots() -> Array:
 	var out := []
 	for index: int in structures:
 		out.append((structures[index] as Dictionary).duplicate(true))
+	if not towns.owed.is_empty():
+		out.append({"index": works.BASE + works.LIMIT - 1, "type": "owed", "owed": towns.owed.duplicate(true)})
 	return out + _lost.duplicate(true)
 
 
 func restore(saved: Variant) -> void:
 	structures.clear()
 	_lost.clear()
+	towns.owed.clear()
 	for entry in saved if saved is Array else []:
+		if entry is Dictionary and str(entry.get("type", "")) == "owed":
+			towns.take_back(entry.get("owed"))
+			continue
 		if not entry is Dictionary or not typeof(entry.get("index")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var index := int(entry.index)
 		var type := str(entry.get("type", ""))
-		if index < 0 or index >= LIMIT or structures.has(index) or type.is_empty():
+		if index < 0 or index >= works.BASE + works.LIMIT or structures.has(index) or type.is_empty() or (index >= LIMIT) != bare(type) and Catalog.TYPES.has(type):
 			continue
 		if not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
 			_lost.append(entry.duplicate(true))
@@ -311,6 +328,11 @@ func restore(saved: Variant) -> void:
 			good.id = int(good.id)
 			good.price = int(good.price)
 			_next_good = maxi(_next_good, int(good.id) + 1)
+		if works.is_work(type):
+			data.work = works.Works.clean(data.work, Clock.now(), func(id: String) -> bool: return Items.catalog().get_def(id) != null)
+			data.rich = clampf(float(data.rich), 0.05, 1.0)
+		if towns.is_town(type):
+			data.town = towns.Towns.clean(data.town, Clock.now(), func(id: String) -> bool: return Items.catalog().get_def(id) != null)
 		structures[index] = data
 	refresh()
 
@@ -331,22 +353,25 @@ func refresh() -> void:
 				outside.queue_free()
 				outside = null
 			if outside == null and standing(data):
-				outside = Exterior.new()
+				outside = (TownExterior if towns.is_town(str(data.type)) else (Exterior if not works.is_work(str(data.type)) else WorksExterior)).new()
 				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground), float(data.steps))
 				outside.position = at(data)
 				outside.rotation_degrees.y = float(data.yaw)
 				_root.add_child(outside)
-			if inside_of(index) == null:
+			if inside_of(index) == null and not bare(str(data.type)):
 				var rooms := Interior.new()
 				rooms.setup(index, str(data.type), SLOT_BASE + index)
 				rooms.position = origin(index)
 				_root.add_child(rooms)
 			if outside != null:
 				outside.position = at(data)
-				outside.get_node("Door").prompt_text = "Enter %s" % data.name
+				outside.get_node("Door").prompt_text = ("Enter %s" if not bare(str(data.type)) else "Look at %s") % data.name
 				outside.dress(int(data.paint), str(data.name))
-			inside_of(index).set_finish(int(data.trim), int(data.deck))
-			_show_tenant(index)
+				if towns.is_town(str(data.type)):
+					outside.show_town(data.town)
+			if inside_of(index) != null:
+				inside_of(index).set_finish(int(data.trim), int(data.deck))
+				_show_tenant(index)
 		for child in _root.get_children():
 			if (str(child.name).begins_with("Out_") or str(child.name).begins_with("In_")) and not structures.has(int(child.index)):
 				_root.remove_child(child)
@@ -401,8 +426,8 @@ func _process(_delta: float) -> void:
 		if rooms != null:
 			rooms.set_art_visible(index == here)
 			rooms.visible = index == here
-			if outside_of(index) != null:
-				outside_of(index).visible = here < 0 and str(structures[index].site) == site
+		if outside_of(index) != null:
+			outside_of(index).visible = here < 0 and str(structures[index].site) == site
 
 
 ## A land office beside the second landing pad of every world with ground to build on.
@@ -448,6 +473,8 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 		return out
 	var found := survey(type, spot, yaw)
 	out.merge(found, true)
+	if str(out.problem).is_empty() and not multiplayer.is_server():
+		out.problem = towns.problem(own_character(), type, out.position) # the server asks again with the real name
 	return out
 
 
@@ -550,7 +577,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
 		return out
-	if structures.size() >= LIMIT:
+	if structures.keys().filter(func(index: int) -> bool: return (index >= LIMIT) == bare(type)).size() >= (LIMIT if not bare(type) else works.LIMIT):
 		out.problem = "All the land is taken."
 		return out
 	var half := Catalog.half(type)
@@ -908,15 +935,24 @@ func find_spot(type: String, near: Vector3) -> Dictionary:
 # --- placing, on the server --------------------------------------------------------------------
 
 ## Why this character may not place another one, or "".
-func owner_problem(character_id: String) -> String:
-	return "You own %d structures already. Pack one up first." % OWNER_LIMIT if owned_by(character_id).size() >= OWNER_LIMIT else ""
+func owner_problem(character_id: String, type := "cabin", spot := Vector3.INF) -> String:
+	if spot.is_finite():
+		var why: String = towns.problem(character_id, type, spot)
+		if not why.is_empty():
+			return why
+	if towns.is_town(type):
+		return ""
+	if works.is_work(type):
+		return works.owner_problem(character_id, type)
+	var mine := owned_by(character_id).filter(func(index: int) -> bool: return index < LIMIT)
+	return "You own %d buildings already. Pack one up first." % OWNER_LIMIT if mine.size() >= OWNER_LIMIT else ""
 
 
 func raise(character_id: String, display_name: String, type: String, found: Dictionary, paint: int) -> int:
-	var index := 0
+	var index: int = works.BASE if bare(type) else 0
 	while structures.has(index) or _lost.any(func(entry: Dictionary) -> bool: return int(entry.index) == index):
 		index += 1
-	if index >= LIMIT:
+	if index >= (works.BASE + works.LIMIT if bare(type) else LIMIT):
 		return -1
 	var data := _blank(index, type)
 	var label := display_name.get_slice("#", 0).strip_edges()
@@ -931,10 +967,18 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	if _wild(str(data.site)) and fleet.get("wilds") != null and fleet.wilds.has_method("keep_version"):
 		fleet.wilds.keep_version(str(data.site))
 	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
+	if works.is_work(type):
+		works.begin(data, spot)
+	if towns.is_town(type):
+		towns.begin(data)
 	structures[index] = data
 	refresh()
 	broadcast()
 	Persist.mark_world_dirty()
+	if towns.is_town(type):
+		var founder: Node3D = fleet.player_of(Persist.peer_of_character(character_id))
+		if founder != null:
+			show_panel(founder, "town", index, "This is your settlement now. Give it a name.")
 	return index
 
 
@@ -951,10 +995,40 @@ func _put_at(data: Dictionary, found: Dictionary) -> void:
 	data.steps = float(found.get("steps", 0.0))
 
 
+## The settlements on a world, see towns.on(): for maps and for choosing where to land.
+func settlements(site: String) -> Array:
+	return towns.on(site)
+
+
+## Whether the player of this game has anything standing on a world, for the star map.
+func owns_on(site: String) -> bool:
+	var cid := own_character()
+	return not cid.is_empty() and structures.values().any(func(data: Dictionary) -> bool: return str(data.site) == site and str(data.owner) == cid)
+
+
+## On a client: who plays here. On a server: nobody.
+func own_character() -> String:
+	if multiplayer.is_server() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		return ""
+	var player: Node3D = fleet.player_of(multiplayer.get_unique_id())
+	return str(player.character_id) if player != null else ""
+
+
+## Whether a type has no rooms: machines and settlements.
+func bare(type: String) -> bool:
+	return works.is_work(type) or towns.is_town(type)
+
+
 ## Looks twice a second whether an uncharted world with structures on it opened or closed.
 func _watch() -> void:
 	if fleet == null or not fleet.active or _root == null:
 		return
+	if multiplayer.is_server():
+		towns.watch(_eyes.wait_time)
+	else:
+		var me: Node3D = fleet.player_of(multiplayer.get_unique_id())
+		if me != null:
+			towns.notice(me)
 	var now := {}
 	for index: int in structures:
 		if _wild(str(structures[index].site)) and standing(structures[index]):
@@ -1003,6 +1077,10 @@ func _settle(site: String) -> void:
 ## What still has to leave a structure before it can be packed up, or "".
 func pack_problem(index: int) -> String:
 	var data: Dictionary = structures[index]
+	if works.is_work(str(data.type)):
+		return works.pack_problem(data)
+	if towns.is_town(str(data.type)):
+		return towns.pack_problem(data)
 	var pieces := pieces_in(index).size()
 	if pieces > 0:
 		return "Pick up the furniture first. %d pieces are left." % pieces
@@ -1042,6 +1120,20 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				fleet.tell(peer_id, "%s is locked. Only people on its list may come in." % data.name)
 				return
 			enter(player, index)
+		"works_panel":
+			if level(index, str(player.character_id)) == OWNER:
+				works.turn(Clock.now())
+				show_panel(player, "works", index)
+			else:
+				fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
+		"town_panel", "town_stall":
+			towns.turn(Clock.now())
+			show_panel(player, "town" if action == "town_panel" else "stall", index)
+		"town_bank":
+			if (data.town.staff as Dictionary).has("banker"):
+				player.server_open_bank(peer_id)
+			else:
+				fleet.tell(peer_id, "Nobody works at the bank. The founder can hire a banker at the marker.")
 		"structure_exit":
 			leave(player, index)
 		"structure_panel":
@@ -1079,8 +1171,12 @@ func go_to_door(player: Node3D, index: int, turned := 0.0) -> void:
 			_to_ship(player, "There is no way down to %s right now. You are back aboard your ship." % Galaxy.SITES[str(data.site)].name)
 			return
 		fleet.tell(peer_id, "The door opens in a moment.")
-		var until := Time.get_ticks_msec() + 15000
+		var until := Time.get_ticks_msec() + DOOR_WAIT_MS
+		var next := Time.get_ticks_msec() + 8000
 		while is_instance_valid(player) and structures.has(index) and not there.call():
+			if Time.get_ticks_msec() > next:
+				next += 8000
+				fleet.tell(peer_id, "The world outside is still taking shape. The door opens as soon as it can.")
 			if Time.get_ticks_msec() > until:
 				_to_ship(player, "The door is stuck. You are back aboard your ship.")
 				return
@@ -1114,6 +1210,10 @@ func show_panel(player: Node3D, what: String, index: int, said := "") -> void:
 		var data: Dictionary = structures[index]
 		state.level = level(index, cid)
 		state.note = data.note
+		if works.is_work(str(data.type)):
+			state.works = works.show(player, data)
+		if towns.is_town(str(data.type)):
+			state.town = towns.show(player, data)
 		if str(spec(data).kind) == "home":
 			state.home = _home(player, data, what == "tenant" and int(state.level) == OWNER)
 		if str(spec(data).kind) == "shop":
@@ -1270,6 +1370,10 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 		return _buy_deed(player, peer_id, id)
 	if kind.begins_with("test_"):
 		return _test(player, peer_id, kind.trim_prefix("test_"), id)
+	if structures.has(index) and works.is_work(str(structures[index].type)):
+		return _order_work(player, peer_id, index, kind, id, value)
+	if structures.has(index) and towns.is_town(str(structures[index].type)):
+		return _order_town(player, peer_id, index, kind, id, value)
 	if not structures.has(index) or index_at(player.global_position) != index:
 		fleet.tell(peer_id, "You have to be inside for that.")
 		return "not here"
@@ -1305,6 +1409,65 @@ func order(peer_id: int, index: int, kind: String, id := "", value := 0) -> Stri
 	refresh()
 	broadcast()
 	show_panel(player, panel, index, said)
+	return said
+
+
+## Orders at the marker or the stall of a settlement: from anybody, and towns.order says who may do what.
+func _order_town(player: Node3D, peer_id: int, index: int, kind: String, id: String, value: int) -> String:
+	var data: Dictionary = structures[index]
+	if not standing(data) or player.global_position.distance_to(at(data)) > towns.REACH or not player.is_alive():
+		fleet.tell(peer_id, "You are too far away from the marker.")
+		return "not here"
+	towns.turn(Clock.now())
+	var said := ""
+	if kind == "pack" or kind == "paint":
+		if str(data.owner) != str(player.character_id):
+			said = "Only %s can do that." % data.owner_name
+		else:
+			said = _pack(player, index) if kind == "pack" else _change(player, peer_id, data, kind, id, value)
+		if not structures.has(index):
+			fleet.tell(peer_id, said)
+			return said
+	else:
+		said = towns.order(player, peer_id, data, kind, id, value)
+	player._push_credits()
+	player._mark_persist_dirty()
+	Persist.mark_world_dirty()
+	refresh()
+	broadcast()
+	show_panel(player, "stall" if kind.begins_with("stall_") or kind == "earnings" else "town", index, said)
+	return said
+
+
+## Orders at a machine: from its owner, standing beside it.
+func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: String, value: int) -> String:
+	var data: Dictionary = structures[index]
+	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
+		fleet.tell(peer_id, "You have to stand beside it.")
+		return "not here"
+	if level(index, str(player.character_id)) < OWNER:
+		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
+		return "not yours"
+	var said := ""
+	if kind == "pack":
+		said = _pack(player, index)
+		if not structures.has(index):
+			fleet.tell(peer_id, said)
+			return said
+	elif kind == "paint" or kind == "name":
+		said = _change(player, peer_id, data, kind, id, value)
+		player._push_credits()
+		refresh()
+		broadcast()
+	else:
+		said = works.order(player, data, kind, id, value)
+		if player.has_method("_push_inventory"):
+			player._push_inventory()
+		works.turn(Clock.now())
+	_show_signs()
+	# The bag and the machine are saved together, so nothing is there twice after a crash.
+	Persist.commit_related([str(player.character_id)], true)
+	show_panel(player, "works", index, said)
 	return said
 
 
@@ -1389,8 +1552,11 @@ func _pack(player: Node3D, index: int) -> String:
 	var deed: ItemInstance = Items.catalog().make_instance(Catalog.DEED + str(data.type), 1)
 	if player.inventory.find_fit(deed).x < 0:
 		return "The deed needs room in your bag."
-	leave(player, index)
+	if not bare(str(data.type)):
+		leave(player, index)
 	player.inventory.add_or_stack(deed)
+	if towns.is_town(str(data.type)):
+		towns.send_home(data)
 	structures.erase(index)
 	refresh()
 	broadcast()
@@ -1597,6 +1763,12 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				# From a ship or a room: beside the landing pads of the same world.
 				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" and (not _wild(site) or _world_ready(site)) else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
+			if towns.is_town(id):
+				for index: int in towns.all():
+					if str(structures[index].owner) == cid:
+						go_to_door(player, index)
+						fleet.tell(peer_id, "You have a settlement already. This is it.")
+						return "moved"
 			var found := find_spot(id, near)
 			for other: String in Galaxy.SITES:
 				# This world is full, so another one has to do.
@@ -1635,6 +1807,29 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 			else:
 				fleet.board_at_airlock(player, home)
 				return "moved"
+		"works":
+			var ran := 0
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					ran += 1
+					if str(structures[index].type) == "generator":
+						structures[index].work.fuel = works.Works.FUEL_ROOM
+			works.turn(Clock.now())
+			for index: int in structures:
+				if str(structures[index].owner) == cid and works.is_work(str(structures[index].type)):
+					structures[index].work.at = float(structures[index].work.at) - 7200.0
+			works.turn(Clock.now())
+			_show_signs()
+			said = "%d machines ran for two hours." % ran if ran > 0 else "You have no machines yet."
+		"towns": # a day passes for everybody who works in a settlement of this player
+			said = "You have not founded a settlement yet."
+			for index: int in towns.all():
+				if str(structures[index].owner) == cid:
+					for role: String in structures[index].town.staff:
+						structures[index].town.staff[role].until = float(structures[index].town.staff[role].until) - 86400.0
+					structures[index].town.sold_at = float(structures[index].town.sold_at) - 86400.0
+					towns.turn(Clock.now())
+					said = "A day has passed in %s." % structures[index].name
 		"tenant":
 			var index := index_at(player.global_position)
 			if index < 0 or not _furniture().has(index):
@@ -1670,9 +1865,48 @@ func _public(data: Dictionary, character_id: String) -> Dictionary:
 	var out := {"mine": level(int(data.index), character_id)}
 	var tenant: Dictionary = data.tenant
 	out.tenant = {} if tenant.is_empty() else {"kind": tenant.kind, "name": tenant.name}
+	if towns.is_town(str(data.type)):
+		var staff := {}
+		for role: String in data.town.staff:
+			staff[role] = {"name": data.town.staff[role].name, "look": data.town.staff[role].look, "down": towns.is_down(int(data.index), role)}
+		# Of the members players see only how many there are, and whether they are one.
+		out.town = {"rule": data.town.rule, "join": data.town.join, "staff": staff, "members": {}, "count": data.town.members.size(), "old": [character_id] if (data.town.old as Array).has(character_id) else []}
+		if data.town.members.has(character_id):
+			out.town.members[character_id] = data.town.members[character_id]
 	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "steps", "paint", "trim", "deck", "open", "crew"]:
 		out[key] = data[key]
 	return out
+
+
+## Something short-lived in a settlement, for players whose game shows it.
+func tell_near(data: Dictionary, what: String, words: Array) -> void:
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		if fleet._remote(int(player.owner_peer_id)) and player.global_position.distance_to(at(data)) < 150.0:
+			_in_town.rpc_id(int(player.owner_peer_id), what, words)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _in_town(what: String, words: Array) -> void:
+	var outside := outside_of(int(words[0]))
+	if outside != null and what in ["guard_shot", "guard_state"] and outside.has_method(what):
+		outside.call(what, words[1], words[2])
+
+
+## What machines are doing changes all the time, so it goes to players apart from the rest.
+func _show_signs() -> void:
+	var now: Dictionary = works.signs()
+	if now.hash() == works.seen.hash() or not fleet._online():
+		return
+	works.seen = now
+	_read_signs.rpc(now)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _read_signs(now: Dictionary) -> void:
+	works.seen = now
+	for index: int in now:
+		if structures.has(index) and outside_of(index) != null and outside_of(index).has_method("show_sign"):
+			outside_of(index).show_sign(now[index])
 
 
 func broadcast() -> void:
@@ -1687,6 +1921,8 @@ func sync_peer(peer_id: int) -> void:
 	var player: Node3D = fleet.player_of(peer_id)
 	var cid := str(player.character_id) if player != null else ""
 	_receive.rpc_id(peer_id, structures.values().map(func(data: Dictionary) -> Dictionary: return _public(data, cid)))
+	if not works.signs().is_empty():
+		_read_signs.rpc_id(peer_id, works.signs())
 
 
 @rpc("authority", "reliable", "call_remote")

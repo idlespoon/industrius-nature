@@ -312,11 +312,12 @@ func _pave(x: float, z: float, wide: float, deep: float, material: Material, lif
 
 func _streets() -> void:
 	zone("Streets", Vector3(0, 0, -30), 260.0)
+	var worn := weathered(Color(0.1, 0.105, 0.125), Color(0.17, 0.17, 0.2), 0.0, 0.5, 0.09) # side streets, rough enough to show the light of their lamps
 	_pave(0, -42, 14, 72, road, 0.03) # Halflight Street
 	_pave(0, -39, 216, 10, road, 0.035) # Cable Row
 	for x in [-52.0, 52.0]:
-		_pave(x, -44, 9, 76, road, 0.025)
-	_pave(0, -86, 110, 12, road, 0.03)
+		_pave(x, -44, 9, 76, worn, 0.025)
+	_pave(0, -86, 110, 12, worn, 0.03)
 	_pave(0, -1, 150, 17, walkway, 0.05)
 	_pave(0, -106, 34, 30, walkway, 0.05)
 	for x in [-8.4, 8.4]:
@@ -349,6 +350,10 @@ func _streets() -> void:
 		lamp(x, -33.2, AMBER, 5.0)
 	for x in [-34.0, -12.0, 12.0, 34.0, 56.0]:
 		lamp(x, 5.5, Color(0.75, 0.88, 1.0), 5.0)
+	for i in 4: # the side streets and the back street
+		lamp(-57.2, -16.0 - i * 19.0, AMBER.lerp(Color.WHITE, 0.3), 5.0, 4.0, 17.0)
+		lamp(57.2, -16.0 - i * 19.0, Color(0.7, 0.85, 1.0), 5.0, 4.0, 17.0)
+		lamp(-40.0 + i * 26.0, -92.8, PINK.lerp(Color.WHITE, 0.55), 5.0, 4.0, 17.0)
 	# Steam from under the street.
 	for spot in [Vector3(3.5, 0.6, -25), Vector3(-4.0, 0.6, -58), Vector3(24, 0.6, -40), Vector3(-30, 0.6, -38)]:
 		tube(spot - Vector3(0, 0.6, 0), 0.6, 0.07, steel, 1.0, false, 12)
@@ -1152,7 +1157,7 @@ func _life() -> void:
 	walker("M_Punk", [[-12.0, -41.0, 5], [-46.0, -41.0, 7], [-46.0, -36.6], [-12.0, -36.6, 6]])
 	walker("F_Worker", [[-30.0, 3.0, 8], [0.0, 2.0, 5], [34.0, 3.0, 8], [0.0, 4.0]])
 	walker("M_Casual_2", [[62.0, 24.0, 4], [76.0, 25.0, 10], [79.5, 33.0, 12, "Idle_Neutral", 200], [70.0, 27.0]], 0.8)
-	walker("F_Adventurer", [[-8.0, 80.0, 6], [8.0, 80.4, 7], [22.0, 80.0, 5]])
+	walker("F_Formal", [[-8.0, 80.0, 6], [8.0, 80.4, 7], [22.0, 80.0, 5]])
 	walker("M_Worker", [[0.0, -90.0, 7], [14.0, -88.0, 6], [16.5, -98.0, 8, "Interact", 200], [-14.0, -88.0, 5]])
 	walker("M_Casual_Hoodie", [[26.8, -48.5], [26.8, -66.0], [33.0, -70.0, 10, "Idle_Neutral", 0], [42.0, -70.0, 8, "Idle_Neutral", 20], [27.4, -66.4]])
 	critters("bot", 0, -4, 3, 14.0, Color(0.2, 0.22, 0.28), PINK, 0.9, 0.9, 0.0, 3.0, 2.0)
