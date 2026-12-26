@@ -26,6 +26,8 @@ func _build() -> void:
 	_dock()
 	_berth()
 	_stash()
+	_view()
+	_hall()
 
 
 # --- the station around the deck ---------------------------------------------------------------
@@ -336,3 +338,93 @@ func _shell(from: Vector3, size: Vector3, open: String) -> void:
 	for spec in [["N", Vector3(0, 0, -size.z * 0.5 - 0.9), Vector3(size.x + 2, 8, 0.2)], ["S", Vector3(0, 0, size.z * 0.5 + 1.3), Vector3(size.x + 2, 8, 0.2)], ["W", Vector3(-size.x * 0.5 - 0.9, 0, 0), Vector3(0.2, 8, size.z + 2.6)], ["E", Vector3(size.x * 0.5 + 0.9, 0, 0), Vector3(0.2, 8, size.z + 2.6)], ["up", Vector3(0, 3.6, 0), Vector3(size.x + 2, 0.2, size.z + 2.6)]]:
 		if spec[0] != open:
 			block(mid + spec[1], spec[2], dark, 0, false)
+
+
+# --- what you see from the rail, and the hall ---------------------------------------------------
+
+func _view() -> void:
+	zone("View", Vector3(0, 0, 20), 420.0)
+	# Rustfall, close enough to read the dunes. The station has been falling round it for ninety years.
+	job(func(data: Dictionary) -> void:
+		var globe := MeshInstance3D.new()
+		globe.mesh = SphereMesh.new()
+		globe.mesh.radius = 700.0
+		globe.mesh.height = 1400.0
+		globe.mesh.radial_segments = 128
+		globe.mesh.rings = 64
+		globe.position = Vector3(-460, -190, 1150)
+		globe.rotation_degrees = Vector3(20, 60, -14)
+		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var look := ShaderMaterial.new()
+		look.shader = load("res://scenes/space/shaders/planet.gdshader")
+		for spec in [["low", Color(0.55, 0.24, 0.12)], ["mid", Color(0.82, 0.56, 0.34)], ["high", Color(0.36, 0.15, 0.1)], ["air", Color(1.0, 0.62, 0.38)], ["star_color", Color(1.0, 0.82, 0.64)]]:
+			look.set_shader_parameter(spec[0], spec[1])
+		look.set_shader_parameter("star_dir", Vector3(0.85, 0.5, -0.25))
+		look.set_shader_parameter("clouds", 0.42)
+		look.set_shader_parameter("seed", 4.0)
+		globe.material_override = look
+		data.node.add_child(globe))
+	# Haulers too big for the pads wait on their own arms beyond the rail.
+	for spec in [["Dispatcher", Vector3(44, 7, 92), -152.0, 4.6, Color(0.62, 0.58, 0.54)], ["Insurgent", Vector3(-16, 5, 108), 158.0, 4.2, Color(0.5, 0.55, 0.62)]]:
+		art(spec[0], pose(spec[1], spec[2], spec[3]), spec[4])
+		var arm: Vector3 = spec[1]
+		for side in [-1.4, 1.4]:
+			bar(Vector3(arm.x + side, -1.6, 48.6), arm + Vector3(side, 1.0, -6.0), 0.5, steel)
+		for i in 6:
+			ball(Vector3(arm.x, -1.0, 49.0).lerp(arm + Vector3(0, 1.6, -6.0), (i + 0.5) / 6.0), 0.22, paint(AMBER, 4.0))
+		light(arm + Vector3(0, 9.0, -10.0), Color(0.85, 0.92, 1.0), 8.0, 32.0)
+		light(arm + Vector3(0, -4.0, 10.0), AMBER, 6.0, 26.0)
+	sign_text("LONG HAUL  5 - 6", Vector3(5, 2.3, 47.2), 180, 0.7, AMBER)
+	# Cargo stacked along both ends of the deck, out of the way of the pads.
+	for side in [-1.0, 1.0]:
+		for i in 7:
+			var z := 11.0 + i * 4.9
+			var x: float = side * 60.6
+			prop("Prop_Crate_Large" if i % 3 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
+			if i % 2:
+				prop("Prop_Crate_Large", Vector3(x, 1.5, z), 90.0 + i * 2.0)
+		for z in [13.5, 28.0, 42.0]:
+			tube(Vector3(side * 58.2, 0, z), 0.1, 3.4, steel, 0.8, true, 8)
+			ball(Vector3(side * 58.2, 3.5, z), 0.2, paint(AMBER, 4.0))
+			light(Vector3(side * 57.6, 3.3, z), AMBER, 1.8, 9.0)
+	# A rail to lean on, and a telescope that takes one coin and shows one minute.
+	for x in [-3.0, 3.0]:
+		tube(Vector3(x, 0, 44.6), 0.14, 1.25, steel, 0.8, true, 10)
+		bar(Vector3(x, 1.35, 44.2), Vector3(x - 0.15, 1.6, 45.2), 0.24, pale)
+	art("Prop_Chair", pose(Vector3(-1.0, 0, 43.4), 180))
+	art("Prop_Chair", pose(Vector3(0.6, 0, 43.4), 180))
+	person("Odile Renn", "F_Casual", Vector3(5.6, 0, 43.2), 20, "Watches the ground", {"lines": [
+		"That bright scratch by the terminator? That is the Meridian Dawn. You can see her from up here, if you know which scratch.",
+		"They named the station after her. Or her after the station. My father worked on one and is buried in the other.",
+		"Count the wrecks some time. There are eleven. The fleet was twelve. Nobody up here likes it when you say that."]}, "Idle_Neutral")
+
+
+func _hall() -> void:
+	zone("Hall", Vector3(0, 2, -12), 60.0)
+	# The arrivals board. It was built for two hundred lines.
+	block(Vector3(0, 4.05, -11.4), Vector3(9.6, 1.5, 0.22), dark, 0, false)
+	block(Vector3(0, 3.27, -11.4), Vector3(9.6, 0.06, 0.26), paint(AMBER, 3.0), 0, false)
+	for x in [-4.2, 4.2]:
+		bar(Vector3(x, 4.7, -11.4), Vector3(x, 5.0, -11.4), 0.12, steel)
+	sign_text("ARRIVALS", Vector3(-3.4, 4.45, -11.27), 0, 0.34, AMBER)
+	sign_text("TODAY   YOU", Vector3(-2.9, 3.95, -11.27), 0, 0.3, Color(0.75, 0.95, 1.0))
+	sign_text("DUE FORTY YEARS AGO   212", Vector3(2.2, 3.95, -11.27), 0, 0.3, Color(1.0, 0.5, 0.35))
+	sign_text("NO NOTICE HAS BEEN GIVEN OF ANY DELAY", Vector3(0, 3.5, -11.27), 0, 0.2, Color(0.8, 0.85, 0.9))
+	# Seats and planters, so that waiting looks like something people still do.
+	var soil := paint(Color(0.13, 0.08, 0.05), 0.0, 0.0, 1.0)
+	for side in [-1.0, 1.0]:
+		var bed := Vector3(side * 11.6, 0, -8.2)
+		block(bed + Vector3(0, 0.35, 0), Vector3(2.2, 0.7, 4.6), pale)
+		block(bed + Vector3(0, 0.71, 0), Vector3(1.9, 0.04, 4.3), soil, 0, false)
+		for i in 5:
+			art(["Bush_1", "Plant_1", "Grass_1", "Bush_3", "Plant_3"][i], pose(bed + Vector3(-0.3 + (i % 2) * 0.6, 0.7, -1.7 + i * 0.85), i * 70.0, 0.45))
+		art("Tree_Light_2", pose(bed + Vector3(0, 0.6, 0.2), side * 40.0, 0.4))
+		light(bed + Vector3(-side * 0.6, 2.6, 0), Color(0.7, 1.0, 0.85), 1.6, 6.0)
+		for i in 3:
+			art("Prop_Chair", pose(Vector3(side * 7.4, 0, -9.6 + i * 1.3), side * 90.0))
+	for spec in [["Prop_Crate_Tarp", 12.6, -12.6, 20.0], ["Prop_Barrel2_Closed", 13.0, -14.2, 0.0], ["Prop_Locker", -13.4, -12.0, 90.0], ["Prop_Locker", -13.4, -13.1, 90.0]]:
+		prop(spec[0], Vector3(spec[1], 0, spec[2]), spec[3])
+	person("Pell", "M_Suit", Vector3(-5.6, 0, -12.6), -150, "Arrivals clerk", {"lines": [
+		"Welcome to Meridian. You are arrival number three this week. Would you like that in writing? I have a great deal of paper.",
+		"Two hundred and twelve ships were due the night of the Quiet. I have not taken them off the board. It would be a decision, and I am only a clerk.",
+		"Fuel on the right, shipyard on the left, market behind me. Regret is downstairs, in the bar."]}, "Idle")
