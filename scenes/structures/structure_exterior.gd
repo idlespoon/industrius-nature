@@ -8,18 +8,26 @@ const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const KitRoom = preload("res://scenes/space/kit_room.gd")
 const DEPTH := 16.0 # how far the foundation reaches down a slope
+## The porch and stairs that lead up to a high door: metres.
+const PORCH := 2.4
+const STAIRS_WIDE := 4.4
+const STAIRS_LONG := 16.0
+const STAIRS_FALL := 0.62 # down for every metre forward
+const STAIRS_SINK := 1.5 # the flight runs on into the ground, so no edge is left to trip over
 const STEEL := Color(0.13, 0.15, 0.18)
 const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0)}
 
 var index := 0
 var type := "cabin"
 var finish := -1
+var steps := 0.0 # length of the stairs, 0 without any
 var _art: Node3D
 var _sign: Label3D
 
 
-func setup(structure_index: int, structure_type: String, slot: int, ground: float) -> void:
+func setup(structure_index: int, structure_type: String, slot: int, ground: float, stairs := 0.0) -> void:
 	index = structure_index
+	steps = stairs
 	type = structure_type
 	name = "Out_%d" % index
 	var half := Catalog.half(type)
@@ -33,6 +41,19 @@ func setup(structure_index: int, structure_type: String, slot: int, ground: floa
 	_solid(body, Vector3(0, tall * 0.5, 0), Vector3(cells.x * 4.0 + 1.2, tall, cells.y * 4.0 + 1.2))
 	# The plinth reaches down into a slope.
 	_solid(body, Vector3(0, -DEPTH * 0.5, 0), Vector3(half.x * 2.0, DEPTH, half.y * 2.0))
+	if steps > 0.0:
+		_solid(body, Vector3(0, -DEPTH * 0.5, half.y + PORCH * 0.5), Vector3(STAIRS_WIDE, DEPTH, PORCH))
+		var ramp := CollisionShape3D.new()
+		var from := half.y + PORCH
+		var long := steps + STAIRS_SINK
+		var drop := long * STAIRS_FALL
+		var points := PackedVector3Array()
+		for x: float in [-STAIRS_WIDE * 0.5, STAIRS_WIDE * 0.5]:
+			points.append_array([Vector3(x, 0, from), Vector3(x, -drop, from + long), Vector3(x, -drop - 2.0, from + long), Vector3(x, -drop - 2.0, from)])
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = points
+		ramp.shape = hull
+		body.add_child(ramp)
 	# Low enough to use from the ground in front, wherever that is.
 	add_child(Console.make("Door", slot, "structure_door", "Enter", Vector3(2.8, 3.4, 1.0), Vector3(0, clampf(ground, -1.6, 0.0) + 1.5, half.y - 0.4)))
 	get_node("Door").max_range = 4.0
@@ -51,6 +72,7 @@ func dress(paint: int, title: String) -> void:
 		return
 	if _art == null:
 		_art = make_art(self, type)
+		show_stairs(self, type, steps)
 		_sign = Label3D.new()
 		_sign.pixel_size = 0.008
 		_sign.font_size = 64
@@ -93,6 +115,42 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		_storey(holder, upper, 0.0, looks[kind], false, glow)
 	_trimmings(root, kind, cells, top + 0.6, half, glow, int(spec.storeys))
 	return root
+
+
+## Porch, steps and lights in front of a high door. Asking again with another length replaces them.
+static func show_stairs(parent: Node3D, what: String, length: float) -> void:
+	var old := parent.get_node_or_null("Stairs")
+	if old != null:
+		if is_equal_approx(float(old.get_meta("length")), length):
+			return
+		parent.remove_child(old)
+		old.queue_free()
+	var root := Node3D.new()
+	root.name = "Stairs"
+	root.set_meta("length", length)
+	parent.add_child(root)
+	if length <= 0.0:
+		return
+	var glow: Color = GLOW[str(Catalog.spec(what).kind)]
+	var from := Catalog.half(what).y + PORCH
+	_block(root, Vector3(0, -DEPTH * 0.5 + 0.01, from - PORCH * 0.5), Vector3(STAIRS_WIDE, DEPTH, PORCH), STEEL.lightened(0.06))
+	var treads := MultiMeshInstance3D.new()
+	treads.multimesh = MultiMesh.new()
+	treads.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	treads.multimesh.mesh = BoxMesh.new()
+	treads.multimesh.instance_count = ceili((length + STAIRS_SINK) / 0.5)
+	treads.material_override = _paint(STEEL.lightened(0.14))
+	for i in treads.multimesh.instance_count:
+		# The top of a tread lies on the slope people walk on.
+		var top := -(i + 0.5) * 0.5 * STAIRS_FALL
+		treads.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(STAIRS_WIDE, 2.0, 0.5)), Vector3(0, top - 1.0, from + (i + 0.5) * 0.5)))
+	root.add_child(treads)
+	for side: float in [-1.0, 1.0]:
+		for i in ceili(length / 2.0) + 1:
+			var along := minf(i * 2.0, length)
+			var foot := Vector3(side * (STAIRS_WIDE * 0.5 - 0.12), -along * STAIRS_FALL, from + along)
+			_block(root, foot + Vector3(0, 0.45, 0), Vector3(0.1, 0.9, 0.1), STEEL)
+			_lamp(root, foot + Vector3(0, 0.95, 0), Vector3(0.14, 0.1, 0.14), glow)
 
 
 ## One floor of outward facing wall pieces between steel corners, under a flat roof.

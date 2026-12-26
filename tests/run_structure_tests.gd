@@ -61,7 +61,7 @@ func _initialize() -> void:
 		await physics_frame
 	_catalog()
 	_slots()
-	_ground()
+	await _ground()
 	_edges()
 	await _rocks()
 	await _tenants()
@@ -119,9 +119,84 @@ func _ground() -> void:
 			square.y = world.ground_height(site, square.x, square.z)
 			ok(str(land.survey("cabin", square, 0).problem).contains("settlement"), "%s: no houses in town" % site)
 		_map(site)
+		await _climb(site)
 
 
 ## How much of the open ground takes a homestead when the door may turn. MAP=1 draws it: . is free, letters say why not.
+## Somebody walks from the foot of the stairs to the door and back, on the longest flights that fit.
+func _climb(site: String) -> void:
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var tried := 0
+	var good := 0
+	var longest := 0.0
+	for z in range(-126, 127, 14):
+		for x in range(-126, 127, 14):
+			if tried >= 6:
+				break
+			var top := middle + Vector3(x + 0.013, 0, z + 0.017)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 150, 0), top - Vector3(0, 90, 0), 1))
+			if hit.is_empty():
+				continue
+			for yaw: int in [0, 90, 180, 270]:
+				var found: Dictionary = land.survey("cabin", hit.position, yaw)
+				if not str(found.problem).is_empty() or float(found.steps) < 1.0:
+					continue
+				tried += 1
+				longest = maxf(longest, found.steps)
+				found.yaw = yaw
+				var index: int = land.raise("climber", "Climber", "cabin", found, 0)
+				await physics_frame
+				await physics_frame
+				good += int(await _walk_up(index))
+				land.structures.erase(index)
+				land.refresh()
+				await physics_frame
+				break
+	print("STAIRS %s %d of %d climbed, longest %.1f m" % [site, good, tried, longest])
+	ok(good == tried, "%s: every flight of stairs can be walked, %d of %d" % [site, good, tried])
+
+
+func _walk_up(index: int) -> bool:
+	var data: Dictionary = land.structures[index]
+	var turn := Basis(Vector3.UP, deg_to_rad(float(data.yaw)))
+	var base: Vector3 = land.at(data)
+	var half: Vector2 = Catalog.half(str(data.type))
+	var walker := CharacterBody3D.new()
+	walker.collision_layer = 0
+	walker.floor_max_angle = deg_to_rad(45.0)
+	walker.floor_snap_length = 0.4
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.shape.radius = 0.35
+	shape.shape.height = 1.8
+	shape.position.y = 0.9
+	walker.add_child(shape)
+	world.add_child(walker)
+	var door := base + turn * Vector3(0, 0.05, half.y + 1.0)
+	var foot := base + turn * Vector3(0, 0, half.y + 2.4 + float(data.steps) + 1.2)
+	walker.global_position = door
+	var fine := true
+	for goal: Vector3 in [foot, door]:
+		var ticks := 0
+		while Vector2(goal.x - walker.global_position.x, goal.z - walker.global_position.z).length() > 0.4 and ticks < 500:
+			var way := goal - walker.global_position
+			way.y = 0.0
+			way = way.normalized() * 5.0
+			walker.velocity = Vector3(way.x, walker.velocity.y - 0.4 if not walker.is_on_floor() else -0.5, way.z)
+			walker.move_and_slide()
+			ticks += 1
+			if ticks % 40 == 0:
+				await physics_frame
+		fine = fine and ticks < 500
+	fine = fine and absf(walker.global_position.y - base.y) < 0.4
+	if not fine:
+		print("STUCK %s at %s, door %s, foot %s, steps %.1f" % [data.site, walker.global_position, door, foot, data.steps])
+		for hit in walker.get_slide_collision_count():
+			print("  against %s, normal %s" % [walker.get_slide_collision(hit).get_collider(), walker.get_slide_collision(hit).get_normal()])
+	walker.queue_free()
+	return fine
+
+
 func _map(site: String) -> void:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var why := {}
@@ -420,6 +495,7 @@ func _life() -> void:
 	ok(land.outside_of(index) != null and land.outside_of(index).position.distance_to(stood) < 0.01, "it stands where it stood: %s, %s" % [stood, land.outside_of(index).position])
 	land.restore([{"index": -1}, {"index": 200, "type": "cabin"}, "x", {"index": 1, "type": "castle", "site": "cinder"}] + blob.structures)
 	ok(land.structures.size() == 1, "broken records are dropped")
+	ok(land.snapshots().size() == 2, "a structure of a world this build does not know is kept in the save")
 	data = land.structures[index]
 	# Packing up.
 	ann.global_position = land.inside_point(index)
@@ -440,6 +516,9 @@ func _life() -> void:
 	land.order(2, -1, "test_spawn", "shop")
 	ok(land.structures.is_empty(), "no test tools on a normal server")
 	session.dev_cheats = true
+	land.restore(blob.structures)
+	land.structures.clear()
+	land.refresh()
 	for type: String in Catalog.ORDER:
 		land.order(2, -1, "test_spawn", type)
 		var last: Dictionary = land.structures.get(land.structures.size() - 1, {})

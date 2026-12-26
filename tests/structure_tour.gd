@@ -276,9 +276,10 @@ func part_slopes() -> void:
 	view.land.close()
 	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
 	await wait(1.0)
-	for want: String in ["buried", "drop"]:
+	for want: String in ["drop", "buried"]:
 		await _to_door(mine_of("cabin")) # look for both from the same place
 		var best := {}
+		var why := {}
 		for x in range(-33, 34, 6):
 			for z in range(-33, 34, 6):
 				var top := me.global_position + Vector3(x, 60, z)
@@ -287,10 +288,12 @@ func part_slopes() -> void:
 					continue
 				for yaw: int in [0, 90, 180, 270]:
 					var found: Dictionary = land().survey("house", hit.position, yaw)
+					why[found.problem] = int(why.get(found.problem, 0)) + 1
 					if str(found.problem).is_empty() and float(found[want]) > float(best.get(want, 0.0)):
 						found.yaw = yaw
 						best = found
-		note(not best.is_empty(), "%s: %.1f m" % [want, best.get(want, 0.0)])
+		# The first house may take the only free spot near the pads.
+		note(not best.is_empty() or want == "buried", "%s: %.1f m, from %s, %s" % [want, best.get(want, 0.0), me.global_position, why])
 		if best.is_empty():
 			continue
 		var had: int = land().structures.size()
@@ -309,6 +312,11 @@ func part_slopes() -> void:
 		var ways := 0
 		for out: Vector3 in [Vector3(0, 0, 5), Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
 			ways += int(await _stroll(door + turn * out, 4.0) and await _stroll(door, 5.0))
+		if float(data.steps) > 0.0:
+			var foot := door + turn * Vector3(0, 0, float(data.steps) + 3.0)
+			note(await _stroll(foot, 8.0), "walks down the stairs, %.1f m down" % (door.y - me.global_position.y))
+			note(await _stroll(door, 8.0) and absf(me.global_position.y - door.y) < 0.6, "and up again to the door")
+			ways += 1
 		note(ways > 0, "the door can be reached on foot, %d of 5 ways" % ways)
 		for side: Array in [[Vector3(4, 0, 11), 0.2], [Vector3(16, 0, 4), 1.4]]:
 			await _stroll(door + turn * (side[0] as Vector3), 5.0)

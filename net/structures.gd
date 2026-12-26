@@ -31,6 +31,8 @@ const ROUNDS := 15.0
 const BURIED := 3.5
 ## How high the floor may be above the ground at the door.
 const STEP_UP := 1.5
+## How high the floor may be when stairs lead up to it.
+const STAIRS_UP := 6.0
 const STOCK_LIMIT := 24
 const PRICE_LIMIT := 100000
 ## The road between the outpost and the research station, as tools/world/build_valley.gd lays it.
@@ -47,6 +49,8 @@ const SETTLEMENTS := {
 	"rustfall": [Vector3(0, -29, 40)],
 	"frosthollow": [Vector3(0, -28, 40)],
 	"glowmire": [Vector3(0, -32, 38)],
+	"nocturne": [Vector3(0, -30, 75), Vector3(86, 26, 28), Vector3(-88, -42, 34), Vector3(0, 82, 36), Vector3(76, 82, 20)],
+	"zephyr": [Vector3(0, -20, 42), Vector3(-4, -112, 16), Vector3(62, -88, 16), Vector3(-98, -38, 16), Vector3(106, -8, 14), Vector3(-78, -106, 18), Vector3(98, 70, 12), Vector3(-100, 58, 14)],
 }
 ## Small spots that others need: metres to stay away, and what to tell the player.
 const GAPS := {
@@ -73,6 +77,7 @@ var fleet: Node
 var structures := {} # index -> Dictionary, see _blank()
 var _root: Node3D
 var _walk := {} # squares of the home valley a player can walk to
+var _lost: Array[Dictionary] = [] # saved structures this build has no world or type for, kept as they are
 var _edge := {} # site -> metres from its middle
 var _loose := {} # site -> rocks and trees that may be cleared away
 var _cleared := {} # what is cleared away -> its collision layer
@@ -149,7 +154,7 @@ func _on_crew_changed(_crew_id: String) -> void:
 static func _blank(index: int, type: String) -> Dictionary:
 	return {
 		"index": index, "type": type, "owner": "", "owner_name": "Nomad", "name": Catalog.spec(type).name, "site": Galaxy.HOME_SITE,
-		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
+		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0, "ground": 0.0, "steps": 0.0, "paint": 0, "trim": 0, "deck": 0, "open": false,
 		"people": {}, "crew": "", "note": "", "stock": [], "till": 0, "sold": 0, "tenant": {},
 	}
 
@@ -228,17 +233,21 @@ func snapshots() -> Array:
 	var out := []
 	for index: int in structures:
 		out.append((structures[index] as Dictionary).duplicate(true))
-	return out
+	return out + _lost.duplicate(true)
 
 
 func restore(saved: Variant) -> void:
 	structures.clear()
+	_lost.clear()
 	for entry in saved if saved is Array else []:
 		if not entry is Dictionary or not typeof(entry.get("index")) in [TYPE_INT, TYPE_FLOAT]:
 			continue
 		var index := int(entry.index)
 		var type := str(entry.get("type", ""))
-		if index < 0 or index >= LIMIT or structures.has(index) or not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
+		if index < 0 or index >= LIMIT or structures.has(index) or type.is_empty():
+			continue
+		if not Catalog.TYPES.has(type) or not Galaxy.SITES.has(str(entry.get("site", ""))):
+			_lost.append(entry.duplicate(true))
 			continue
 		var data := _blank(index, type)
 		for key: String in data:
@@ -280,7 +289,7 @@ func refresh() -> void:
 				outside = null
 			if outside == null:
 				outside = Exterior.new()
-				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground))
+				outside.setup(index, str(data.type), SLOT_BASE + index, float(data.ground), float(data.steps))
 				outside.position = at(data)
 				outside.rotation_degrees.y = float(data.yaw)
 				_root.add_child(outside)
@@ -383,7 +392,7 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 	var type := str(def.get("structure", ""))
 	var yaw := posmod(roundi(yaw_deg / 15.0) * 15, 360)
 	var spot := Vector3(snappedf(aim.x, 0.5), aim.y, snappedf(aim.z, 0.5))
-	var out := {"position": spot, "yaw": yaw, "problem": "", "ground": 0.0}
+	var out := {"position": spot, "yaw": yaw, "problem": "", "ground": 0.0, "steps": 0.0}
 	if fleet == null or not fleet.active or fleet.world == null:
 		out.problem = "There is no open land here."
 		return out
@@ -395,10 +404,95 @@ func plan(def: Dictionary, aim: Vector3, yaw_deg: float, from: Vector3) -> Dicti
 	return out
 
 
+## Why a rectangle on the ground would spoil something for others, or "". Used for a building and for its stairs.
+func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	var flat := _flat(spot)
+	for keep: Array in keep_clear(site):
+		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
+			return str(keep[2])
+	for pad in Galaxy.pads(site):
+		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
+			return "Keep the landing pads clear."
+	var room := Vector2(1.25, 1.25)
+	for index: int in structures:
+		var other: Dictionary = structures[index]
+		if str(other.site) != site:
+			continue
+		if _touch(flat, half + room, yaw, Vector2(other.x, other.z), Catalog.half(str(other.type)) + room, float(other.yaw)):
+			return "Too close to %s." % other.name
+		if float(other.steps) > 0.0:
+			var stairs := _stairs(str(other.type), at(other), Basis(Vector3.UP, deg_to_rad(float(other.yaw))), float(other.steps))
+			if _touch(flat, half + room, yaw, _flat(stairs[0]), stairs[1], float(other.yaw)):
+				return "Too close to the stairs of %s." % other.name
+	for group: String in GAPS:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			if not node is Node3D or not node.is_inside_tree() or (group == "interactable" and node.is_in_group("resource_node")) or (_root != null and _root.is_ancestor_of(node)):
+				continue
+			var there := (node as Node3D).global_position
+			if absf(there.y - spot.y) < 30.0 and _flat(there).distance_to(flat) < half.length() + 12.0 and _gap(turn, half, spot, there) < float(GAPS[group][0]):
+				return str(GAPS[group][1])
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		var there := (player as Node3D).global_position
+		if absf(there.y - spot.y) < 20.0 and _gap(turn, half, spot, there) < 0.6:
+			return "Somebody is standing there. Step back a little."
+	return ""
+
+
+## Middle and half size of the ground that the porch and stairs of a structure cover.
+static func _stairs(type: String, spot: Vector3, turn: Basis, steps: float) -> Array:
+	var long := (Exterior.PORCH + steps) * 0.5
+	return [spot + turn.z * (Catalog.half(type).y + long), Vector2(Exterior.STAIRS_WIDE * 0.5, long)]
+
+
+## Length of the stairs from a porch at this height down to ground somebody can walk on, or 0 when none fit.
+func _find_stairs(space: PhysicsDirectSpaceState3D, skip: Array[RID], site: String, type: String, porch: Vector3, turn: Basis, yaw: int) -> float:
+	var edge := Catalog.half(type).y + Exterior.PORCH
+	var wide := Exterior.STAIRS_WIDE * 0.5
+	var length := 0.0
+	while length <= Exterior.STAIRS_LONG:
+		var height := porch.y - length * Exterior.STAIRS_FALL
+		var low := INF
+		var high := -INF
+		for x: float in [-wide, 0.0, wide]:
+			var point := porch + turn * Vector3(x, 0, edge + length)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x + 0.013, porch.y + 6.0, point.z + 0.017), Vector3(point.x + 0.013, porch.y - 24.0, point.z + 0.017), 1, skip))
+			if hit.is_empty() or not _is_ground(hit.collider) or Water.depth(get_tree(), hit.position) > -0.1:
+				return 0.0
+			low = minf(low, hit.position.y)
+			high = maxf(high, hit.position.y)
+		if high > height + 1.0:
+			return 0.0 # a bank stands in the way
+		if low >= height - 0.25 and length >= 1.0:
+			var foot := porch + turn * Vector3(0, 0, edge + length + 0.8)
+			if not _way_in(space, skip, foot, turn, height):
+				return 0.0
+			if site == Galaxy.HOME_SITE and not _walkable().has(Vector2i((_flat(foot) / WALK_STEP).round())):
+				return 0.0
+			var ground := _stairs(type, porch, turn, length + 1.0)
+			if not _inside_box(site, ground[0], ground[1], turn) or not _spoils(site, ground[0], ground[1], yaw).is_empty():
+				return 0.0
+			# Hand-built walls beside the flight, ground excepted.
+			var room := BoxShape3D.new()
+			room.size = Vector3(ground[1].x * 2.0, 2.2, 0.8)
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = room
+			query.collision_mask = 1
+			query.exclude = skip
+			for step in int(length) + 1:
+				query.transform = Transform3D(turn, porch + turn * Vector3(0, 1.5 - step * Exterior.STAIRS_FALL, edge + step))
+				for hit: Dictionary in space.intersect_shape(query, 4):
+					if not _is_ground(hit.collider):
+						return 0.0
+			return length
+		length += 0.5
+	return 0.0
+
+
 ## Everything but the distance. Open ground is free by default. What is refused: settlements, landing pads,
 ## water, cliffs, and small spots that would spoil the game for others, such as doors and quest objects.
 func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
-	var out := {"position": spot, "ground": 0.0, "problem": ""}
+	var out := {"position": spot, "ground": 0.0, "steps": 0.0, "problem": ""}
 	var site := Galaxy.site_at(spot)
 	if site.is_empty() or up_here(spot) or absf(spot.y) > 400.0:
 		out.problem = "Structures stand on open ground."
@@ -420,32 +514,9 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	if not _inside_world(site, type, spot, turn):
 		out.problem = "Too close to the edge of the map."
 		return out
-	for keep: Array in keep_clear(site):
-		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
-			out.problem = str(keep[2])
-			return out
-	for pad in Galaxy.pads(site):
-		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
-			out.problem = "Keep the landing pads clear."
-			return out
-	for index: int in structures:
-		var other: Dictionary = structures[index]
-		if str(other.site) == site and _touch(flat, half + Vector2(1.25, 1.25), yaw, Vector2(other.x, other.z), Catalog.half(str(other.type)) + Vector2(1.25, 1.25), float(other.yaw)):
-			out.problem = "Too close to %s." % other.name
-			return out
-	for group: String in GAPS:
-		for node: Node in get_tree().get_nodes_in_group(group):
-			if not node is Node3D or not node.is_inside_tree() or (group == "interactable" and node.is_in_group("resource_node")) or (_root != null and _root.is_ancestor_of(node)):
-				continue
-			var there := (node as Node3D).global_position
-			if absf(there.y - spot.y) < 30.0 and _flat(there).distance_to(flat) < reach + 12.0 and _gap(turn, half, spot, there) < float(GAPS[group][0]):
-				out.problem = str(GAPS[group][1])
-				return out
-	for player: Node in get_tree().get_nodes_in_group("player"):
-		var there := (player as Node3D).global_position
-		if absf(there.y - spot.y) < 20.0 and _gap(turn, half, spot, there) < 0.6:
-			out.problem = "Somebody is standing there. Step back a little."
-			return out
+	out.problem = _spoils(site, spot, half, yaw)
+	if not str(out.problem).is_empty():
+		return out
 	# Rocks and plants do not count: they make room, see _tidy().
 	var skip: Array[RID] = []
 	for body: Node3D in _scenery(site):
@@ -483,15 +554,19 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 			high = maxf(high, height)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
-	var deck := clampf(high - BURIED, front, front + STEP_UP) + 0.05
+	var deck := clampf(high - BURIED, front, front + STAIRS_UP) + 0.05
 	if high - deck > BURIED or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
 		return out
-	if not _way_in(space, skip, spot + turn * Vector3(0, 0, half.y + 1.4), turn, front):
-		out.problem = "The ground at the door is too steep to walk on. Turn it with R or move a little."
-		return out
+	# Stairs lead up where the floor is high or the ground at the door too steep to stand on.
+	var steady := _door_walkable(site, type, spot, turn) and _way_in(space, skip, spot + turn * Vector3(0, 0, half.y + 1.4), turn, front)
+	if not steady or deck - front > 0.5:
+		out.steps = _find_stairs(space, skip, site, type, Vector3(spot.x, deck, spot.z), turn, yaw)
+		if float(out.steps) <= 0.0 and (not steady or deck - front > STEP_UP + 0.05):
+			out.problem = "The ground at the door is too steep, and stairs do not fit either. Turn it with R or move a little."
+			return out
 	out.position = Vector3(spot.x, deck, spot.z)
-	out.ground = front - deck
+	out.ground = front - deck if float(out.steps) <= 0.0 else 0.0
 	out.drop = deck - low
 	out.buried = high - deck
 	var room := BoxShape3D.new()
@@ -582,20 +657,30 @@ func edge_of(site: String) -> float:
 
 ## True when the building and the ground in front of its door lie where a player can be.
 func _inside_world(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
-	var half := Catalog.half(type)
+	var half := Catalog.half(type) + Vector2(0, 1.5)
+	return _inside_box(site, spot + turn.z * 1.5, half, turn)
+
+
+func _inside_box(site: String, spot: Vector3, half: Vector2, turn: Basis) -> bool:
 	var middle: Vector3 = Galaxy.SITES[site].at
 	var edge := edge_of(site)
-	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y + 3.0), Vector3(half.x, 0, half.y + 3.0)]:
+	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y), Vector3(half.x, 0, half.y)]:
 		var point := spot + turn * corner
 		if site != Galaxy.HOME_SITE and maxf(absf(point.x - middle.x), absf(point.z - middle.z)) > edge:
 			return false
 		if site == Galaxy.HOME_SITE and not VALLEY.has_point(_flat(point)):
 			return false
-	if site == Galaxy.HOME_SITE:
-		for side: float in [-1.0, 0.0, 1.0]:
-			var door := spot + turn * Vector3(side * 1.5, 0, half.y + 1.5)
-			if not _walkable().has(Vector2i((_flat(door) / WALK_STEP).round())):
-				return false
+	return true
+
+
+## True when a player could already walk to the ground in front of a door.
+func _door_walkable(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
+	if site != Galaxy.HOME_SITE:
+		return true
+	for side: float in [-1.0, 0.0, 1.0]:
+		var door := spot + turn * Vector3(side * 1.5, 0, Catalog.half(type).y + 1.5)
+		if not _walkable().has(Vector2i((_flat(door) / WALK_STEP).round())):
+			return false
 	return true
 
 
@@ -659,19 +744,20 @@ func _tidy() -> void:
 		# A little more in front, so nothing grows in the doorway.
 		var spot := at(data) + turn.z * 1.5
 		half.y += 1.5
+		var stairs := _stairs(str(data.type), at(data), turn, float(data.steps) + 2.5) if float(data.steps) > 0.0 else []
 		var gone: Array[Vector2] = []
 		for body: Node3D in _scenery(site):
 			var wide := 0.5
 			for child: Node in body.get_children():
 				if child is CollisionShape3D and child.shape is CylinderShape3D:
 					wide = child.shape.radius
-			if absf(body.global_position.y - spot.y) < 30.0 and _gap(turn, half, spot, body.global_position) < wide:
+			if absf(body.global_position.y - spot.y) < 30.0 and (_gap(turn, half, spot, body.global_position) < wide or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], body.global_position) < wide):
 				covered[body] = true
 				gone.append(_flat(body.global_position))
 		var art: Node = fleet.world.sites[site].get("_art") if fleet.world.sites.has(site) else null
 		if art != null:
 			for model: Node in art.get_children():
-				if model is Node3D and (_gap(turn, half, spot, model.global_position) < 0.5 or gone.any(func(p: Vector2) -> bool: return p.distance_to(_flat(model.global_position)) < 0.2)):
+				if model is Node3D and (_gap(turn, half, spot, model.global_position) < 0.5 or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], model.global_position) < 0.5 or gone.any(func(p: Vector2) -> bool: return p.distance_to(_flat(model.global_position)) < 0.2)):
 					covered[model] = true
 	for node: Node3D in covered:
 		if not _cleared.has(node):
@@ -727,6 +813,9 @@ func covers(point: Vector3, gap := 0.5) -> bool:
 		var half := Catalog.half(str(data.type))
 		if absf(near.y) < 14.0 and absf(near.x) < half.x + gap and absf(near.z) < half.y + gap + (2.0 if near.z > 0.0 else 0.0):
 			return true
+		var front := near.z - half.y
+		if float(data.steps) > 0.0 and absf(near.y) < 14.0 and absf(near.x) < Exterior.STAIRS_WIDE * 0.5 + gap and front > 0.0 and front < Exterior.PORCH + float(data.steps) + gap:
+			return true
 	return false
 
 
@@ -763,7 +852,7 @@ func owner_problem(character_id: String) -> String:
 
 func raise(character_id: String, display_name: String, type: String, found: Dictionary, paint: int) -> int:
 	var index := 0
-	while structures.has(index):
+	while structures.has(index) or _lost.any(func(entry: Dictionary) -> bool: return int(entry.index) == index):
 		index += 1
 	if index >= LIMIT:
 		return -1
@@ -779,6 +868,7 @@ func raise(character_id: String, display_name: String, type: String, found: Dict
 	data.z = spot.z
 	data.yaw = int(found.yaw)
 	data.ground = float(found.get("ground", 0.0))
+	data.steps = float(found.get("steps", 0.0))
 	data.paint = clampi(paint, 0, Furnishings.FINISHES.size() - 1)
 	structures[index] = data
 	refresh()
@@ -1148,7 +1238,7 @@ func _pack(player: Node3D, index: int) -> String:
 
 func _buy_deed(player: Node3D, peer_id: int, type: String) -> String:
 	var site := Galaxy.site_at(player.global_position)
-	if site.is_empty() or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
+	if site.is_empty() or str(Galaxy.SITES[site].kind) == "wild" or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
 		fleet.tell(peer_id, "Use the land office.")
 		return "not here"
 	var said := ""
@@ -1417,7 +1507,7 @@ func _public(data: Dictionary, character_id: String) -> Dictionary:
 	var out := {"mine": level(int(data.index), character_id)}
 	var tenant: Dictionary = data.tenant
 	out.tenant = {} if tenant.is_empty() else {"kind": tenant.kind, "name": tenant.name}
-	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "paint", "trim", "deck", "open", "crew"]:
+	for key: String in ["index", "type", "owner", "owner_name", "name", "site", "x", "y", "z", "yaw", "ground", "steps", "paint", "trim", "deck", "open", "crew"]:
 		out[key] = data[key]
 	return out
 
