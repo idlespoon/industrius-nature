@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: About a hundred quest texts, notes and conversations are rewritten. People sound more like themselves, and choices say more clearly what they lead to.
+fixed: Several notes contradicted each other about ships, dates and distances. Clues now agree with each other.
+changed: Quest texts about boats, diving and your journal show the keys you have set yourself.

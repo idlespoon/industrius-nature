@@ -13,6 +13,8 @@ const Galaxy = preload("res://game/galaxy.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const PLACES := "res://scenes/quests/quest_places.gd"
 const Quality = preload("res://game/combat/quality.gd")
+const Arsenal = preload("res://game/combat/arsenal.gd")
+const Guards = preload("res://game/quests/guards.gd")
 ## A quest teaches the class you play about as much as it teaches you.
 const MASTERY_SHARE := 0.5
 const Anomalies = preload("res://net/anomalies.gd")
@@ -48,6 +50,7 @@ var _dirty := {}
 var company: Node
 var rifts: Node
 var homestead: Node
+var guardians: Node
 ## Food, drink and small trade over a counter.
 var counters: Node
 var _was_at := {} # character id -> site
@@ -66,6 +69,9 @@ func _ready() -> void:
 	homestead = load("res://net/homestead.gd").new()
 	homestead.name = "Homestead"
 	add_child(homestead)
+	guardians = load("res://net/guardians.gd").new()
+	guardians.name = "Guardians"
+	add_child(guardians)
 	company = load("res://net/company.gd").new()
 	company.name = "Company"
 	add_child(company)
@@ -88,6 +94,8 @@ func _reset() -> void:
 		rifts.reset()
 	if homestead != null:
 		homestead.reset()
+	if guardians != null:
+		guardians.reset()
 
 
 ## Tests turn the system on without a world.
@@ -331,7 +339,7 @@ func _finish(cid: String, qid: String, option: String) -> void:
 		state.tracked = _next_to_track(state)
 	var lines := PackedStringArray()
 	lines.append_array(_reward(cid, def.get("reward", {}), contract))
-	lines.append_array(_gear(cid, qid, int((def.get("reward", {}) as Dictionary).get("xp", 0))))
+	lines.append_array(_gear(cid, qid, option, int((def.get("reward", {}) as Dictionary).get("xp", 0))))
 	for entry: Dictionary in def.get("options", []):
 		if str(entry.id) == option:
 			lines.append_array(_reward(cid, entry.get("reward", {}), false))
@@ -352,7 +360,7 @@ func _next_to_track(state: Dictionary) -> String:
 
 ## Pays out and says what was paid.
 ## Equipment, and practice for the player's class. The weapons system hands it out.
-func _gear(cid: String, qid: String, xp: int) -> PackedStringArray:
+func _gear(cid: String, qid: String, chosen: String, xp: int) -> PackedStringArray:
 	var said := PackedStringArray()
 	var player := _player_of(cid)
 	if player == null or not player.has_node("Kit"):
@@ -361,7 +369,13 @@ func _gear(cid: String, qid: String, xp: int) -> PackedStringArray:
 	for entry: Array in Story.GEAR.get(qid, []):
 		pieces.append({"id": entry[0], "quality": entry[1]})
 		said.append("%s %s" % [Quality.NAMES[int(entry[1])], Story.item_name(str(entry[0]))])
-	var ammo: Dictionary = Story.GEAR_AMMO.get(qid, {})
+	var ammo: Dictionary = (Story.GEAR_AMMO.get(qid, {}) as Dictionary).duplicate()
+	if Guards.CHOICES.has(qid) and Arsenal.WEAPONS.has(chosen):
+		pieces.append({"id": chosen, "quality": 1})
+		said.append("%s %s" % [Quality.NAMES[1], Story.item_name(chosen)])
+		var fits := str(Arsenal.WEAPONS[chosen].get("ammo", ""))
+		if Guards.CHOICE_AMMO.has(fits):
+			ammo[fits] = int(ammo.get(fits, 0)) + int(Guards.CHOICE_AMMO[fits])
 	for id: String in ammo:
 		said.append("%s x%d" % [Story.item_name(id), int(ammo[id])])
 	player.get_node("Kit").grant({"gear": pieces, "items": ammo, "mastery": int(xp * MASTERY_SHARE)})
@@ -851,6 +865,10 @@ func _find(player: Node, id: String) -> bool:
 		_:
 			player.server_add_xp(30)
 			event(player, "use", id)
+	if not kind in ["salvage", "cache"]:
+		for entry: Array in spec.get("loot", []):
+			give(player, str(entry[0]), int(entry[1]))
+	guardians.used(id)
 	_touch(cid)
 	# What one of a group finds, everybody finds who is there.
 	for mate: Node in company.mates(player):
@@ -1256,6 +1274,12 @@ func pick(player: Node, choice_id: String) -> void:
 			var def := quest_def(state, arg)
 			if not ready_to_finish(state, arg) or not _same(str(def.get("finish", "")), who):
 				return
+			if Guards.CHOICES.has(arg):
+				var arms := []
+				for id: String in Guards.choices(arg, str(player.class_id)):
+					arms.append(_choice(who, "pick", "%s:%s" % [arg, id], "%s. %s" % [Story.item_name(id), str(Arsenal.WEAPONS[id].text)]))
+				_show(player, who, str(def.done), arms)
+				return
 			if def.has("options"):
 				var options := []
 				for entry: Dictionary in def.options:
@@ -1268,6 +1292,10 @@ func pick(player: Node, choice_id: String) -> void:
 			var qid := arg.get_slice(":", 0)
 			var def := quest_def(state, qid)
 			if not ready_to_finish(state, qid) or not _same(str(def.get("finish", "")), who):
+				return
+			if Guards.choices(qid, str(player.class_id)).has(arg.get_slice(":", 1)):
+				_finish(cid, qid, arg.get_slice(":", 1))
+				_show(player, who, str(def.chosen), [back])
 				return
 			for entry: Dictionary in def.get("options", []):
 				if str(entry.id) == arg.get_slice(":", 1):
@@ -1971,7 +1999,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "guard": "general.ui_crosshair", "visit": "general.flag", "drive": "industrial.rocket_module", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1995,6 +2023,10 @@ func waypoints(inventory: InventoryGrid) -> Array:
 		match str(do.type):
 			"talk", "use", "visit":
 				_add_waypoint(out, str(do.target), str(do.title))
+			"guard":
+				var place: Vector3 = guardians.place_of(str(do.target))
+				if place != Vector3.INF:
+					out.append({"site": str(Guards.GUARDS[do.target].site), "at": place + Vector3(0, 2.0, 0), "label": str(do.title)})
 			"solve":
 				_add_waypoint(out, str(do.get("spot", "")), str(do.title))
 			"bring":

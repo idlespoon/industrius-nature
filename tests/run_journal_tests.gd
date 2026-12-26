@@ -8,6 +8,7 @@ var Story: GDScript
 var Crafting: GDScript
 var Contracts: GDScript
 const Galaxy = preload("res://game/galaxy.gd")
+const Guards = preload("res://game/quests/guards.gd")
 
 var _failures := 0
 var _journal: Node
@@ -110,6 +111,8 @@ func _test_data() -> void:
 						_check(Story.STOPS.has(target) and str(Story.STOPS[target].get("domain", "")) == str(do.domain), qid + " drives to a real place")
 					"ride":
 						_check(load("res://game/vehicle_catalog.gd").has_kind(target), qid + " vehicle exists")
+					"guard":
+						_check(Guards.GUARDS.has(target), qid + " guard exists")
 					"solve":
 						_check(Story.PUZZLES.has(target) and Story.SPOTS.has(do.spot), qid + " puzzle exists")
 	var icons := root.get_node("IconRegistry")
@@ -329,6 +332,8 @@ func _play(qid: String, option := "") -> void:
 							_speak(id)
 					else:
 						_speak(target)
+				"guard":
+					_journal.event(_player, "guard", target)
 				"solve":
 					_solve(target)
 				"land":
@@ -399,6 +404,13 @@ func _play(qid: String, option := "") -> void:
 	_check(_journal.ready_to_finish(_state(), qid), "%s is ready to finish: %s" % [qid, _state().active.get(qid)])
 	_speak(def.finish)
 	_check(_press("Finish: "), "%s can be handed in to %s" % [qid, def.finish])
+	if Guards.CHOICES.has(qid):
+		var arms: Array = Guards.choices(qid, str(_player.class_id))
+		_check(not _state().done.has(qid), qid + " waits for the choice of a weapon")
+		_journal.pick(_player, "jn|%s|pick|%s:nova_launcher" % [def.finish, qid])
+		_check(not _state().done.has(qid), "only what is offered can be picked")
+		_check(_press(Story.item_name(arms[1])), "%s offers %s" % [qid, arms[1]])
+		_check(_player.inventory.count_def(arms[1]) == 1 or not _player.has_node("Kit"), "and hands it over")
 	if not option.is_empty():
 		_check(not _state().done.has(qid), qid + " waits for the choice")
 		for entry: Dictionary in def.options:
@@ -727,7 +739,7 @@ func _test_gear() -> void:
 			_check(_item(id), id + " exists")
 	_empty_bag()
 	var kit: Node = _player.get_node("Kit")
-	_journal._gear(_cid, "red_ledger", 100)
+	_journal._gear(_cid, "red_ledger", "", 100)
 	var found: Array = _player.inventory.items.values().map(func(slot: Dictionary) -> ItemInstance: return slot.item).filter(func(i: ItemInstance) -> bool: return i.def_id == "arc_revolver")
 	_check(found.size() == 1 and quality.of(found[0].traits) == 2, "a quest gives a refined revolver")
 	_check(_player.inventory.count_def("energy_cell") == 60, "with cells for it")

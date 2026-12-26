@@ -592,6 +592,8 @@ func _do_job(do: Dictionary) -> void:
 		"solve":
 			await _solve(target)
 			_shut()
+		"guard":
+			await _stand_guard(target)
 		"harvest":
 			await _pick_wild(target, int(do.need))
 		"plant", "water":
@@ -604,6 +606,17 @@ func _do_job(do: Dictionary) -> void:
 			await _dig_all("industria", int(do.need))
 		"build":
 			await _show_off()
+
+
+func _stand_guard(id: String) -> void:
+	var place: Vector3 = journal.guardians.place_of(id)
+	var won := func() -> bool: return not journal.mine.active.has(_quest) or int(journal.mine.active[_quest].stage) != _stage
+	for tries in 3:
+		if won.call():
+			return
+		await _reach(Galaxy.site_at(place), func() -> Vector3: return place, 12.0)
+		await wait(float(journal.guardians.Guards.GUARDS[id].delay) + 1.0)
+		await _hunt(won, 90.0)
 
 
 func _solve(puzzle: String) -> void:
@@ -641,6 +654,7 @@ func _use_spot(id: String, leave := true) -> bool:
 	var site := str(load("res://game/quests/story.gd").SPOTS[id].site)
 	if WAYS.has(id):
 		if not await _go_inside(id, func() -> Vector3: return journal.spots[id].global_position):
+			await _come_out(id)
 			return false
 		journal.spots[id].request_interact.rpc_id(1)
 		await wait(1.0)
