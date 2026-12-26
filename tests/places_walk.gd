@@ -85,6 +85,9 @@ func part_places() -> void:
 	await _go(_spot(0, 12))
 	await wait(2.0)
 	var part := OS.get_environment("WALK_PART")
+	if part == "day":
+		await _watch_day(places)
+		return
 	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
 		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
 			continue
@@ -179,3 +182,43 @@ func _process(_delta: float) -> bool:
 
 func _finalize() -> void:
 	print("at the end: '%s'  %.1f s" % [(root.get_node("Session").last_fail_reason if root != null else ""), Time.get_ticks_msec() * 0.001])
+
+
+## Stands in one place while a whole day goes by at DAY_SPEED times its pace, and writes down what can be seen of it.
+## The clock is the game's own; only its speed is set from here. WALK_SPOT is "x,z,yaw".
+func _watch_day(places: Node3D) -> void:
+	var day: GDScript = load("res://scenes/places/day.gd")
+	var life: Node3D = null
+	for node in places.get_children():
+		if node.get_script() != null and node.get_script().resource_path.ends_with("life.gd"):
+			life = node
+	note(life != null, "the life of the site is there")
+	var spot := OS.get_environment("WALK_SPOT").split_floats(",")
+	await _go(_spot(spot[0], spot[1]))
+	var sun: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
+	var speed := float(OS.get_environment("DAY_SPEED"))
+	var began := Time.get_ticks_msec()
+	var next := 0.0
+	var dim := 1.0
+	var out := {}
+	while true:
+		look(deg_to_rad(spot[2]))
+		var gone := (Time.get_ticks_msec() - began) * 0.001 * speed
+		if gone > day.LENGTH * 1.25:
+			break
+		OS.set_environment("DAY_HOUR", str(day.hour_at(gone + day.LENGTH * 0.4)))
+		if gone >= next:
+			next += day.LENGTH / 32.0
+			var hour: float = day.hour()
+			var picture := root.get_texture().get_image()
+			picture.save_jpg("%s/day_%02d.jpg" % [OS.get_environment("WALK_OUT"), roundi(gone / (day.LENGTH / 32.0))], 0.85)
+			var small: Image = picture.get_region(Rect2i(250, 330, 400, 60)) # the ground ahead, between the panels
+			small.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+			var seen: int = life._people.filter(func(one: Dictionary) -> bool: return one.node.visible).size()
+			var late: int = life._people.filter(func(one: Dictionary) -> bool: return one.late and one.home).size()
+			dim = minf(dim, small.get_pixel(0, 0).get_luminance())
+			out[late] = true
+			print("day: hour %.1f sun or moon %.2f ground %.3f people drawn %d of %d, gone home %d, %d frames a second" % [hour, sun.light_energy, small.get_pixel(0, 0).get_luminance(), seen, life._people.size(), late, Engine.get_frames_per_second()])
+		await process_frame
+	note(dim > 0.03, "the ground can always be seen (darkest %.3f)" % dim)
+	note(out.size() > 1, "some people went home and came back (%s at home at different hours)" % [out.keys()])

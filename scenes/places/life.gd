@@ -40,7 +40,7 @@ func _ready() -> void:
 		var node := Node3D.new()
 		node.visible = false
 		add_child(node)
-		_people.append({"node": node, "spec": spec, "leg": 0, "wait": _rng.randf_range(0.0, 4.0), "body": null, "doing": "", "late": Day.is_night(), "home": _people.size() % 2 == 1, "wanted": {place.WORLDS + "people/" + spec.look + ".gltf": false}})
+		_people.append({"node": node, "spec": spec, "leg": 0, "wait": _rng.randf_range(0.0, 4.0), "body": null, "doing": "", "held": 0.0, "late": Day.is_night(), "home": _people.size() % 2 == 1, "wanted": {place.WORLDS + "people/" + spec.look + ".gltf": false}})
 		var points: Array = spec.points
 		var start: int = _rng.randi() % points.size()
 		_people[-1].leg = (start + 1) % points.size()
@@ -160,8 +160,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 
 func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var node: Node3D = one.node
-	if one.late != Day.is_night() and node.position.distance_to(eye) > 40.0:
-		one.late = not one.late # comes and goes only when far away
+	if one.late != Day.is_night() and _unseen(node, eye):
+		one.late = not one.late # people come and go only where nobody is looking
 	if one.late and one.home:
 		node.visible = false
 		return
@@ -183,6 +183,10 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	to_eye.y = 0.0
 	if to_eye.length() < 1.5 and to_eye.normalized().dot(away.normalized()) > 0.3:
 		_do(one, "Idle_Neutral") # somebody is in the way
+		one.held += delta
+		if one.held > 4.0: # and does not move, so they turn back
+			one.held = 0.0
+			one.leg = posmod(int(one.leg) - 1, one.spec.points.size())
 		return
 	if away.length() < 0.15:
 		one.leg = (int(one.leg) + 1) % one.spec.points.size()
@@ -198,6 +202,12 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var next := node.position + away.normalized() * minf(away.length(), (RUN if hurry else WALK * float(one.spec.pace)) * delta)
 	var floor_at := _ground(next.x, next.z, node.position.y)
 	node.position = Vector3(next.x, lerpf(node.position.y, floor_at.y, 1.0 - exp(-14.0 * delta)), next.z)
+
+
+func _unseen(node: Node3D, eye: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var far := node.position.distance_to(eye)
+	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
 
 
 func _do(one: Dictionary, what: String) -> void:
