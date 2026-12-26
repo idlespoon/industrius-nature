@@ -254,7 +254,7 @@ func _build_art() -> void:
 		strut.material_override = metal
 		_art.add_child(strut)
 	_make.room(Vector2(-6, Layout.COCKPIT_FRONT), Vector2i(3, 2), ["Platform_Metal2", "Platform_CenterPlate"], "Platform_DarkPlates",
-		{"N": [null, null, null], "W": [window, blue], "E": [window, blue], "S": [blue, null, blue]})
+		{"N": [null, null, null], "W": [window, blue], "E": [window, blue], "S": [plain, null, plain]}) # a leaning wall would come out in the bay behind it
 	# Build bay, kept clear so there is room for a base.
 	var west := []
 	var east := []
@@ -268,13 +268,17 @@ func _build_art() -> void:
 		{"N": ends, "S": ends, "W": west, "E": east})
 	# Rear: airlock, cargo and machinery.
 	_make.room(Vector2(-6, bay_back), Vector2i(3, 2), ["Platform_DarkPlates", "Platform_3Plates"], "Platform_Metal2",
-		{"N": [dark, null, dark], "W": [ribbed, plain], "E": [dark, dark], "S": [dark, null, dark]})
+		{"N": [plain, null, plain], "W": [ribbed, plain], "E": [dark, dark], "S": [dark, null, dark]})
 	for z in [Layout.BAY_FRONT, bay_back]:
 		_make.kit("Door_Frame_Square_Symmetric", Vector3(0, 0, z))
 	_make.kit("Door_Frame_Square_Blocked", Vector3(0, 0, back - 0.1))
 	_make.kit("Decal_Authorized", Vector3(0, 2.6, back - 0.42), 180, Vector3(90, 0, 0))
 	# Helm.
-	_make.prop("Prop_Chair", Layout.SEAT)
+	var seat := Node3D.new()
+	seat.set_script(load("res://scenes/space/pilot_seat.gd"))
+	seat.position = Layout.SEAT + Vector3(0, 0, 0.12)
+	seat.scale = Vector3.ONE * 1.1
+	_art.add_child(seat)
 	var helm := Node3D.new()
 	helm.set_script(load("res://scenes/space/helm.gd"))
 	helm.slot = slot
@@ -282,11 +286,14 @@ func _build_art() -> void:
 	_art.add_child(helm)
 	for x in [-3.1, 3.1]:
 		_make.kit("Prop_Computer", Layout.SEAT + Vector3(x, 0, -1.6), -signf(x) * 40.0)
-	_make.prop("Prop_Desk_Large", Vector3(-3.6, 0, -10.4))
-	var globe := _make.prop("Prop_HologramHexagonPlanet", Vector3(-3.6, 1.85, -10.4))
-	globe.scale = Vector3.ONE * 0.75
-	globe.create_tween().set_loops().tween_property(globe, "rotation:y", TAU, 24.0).from(0.0)
-	_make.light(Vector3(-3.6, 1.7, -10.4), Color(0.2, 0.75, 1.0), 1.1, 4.0)
+	var desk := _make.prop("Prop_Desk_Large", Vector3(-3.6, 0, -10.4))
+	load("res://scenes/space/map_table.gd").darken(desk)
+	var map := Node3D.new()
+	map.set_script(load("res://scenes/space/map_table.gd"))
+	map.slot = slot
+	map.position = Vector3(-3.6, 1.004, -10.4)
+	_art.add_child(map)
+	_make.light(Vector3(-3.6, 1.7, -10.4), Color(0.2, 0.75, 1.0), 0.6, 4.0).light_specular = 0.0 # or it lies on the glass as a blob
 	_make.prop("Prop_Shelves_WideShort", Vector3(5.4, 0, -10.4), -90)
 	_make.prop("Prop_Locker", Vector3(5.5, 0, -12.6), -90)
 	# Rear fittings.

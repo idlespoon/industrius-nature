@@ -453,6 +453,8 @@ func _on_ladder(delta: float) -> Vector3:
 
 ## How the rest of the body sees it: hanging on a ladder is its own way of moving.
 func gait(locomotion: int) -> int:
+	if str(player.held_by) == "ship": # the pilot's seat
+		return Movement.LOCO_SEAT
 	if act == LADDER:
 		return Movement.LOCO_CLIMB
 	return Movement.LOCO_IDLE if act in CLIMBS else locomotion

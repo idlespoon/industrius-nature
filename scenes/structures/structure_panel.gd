@@ -14,6 +14,8 @@ const Works = preload("res://game/works.gd")
 const Machines = preload("res://net/works.gd")
 
 var _field: LineEdit
+var _price: SpinBox
+var _leaving := "" # who is about to be let go
 var _sure := false
 
 
@@ -23,6 +25,7 @@ func open(what: String, now: Dictionary) -> void:
 		tab = FIRST_TAB[what]
 		if what == "counter" and int(now.get("level", 0)) == 3:
 			tab = "goods"
+		_leaving = ""
 		_sure = false
 		view.play("computerNoise_000", -16.0)
 	if what == "town" and bool(now.town.get("fresh", false)):
@@ -384,9 +387,15 @@ func _list_staff(_data: Dictionary) -> void:
 		var row: Control
 		if town.staff.has(role):
 			var hours := maxi(0, ceili((float(town.staff[role].until) - float(town.now)) / 3600.0))
-			row = _row("%s: %s" % [job.title, town.staff[role].name], "Hurt, back on duty in a few minutes." if town.down.has(role) else "%s Paid for %d more hours." % [job.note, hours], GOLD if town.down.has(role) else GREEN)
+			row = _row("%s: %s" % [job.title, town.staff[role].name], "Hurt, back on duty in a few minutes." if town.down.has(role) else "%s %d credits a day, paid for %d more hours." % [job.note, int(job.wage), hours], GOLD if town.down.has(role) else GREEN)
 			if bool(town.own):
-				_button(row, "Let go", ask.bind("dismiss", role))
+				_button(row, "Really?" if _leaving == role else "Let go", func() -> void:
+					if _leaving == role:
+						_leaving = ""
+						ask("dismiss", role)
+					else: # asked once more, because the pay for today is lost
+						_leaving = role
+						_refresh())
 		else:
 			row = _row(str(job.title), "%s %d credits a day." % [job.note, int(job.wage)])
 			if bool(town.own):

@@ -498,6 +498,8 @@ func _process(_delta: float) -> void:
 		return
 	var looping := harvest_left > 0.0 and _action_clip in ["chop", "mine", "harvest"]
 	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, looping)
+	if locomotion == Movement.LOCO_SEAT and riding == null:
+		$Visual.position.y = 0.2 # the pilot of a ship sits higher than one in a rover
 	if _soles_stance != _stance:
 		CharacterVisual.align_soles(self)
 		_soles_stance = _stance
@@ -3105,8 +3107,8 @@ func _refresh_held_visual() -> void:
 	if current.is_empty() and not equipped_uid.is_empty():
 		var equipped := _equipped_def()
 		current = equipped.id if equipped else ""
-	# Hands are needed for swimming. What is held comes back while it is used.
-	if locomotion == Movement.LOCO_SWIM and _action_clip.is_empty():
+	# Hands are needed for swimming and steering. What is held comes back while it is used.
+	if locomotion in [Movement.LOCO_SWIM, Movement.LOCO_SEAT] and _action_clip.is_empty():
 		current = ""
 	if current == _shown_held:
 		return

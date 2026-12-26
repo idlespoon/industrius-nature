@@ -12,7 +12,7 @@ const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 const STATION := preload("res://scenes/interact/production_station.tscn")
 
 const LOOKS := {
-	"home": {"side": [["WallPadded_Straight", "TopPadded_Flat_Straight"], ["WallAstra_Straight_Flat", "TopPlates_Straight"]], "end": ["WallWideBand_Straight", "TopSimple_Straight"], "floor": ["Platform_Simple2", "Platform_CenterPlate"], "light": Color(1.0, 0.86, 0.68)},
+	"home": {"side": [["WallAstra_Straight_Flat", "TopPlates_Straight"]], "end": ["WallAstra_Straight_Flat", "TopPlates_Straight"], "back": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_Simple2"], "light": Color(1.0, 0.86, 0.68)},
 	"shop": {"side": [["WallWideBand_Straight", "TopSimple_Straight"], ["WallAstra_Straight_Flat", "TopAstra_Straight"]], "end": ["WallWideBand_Straight", "TopSimple_Straight"], "floor": ["Platform_Squares", "Platform_Simple"], "light": Color(0.88, 0.96, 1.0)},
 	"workshop": {"side": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]], "end": ["WallBand_Straight", "TopCables_Straight"], "floor": ["Platform_Metal", "Platform_Metal2"], "light": Color(1.0, 0.84, 0.66)},
 	"hall": {"side": [["WallWideBand_Straight_TallBand", "TopSimple_Straight"], ["WallAstra_Straight", "TopAstra_Straight"]], "end": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_CenterPlate", "Platform_3Plates"], "light": Color(0.95, 0.9, 1.0)},
@@ -28,6 +28,7 @@ var _solid: StaticBody3D
 var _art: Node3D
 var _walls: Node3D
 var _floor: Node3D
+var _machines := []
 
 
 func setup(structure_index: int, structure_type: String, slot: int) -> void:
@@ -111,13 +112,21 @@ func _ready() -> void:
 		var turned := Vector3(def.size.z, def.size.y, def.size.x)
 		_box(host.position + Vector3(0, turned.y * 0.5, 0), turned)
 		if not headless:
-			var look := Node3D.new()
-			look.name = "Look"
-			look.position.y = def.size.y * 0.5
-			host.add_child(look)
-			var Models = load("res://game/furniture_models.gd")
-			Models.show_piece(look, def)
-			Models.add_light(look, def)
+			_machines.append([host, def])
+
+
+## The machines are drawn when somebody comes in for the first time.
+func _show_machines() -> void:
+	for one: Array in _machines:
+		var host: Node3D = one[0]
+		var def: Dictionary = one[1]
+		var look := Node3D.new()
+		look.name = "Look"
+		look.position.y = def.size.y * 0.5
+		host.add_child(look)
+		var Models = load("res://game/furniture_models.gd")
+		Models.show_piece(look, def)
+		Models.add_light(look, def)
 
 
 func _box(center: Vector3, size: Vector3) -> void:
@@ -147,6 +156,7 @@ func set_art_visible(shown: bool) -> void:
 		_floor = Node3D.new()
 		_art.add_child(_floor)
 		_build_art()
+		_show_machines()
 		set_finish(trim, deck)
 	if _art != null:
 		_art.visible = shown
@@ -160,12 +170,12 @@ func _build_art() -> void:
 	var deep := cells.y * Catalog.CELL
 	var side := []
 	for i in cells.y:
-		side.append(look.side[i % 2])
+		side.append(look.side[i % look.side.size()])
 	var front := []
 	var back := []
 	for i in cells.x:
 		front.append(null if i == cells.x / 2 else look.end)
-		back.append(look.end)
+		back.append(look.get("back", look.end))
 	make.room(Vector2(-cells.x * 2.0, -deep), cells, look.floor, "Platform_DarkPlates", {"N": back, "S": front, "W": side, "E": side})
 	# The floor has a finish of its own.
 	var tiles := _walls.get_children().slice(0, cells.x * cells.y * 2)

@@ -110,10 +110,10 @@ const SAMPLES := {
 		["desk_medium", Vector3(8.5, 0, -7.0), 270, 1], ["locker", Vector3(-5.0, 0, -15.25), 0, 4], ["lamp_ceiling", Vector3(0, 5, -8.0), 0, 0],
 	],
 	"hall": [
-		["table_briefing", Vector3(0, 0, -11.0), 90, 7], ["table_briefing", Vector3(0, 0, -16.0), 90, 7], ["command_chair", Vector3(0, 0, -25.0), 180, 6],
-		["stool", Vector3(-2.0, 0, -10.0), 0, 7], ["stool", Vector3(2.0, 0, -10.0), 0, 7], ["stool", Vector3(-2.0, 0, -16.0), 0, 7], ["stool", Vector3(2.0, 0, -16.0), 0, 7],
+		["table_briefing", Vector3(0, 0, -11.0), 90, 1], ["table_briefing", Vector3(0, 0, -16.0), 90, 1], ["command_chair", Vector3(0, 0, -25.0), 180, 6],
+		["stool", Vector3(-2.0, 0, -10.0), 0, 1], ["stool", Vector3(2.0, 0, -10.0), 0, 1], ["stool", Vector3(-2.0, 0, -16.0), 0, 1], ["stool", Vector3(2.0, 0, -16.0), 0, 1],
 		["holo_map", Vector3(0, 0, -21.0), 0, 6], ["rug", Vector3(0, 0, -6.0), 90, 6], ["lamp_pillar", Vector3(-6, 0, -25), 0, 6], ["lamp_pillar", Vector3(6, 0, -25), 0, 6],
-		["specimen_cyclop", Vector3(-8, 0, -20), 90, 0], ["specimen_oculus", Vector3(8, 0, -20), 270, 0], ["sofa", Vector3(-8.75, 0, -12), 90, 7], ["sofa", Vector3(8.75, 0, -12), 270, 7],
+		["specimen_cyclop", Vector3(-8, 0, -20), 90, 0], ["specimen_oculus", Vector3(8, 0, -20), 270, 0], ["sofa", Vector3(-8.75, 0, -12), 90, 3], ["sofa", Vector3(8.75, 0, -12), 270, 3],
 		["lamp_ceiling", Vector3(0, 5, -9), 0, 0], ["lamp_ceiling", Vector3(0, 5, -17), 0, 0],
 	],
 }

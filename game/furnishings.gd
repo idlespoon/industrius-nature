@@ -24,7 +24,7 @@ const FINISHES: Array[Dictionary] = [
 	{"name": "Ember", "tier": 2, "color": Color(1.0, 0.36, 0.16), "metallic": 0.35, "roughness": 0.45},
 	{"name": "Verdant", "tier": 2, "color": Color(0.3, 0.75, 0.42), "metallic": 0.35, "roughness": 0.45},
 	{"name": "Gilded", "tier": 3, "color": Color(1.0, 0.72, 0.24), "metallic": 0.85, "roughness": 0.25},
-	{"name": "Obsidian", "tier": 3, "color": Color(0.12, 0.1, 0.17), "metallic": 0.7, "roughness": 0.12},
+	{"name": "Obsidian", "tier": 3, "color": Color(0.24, 0.21, 0.32), "metallic": 0.5, "roughness": 0.25},
 	{"name": "Aurora", "tier": 3, "color": Color(0.62, 0.4, 1.0), "metallic": 0.8, "roughness": 0.22, "glow": 0.12},
 ]
 const FINISH_COST := {1: {}, 2: {"def_id": "copper_wire", "qty": 1}, 3: {"def_id": "circuit_board", "qty": 1}}
