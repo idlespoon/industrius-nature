@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Recorded footsteps for dirt, grass, gravel, leaves, metal, mud, rock, sand, snow, tile, wood and water. Walking, running and landing sound different.
+added: Characters breathe hard when they are out of breath, and you hear the effort of a dodge or a hard landing.
+fixed: A step back in a fight shows its own movement.

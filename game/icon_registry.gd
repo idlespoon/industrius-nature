@@ -11,15 +11,18 @@ const FALLBACK_ID := "general.fallback"
 var _by_id: Dictionary = {}
 var _textures: Dictionary = {} # id -> Texture2D
 var _fallback: Texture2D
+## Pictures that a background task has decoded, waiting to become textures: id -> Image. Guarded by the lock.
+var _decoded := {}
+var _lock := Mutex.new()
+var _task := -1
+var _stop := false
 
 
 func _ready() -> void:
 	_load_manifest()
 	# Weapons and armor, drawn from their models by tools/arms/make_icons.gd.
 	for data: Dictionary in Arsenal.item_dicts():
-		# Two things can share one picture, which is named after the first of them.
-		if not _by_id.has(str(data.icon_id)) or not str(_by_id[str(data.icon_id)].path).begins_with("assets/scifi_runtime/icons/arms/"):
-			_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % data.id}
+		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % str(data.icon_id).get_slice(".", 1)}
 	# Older items with a new look get the picture of that look.
 	for id: String in Arsenal.LOOKS:
 		for icon_id: String in ["tool." + id, "weapon." + id]:
@@ -28,6 +31,61 @@ func _ready() -> void:
 	_fallback = _load_texture_path(FALLBACK_PATH)
 	if _fallback:
 		_textures[FALLBACK_ID] = _fallback
+
+
+## Decodes the pictures of all items in the background, so that the first bag or journal opens at once. Only
+## plain images are touched there; textures are made on the main thread, a few each frame.
+func read_ahead() -> void:
+	if _task != -1 or DisplayServer.get_name() == "headless":
+		return
+	var files := {}
+	for def: ItemDef in Items.catalog().all_defs():
+		var id: String = def.icon_id if not def.icon_id.is_empty() else "item.%s" % def.id
+		var path := str((_by_id.get(id, {}) as Dictionary).get("path", ""))
+		if not path.is_empty() and not _textures.has(id):
+			files[id] = ProjectSettings.globalize_path(path if path.begins_with("res://") else "res://" + path)
+	_task = WorkerThreadPool.add_task(_decode.bind(files), false, "Item pictures")
+	set_process(true)
+
+
+func _decode(files: Dictionary) -> void:
+	for id: String in files:
+		if _stop:
+			return
+		# A packaged game has no plain files; there the pictures load when they are first shown.
+		if not FileAccess.file_exists(files[id]):
+			continue
+		var img := Image.new()
+		if img.load(files[id]) != OK:
+			continue
+		img.generate_mipmaps()
+		_lock.lock()
+		_decoded[id] = img
+		_lock.unlock()
+
+
+func _process(_delta: float) -> void:
+	var over := _task < 0 or WorkerThreadPool.is_task_completed(_task)
+	var ready := {}
+	_lock.lock()
+	for id: String in _decoded.keys().slice(0, 2):
+		ready[id] = _decoded[id]
+		_decoded.erase(id)
+	_lock.unlock()
+	for id: String in ready:
+		if not _textures.has(id):
+			_textures[id] = ImageTexture.create_from_image(ready[id])
+	if ready.is_empty() and over:
+		set_process(false)
+		if _task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_task)
+			_task = -2 # done once is enough
+
+
+func _exit_tree() -> void:
+	_stop = true
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
 
 
 func has_icon(icon_id: String) -> bool:

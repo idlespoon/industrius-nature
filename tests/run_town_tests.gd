@@ -272,6 +272,13 @@ func _guards(index: int, ann: Actor, bob: Actor, cat: Actor) -> void:
 	var post: Vector3 = land.towns.stand(data, "guard_1")
 	var out: Vector3 = (post - land.at(data)).normalized()
 	out.y = 0.0
+	# Wild worlds have boulders, so the enemy stands where the guard can see it.
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for i in 7:
+		var way := out.rotated(Vector3.UP, (ceili(i / 2.0) * (1 if i % 2 == 0 else -1)) * 0.3)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(post + Vector3.UP * 1.4, post + way * 12.0 + Vector3.UP * 1.5, 1)).is_empty():
+			out = way
+			break
 	var foe := _foe(post + out * 12.0 + Vector3.UP * 0.5)
 	await physics_frame
 	var full: float = foe.health.current

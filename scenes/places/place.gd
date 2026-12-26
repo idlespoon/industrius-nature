@@ -21,6 +21,7 @@ const STOREY := 5.0
 const TURN := {"W": 0.0, "N": -90.0, "E": 180.0, "S": 90.0}
 const OUT := {"W": Vector3(-1, 0, 0), "N": Vector3(0, 0, -1), "E": Vector3(1, 0, 0), "S": Vector3(0, 0, 1)}
 ## Milliseconds of art made per frame while a zone fills in.
+const AT_ONCE := 6 ## Kinds of models that a zone starts to draw in one frame.
 const BUDGET_MS := 7
 
 ## Box sizes of models that get in the way: size, and the height of the middle.
@@ -153,9 +154,8 @@ func _tend(delta: float) -> void:
 				_slow("a job", label, began)
 			if data.jobs.is_empty():
 				var began := Time.get_ticks_msec()
-				_flush(data)
+				data.ready = _flush(data, AT_ONCE)
 				_slow("drawing", label, began)
-				data.ready = true
 
 
 ## Models come off the disk a few at a time, a little each frame, so that arriving somewhere does not stop the game
@@ -201,8 +201,13 @@ func finish_art() -> void:
 			print("slow art ms ", Time.get_ticks_msec() - began, " in ", label)
 
 
-func _flush(data: Dictionary) -> void:
-	for key: String in data.batches:
+## Hands the models to the graphics card, at most so many kinds at once. The first time a kind is drawn takes a
+## while, and a whole district in one frame stood still for seconds. True when nothing is left.
+func _flush(data: Dictionary, most := 1000000) -> bool:
+	for key: String in data.batches.keys():
+		if most <= 0:
+			return false
+		most -= 1
 		var batch: Dictionary = data.batches[key]
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
@@ -215,7 +220,8 @@ func _flush(data: Dictionary) -> void:
 		if not batch.shadow:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		data.node.add_child(node)
-	data.batches.clear()
+		data.batches.erase(key)
+	return true
 
 
 func job(work: Callable) -> void:
@@ -1285,6 +1291,14 @@ func walker(look: String, points: Array, pace := 1.0) -> void:
 ## Small animals round a spot: puff, snail, bot or shell. shy is how fast they run from people, 0 for not at all.
 func critters(kind: String, x: float, z: float, count: int, roam: float, color: Color, second: Color, size := 1.0, pace := 1.0, shy := 5.0, glow := 0.0, steps := 5.0) -> void:
 	herds.append({"kind": kind, "at": Vector2(x, z), "count": count, "roam": roam, "color": color, "second": second, "size": size, "pace": pace, "shy": shy, "glow": glow, "steps": steps})
+
+
+## Animals from the packs: Alpaca, Husky or ShibaInu. shy is how fast they run from people. None where a copy of the
+## game does not have the model.
+func animals(kind: String, x: float, z: float, count: int, roam: float, size := 1.0, pace := 0.9, shy := 0.0) -> void:
+	if ResourceLoader.exists(path_of("creatures/" + kind)):
+		critters(kind, x, z, count, roam, Color.WHITE, Color.WHITE, size, pace, shy)
+		herds[-1]["model"] = path_of("creatures/" + kind)
 
 
 ## Things that fly in wide rounds. call is a sound from sound_box.gd.

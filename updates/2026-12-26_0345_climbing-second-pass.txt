@@ -1,0 +1,6 @@
+build: 0.2.0a
+changed: Running at a ledge, you now leap straight onto it in one move, and your palms lie flat on the edge.
+changed: The dodge roll is new: hands first, over the shoulder and back into the run.
+changed: Turning back at a run, your feet brake and your hips drop before you go the other way.
+fixed: After vaulting a wall you came down late and ran on air for a moment.
+fixed: A hard landing made you crouch twice.

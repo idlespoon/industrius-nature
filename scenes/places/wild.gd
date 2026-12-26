@@ -53,6 +53,8 @@ func _ready() -> void:
 
 func _build() -> void:
 	await get_tree().process_frame
+	if not is_inside_tree():
+		await site._never
 	spec = site.spec
 	kind = Frontier.KINDS[spec.wild]
 	look = site.biome

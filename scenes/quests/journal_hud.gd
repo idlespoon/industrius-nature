@@ -1,10 +1,14 @@
 extends CanvasLayer
 
-## Quest markers, discovery banners and the survey scanner (U) on the player's screen.
+## Quest markers, discovery banners and the answers of the survey pulse on the player's screen.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const Layout = preload("res://game/ship_layout.gd")
 const Art = preload("res://game/art.gd")
+const Hud = preload("res://scenes/ui/hud.gd")
+## Closer than this the metres say nothing.
+const NUMBER_FROM := 8.0
 const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9), "danger": Color(1.0, 0.42, 0.32)}
 
 var _marks: Control
@@ -18,7 +22,7 @@ var _points: Array = []
 var _refresh := 0.0
 var _echoes: Array = []
 var _echo_for := 0.0
-var _ready_at := 0
+var _figure: Array[Vector2] = []
 
 
 func _ready() -> void:
@@ -78,9 +82,7 @@ func _on_scanned(from: Vector3, reach: float, echoes: Array) -> void:
 	_beep("computerNoise_001" if echoes.is_empty() else "forceField_002")
 	if echoes.is_empty():
 		_on_notice("info", "Survey pulse", "Nothing unusual within %d metres." % int(reach))
-	else:
-		var near := echoes.filter(func(e: Dictionary) -> bool: return bool(e.near)).size()
-		_on_notice("info", "Survey pulse", "%d signal%s, %d of them close." % [echoes.size(), "" if echoes.size() == 1 else "s", near])
+
 
 
 func _pulse(from: Vector3, reach: float) -> void:
@@ -111,20 +113,17 @@ func _beep(name: String) -> void:
 	sound.play()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("scan"):
-		return
-	var player := _player()
-	if player == null or not Session.steering() or not str(player.held_by).is_empty() or Time.get_ticks_msec() < _ready_at:
-		return
-	_ready_at = Time.get_ticks_msec() + int(Journal.SCAN_SEC * 1000.0)
-	Journal.request_scan.rpc_id(1)
-
-
 func _process(delta: float) -> void:
-	_show_for -= delta
+	var player := _player()
+	# News waits behind a window. During a conversation it is shown, because that is where quests end.
+	var waiting := Hud.covered(player, false)
+	_banner.modulate.a = move_toward(_banner.modulate.a, 0.0 if waiting else 1.0, delta * 6.0)
+	var shut := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE or Hud.covered(player)
+	_marks.modulate.a = move_toward(_marks.modulate.a, 0.0 if shut else 1.0, delta * 6.0)
 	_echo_for -= delta
-	if _show_for <= 0.0:
+	if not waiting:
+		_show_for -= delta
+	if _show_for <= 0.0 and not waiting:
 		_banner.visible = false
 		if not _queue.is_empty():
 			var next: Array = _queue.pop_front()
@@ -142,11 +141,12 @@ func _process(delta: float) -> void:
 				AudioHooks.play_ui("level_up")
 			elif str(next[0]) == "found":
 				_beep("forceField_001")
-	var player := _player()
 	_refresh -= delta
 	if _refresh <= 0.0:
 		_refresh = 0.3
 		_points = Journal.waypoints(player.inventory) if player != null else []
+		for point: Dictionary in _points:
+			point.label = _short_name(str(point.label))
 		_follow_roads(player)
 	visible = player != null and not str(player.held_by) in ["ship", "pod"]
 	_marks.queue_redraw()
@@ -182,8 +182,9 @@ func _follow_roads(player: Node3D) -> void:
 
 func _draw_marks() -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+	if camera == null or _marks.modulate.a <= 0.0:
 		return
+	_find_figure(camera)
 	var site := Galaxy.site_at(camera.global_position)
 	var font := _marks.get_theme_default_font()
 	var elsewhere := ""
@@ -196,8 +197,10 @@ func _draw_marks() -> void:
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
 		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
-		if Fleet.is_at(aboard, elsewhere):
-			note = ("Take a pod from the airlock down to %s" if str(aboard.mode) == Fleet.ORBIT else "Leave through the airlock: %s is outside") % spec.name
+		if not aboard.is_empty() and Fleet.is_at(aboard, elsewhere):
+			# The way out is marked at the door itself; the quest list already says what to do there.
+			_mark(camera, font, Fleet.origin(aboard) + Layout.airlock_point(Fleet.hull_spec(aboard)) + Vector3(0, 1.6, 0), Color(0.95, 0.75, 0.3), str(spec.name))
+			note = ""
 		var wide := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
 		# Below the message box while one is showing.
@@ -210,7 +213,23 @@ func _draw_marks() -> void:
 	_draw_anomaly(camera, font, site)
 	if _echo_for > 0.0:
 		for echo: Dictionary in _echoes:
-			_mark(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), Color(0.75, 0.55, 1.0, minf(1.0, _echo_for / 2.0)), str(echo.label))
+			_faint(camera, font, (echo.at as Vector3) + Vector3(0, 0.8, 0), minf(1.0, _echo_for / 2.0), str(echo.label))
+
+
+## Whatever else the scanner picked up: a small pale ring, so that it is not taken for the deposit.
+func _faint(camera: Camera3D, font: Font, at: Vector3, seen: float, label: String) -> void:
+	if camera.is_position_behind(at):
+		return
+	var spot := camera.unproject_position(at)
+	if not Rect2(Vector2(40, 70), _marks.size - Vector2(80, 170)).has_point(spot):
+		return
+	var color := Color(0.86, 0.9, 0.94, 0.75 * seen)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, Color(0, 0, 0, 0.6 * seen), 4.0, true)
+	_marks.draw_arc(spot, 4.5, 0.0, TAU, 16, color, 1.6, true)
+	var text := "%s  %d m" % [label, int(camera.global_position.distance_to(at))]
+	var under := spot + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x * 0.5, 18.0)
+	_marks.draw_string_outline(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7 * seen))
+	_marks.draw_string(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 
 
 ## How far along the nearby anomaly is, and what to do about it.
@@ -239,23 +258,49 @@ func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: Strin
 	var behind := camera.is_position_behind(at)
 	var spot := camera.unproject_position(at)
 	var middle := view * 0.5
-	var inside := Rect2(Vector2(40, 70), view - Vector2(80, 170)).has_point(spot) and not behind
+	var inside := Rect2(Vector2(40, 70), view - Vector2(80, 180)).has_point(spot) and not behind
 	if not inside:
 		var way := (spot - middle) * (-1.0 if behind else 1.0)
 		if way.length() < 1.0:
 			way = Vector2.DOWN
-		var half := middle - Vector2(46, 90)
+		var half := middle - Vector2(46, 110)
 		spot = middle + way * minf(half.x / maxf(1.0, absf(way.x)), half.y / maxf(1.0, absf(way.y)))
+	# Neither the player's own figure nor what is aimed at may be covered.
+	var clear := spot.distance_to(middle)
+	if _figure.size() == 2:
+		clear = minf(clear, spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, _figure[0], _figure[1])))
+	color.a *= lerpf(0.25, 1.0, smoothstep(45.0, 75.0, clear))
 	var size := 6.0 if inside else 5.0
 	var diamond := PackedVector2Array([spot + Vector2(0, -size), spot + Vector2(size, 0), spot + Vector2(0, size), spot + Vector2(-size, 0)])
 	_marks.draw_colored_polygon(diamond, color)
 	diamond.append(diamond[0])
 	_marks.draw_polyline(diamond, Color(0, 0, 0, 0.7 * color.a), 1.5)
 	var gap := left if left > 0.0 else camera.global_position.distance_to(at)
-	var text := "%d m" % int(gap)
-	if inside and gap > 5.0:
-		text = "%s  %d m" % [label, int(gap)]
-	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	var under := spot + Vector2(-wide * 0.5, size + 14.0)
-	_marks.draw_string_outline(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.75 * color.a))
-	_marks.draw_string(font, under, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+	var far := "%d m" % int(gap) if gap >= NUMBER_FROM else ""
+	var name_wide := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var wide := name_wide + (6.0 + font.get_string_size(far, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x if not far.is_empty() else 0.0)
+	var under := Vector2(clampf(spot.x - wide * 0.5, 10.0, maxf(10.0, view.x - wide - 10.0)), spot.y + size + 16.0)
+	_marks.draw_rect(Rect2(under + Vector2(-5, -11), Vector2(wide + 10, 15)), Color(0.02, 0.045, 0.07, 0.74 * color.a))
+	_marks.draw_string(font, under, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(UiTheme.TEXT, color.a))
+	if not far.is_empty():
+		_marks.draw_string(font, under + Vector2(name_wide + 6.0, 0), far, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+
+
+## Who or what a mark stands for, in few words: "Mara" for "Talk to Mara" and for the report at the end.
+func _short_name(label: String) -> String:
+	var text := label.trim_prefix("Talk to ")
+	if label == "Report":
+		text = Journal.who_name(str(Journal.quest_def(Journal.mine, str(Journal.mine.tracked)).get("finish", "")))
+	if text.length() > 28:
+		text = text.left(27).strip_edges() + "…"
+	return text.left(1).to_upper() + text.substr(1)
+
+
+## Where the player's own figure stands on the screen, as a line from head to feet.
+func _find_figure(camera: Camera3D) -> void:
+	_figure.clear()
+	var player := _player() as Node3D
+	if player == null or camera.is_position_behind(player.global_position) or camera.is_position_behind(player.global_position + Vector3.UP * 1.7):
+		return
+	_figure.append(camera.unproject_position(player.global_position + Vector3.UP * 1.7))
+	_figure.append(camera.unproject_position(player.global_position))

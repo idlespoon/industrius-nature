@@ -51,7 +51,7 @@ func reset() -> void:
 
 ## A class was chosen. True for a character that has not begun anything yet and whose class has a world.
 func begins(player: Node, class_id: String) -> bool:
-	if OS.get_environment("CLASS_HOMES") == "off" or not Journal.active or not Fleet.active or not ClassHomes.HOMES.has(class_id):
+	if not Journal.active or not Fleet.active or not ClassHomes.ready(class_id):
 		return false
 	var state: Dictionary = Journal.state_of(str(player.character_id))
 	return state.done.is_empty() and state.active.values().all(func(quest: Dictionary) -> bool: return int(quest.stage) == 0) and str(state.path).is_empty() and int(player.level) <= 2

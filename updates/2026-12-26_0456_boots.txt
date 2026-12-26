@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Everyone wears real boots now, with a treaded sole, straps and a padded cuff. Armor brings boots in its own colors.

@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Two-handed weapons and the arc staff have their own attacks, and every blade has its own guard pose.
+changed: A power can cut the recovery from an attack short.
+fixed: Axes, katanas and mauls can block too, not only energy blades.

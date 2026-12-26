@@ -84,7 +84,7 @@ func part_homes() -> void:
 		for npc: Node3D in get_nodes_in_group("town_npc"):
 			if str(npc.get("npc_id")) == str(yard.trainer):
 				var front: Vector3 = npc.global_basis.z.normalized()
-				await _picture(class_id + "_4_teacher", npc.global_position - front * -2.6 + Vector3(0, 1.55, 0), npc.global_position + Vector3(0, 1.25, 0))
+				await _picture(class_id + "_4_teacher", npc.global_position - front * 2.6 + Vector3(0, 1.55, 0), npc.global_position + Vector3(0, 1.25, 0))
 		await _picture(class_id + "_5_light", middle - way * 1.5 + side * 2.5 + Vector3(0, 1.8, 0), middle + way * 6.0 + Vector3(0, 1.0, 0))
 		for more: Array in MORE.get(class_id, []):
 			await _picture("%s_6_%s" % [class_id, more[0]], _ground(site, more[2]) + Vector3(0, more[3], 0), _ground(site, more[1]) + Vector3(0, 1.0, 0), 2.6)

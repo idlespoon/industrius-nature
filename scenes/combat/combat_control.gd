@@ -3,6 +3,7 @@ extends Node
 ## The owning player's side of combat: trigger, aiming, powers, HUD and the armor and class screens.
 
 const Arsenal = preload("res://game/combat/arsenal.gd")
+const Tempo = preload("res://game/combat/tempo.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const CombatHud = preload("res://scenes/combat/combat_hud.gd")
 const LoadoutPanel = preload("res://scenes/combat/loadout_panel.gd")
@@ -14,6 +15,7 @@ var player: CharacterBody3D
 var panel: CanvasLayer
 var _hud: CanvasLayer
 var _down := false
+var _held_sec := 0.0
 var _aiming := false
 var _aim_left := 0.0
 var _zoom := 0.0
@@ -91,6 +93,9 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("class_menu") and (free or panel.visible):
 		panel.toggle("class")
 		return
+	if Input.is_action_just_pressed("skills") and (free or panel.visible):
+		panel.toggle("talents")
+		return
 	var def: ItemDef = player._equipped_def()
 	var armed: bool = player._kit.handles(def)
 	var down: bool = free and armed and player.harvest_left <= 0.0 and Input.is_action_pressed("attack")
@@ -98,14 +103,21 @@ func _process(delta: float) -> void:
 	if down != _down:
 		_down = down
 		kit.set_trigger.rpc_id(1, down, player._client_aim_point())
+		_held_sec = 0.0
+		if down:
+			kit.own_swing.press(def, Arsenal.weapon(def.id))
 		_aim_left = AIM_INTERVAL
 	elif down:
+		if _held_sec < Tempo.HOLD_SEC and _held_sec + delta >= Tempo.HOLD_SEC:
+			kit.hold_trigger.rpc_id(1)
+		_held_sec += delta
 		_aim_left -= delta
 		if _aim_left <= 0.0:
 			_aim_left = AIM_INTERVAL
 			kit.update_aim.rpc_id(1, player._client_aim_point())
 	var weapon := Arsenal.weapon(def.id) if armed else {}
-	var can_aim := str(weapon.get("kind", "")) == "gun" or bool(weapon.get("guard", false)) or (def != null and def.equip_slot == "firearm")
+	var blade := str(weapon.get("kind", "")) == "blade" # all of them can block
+	var can_aim := str(weapon.get("kind", "")) == "gun" or blade or (def != null and def.equip_slot == "firearm")
 	var aiming: bool = free and can_aim and Input.is_action_pressed("aim")
 	if aiming != _aiming:
 		_aiming = aiming
@@ -116,7 +128,7 @@ func _process(delta: float) -> void:
 				kit.request_power.rpc_id(1, i, player._client_aim_point())
 	# A vehicle has its own camera distance and hides its driver itself.
 	if player.riding == null:
-		_zoom_view(delta, weapon, aiming and not bool(weapon.get("guard", false)))
+		_zoom_view(delta, weapon, aiming and not blade)
 
 
 func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
@@ -127,11 +139,12 @@ func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
 	if on:
 		camera.set_meta("tight", tight)
 	tight = float(camera.get_meta("tight", 55.0))
+	_base_fov = Session.field_of_view
 	var eased := smoothstep(0.0, 1.0, _zoom)
 	var scoped := tight < 25.0
 	camera.fov = lerpf(_base_fov, tight, eased)
 	arm.spring_length = lerpf(BASE_ARM, 0.4 if scoped else 1.9, eased)
 	player.get_node("CameraRig").set("look_scale", lerpf(1.0, tight / _base_fov, eased))
-	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close
+	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close and not (player.has_node("TalkCamera") and player.get_node("TalkCamera").hides_player())
 	if _hud and _hud.is_inside_tree():
 		_hud.set_scope(scoped and _zoom > 0.6)

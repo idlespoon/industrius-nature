@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Talents = preload("res://game/combat/talents.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
@@ -11,6 +12,7 @@ const InGameMenuScript = preload("res://scenes/player/in_game_menu.gd")
 const CombatKit = preload("res://scenes/combat/combat_kit.gd")
 const CombatControl = preload("res://scenes/combat/combat_control.gd")
 const GearVisual = preload("res://scenes/player/gear_visual.gd")
+const Motion = preload("res://scenes/player/motion.gd")
 
 @export var locomotion := 0
 @export var model_id := "regular_male"
@@ -25,6 +27,10 @@ const GearVisual = preload("res://scenes/player/gear_visual.gd")
 @export var gear_look := ""
 @export var combat_flags := 0
 @export var move_scale := 1.0
+## Bits of motion.gd: ready to fight, tired, wounded, loaded. Set on the server.
+@export var motion_flags := 0
+## What the body does besides walking, such as a dodge. See motion.gd.
+@export var motion_act := 0
 
 const HARVEST_SECONDS := 2.4
 ## Clip length and the moment the tool lands, measured from the Quaternius clips.
@@ -64,6 +70,9 @@ var _jump := false
 var _sprint := false
 var _jump_held := false
 var _gait := Movement.GAIT_JOG
+## How fast the walking key walks, set with the mouse wheel.
+var _walk_pace := Movement.WALK_SPEED if Movement.weighty else 3.2
+var _moves: Node
 var _stance := Movement.STANCE_STAND
 var _applied_stance := Movement.STANCE_STAND
 var _climb := false
@@ -80,6 +89,7 @@ var _trail := PackedVector3Array() # where this player was in the last moments, 
 var _trail_msec := PackedInt64Array()
 var _trail_until_msec := 0
 var _diag_corr_count := 0
+var _climb_until_msec := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
 var _diag_snap_interval := 0.0
@@ -132,6 +142,7 @@ var endurance := 1
 var magazine := 0
 var _health: Health
 var _kit: CombatKit
+var _motion: Motion
 const REST_AFTER_HURT_MS := 10000
 var _hurt_at := -REST_AFTER_HURT_MS
 var _inv_ui: CanvasLayer
@@ -220,6 +231,13 @@ func _ready() -> void:
 	_kit = CombatKit.new()
 	_kit.name = "Kit"
 	add_child(_kit)
+	_motion = Motion.new()
+	_motion.name = "Motion"
+	add_child(_motion)
+	if is_local_owner():
+		_moves = load("res://scenes/player/move_control.gd").new()
+		_moves.name = "MoveControl"
+		add_child(_moves)
 	_ensure_capsule()
 	var saved: Dictionary = Persist.load_character_blob(character_id) if multiplayer.is_server() and _persist_has_save else {}
 	if not saved.is_empty():
@@ -297,12 +315,14 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		if _health and _health.alive:
 			_climb = _detect_climb()
+			_motion.sense(delta)
+			_motion.tick(delta)
 			_stance = _resolved_stance(_stance)
 			var result: Dictionary = Movement.step(
-				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
+				velocity, _wish, _yaw, _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 			)
 			_swim(result, _jump, delta)
-			velocity = _kit.steer(result.velocity, delta)
+			velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
@@ -311,10 +331,11 @@ func _physics_process(delta: float) -> void:
 				_stance = stance
 			_applied_stance = _stance
 			_apply_stance_shape()
+			var before := velocity
 			move_and_slide()
-			_try_step_up()
-			$Visual.rotation.y = _yaw
-			locomotion = int(result.locomotion)
+			_try_step_up(before)
+			_motion.turn(delta)
+			locomotion = _motion.gait(int(result.locomotion))
 		return
 	if is_local_owner():
 		_send_local_input(delta)
@@ -339,6 +360,12 @@ func _input(event: InputEvent) -> void:
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton and event.pressed and Input.is_action_pressed("walk") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var turn := int(event.button_index == MOUSE_BUTTON_WHEEL_UP) - int(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+		if turn != 0:
+			_walk_pace = clampf(_walk_pace + turn * 0.3, Movement.WALK_SLOWEST, Movement.WALK_FASTEST)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		if handle_cancel():
 			get_viewport().set_input_as_handled()
@@ -380,13 +407,16 @@ func _process(_delta: float) -> void:
 		if _hud and _hud.has_method("set_crosshair"):
 			var placing := _build != null and bool(_build.get("active"))
 			_hud.set_crosshair(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not placing and harvest_left <= 0.0)
+		if _chat != null:
+			# Half a chat line behind a window is only noise.
+			_chat.visible = bool(_chat.get("open")) or not (ui_open or _panel_open() or (_dialogue != null and bool(_dialogue.visible)))
 		if _hint_layer:
 			_hint_layer.visible = not ui_open and not held_by in ["ship", "pod"]
-		_set_nameplates_visible(true)
+		_set_nameplates_visible(not HudScript.covered(self))
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -474,9 +504,6 @@ func _process(_delta: float) -> void:
 		_hud.set_harvest_progress(progress, harvest_left > 0.0)
 	_refresh_held_visual()
 	CharacterVisual.align_held(self)
-	# Keys also steer ships and vehicles, so only real walking on the ground is heard.
-	if is_local_owner() and locomotion in [1, 3, 4] and held_by.is_empty() and riding == null and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.6:
-		AudioHooks.play_footstep(locomotion == 3, global_position)
 
 
 @rpc("any_peer", "unreliable_ordered", "call_remote")
@@ -485,7 +512,7 @@ func submit_input(wish_x: float, wish_y: float, jump: bool, sprint: bool, yaw: f
 		return
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
-	var input := [Movement.clamp_wish(wish_x, wish_y), jump, sprint, yaw, clampi(gait, Movement.GAIT_WALK, Movement.GAIT_SPRINT), clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE), jump_held]
+	var input := [Movement.clamp_wish(wish_x, wish_y), jump, sprint, yaw, clampi(gait & 15, Movement.GAIT_WALK, Movement.GAIT_SPRINT), clampi(stance_id, Movement.STANCE_STAND, Movement.STANCE_PRONE), jump_held, gait >> 4]
 	if riding != null:
 		_inputs.clear()
 		_use_input(input)
@@ -515,7 +542,7 @@ func _next_input() -> void:
 
 
 func _same_keys(input: Array) -> bool:
-	return input[0].is_equal_approx(_wish) and not input[1] and input[2] == _sprint and input[4] == _gait and input[5] == _stance and input[6] == _jump_held
+	return input[0].is_equal_approx(_wish) and not input[1] and input[2] == _sprint and input[4] == _gait and input[5] == _stance and input[6] == _jump_held and input[7] == _motion.taken
 
 
 func _use_input(input: Array) -> void:
@@ -524,6 +551,7 @@ func _use_input(input: Array) -> void:
 	_sprint = input[2]
 	_yaw = input[3]
 	_gait = input[4]
+	_motion.take_wish(int(input[7]))
 	_stance = input[5]
 	_jump_held = input[6]
 	if input[1] and not busy:
@@ -548,7 +576,10 @@ func _send_local_input(delta: float) -> void:
 	var sample := _read_input(delta)
 	_wish = Movement.clamp_wish(sample.x, sample.y)
 	_jump = sample.z > 0.5
-	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait, _stance, _jump_held)
+	if _moves != null:
+		_moves.step(delta)
+	_motion.reach(_sample_yaw())
+	submit_input.rpc_id(1, sample.x, sample.y, sample.z > 0.5, sample.w > 0.5, _sample_yaw(), _gait | (_motion.wish_code() << 4), _stance, _jump_held)
 
 
 ## While typing or in the menu no key moves the player, neither here nor on the server.
@@ -567,6 +598,10 @@ func _sample_yaw() -> float:
 	if has_node("CameraRig"):
 		return $CameraRig.yaw()
 	return 0.0
+
+
+func _ui_blocks() -> bool:
+	return _ui != null and bool(_ui.is_blocking())
 
 
 func _read_input(delta: float) -> Vector4:
@@ -597,9 +632,12 @@ func _read_input(delta: float) -> Vector4:
 		_gait = Movement.GAIT_WALK
 	else:
 		_gait = Movement.GAIT_JOG
+	var wish := Movement.clamp_wish(Input.get_axis("move_left", "move_right"), Input.get_axis("move_forward", "move_back"))
+	if _gait == Movement.GAIT_WALK:
+		wish *= _walk_pace / Movement.WALK_FASTEST
 	return Vector4(
-		Input.get_axis("move_left", "move_right"),
-		Input.get_axis("move_forward", "move_back"),
+		wish.x,
+		wish.y,
 		1.0 if jump else 0.0,
 		1.0 if _sprint else 0.0
 	)
@@ -704,6 +742,10 @@ func _finish_probe(line: String) -> void:
 
 ## Stands in for walking while a vehicle or another system moves the player.
 func _held_step(delta: float) -> void:
+	if _motion.act != Motion.NONE:
+		# A seat ends every dodge and climb, so that nothing goes on from there after getting out.
+		_motion._end()
+	_motion._owed_climb = []
 	_elapsed += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_action_left = 0.0
@@ -958,6 +1000,9 @@ func handle_cancel() -> bool:
 		return true
 	if _dialogue != null and bool(_dialogue.visible):
 		_dialogue.close()
+		return true
+	var scanner := get_tree().get_first_node_in_group("scanner_hud")
+	if scanner != null and scanner.close_list():
 		return true
 	if Fleet and Fleet.handle_cancel():
 		return true
@@ -1504,6 +1549,10 @@ func request_equip(uid: String) -> void:
 @rpc("authority", "reliable", "call_local")
 func sync_equipment(uid: String) -> void:
 	equipped_uid = uid
+	if not multiplayer.is_server() and not is_local_owner():
+		# What somebody else carries is not known here. What they hold comes with held_def, and an empty hand between two
+		# messages would make it blink.
+		return
 	var item := inventory.get_item(uid)
 	held_def = item.def_id if item else ""
 	_sync_inv_icon_state()
@@ -1572,9 +1621,15 @@ func _refresh_hud() -> void:
 		"equip": def.display_name if def else "",
 		"ammo": magazine,
 		"mag": def.magazine_size if def else 0,
+		"reserve": _reserve_ammo(),
 		"equipped_uid": equipped_uid,
 		"hotbar": _hotbar_hud(),
 	})
+
+
+func _reserve_ammo() -> int:
+	var def := _equipped_def()
+	return inventory.count_def(def.ammo_def) if def != null and def.magazine_size > 0 and not def.ammo_def.is_empty() else -1
 
 
 func _hotbar_hud() -> Array:
@@ -1601,6 +1656,7 @@ func _refresh_hud_from(data: Dictionary) -> void:
 		var merged := data.duplicate()
 		merged["equipped_uid"] = equipped_uid
 		merged["hotbar"] = _hotbar_hud()
+		merged["reserve"] = _reserve_ammo()
 		_hud.apply(merged)
 
 
@@ -1695,6 +1751,10 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	class_id = str(blob.get("class_id", class_id))
 	Journal.load_blob(character_id, blob.get("journal", {}))
 	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
+	# Points put into the first skill page, which never did anything, are free again.
+	for id: String in skill_ranks.keys():
+		if Talents.find(id).is_empty():
+			skill_ranks.erase(id)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
@@ -1720,6 +1780,9 @@ func receive_inventory(data: Dictionary) -> void:
 		_sync_inv_icon_state()
 	if _prod_ui != null and _prod_ui.visible:
 		_prod_ui.refresh(inventory)
+	# The ammunition left in the bag is on the display.
+	if is_local_owner():
+		_refresh_hud()
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -2740,10 +2803,12 @@ func _refresh_nameplate() -> void:
 
 
 func _set_nameplates_visible(show_plates: bool) -> void:
+	var talking := _dialogue != null and bool(_dialogue.visible)
 	for node in get_tree().get_nodes_in_group("player"):
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
-			plate.visible = show_plates and (node != self or (riding == null and not held_by in ["ship", "pod"]))
+			# Your own name over your own head only stands in the way.
+			plate.visible = show_plates and node != self and not talking
 			var shown := str(node.get("display_name"))
 			plate.text = shown if not shown.is_empty() else "Player"
 
@@ -2813,7 +2878,10 @@ func _detect_climb() -> bool:
 	return not space.intersect_ray(query).is_empty()
 
 
-func _try_step_up() -> void:
+## A step in the way is climbed without losing the speed that the walk had before it.
+func _try_step_up(before: Vector3 = Vector3.ZERO) -> void:
+	if _motion.act in Motion.CLIMBS:
+		return
 	if not is_on_floor() or not is_on_wall():
 		return
 	if _stance == Movement.STANCE_PRONE:
@@ -2832,13 +2900,18 @@ func _try_step_up() -> void:
 	if test_move(raised, forward * 0.24):
 		return
 	global_position.y += step
-	var advance := move_and_collide(forward * 0.28)
+	var pace := Vector2(before.x, before.z).length()
+	# The round end of the capsule must come far enough over the edge to stand on it.
+	var advance := move_and_collide(forward * (clampf(pace * get_physics_process_delta_time() + 0.08, 0.14, 0.28) if Movement.weighty else 0.28))
 	if advance != null and advance.get_travel().length() < 0.04:
 		global_transform = start
 		return
 	var drop := move_and_collide(Vector3.DOWN * (step + 0.06))
 	if drop == null or global_position.y < start.origin.y + 0.08:
 		global_transform = start
+	elif Movement.weighty:
+		velocity.x = before.x * 0.85
+		velocity.z = before.z * 0.85
 
 
 func _keep_local_pose() -> void:
@@ -2847,7 +2920,8 @@ func _keep_local_pose() -> void:
 	var incoming := global_position
 	var err := incoming.distance_to(_predicted)
 	_diag_pred_err = err
-	var moving := _wish.length() > 0.05 or Vector3(velocity.x, 0.0, velocity.z).length() > 0.25
+	var pace := velocity.length() if _motion.act in Motion.CLIMBS else Vector2(velocity.x, velocity.z).length()
+	var moving := _wish.length() > 0.05 or pace > 0.25
 	var rtt_s := _rtt_seconds()
 	# Snapshots still show the old motion for about one round trip after stopping.
 	var now := Time.get_ticks_msec()
@@ -2858,7 +2932,7 @@ func _keep_local_pose() -> void:
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
 		# Jumps and falls trail too, and a dash still trails for a round trip after it has ended.
-		var speed := maxf(velocity.length(), 0.1)
+		var speed := maxf(maxf(pace, velocity.length()), 0.1)
 		if speed >= _trail_speed or now > _trail_until_msec:
 			_trail_speed = speed
 			_trail_until_msec = now + int(rtt_s * 1000.0) + 100
@@ -2867,7 +2941,12 @@ func _keep_local_pose() -> void:
 	if err > IDLE_CORRECT_M:
 		var gap := incoming - _nearest_trail_point(incoming, now - int(rtt_s * 1000.0) - 150)
 		var off := gap.length()
-		if off > SNAP_CORRECT_M:
+		if _motion.act == Motion.VAULT or _motion.act == Motion.MANTLE:
+			_climb_until_msec = now + int(rtt_s * 1000.0) + 450
+		if now < _climb_until_msec and off < SNAP_CORRECT_M:
+			# Both climb the same edge and end on the same spot, but the server may have begun from a little lower or later.
+			pass
+		elif off > SNAP_CORRECT_M:
 			_diag_corr_count += 1
 			_diag_corr_dist = off
 			_predicted = incoming
@@ -2899,10 +2978,8 @@ func _keep_local_pose() -> void:
 	if visual == null:
 		return
 	_diag_visual_disp = visual.position.y
-	if absf(angle_difference(visual.rotation.y, _predicted_yaw)) <= 0.35:
-		visual.rotation.y = _predicted_yaw
-	else:
-		_predicted_yaw = visual.rotation.y
+	# The server's turn is a moment old, and this side works out the same one.
+	visual.rotation.y = _predicted_yaw
 
 
 ## The spot nearest to a place on the way this player has come since a moment ago. Forgets everything older.
@@ -2965,21 +3042,23 @@ func _predict_local(delta: float) -> void:
 	if harvest_left > 0.0:
 		_wish = Vector2.ZERO
 	_climb = _detect_climb()
+	_motion.tick(delta)
 	_stance = _resolved_stance(_stance)
 	var result: Dictionary = Movement.step(
-		velocity, _wish, _sample_yaw(), _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
+		velocity, _wish, _sample_yaw(), _motion.may_jump(_jump), _motion.may_sprint(_sprint), is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale * _motion.speed_scale(), _motion.steady()
 	)
 	_swim(result, _jump_latch > 0.0, delta)
-	velocity = _kit.steer(result.velocity, delta)
+	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
+	var before := velocity
 	move_and_slide()
-	_try_step_up()
-	$Visual.rotation.y = _yaw
-	locomotion = int(result.locomotion)
+	_try_step_up(before)
+	_motion.turn(delta)
+	locomotion = _motion.gait(int(result.locomotion))
 	_applied_stance = _stance
 	_apply_stance_shape()
 	_predicted = global_position
-	_predicted_yaw = _yaw
+	_predicted_yaw = $Visual.rotation.y
 	_have_prediction = true
 	_trail.append(_predicted)
 	_trail_msec.append(Time.get_ticks_msec())
@@ -3085,10 +3164,14 @@ func _play_action(clip: String) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func sync_action(clip: String) -> void:
+	if multiplayer.get_remote_sender_id() != 0 and not multiplayer.is_server() and is_local_owner() and _kit.own_swing.knows_clip(clip):
+		return # this swing is on the screen already
 	_action_clip = clip
 	if clip.is_empty():
 		_action_left = 0.0
 		return
+	if _kit.voice != null:
+		_kit.voice.clip(clip)
 	if clip in ["chop", "mine", "harvest"]:
 		if not multiplayer.is_server():
 			# This call can arrive before the replicated timer does, which would drop the clip.
@@ -3197,13 +3280,15 @@ func _setup_social_ui() -> void:
 	_systems.name = "SystemsPanel"
 	_systems.bind_player(self)
 	_systems.craft_requested.connect(_on_craft_requested)
-	_systems.class_requested.connect(_on_class_requested)
-	_systems.skill_requested.connect(_on_skill_requested)
-	_systems.bank_move_requested.connect(_on_bank_move_requested)
 	_systems.tracker_autohide_changed.connect(_on_tracker_autohide)
 	_systems.settlement_access_requested.connect(_on_settlement_access_requested)
 	_systems.closed.connect(_on_systems_closed)
 	add_child(_systems)
+	if not OS.has_environment("NO_READ_AHEAD"):
+		IconRegistry.read_ahead()
+	var talk_view: Camera3D = load("res://scenes/player/talk_camera.gd").new()
+	talk_view.setup(self)
+	add_child(talk_view)
 	_dialogue = DialoguePanelScript.new()
 	_dialogue.name = "DialoguePanel"
 	_dialogue.choice_picked.connect(_on_dialogue_choice)
@@ -3282,8 +3367,6 @@ func _handle_system_keys() -> void:
 		_open_systems("quests")
 	elif Input.is_action_just_pressed("craft_menu"):
 		_open_systems("craft")
-	elif Input.is_action_just_pressed("skills"):
-		_open_systems("skills")
 	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
@@ -3399,23 +3482,11 @@ func _refresh_quest_tracker() -> void:
 
 ## A window over the middle of the screen. The display behind it would show through.
 func _panel_open() -> bool:
-	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (Fleet and Fleet.blocks_input())
+	return (_systems != null and bool(_systems.visible)) or (_menu != null and bool(_menu.get("open"))) or (has_node("CombatControl") and $CombatControl.panel != null and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input())
 
 
 func _on_craft_requested(recipe_id: String) -> void:
 	request_craft_kit.rpc_id(1, recipe_id, _next_tx())
-
-
-func _on_class_requested(next_class: String) -> void:
-	request_select_class.rpc_id(1, next_class)
-
-
-func _on_skill_requested(skill_id: String) -> void:
-	request_spend_skill.rpc_id(1, skill_id)
-
-
-func _on_bank_move_requested(from_bank: bool, uid: String) -> void:
-	request_bank_move.rpc_id(1, from_bank, uid, _next_tx())
 
 
 func _on_tracker_autohide(autohide: bool) -> void:
@@ -3560,34 +3631,6 @@ func request_select_class(next_class: String) -> void:
 		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 		if comes_home:
 			Journal.origins.arrive(self, next_class)
-
-
-@rpc("any_peer", "reliable", "call_remote")
-func request_spend_skill(skill_id: String) -> void:
-	if not multiplayer.is_server():
-		return
-	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
-		return
-	if ClassRegistry == null:
-		return
-	var node := {}
-	for entry in ClassRegistry.skill_nodes():
-		if str(entry.get("id", "")) == skill_id:
-			node = entry
-			break
-	if node.is_empty():
-		return
-	var requires := str(node.get("requires", ""))
-	if not requires.is_empty() and int(skill_ranks.get(requires, 0)) <= 0:
-		return
-	var spent := 0
-	for key in skill_ranks.keys():
-		spent += int(skill_ranks[key])
-	if spent + int(node.get("cost", 1)) > maxi(0, level - 1):
-		return
-	skill_ranks[skill_id] = int(skill_ranks.get(skill_id, 0)) + 1
-	_mark_persist_dirty()
-	client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 
 
 @rpc("authority", "reliable", "call_remote")

@@ -108,7 +108,10 @@ func remove_site(id: String) -> void:
 		var site: Node3D = sites[id]
 		sites.erase(id)
 		remove_child(site)
-		site.queue_free()
+		if site.has_method("let_go"):
+			site.let_go()
+		else:
+			site.queue_free()
 
 
 ## Something to ride at every planet, next to the landing pads.

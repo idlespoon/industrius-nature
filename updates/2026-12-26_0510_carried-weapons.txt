@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: You carry a lowered weapon properly: mauls and axes on the shoulder, staffs level at your side, blades behind the hip

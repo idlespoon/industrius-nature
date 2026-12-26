@@ -12,6 +12,8 @@ const MASTERIES := {
 	"foraging": {"title": "Foraging", "items": ["wood", "wildlife_hide", "lumen_resin", "sunroot", "ashbean", "rustgourd", "rimeberry", "lampfruit", "brineleaf", "nightcap"]},
 	"salvaging": {"title": "Salvaging", "items": ["scrap_metal", "scavenger_parts"]},
 }
+## The skill with the scanner. It grows with scans in new places and with samples.
+const PROSPECTING := "prospecting"
 const PRISM := "echo_prism"
 
 const CALLING_RANK := 4
@@ -60,8 +62,8 @@ static func kind(def_id: String) -> String:
 
 
 ## How well a piece of gear comes out, 0 to 4.
-static func quality(def_id: String, craft_rank: int, calling: String, prism: bool) -> int:
+static func quality(def_id: String, craft_rank: int, calling: String, prism: bool, strength := 0.0) -> int:
 	var own: bool = calling == {"weapon": "gunsmith", "armor": "armorer"}.get(kind(def_id), "-")
 	var rolls: GDScript = load("res://game/combat/quality.gd")
-	var out: int = rolls.roll_quality(0.12 * craft_rank + (1.5 if own else 0.0) + (2.0 if prism else 0.0))
+	var out: int = rolls.roll_quality(0.12 * craft_rank + strength + (1.5 if own else 0.0) + (2.0 if prism else 0.0))
 	return maxi(out, 2 if prism else (1 if own else 0))
