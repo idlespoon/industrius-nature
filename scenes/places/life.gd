@@ -79,6 +79,8 @@ func _live(delta: float) -> void:
 	var eye := to_local(camera.global_position)
 	_daylight(camera, eye)
 	_weather(camera, eye, delta)
+	for one in _beasts: # these go through the rooms below as well
+		_breach(one)
 	if eye.y < -20.0: # in one of the rooms below the ground
 		return
 	for one in _people:
@@ -92,8 +94,6 @@ func _live(delta: float) -> void:
 		_pass(one)
 	for one in _vents:
 		_vent(one)
-	for one in _beasts:
-		_breach(one)
 
 
 ## The ground, or a floor laid on it.

@@ -50,6 +50,7 @@ func _build() -> void:
 	_high_stone()
 	_choir()
 	_ways_down()
+	_camp_glow()
 	_life()
 
 
@@ -853,3 +854,17 @@ func _ways_down() -> void:
 		var two: Vector2 = gate + side_way * 1.6
 		bar(Vector3(one.x, DECK + 2.65, one.y), Vector3(two.x, DECK + 2.65, two.y), 0.12, wood)
 		sign_text("WAY DOWN", Vector3(gate.x + out.x * 0.12, DECK + 2.35, gate.y + out.y * 0.12), yaw, 0.3, LANTERN)
+
+
+## Where something dangerous lives the plants shine brighter, so that it can be seen at night.
+func _camp_glow() -> void:
+	for spec in [[44.0, -84.0, 9.0], [-60.0, -100.0, 9.5], [82.0, -36.0, 10.5], [36.0, 98.0, 9.0]]:
+		zone("Glow%d" % int(spec[0]), Vector3(spec[0], 2, spec[1]), 110.0)
+		for i in 5:
+			var way: float = TAU * i / 5.0 + float(spec[0])
+			var spot := Vector2(spec[0] + cos(way) * spec[2], spec[1] + sin(way) * spec[2])
+			for j in 3:
+				var bulb := on(spot.x + cos(j * 2.1) * 0.7, spot.y + sin(j * 2.1) * 0.7)
+				tube(bulb - Vector3(0, 0.1, 0), 0.05, 0.5 + j * 0.3, moss, 0.7, false, 6)
+				ball(bulb + Vector3(0, 0.55 + j * 0.3, 0), 0.2, paint(TEAL.lightened(0.3), 3.0))
+			light(on(spot.x, spot.y, 2.2), TEAL.lightened(0.45), 2.6, 11.0)

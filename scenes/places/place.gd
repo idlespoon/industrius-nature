@@ -407,6 +407,12 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 		var mesh: PrimitiveMesh
 		if label == "box":
 			mesh = BoxMesh.new()
+		elif label == "puff": # a ball for things that come in hundreds
+			mesh = SphereMesh.new()
+			mesh.radius = 1.0
+			mesh.height = 2.0
+			mesh.radial_segments = 10
+			mesh.rings = 5
 		elif label == "ball":
 			mesh = SphereMesh.new()
 			mesh.radius = 1.0
@@ -1193,3 +1199,8 @@ func great_worm(from: Vector3, to: Vector3, tall: float, radius: float, every: f
 
 func site_name() -> String:
 	return str(site.get("site_id")) if site != null and site.get("site_id") != null else ""
+
+
+## A light ball, for blossom, foam and anything else that comes in hundreds.
+func puff(middle: Vector3, radius: float, material: Material) -> void:
+	job(func(data: Dictionary) -> void: _shape(data, "puff", material, pose(middle, 0.0, radius)))

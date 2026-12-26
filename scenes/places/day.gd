@@ -28,7 +28,7 @@ const LOOKS := {
 	"glowmire": {
 		"day": {"top": Color(0.17, 0.08, 0.36), "horizon": Color(0.66, 0.36, 0.64), "fog": Color(0.46, 0.25, 0.52), "stars": 0.25, "sun": 1.25, "ambient": 0.78},
 		"dusk": {"top": Color(0.12, 0.045, 0.24), "horizon": Color(0.85, 0.36, 0.42), "fog": Color(0.48, 0.2, 0.36), "sun_color": Color(1.0, 0.65, 0.6), "stars": 0.6},
-		"night": {"top": Color(0.03, 0.014, 0.09), "horizon": Color(0.15, 0.07, 0.25), "fog": Color(0.13, 0.07, 0.22), "air": 0.65, "stars": 1.0, "ambient_color": Color(0.56, 0.48, 0.85), "ambient": 1.0, "moon": 0.85, "sun_color": Color(0.75, 0.7, 1.0)},
+		"night": {"top": Color(0.03, 0.014, 0.09), "horizon": Color(0.15, 0.07, 0.25), "fog": Color(0.13, 0.07, 0.22), "air": 0.65, "stars": 1.0, "ambient_color": Color(0.6, 0.55, 0.86), "ambient": 1.3, "moon": 0.85, "sun_color": Color(0.75, 0.7, 1.0)},
 	},
 }
 
