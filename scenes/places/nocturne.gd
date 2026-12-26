@@ -1214,6 +1214,6 @@ func _life() -> void:
 	critters("puff", 86, 26, 6, 13.0, Color(0.95, 0.9, 0.8), Color(0.9, 0.6, 0.4), 0.7, 0.8, 4.0)
 	animals("ShibaInu", 86, 26, 1, 10.0, 0.18, 0.9)
 	flight("Dispatcher", Vector3(-420, 120, 170), Vector3(420, 105, -90), 95.0, 34.0, 10.0, 3.0)
-	sky = {"sound": "rain", "every": 480.0, "lasts": 150.0, "offset": 40.0, "wind": Vector3(1.2, -15.0, 0.8), "color": Color(0.7, 0.75, 1.0, 0.32), "grains": 2600, "grain": Vector2(0.016, 0.62), "thick": 1.6, "always": 0.45,
+	sky = {"sound": "rain", "every": 480.0, "lasts": 150.0, "offset": 40.0, "wind": Vector3(1.2, -15.0, 0.8), "color": Color(0.7, 0.75, 1.0, 0.32), "grains": 2600, "grain": Vector2(0.010, 0.38), "thick": 1.6, "always": 0.45,
 		"haze": Color(0.2, 0.12, 0.28),
 		"fixed": {"dir": Vector3(0.35, 0.8, -0.48).normalized(), "disc": 0.0, "sun": 0.8, "sun_color": Color(0.8, 0.66, 1.0), "ambient_color": Color(0.62, 0.56, 0.9), "ambient": 2.1}}

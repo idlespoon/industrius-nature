@@ -24,7 +24,7 @@ var _wait := 0.0
 
 
 func _ready() -> void:
-	var shell := _material(Color(0.055, 0.062, 0.075), 0.42, 0.62, 5.0)
+	var shell := _material(Color(0.11, 0.12, 0.14), 0.35, 0.62, 5.0)
 	var hood := _material(Color(0.022, 0.023, 0.026), 0.0, 0.92, 14.0)
 	_sweep(PANEL, shell)
 	_sweep(HOOD, hood)
@@ -38,7 +38,7 @@ func _ready() -> void:
 	var light := OmniLight3D.new()
 	light.position = Vector3(0, -0.42, -1.0)
 	light.light_color = Color(0.45, 0.8, 1.0)
-	light.light_energy = 0.22
+	light.light_energy = 0.5
 	light.omni_range = 1.7
 	add_child(light)
 

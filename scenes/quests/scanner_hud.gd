@@ -18,6 +18,12 @@ const SHOW_SEC := 30.0 # the lights on the ground
 const RADAR := 150.0
 const WORTH := 0.3 # from here on a place is marked
 
+const GUIDE := "1. Pick a material here, then tap {scan}. Walk to the mark; orange ground is the richest.
+2. Hold {scan} there and stand still. The sample shows which variety it is and what it is good for.
+3. Buy the deed of the right machine and a generator at the land office. Set them up with {build}, Structures.
+4. Put fuel in the generator. Machines within 60 metres of it pass materials on by themselves, so a refinery takes the oil of your pump jack.
+5. Come back later and take what is ready. Every scan on new ground makes you better at this."
+
 const RAMP := """
 vec3 ramp(float v) {
 	vec3 c = mix(vec3(0.02, 0.10, 0.20), vec3(0.03, 0.42, 0.58), smoothstep(0.03, 0.25, v));
@@ -84,13 +90,14 @@ var _under: Label
 var _bar: ProgressBar
 var _wanted := false # a scan for something newly picked waits until the scanner is ready
 var _drills := {} # player -> the drill beside them
+var _guide: Label
 var _legend: ColorRect
 var _tip: Label
 var _outside := 0.0 # seconds on open ground without ever having scanned
 var _traits: Label
 var _said: Label
 var _list: PanelContainer
-var _rows: VBoxContainer
+var _rows: GridContainer
 var _list_note: Label
 var _dots: MultiMeshInstance3D
 var _dot_look: ShaderMaterial
@@ -203,7 +210,7 @@ func _make_list() -> void:
 	_list.set_anchors_preset(Control.PRESET_CENTER)
 	_list.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_list.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_list.custom_minimum_size = Vector2(520, 0)
+	_list.custom_minimum_size = Vector2(840, 0) # wide and low, so it stays clear of the quest tracker
 	_list.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	_list.visible = false
 	_root.add_child(_list)
@@ -212,9 +219,19 @@ func _make_list() -> void:
 	_list.add_child(box)
 	_label(box, 18, UiTheme.CYAN).text = "What are you looking for?"
 	_list_note = _label(box, 12, UiTheme.MUTED)
-	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 4)
+	_guide = _label(box, 12)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide.text = GUIDE
+	_rows = GridContainer.new()
+	_rows.columns = 2
+	_rows.add_theme_constant_override("h_separation", 6)
+	_rows.add_theme_constant_override("v_separation", 4)
 	box.add_child(_rows)
+	var how := Button.new()
+	how.text = "How it works"
+	UiTheme.apply_button(how)
+	how.pressed.connect(func() -> void: _guide.visible = not _guide.visible)
+	box.add_child(how)
 	var close := Button.new()
 	close.text = "Close  [Esc]"
 	UiTheme.apply_button(close)
@@ -241,6 +258,8 @@ func open_list() -> void:
 	_list_note.text = "Everything under %s. Prospecting rank %d, your scanner reaches %d metres." % [Journal.Galaxy.SITES[site].name, rank, roundi(Prospecting.reach_at(rank, me.inventory))]
 	for id: String in Strata.materials(site):
 		_rows.add_child(_row(site, id))
+	# Open by itself until the first few scans are done.
+	_guide.visible = int((Journal.mine.get("mastery", {}) as Dictionary).get("prospecting", 0)) < 10
 	_list.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -249,6 +268,7 @@ func _row(site: String, id: String) -> Control:
 	var out := Button.new()
 	UiTheme.apply_button(out)
 	out.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var spots := Strata.deposits(site, id)
 	var most := 0.0
 	for spot: Dictionary in spots:

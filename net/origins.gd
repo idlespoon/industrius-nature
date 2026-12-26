@@ -79,7 +79,7 @@ func arrive(player: Node3D, class_id: String) -> void:
 ## Down to the ground, as soon as this player's game has the world. Until then they wait aboard.
 func _descend(player: Node3D, ship: Dictionary) -> void:
 	for _try in 60:
-		if not is_instance_valid(player) or Fleet.ship_at(player.global_position).is_empty() or str(ship.mode) != Fleet.DOCKED:
+		if not is_instance_valid(player) or Fleet.ship_at(player.global_position).is_empty() or not Fleet.is_at(ship, str(ship.site)):
 			return
 		if Fleet.wilds.has_built(int(player.owner_peer_id), str(ship.site)):
 			Fleet.pods.ride_down(player, ship)

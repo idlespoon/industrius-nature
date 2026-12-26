@@ -276,7 +276,7 @@ func _test_inventory() -> void:
 	_check(storage.inventory.items.size() >= 1, "supply crate is seeded")
 	var shipping := world.get_node_or_null("ShippingContainer")
 	_check(shipping != null and shipping.is_in_group("storage_container"), "shipping container exists")
-	_check(shipping.inventory.width == 15 and shipping.inventory.height == 64, "shipping container grid is a 15x64 vertical column")
+	_check(shipping.inventory.width == 15 and shipping.inventory.height == 80, "shipping container grid is a 15x80 vertical column")
 	var vault := world.get_node_or_null("BankVault")
 	_check(vault != null and vault.is_in_group("bank_vault"), "bank vault exists")
 	var missing := 0
@@ -284,6 +284,7 @@ func _test_inventory() -> void:
 		# Deeds for structures are only sold at the land office.
 		if shipping.inventory.count_def(def.id) < 1 and not str(def.id).begins_with("deed_"):
 			missing += 1
+			print("not in the container: ", def.id)
 		_check(not str(def.id).begins_with("deed_") or shipping.inventory.count_def(def.id) == 0, "%s is not free" % def.id)
 		_check(def.width <= 5 and def.height <= 5, "%s fits the 5x5 size limit" % def.id)
 	_check(missing == 0, "shipping container holds every item except deeds")

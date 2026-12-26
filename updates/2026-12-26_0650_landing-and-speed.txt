@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Saffra has ground worth scanning too: copper, iron, silica and oil, spread over its four kilometres
+changed: Landings fly up to the place you chose, instead of hanging in front of it
+changed: Engine flames are softer, and dust streaks past the ship to show how fast it goes

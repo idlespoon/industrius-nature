@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Saffra, a steppe planet in Halcyon 4 km across, with six far places, camps, stores and roads between them. Bring a vehicle.
+added: Four vehicle terminals far out on Saffra, with freight and passenger jobs of one to three kilometers.

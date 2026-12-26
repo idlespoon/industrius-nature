@@ -65,7 +65,7 @@ func _refresh() -> void:
 			if int(state.level) == 3:
 				tabs = {"goods": "For sale", "add": "Put up for sale", "till": "Till"}
 		"works":
-			tabs = {"works": "Work", "care": "Name and colour"}
+			tabs = {"works": "Work", "care": "Name and colour"} if int(state.get("level", 0)) == Fleet.structures.OWNER else {"works": "Work"}
 		"town":
 			tabs = {"town": "Settlement", "staff": "People at work", "members": "Members"}
 			if bool(state.town.own):
@@ -188,13 +188,17 @@ func _list_works(data: Dictionary) -> void:
 	var why := str(now.state)
 	var bag: Dictionary = now.bag
 	var words := {"No power": "No generator of yours with fuel is within 60 metres.", "Low power": "It runs at %d%% of its speed. Another generator would help." % roundi(100.0 * float(now.power[0]) / maxf(1.0, float(now.power[1]))), "Store is full": "Take something out and it goes on.", "Missing materials": "Bring what the order needs, water too."}
+	var own: bool = int(state.get("level", 0)) == int(Fleet.structures.OWNER)
+	if not own:
+		_text(_list, "%s shares this with you. You can take goods, bring materials and fill the tank." % str(data.owner_name), 13, SOFT)
 	_row(why if not why.is_empty() else "Running", str(words.get(why, str(Catalog.spec(type).note))), GREEN if why.is_empty() else GOLD)
 	if type == "generator":
 		var minutes := int(now.fuel)
 		_row("Fuel for %d h %d min" % [minutes / 60, minutes % 60], "At full load. It burns less when your machines need less. Room for %d hours." % int(Works.FUEL_ROOM / 60.0))
 		for id: String in Works.FUEL:
 			_button(_row(_title_of(id), "You have %d. One piece lasts %d minutes." % [int(bag.get(id, 0)), int(Works.FUEL[id])]), "Fill the tank", ask.bind("fuel", id), int(bag.get(id, 0)) > 0)
-		_row("Power", "Gives %d. Your machines around it need %d." % [int(now.power[0]), int(now.power[1])])
+		_row("Power", "Gives %d. The machines around it need %d." % [int(now.power[0]), int(now.power[1])])
+		_share_row(now, own)
 		return
 	var store: Dictionary = now.store
 	var passed_on := store.is_empty() and why in ["", "Low power"] and not type in Works.MAKERS
@@ -203,10 +207,11 @@ func _list_works(data: Dictionary) -> void:
 	if not type in Works.MAKERS:
 		var item := "water" if type == "well" else str(now.ore)
 		_row("%d %s an hour" % [roundi(Works.per_hour(type, float(now.rich), str(now.ore))), _title_of(item)], "This spot is %d%% as rich as the best. Holds up to %d." % [roundi(float(now.rich) * 100.0), int(Works.ROOM[type])])
+		_share_row(now, own)
 		return
 	var recipe: Dictionary = Machines.recipe(str(now.recipe)) if not str(now.recipe).is_empty() else {}
 	var feeds := bool(now.get("feed", true))
-	_button(_row("Takes materials from your machines nearby: %s" % ("yes" if feeds else "no"), "Everything of yours that shares its power, whatever stands ready there."), "Switch off" if feeds else "Switch on", ask.bind("feed", "", 0 if feeds else 1))
+	_button(_row("Takes materials from your machines nearby: %s" % ("yes" if feeds else "no"), "Everything of yours that shares its power, whatever stands ready there."), "Switch off" if feeds else "Switch on", ask.bind("feed", "", 0 if feeds else 1), own)
 	if not recipe.is_empty() and int(now.left) > 0:
 		var parts := []
 		var endless := bool(now.get("endless", false))
@@ -227,7 +232,11 @@ func _list_works(data: Dictionary) -> void:
 		_list.add_child(bar)
 		_text(_list, _pace(recipe, now, each / maxf(share, 0.01), many), 13, SOFT)
 		_button(row, "Bring materials", ask.bind("supply"))
-		_button(row, "Stop", ask.bind("stop"))
+		if own:
+			_button(row, "Stop", ask.bind("stop"))
+	_share_row(now, own)
+	if not own:
+		return
 	_text(_list, "Pick what it makes, and how many times.", 13, SOFT)
 	for one: Dictionary in Machines.all_recipes(type):
 		var made: Dictionary = one.outputs[0]
@@ -240,6 +249,13 @@ func _list_works(data: Dictionary) -> void:
 		for many: int in [10, 50, 200]:
 			_button(row, str(many), ask.bind("make", str(one.id), many))
 		_button(row, "Always", ask.bind("make", str(one.id), 0))
+
+
+## The owner decides whether others may use a machine.
+func _share_row(now: Dictionary, own: bool) -> void:
+	if own:
+		var on := bool(now.get("share", false))
+		_button(_row("Shared: %s" % ("yes" if on else "no"), "Your company and the members of this settlement may take goods, bring materials and fill tanks. Orders stay yours."), "Stop sharing" if on else "Share", ask.bind("share", "", 0 if on else 1))
 
 
 ## How fast an order comes along, and what holds it back.

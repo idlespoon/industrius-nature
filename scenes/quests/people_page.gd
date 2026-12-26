@@ -121,7 +121,13 @@ static func _crew(body: VBoxContainer, view: Dictionary, player: Node) -> void:
 		var out := _wish(purse, "Take %d" % amount, "take_credits", "", amount)
 		out.disabled = not may or int(crew.credits) < amount
 	var shelf := _shelf(body)
-	for def_id: String in Crafting.VALUES:
+	var order := Crafting.VALUES.keys()
+	var stored := (crew.goods as Dictionary).keys()
+	stored.sort_custom(func(a: String, b: String) -> bool:
+		var x := order.find(a.get_slice("~", 0))
+		var y := order.find(b.get_slice("~", 0))
+		return a < b if x == y else x < y)
+	for def_id: String in stored: # each variety on its own
 		if int(crew.goods.get(def_id, 0)) > 0:
 			var many := mini(int(crew.goods[def_id]), 50)
 			var out := _wish(shelf, "%s x%d" % [Story.item_name(def_id), int(crew.goods[def_id])], "take", def_id, many)

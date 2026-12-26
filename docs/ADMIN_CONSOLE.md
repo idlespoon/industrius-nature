@@ -31,6 +31,7 @@ From then on, `admin` asks for that password once each time you join. Forgotten?
 | Survival | `heal`, `god`, `free` (free building and crafting, the old F9) |
 | World | `spawn enemy [rank] [level] [count]`, `kill`, `vehicle name`, `despawn`, `time`, `weather` |
 | Buildings | `building list`, `building go 3`, `building new cabin`, `building finish`, `building clear 3`, `building menu` (F10) |
+| Settlements | `settlement` lists them, `settlement new name` founds yours with everybody hired, `settlement days 3` lets days of pay and sales pass, `settlement go`, `settlement staff` |
 | Looking closer | `state [person]`, `slow 0.3` (only while you are alone), `stamina` (once the game has it) |
 | Bugs | `report what is wrong` saves a picture, the place, the build and the last log lines on your computer. `report open` shows the folder. Nothing is sent. |
 | Other | `players`, `find`, `password`, `clear` |

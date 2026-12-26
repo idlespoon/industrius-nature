@@ -561,7 +561,7 @@ static var QUESTS := {
 		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
 	"above_it_all": {"title": "Above It All", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"],
 		"summary": "Naila has two more deliveries, one by air and one along the shore.",
-		"offer": "You can float. Can you fly? The jet stands west of the landing pads, the hover bike down by the harbour. The Quiet Array needs a new lamp, and nobody walks there. And the keeper on the west beach has been out of tea since Tuesday.",
+		"offer": "You can float. Can you fly? The jet stands west of the arrival deck, the hover bike down by the harbour. The Quiet Array needs a new lamp, and nobody walks there. And the keeper on the west beach has been out of tea since Tuesday.",
 		"stages": [{"text": "Hover Jet: {jump} climbs, {walk} sinks. Anything that drives on land will do for the beach.", "do": [{"type": "drive", "target": "tid_array_top", "domain": "sky", "need": 1, "title": "Fly the lamp to the Quiet Array"}, {"type": "drive", "target": "tid_west_beach", "domain": "ground", "need": 1, "title": "Drive the tea to the west beach"}]}],
 		"done": "Air, land and sea. The keeper sent the tin back, washed. He's never washed a tin in his life. He must like you.",
 		"reward": {"xp": 600, "credits": 480, "items": [["power_cell", 1]], "rep": {"freehold": 110}}},

@@ -37,12 +37,19 @@ func _check(id: String) -> void:
 		Galaxy.put(id, Galaxy.Frontier.SPOTS[0])
 	var began := Time.get_ticks_msec()
 	var site: Node3D = load("res://scenes/space/%s_site.gd" % ("planet" if str(Galaxy.SITES[id].kind) in ["planet", "wild"] else "station")).new()
+	if Galaxy.SITES[id].get("wide", false):
+		site = load("res://scenes/space/wide_site.gd").new()
 	site.setup(id)
 	root.add_child(site)
 	if Galaxy.is_wild(id):
 		await site.finished
 	if Galaxy.is_wild(id):
 		print("%s %s, %s: built in %d ms" % [id, Galaxy.SITES[id].name, Galaxy.SITES[id].wild, Time.get_ticks_msec() - began])
+	if site.has_method("keep_ground"): # the ground by the roads is only there while somebody is near
+		for node in site.get_node("Places").find_children("*", "Node3D", true, false):
+			if node.is_in_group("interactable") or node.is_in_group("resource_node") or node.is_in_group("quest_anchor"):
+				site.keep_ground(node.global_position - site.global_position, 5.0)
+		site._lay_fixed()
 	for _i in 3:
 		await physics_frame
 	var places := site.get_node("Places")

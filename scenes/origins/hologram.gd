@@ -92,6 +92,11 @@ func server_apply_status(effects: Dictionary, _source_peer: int) -> void:
 	_marked = maxf(_marked, float(effects.get("mark", 0.0)))
 
 
+## A hologram never loses its footing, so blows that would stagger an enemy do nothing more to it.
+func server_wear(_amount: float) -> void:
+	pass
+
+
 func is_marked() -> bool:
 	return _marked > 0.0
 

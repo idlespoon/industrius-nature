@@ -167,6 +167,8 @@ func _respawn() -> void:
 func _spawn_model() -> void:
 	if not has_node("Model") and preload("res://scenes/world/deposit_model.gd").build(self, resource_id):
 		return
+	if resource_id == "tree" and _birch():
+		return
 	var path := "res://art/world/tree_default.glb"
 	match resource_id:
 		"rock":
@@ -212,6 +214,25 @@ func _spawn_model() -> void:
 	if box.size.y > 0.001:
 		model.scale *= target_height / box.size.y
 	WorldModels.ground(model)
+
+
+## Trees worth an axe are birches, so a white trunk always means wood. False without the nature pack.
+func _birch() -> bool:
+	var trees: Script = load("res://scenes/look/trees.gd")
+	if DisplayServer.get_name() == "headless" or not trees.here():
+		return false
+	var pick := absi(hash(entity_id))
+	var node := MeshInstance3D.new()
+	node.name = "Model"
+	node.mesh = trees.mesh("Birch_%d" % [1, 2, 3, 5][pick % 4], {"leaf": Color(0.24, 0.34, 0.06), "leaf_two": Color(0.42, 0.42, 0.09)})
+	node.scale = Vector3.ONE * (5.2 + pick % 7 * 0.2) / node.mesh.get_aabb().end.y
+	node.rotation.y = pick % 63 * 0.1
+	node.position.y = -0.05
+	var existing := get_node_or_null("Model")
+	if existing:
+		existing.free()
+	add_child(node)
+	return true
 
 
 ## Rare ores shine a little in their own colour, so they can be told from plain rock.

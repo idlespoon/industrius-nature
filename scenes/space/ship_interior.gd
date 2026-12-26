@@ -42,6 +42,7 @@ func _ready() -> void:
 		_art.name = "Art"
 		add_child(_art)
 		_make = KitRoom.new(_art)
+		_make.closed_ends = true
 
 
 ## Metal looks black without something to reflect, so each room gets a probe with a soft grey surround.
@@ -156,7 +157,7 @@ func _build_deck_art() -> void:
 		for i in rows:
 			sides.append(window if glass or i % 3 == 1 else (dark if i % 3 == 0 else plain))
 		var end := [window, window, window] if glass else [plain, dark, plain]
-		make.room(Vector2(-float(deck.half), float(deck.front)), Vector2i(3, rows), ["Platform_Metal2", "Platform_Squares"] if glass else ["Platform_DarkPlates", "Platform_3Plates"], "Platform_DarkPlates",
+		make.room(Vector2(-float(deck.half), float(deck.front)), Vector2i(3, rows), ["Platform_Metal2", "Platform_3Plates"] if glass else ["Platform_DarkPlates", "Platform_3Plates"], "Platform_DarkPlates",
 			{"N": end, "S": end, "W": sides, "E": sides})
 		make.kit("Prop_Teleporter", Layout.DECK_LIFT).scale = Vector3.ONE * 0.62
 		make.light(Layout.DECK_LIFT + Vector3(0, 1.0, 0), Color(0.3, 0.8, 1.0), 1.4, 4.5)
@@ -238,7 +239,7 @@ func _build_art() -> void:
 	var ribbed := ["WallAstra_Straight", "TopCables_Straight"]
 	var window := ["WallAstra_Straight_Flat_Window", "TopAstra_Straight"]
 	var dark := ["WallPipe_Straight", "TopCables_Straight"]
-	var blue := ["WallWideBand_Straight", "TopSimple_Straight"]
+	var blue := ["WallAstra_Straight", "TopPlates_Straight"]
 	# Cockpit: one open pane across the whole front with slim struts, so the pilot sees out.
 	var metal := _plain(Color(0.09, 0.11, 0.15))
 	for bar: Array in [
@@ -263,7 +264,7 @@ func _build_art() -> void:
 	var ends := []
 	for i in cols:
 		ends.append(null if i == cols / 2 else plain)
-	_make.room(Vector2(-cols * 2.0, Layout.BAY_FRONT), Vector2i(cols, rows), ["Platform_Simple2", "Platform_Squares"], "Platform_DarkPlates",
+	_make.room(Vector2(-cols * 2.0, Layout.BAY_FRONT), Vector2i(cols, rows), ["Platform_3Plates", "Platform_Metal2"], "Platform_DarkPlates",
 		{"N": ends, "S": ends, "W": west, "E": east})
 	# Rear: airlock, cargo and machinery.
 	_make.room(Vector2(-6, bay_back), Vector2i(3, 2), ["Platform_DarkPlates", "Platform_3Plates"], "Platform_Metal2",
@@ -273,7 +274,7 @@ func _build_art() -> void:
 	_make.kit("Door_Frame_Square_Blocked", Vector3(0, 0, back - 0.1))
 	_make.kit("Decal_Authorized", Vector3(0, 2.6, back - 0.42), 180, Vector3(90, 0, 0))
 	# Helm.
-	_make.prop("Prop_Chair", Layout.SEAT, 180)
+	_make.prop("Prop_Chair", Layout.SEAT)
 	var helm := Node3D.new()
 	helm.set_script(load("res://scenes/space/helm.gd"))
 	helm.slot = slot

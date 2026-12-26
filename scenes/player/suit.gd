@@ -26,9 +26,9 @@ static func dress(inst: MeshInstance3D, data: Dictionary, model_id: String, slot
 	var key := model_id + "/" + slot
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	var colors: Array = COLORS[absi((who + "suit").hash()) % COLORS.size()]
-	material.set_shader_parameter("cloth", colors[0])
-	material.set_shader_parameter("trim", colors[1])
+	var pair := colors(who)
+	material.set_shader_parameter("cloth", pair[0])
+	material.set_shader_parameter("trim", pair[1])
 	var b: Dictionary = data.bones
 	material.set_shader_parameter("tall", Vector4(b.pelvis.y, b.calf_l.y, b.spine_03.y, b.neck_01.y))
 	material.set_shader_parameter("wide", Vector4(absf(b.upperarm_l.x), absf(b.lowerarm_l.x), absf(b.hand_l.x), absf(b.thigh_l.x)))
@@ -41,6 +41,9 @@ static func dress(inst: MeshInstance3D, data: Dictionary, model_id: String, slot
 		WorkerThreadPool.add_task(func() -> void: _ready_for.call_deferred(key, _cut(data, slots, cuff)))
 	_waiting[key].append([weakref(inst), material])
 
+
+static func colors(who: String) -> Array:
+	return COLORS[absi((who + "suit").hash()) % COLORS.size()]
 
 static func _put(inst: MeshInstance3D, mesh: ArrayMesh, material: Material) -> void:
 	inst.mesh = mesh

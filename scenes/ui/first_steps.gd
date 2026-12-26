@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 		return
 	_watch()
 	UiTheme.shrink(_panel)
-	var open := _hold <= 0.0 and not Hud.covered(_player)
+	var open := _hold <= 0.0 and not Hud.covered(_player) and str(_player.get("held_by")) != "pod"
 	_panel.modulate.a = move_toward(_panel.modulate.a, 1.0 if open else 0.0, delta * 6.0)
 	visible = _panel.modulate.a > 0.0
 	if _hold > 0.0:
@@ -254,4 +254,4 @@ func _in_seat() -> bool:
 
 
 func _has_landed() -> bool:
-	return _flew and (_flight_mode() == "docked" or _player.global_position.y < 1500.0)
+	return _flew and (_flight_mode() in ["docked", "orbit"] or _player.global_position.y < 1500.0)
