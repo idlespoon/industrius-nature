@@ -1,8 +1,8 @@
 #!/bin/bash
-# Usage: tests/console.sh <port> [first|again|far|places|wedge|worlds|look] [address]. The admin console on a real server with one client, no window.
+# Usage: tests/console.sh <port> [first|again|far|places|wedge|worlds|new|look] [address]. The admin console on a real server with one client, no window.
 # Parts run after each other and share a save: "first" chooses the password that the others need.
 # For "far", give this computer's own network address, so that the server does not see a local player.
-cd "$(dirname "$0")/.."; P=${2:-first}; O=tests/results/console; R="$(cygpath -m "$PWD")"
+cd "$(dirname "$0")/.."; P=${2:-first}; O=tests/results/console; [ "$P" = look ] && O=tests/results/console_look; R="$(cygpath -m "$PWD")"
 [ "$P" = first ] || [ "$P" = look ] && rm -rf "$O"; mkdir -p "$O/user"; rm -f "$O/server.txt"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 WHO=(--character alpha --dev-token dev-alpha); [ "$P" = far ] && WHO=(--name Guest --tag 4821)

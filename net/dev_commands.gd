@@ -16,6 +16,7 @@ const Bestiary = preload("res://game/combat/bestiary.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const StructureCatalog = preload("res://game/structure_catalog.gd")
+const WIDE := "res://game/wide_worlds.gd"
 const PAD := "call:console" # these vehicles are the first to go when there are too many
 const MOST_ITEMS := 5000
 const MOST_CREDITS := 100000000
@@ -61,6 +62,7 @@ const LIST := {
 	"weather": ["clear | fog | rain | storm | snow | off", "The weather outside, for everybody. Only a look.", ["weather"], "weather rain"],
 	"building": ["list | go | new | finish | clear | menu", "Your own buildings. building list, building go 3, building new cabin, building finish [3] ends waiting times, building clear 3 removes an empty one, building clear 3 all also removes what is inside for good, building menu is F10.", ["building_word", "building"], "building new cabin"],
 	"state": ["[person]", "Shows everything about a character: health, speed, stance, weapon and so on.", ["person"], "state"],
+	"rift": ["[site | leave] [depth]", "Opens a rift where the anomalies are, here or at a site, and takes you in.", ["site"], "rift cinder"],
 	"stamina": ["[on | off]", "You never get tired.", ["switch"], "stamina on"],
 	"slow": ["[0.1-1 | off]", "Slow motion, only while you are alone in the game.", [], "slow 0.3"],
 	"report": ["text | open", "Notes a bug on this computer with a picture, the place and the last log lines. Nothing is sent. report open shows the folder. Works without admin.", [], "report the desk sticks out of the wall"],
@@ -148,6 +150,9 @@ func _names(kind: String) -> Dictionary:
 			out.merge(_names("site"))
 			for id: String in Story.NPCS:
 				out[id] = str(Story.NPCS[id].name)
+			var far := _far_places()
+			for id: String in far:
+				out[id] = str(far[id][1])
 			out.merge(VALLEY)
 			for id: String in Story.SPOTS:
 				out[id] = str(Story.SPOTS[id].get("title", id))
@@ -302,7 +307,7 @@ func _do_building(player: Node3D, words: Array) -> Dictionary:
 			var out := PackedStringArray()
 			for index in mine:
 				var data: Dictionary = land.structures[index]
-				out.append("%d  %s, %s on %s, %d pieces inside%s" % [index, data.name, land.spec(data).name, Galaxy.SITES[str(data.site)].name, land.pieces_in(index).size(), ", " + str(data.work.state) if data.has("work") and not str(data.work.get("state", "")).is_empty() else ""])
+				out.append("%d  %s, %s on %s, %d pieces inside%s" % [index, data.name, land.spec(data).name, Galaxy.SITES[str(data.site)].name, land.pieces_in(index).size(), ", " + str(data.work.state).to_lower() if _is_machine(data) and not str(data.work.get("state", "")).is_empty() else ""])
 			return yes("\n".join(out)) if not out.is_empty() else no("You have no buildings. building new cabin makes one.")
 		"new":
 			return _new_building(player, words)
@@ -352,16 +357,19 @@ func _new_building(player: Node3D, words: Array) -> Dictionary:
 	return yes("%s is ready, number %d. You stand at its door." % [types[found.id], index])
 
 
-## Machines inside finish everything they were told to make. Mines and factories get three days at once.
+static func _is_machine(data: Dictionary) -> bool:
+	return data.get("work") is Dictionary and data.work.has("at")
+
+
+## Machines inside finish everything they were told to make. Generators are filled, and all that runs on their
+## power works two days at once: machines that share power only move on together.
 func _finish_work(list: Array[int]) -> Dictionary:
 	var land: Node = Fleet.structures
 	var jobs := 0
 	var works := 0
+	if list.any(func(index: int) -> bool: return _is_machine(land.structures[index])):
+		works = _run_machines(land, str(land.structures[list[0]].owner))
 	for index in list:
-		var data: Dictionary = land.structures[index]
-		if data.has("work"):
-			data.work.at = float(data.work.at) - 72.0 * 3600.0
-			works += 1
 		var rooms: Node3D = land.inside_of(index)
 		for station: Node in (rooms.stations if rooms != null else []):
 			var now := Production.now()
@@ -372,11 +380,21 @@ func _finish_work(list: Array[int]) -> Dictionary:
 					job["completes_unix"] = now - 1.0
 			Production._advance_station(station, now + 1.0)
 			jobs += before - station.queue.size()
-	if works > 0:
-		Persist.mark_world_dirty()
 	if jobs + works == 0:
 		return no("Nothing was waiting there.")
-	return yes("%d jobs finished%s." % [jobs, ", and %d mines or factories worked three days" % works if works > 0 else ""])
+	return yes("%d jobs finished%s." % [jobs, ", and %d machines outside worked two days" % works if works > 0 else ""])
+
+
+func _run_machines(land: Node, cid: String) -> int:
+	var mine: Array = land.structures.values().filter(func(data: Dictionary) -> bool: return str(data.owner) == cid and _is_machine(data))
+	for data: Dictionary in mine:
+		if str(data.type) == "generator":
+			data.work.fuel = land.works.Works.FUEL_ROOM
+	land.works.turn(land.Clock.now())
+	for data: Dictionary in mine:
+		data.work.at = float(data.work.at) - 48.0 * 3600.0
+	land.works.turn(land.Clock.now())
+	return mine.size()
 
 
 func _clear_building(player: Node3D, index: int, whole: bool) -> Dictionary:
@@ -451,6 +469,47 @@ func facts(player: Node3D) -> String:
 	if state.active.has(str(state.tracked)):
 		out.append("Quest: " + _quest_line(state, str(state.tracked)))
 	return "\n".join(out)
+
+
+## As if the anomaly had just been calmed, but without its reward.
+func _do_rift(player: Node3D, words: Array) -> Dictionary:
+	var rifts: Node = Journal.get("rifts")
+	if rifts == null:
+		return no("This version has no rifts yet.")
+	if words.size() == 1 and str(words[0]).to_lower() == "leave":
+		if not rifts.up_here(player.global_position):
+			return no("You are not in a rift.")
+		rifts.leave(player)
+		return _arrived(player)
+	var depth := 0
+	if not words.is_empty() and str(words[-1]).is_valid_int():
+		depth = clampi(int(words.pop_back()), 0, 20)
+	var have: Array = Journal.anomalies.SITES.keys()
+	var site := Galaxy.site_at(player.global_position)
+	if not words.is_empty():
+		var found := _pick(_names("site"), " ".join(words), "site")
+		if found.has("problem"):
+			return no(found.problem)
+		site = str(found.id)
+	elif not site in have:
+		site = str(have[0])
+	if not site in have:
+		return no("There are no rifts there. They open at: %s." % ", ".join(have))
+	if rifts.up_here(player.global_position):
+		return no("You are in a rift already. rift leave takes you out.")
+	var slot: int = Journal.anomalies.slot_of(site)
+	if int(Journal.anomalies.here.get(site, {}).get("slot", -1)) != slot:
+		Journal.anomalies._open(site, slot)
+	var spot: Dictionary = Journal.anomalies.here.get(site, {})
+	if not spot.has("kind"):
+		return no("No anomaly fits there right now. Try another site.")
+	spot["done"] = true
+	spot["calmed"] = true
+	spot["depth"] = depth
+	Journal.anomalies._share(site)
+	_back[str(player.character_id)] = player.global_position
+	var problem: String = rifts.enter(player, site)
+	return no(problem) if not problem.is_empty() else yes("You are in a rift of %s, depth %d. rift leave takes you out." % [Galaxy.SITES[site].name, depth])
 
 
 func _do_stamina(player: Node3D, words: Array) -> Dictionary:
@@ -619,6 +678,17 @@ func _go_beside(player: Node3D, at: Vector3) -> void:
 	_go(player, to, atan2(to.x - at.x, to.z - at.z))
 
 
+## Places on worlds kilometres across: id -> [site, name, spot]. Empty in a version without such worlds.
+func _far_places() -> Dictionary:
+	var out := {}
+	if ResourceLoader.exists(WIDE):
+		var worlds: Dictionary = load(WIDE).get("WORLDS")
+		for site: String in worlds:
+			for place: Dictionary in worlds[site].places:
+				out[str(place.id)] = [site, str(place.name), place.at]
+	return out
+
+
 ## The camps this world really has: name -> node. Hand-made places give theirs short names, so the site goes in front.
 func _camps() -> Dictionary:
 	var out := {}
@@ -636,6 +706,10 @@ func _where_is(id: String) -> Vector3:
 	for npc: Node3D in get_tree().get_nodes_in_group("town_npc"):
 		if str(npc.get("npc_id")) == id:
 			return npc.global_position
+	var far := _far_places()
+	if far.has(id) and is_instance_valid(Fleet.world) and Fleet.world.sites.has(far[id][0]):
+		var ground: Node3D = Fleet.world.sites[far[id][0]]
+		return ground.global_position + Vector3(far[id][2].x, ground.height(far[id][2].x, far[id][2].y), far[id][2].y)
 	var camps := _camps()
 	if camps.has(id):
 		return camps[id].global_position
