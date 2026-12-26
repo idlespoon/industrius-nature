@@ -42,6 +42,7 @@ var _net_glide := SYNC_INTERVAL # how long one glide takes
 var _status := {}
 var _knock := Vector3.ZERO
 var _last_source := 0
+var reacts_at := 0 # when two effects may meet on it again
 
 
 func _ready() -> void:
@@ -301,6 +302,13 @@ func _nearest_player() -> Node3D:
 		if d <= best_d:
 			best_d = d
 			best = node
+	if best != null:
+		# A companion that is clearly closer than its owner draws the attack.
+		for node in get_tree().get_nodes_in_group("companion"):
+			var gap := global_position.distance_to((node as Node3D).global_position)
+			if gap < best_d * 0.6 and node.is_alive():
+				best_d = gap / 0.6
+				best = node
 	return best
 
 

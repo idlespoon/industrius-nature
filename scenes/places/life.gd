@@ -119,6 +119,8 @@ func _daylight(camera: Camera3D, eye: Vector3) -> void:
 	if not Day.LOOKS.has(id) and not Day.more.has(id) and fixed.is_empty():
 		return
 	var air := camera.environment if camera.environment != null else get_world_3d().environment
+	if air != null and air.has_meta("source"): # the picture behind a ship's windows copies the real one
+		air = air.get_meta("source")
 	if air == null or air.sky == null or not air.sky.sky_material is ShaderMaterial:
 		return
 	if _light == null:

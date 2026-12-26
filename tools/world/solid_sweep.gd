@@ -3,6 +3,7 @@ extends SceneTree
 ## Compares what stands in the home valley with what stops a player. Rays go into every visible model and every
 ## collision shape from four sides at three heights. Reports models a player walks into, and walls nobody can see.
 ## godot --headless --path . -s tools/world/solid_sweep.gd [-- words of the names to look at]
+## SITE=tidewater needs ALL_ART=1.
 ## SITE=cinder looks at a planet instead, inside REACH metres of its middle.
 
 const HEIGHTS := [0.45, 1.0, 1.6]
@@ -35,7 +36,7 @@ func _run() -> void:
 	for i in 8:
 		await physics_frame
 	space = world.get_world_3d().direct_space_state
-	_collect(place if place != null else world)
+	_collect(place if place != null else host if host != null else world)
 	if place != null:
 		for label: String in place._zones:
 			var data: Dictionary = place._zones[label]
@@ -51,7 +52,7 @@ func _run() -> void:
 			continue
 		_probe(one.box, one.name, open, one)
 	for body: CollisionObject3D in (host if host != null else world).find_children("*", "CollisionObject3D", true, false):
-		if body is Area3D or not body.collision_layer & 1:
+		if body is Area3D or str(body.name) == "Ground" or not body.collision_layer & 1:
 			continue
 		for shape: CollisionShape3D in body.find_children("*", "CollisionShape3D", true, false):
 			if shape.shape == null or shape.disabled or shape.shape is HeightMapShape3D or shape.shape is WorldBoundaryShape3D:
@@ -74,6 +75,10 @@ func _build_place(site: String) -> void:
 	for child in host.get_children():
 		if child.has_method("finish_art"):
 			first = child
+	var reach := float(OS.get_environment("REACH")) if OS.has_environment("REACH") else 75.0
+	area = Rect2(host.global_position.x - reach, host.global_position.z - reach, reach * 2.0, reach * 2.0)
+	if first == null:
+		return
 	place = load(first.scene_file_path).instantiate() if not first.scene_file_path.is_empty() else first.get_script().new()
 	place.set_meta("draw", true)
 	host.add_child(place)
@@ -87,8 +92,12 @@ func _build_place(site: String) -> void:
 	place.get_node("Solids").free()
 	for body in place.find_children("*", "CollisionObject3D", true, false):
 		body.free()
-	var reach := float(OS.get_environment("REACH")) if OS.has_environment("REACH") else 75.0
-	area = Rect2(host.global_position.x - reach, host.global_position.z - reach, reach * 2.0, reach * 2.0)
+
+
+func _file_of(node: Node) -> String:
+	while node != null and node.scene_file_path.is_empty() and node != host:
+		node = node.get_parent()
+	return node.scene_file_path.get_file() if node != null and node != host else "drawn"
 
 
 func _label(node: Node) -> String:
@@ -99,6 +108,9 @@ func _label(node: Node) -> String:
 func _collect(at: Node) -> void:
 	if at is Node3D and not at.visible or at.name == "Terrain3D" or at is Label3D:
 		return
+	if at is MultiMeshInstance3D and at.multimesh != null and at.multimesh.mesh != null:
+		for i in at.multimesh.instance_count:
+			_add(at.multimesh.mesh, at.global_transform * at.multimesh.get_instance_transform(i), "%s %d" % [_label(at), i])
 	if at is MeshInstance3D and at.mesh != null:
 		var box: AABB = at.global_transform * at.get_aabb()
 		var middle := Vector2(box.get_center().x, box.get_center().z)
@@ -106,7 +118,7 @@ func _collect(at: Node) -> void:
 			if not shapes.has(at.mesh):
 				shapes[at.mesh] = at.mesh.generate_triangle_mesh()
 			if shapes[at.mesh] != null:
-				solids.append({"box": box, "tri": shapes[at.mesh], "to": at.global_transform.affine_inverse(), "name": _label(at)})
+				solids.append({"box": box, "tri": shapes[at.mesh], "to": at.global_transform.affine_inverse(), "name": _label(at) if host == null else "%s at %s" % [_file_of(at), (box.get_center() - host.global_position).snappedf(0.1)]})
 	for child in at.get_children():
 		_collect(child)
 
@@ -146,7 +158,7 @@ func _probe(box: AABB, label: String, into: Dictionary, only: Dictionary) -> voi
 				var stop: float = start.distance_to(hit.position) if not hit.is_empty() else INF
 				var row: Array = into.get_or_add(label, [0, 0, middle, box.size, 0.0])
 				if only.is_empty():
-					if hit.is_empty() or hit.collider is Terrain3D or stop < 0.05:
+					if hit.is_empty() or hit.collider is Terrain3D or stop < 0.05 or str(hit.collider.name) == "Ground":
 						continue
 					row[0] += 1
 					if stop < seen - NEAR and not _anything_near(start + along * stop):
@@ -164,8 +176,15 @@ func _floor(middle: Vector3, box: AABB) -> float:
 	var terrain := world.get_node_or_null("Terrain3D")
 	var low: float = terrain.data.get_height(middle) if terrain != null else 0.0
 	if host != null:
-		low = host.global_position.y + (host.height(middle.x - host.global_position.x, middle.z - host.global_position.z) if host.has_method("height") else 0.0)
+		low = host.global_position.y + _height(middle)
 	return maxf(low if not is_nan(low) else -99.0, minf(box.position.y, low + 6.0 if not is_nan(low) else box.position.y))
+
+
+func _height(middle: Vector3) -> float:
+	var at := Vector2(middle.x - host.global_position.x, middle.z - host.global_position.z)
+	if host.has_method("ground_at"):
+		return host.ground_at(at)
+	return host.height(at.x, at.y) if host.has_method("height") else 0.0
 
 
 func _see(from: Vector3, along: Vector3, length: float, only: Dictionary) -> float:

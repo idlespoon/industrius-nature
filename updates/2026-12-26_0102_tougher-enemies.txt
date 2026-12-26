@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Elite enemies carry traits such as swift, armored, volatile, leeching and warding, and big ones leap at you.
+changed: Enemies take turns to attack and find their way around walls.

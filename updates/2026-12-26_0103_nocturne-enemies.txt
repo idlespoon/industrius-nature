@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Nocturne has its own enemies: Scrap Hounds led by the Breaker, and Debt Collectors led by the Appraiser.
+added: Relic weapons with special effects, some of them only from bosses and chiefs.

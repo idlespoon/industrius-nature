@@ -30,7 +30,7 @@ var _checks := {
 var _usual: Array[Dictionary] = [
 	{"id": "move", "key": "{move_forward} {move_left} {move_back} {move_right}", "text": "Walk around your ship. Hold {sprint} to run.", "done": func() -> bool: return _walked > 6.0},
 	{"id": "bag", "key": "{inventory}", "text": "Open your bag. You start with a blade, a sidearm and tools.", "done": func() -> bool: return _bag_seen},
-	{"id": "build", "key": "{build}", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen},
+	{"id": "build", "key": "{build}", "text": "Open build mode in the bay behind the cockpit to furnish your ship.", "done": func() -> bool: return _build_seen or _outside},
 	{"id": "outside", "key": "{interact}", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
 	{"id": "talk", "key": "{interact}", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
 	{"id": "quests", "key": "{quests}", "text": "Open your journal. {skills} shows your talents and {class_menu} your class.", "done": func() -> bool: return _quests_seen},

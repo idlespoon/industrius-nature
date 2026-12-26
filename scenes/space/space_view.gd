@@ -708,7 +708,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 	_seat_blend = move_toward(_seat_blend, 1.0, delta / SEAT_SEC)
 	hud.modulate.a = smoothstep(0.6, 1.0, _seat_blend)
 	_place_camera(data)
-	var busy := map.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
+	var busy := map.visible or not Session.steering() or bool(me._ui != null and me._ui.is_blocking()) or bool(me._chat != null and me._chat.open)
 	var roll := 0.0
 	var boost := false
 	var firing := false
