@@ -1032,6 +1032,11 @@ func _test_pursuits() -> void:
 	_check(P.all_done(today) and _player.inventory.count_def("echo_prism") == 1, "a finished day pays one prism, once")
 	var paid: int = root.get_node("Economy").credits_of(peer)
 	_check(paid >= 3 * int(P.reward("d_kill", 20).credits), "and three rewards: %d" % paid)
+	# Jobs from the vehicle terminals count too.
+	_journal._look_around()
+	state.goals.daily = {"d_drive": 0}
+	root.get_node("Vehicles").jobs.job_finished.emit(peer, "freight", 50)
+	_check(int(state.goals.daily.d_drive) == 1, "a vehicle job counts for the day")
 	P.now_override += 86400.0
 	_journal.renew_goals(_player)
 	_check(state.goals.daily.values().all(func(have: int) -> bool: return have == 0), "a new day starts empty")

@@ -370,7 +370,7 @@ func _on_died() -> void:
 	# Everyone close to the fight learns from it. The killer always does.
 	var killer := _killer()
 	for node in get_tree().get_nodes_in_group("player"):
-		if node == killer or (node as Node3D).global_position.distance_to(global_position) < 30.0:
+		if node == killer or (node as Node3D).global_position.distance_to(global_position) < 30.0 or Journal.company.together(node, killer):
 			if node.has_method("server_add_xp"):
 				node.server_add_xp(xp)
 	if killer and has_node("/root/Journal"):

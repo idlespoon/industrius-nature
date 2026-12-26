@@ -44,6 +44,7 @@ const SONG_PAUSE := 1.8
 var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
 var _scan_at := {} # character id -> msec
 var _dirty := {}
+var company: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -54,6 +55,9 @@ func _ready() -> void:
 	anomalies = Anomalies.new()
 	anomalies.name = "Anomalies"
 	add_child(anomalies)
+	company = load("res://net/company.gd").new()
+	company.name = "Company"
+	add_child(company)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -64,6 +68,8 @@ func _reset() -> void:
 	_pieces.clear()
 	if anomalies != null:
 		anomalies.reset()
+	if company != null:
+		company.reset()
 
 
 ## Tests turn the system on without a world.
@@ -224,7 +230,8 @@ func _start(cid: String, qid: String) -> void:
 	state.active[qid] = {"stage": 0, "have": []}
 	_enter_stage(cid, qid, 0)
 	var def := quest_def(state, qid)
-	if str(state.tracked).is_empty() or str(def.get("kind", "")) == "main" or not state.active.has(state.tracked):
+	# Whoever takes a job wants to be shown the way to it. A secret found on the way does not get in between.
+	if str(def.get("kind", "")) != "secret" or not state.active.has(state.tracked):
 		state.tracked = qid
 	_touch(cid)
 	if not bool(def.get("auto", false)):
@@ -426,7 +433,9 @@ func event(player: Node, kind: String, target: String, qty := 1, more := {}) -> 
 	var cid := str(player.character_id)
 	var state := state_of(cid)
 	var site := str(more.get("site", Galaxy.site_at((player as Node3D).global_position) if player is Node3D and player.is_inside_tree() else ""))
-	_pursue(player, cid, state, kind, target, qty, site, more)
+	# Goals of the day are everybody's own work.
+	if not bool(more.get("shared", false)):
+		_pursue(player, cid, state, kind, target, qty, site, more)
 	for qid: String in state.active.keys():
 		var stage := current_stage(state, qid)
 		if stage.is_empty():
@@ -541,7 +550,7 @@ func note_kill(enemy: Node, killer: Node) -> void:
 	var at: Vector3 = (enemy as Node3D).global_position
 	# Everyone who is there shares the credit, so groups do not compete for it.
 	for player in get_tree().get_nodes_in_group("player"):
-		if player == killer or (player as Node3D).global_position.distance_to(at) < 40.0:
+		if player == killer or (player as Node3D).global_position.distance_to(at) < 40.0 or company.together(player, killer):
 			event(player, "kill", kind, 1, {"rank": rank, "site": Galaxy.site_at(at)})
 
 
@@ -563,6 +572,9 @@ func mastery_rank(state: Dictionary, skill: String) -> int:
 
 func note_harvest(player: Node, def_id: String, qty: int) -> void:
 	event(player, "harvest", def_id, qty)
+	if _is_server():
+		for mate: Node in company.mates(player):
+			event(mate, "harvest", def_id, qty, {"shared": true})
 	var skill := Professions.mastery_of(def_id)
 	if not active or skill.is_empty() or not _is_server():
 		return
@@ -699,6 +711,12 @@ func _on_rock_mined(slot: int, _system: String, def_id: String, qty: int) -> voi
 		event(player, "mine", def_id, qty, {"site": ""})
 
 
+func _on_vehicle_job(peer_id: int, kind: String, _pay: int) -> void:
+	var player: Node = Fleet.player_of(peer_id)
+	if player != null:
+		event(player, "vehicle_job", kind)
+
+
 func _on_race_finished(peer_id: int, course_id: String, medal: int, _seconds: float) -> void:
 	var player: Node = Fleet.player_of(peer_id)
 	if player != null:
@@ -718,6 +736,7 @@ func _look_around() -> void:
 		Fleet.signals.salvaged.connect(_on_salvaged)
 	if not Vehicles.race_finished.is_connected(_on_race_finished):
 		Vehicles.race_finished.connect(_on_race_finished)
+		Vehicles.jobs.job_finished.connect(_on_vehicle_job)
 	for player: Node3D in get_tree().get_nodes_in_group("player"):
 		var cid := str(player.character_id)
 		if cid.is_empty() or player.is_queued_for_deletion():
@@ -809,6 +828,12 @@ func _find(player: Node, id: String) -> bool:
 			player.server_add_xp(30)
 			event(player, "use", id)
 	_touch(cid)
+	# What one of a group finds, everybody finds who is there.
+	for mate: Node in company.mates(player):
+		var needs := str(spec.get("needs", ""))
+		if not kind in ["echo", "cache"] and (needs.is_empty() or state_of(str(mate.character_id)).found.has(needs)):
+			if _find(mate, id) and kind != "landmark":
+				_tell(str(mate.character_id), "found", str(spec.title), "%s found it. It is in your codex (J)." % company._name_of(cid))
 	return true
 
 
@@ -911,6 +936,8 @@ func _solve(player: Node, puzzle: String) -> void:
 	_touch(cid)
 	_tell(cid, "found", "Puzzle solved", str(Story.PUZZLES[puzzle].solved))
 	event(player, "solve", puzzle)
+	for mate: Node in company.mates(player):
+		_solve(mate, puzzle)
 
 
 func _progress(cid: String, puzzle: String) -> Dictionary:
@@ -1272,6 +1299,22 @@ func _sign(player: Node, who: String, id: String) -> void:
 		return
 
 
+## Takes a quest or contract that somebody in the group already has. False when this player may not have it.
+func accept_shared(player: Node, qid: String, def: Dictionary) -> bool:
+	var cid := str(player.character_id)
+	var state := state_of(cid)
+	if state.active.has(qid):
+		return false
+	if str(def.get("kind", "")) == "contract":
+		if def.has("cargo") or state.contracts.has(qid) or state.contract_done.has(qid) or state.contracts.size() >= MAX_CONTRACTS:
+			return false
+		state.contracts[qid] = def.duplicate(true)
+	elif str(def.get("kind", "")) == "secret" or not Story.QUESTS.has(qid) or not offered(state, qid):
+		return false
+	_start(cid, qid)
+	return true
+
+
 # --- trade ---------------------------------------------------------------------------------------
 
 ## Rank with a faction, 0 to 4.
@@ -1584,6 +1627,8 @@ func scan(player: Node3D) -> Array:
 			if state.scans.size() > 12:
 				state.scans.pop_front()
 			event(player, "scan", site)
+			for mate: Node in company.mates(player):
+				event(mate, "scan", site, 1, {"shared": true})
 			_touch(cid)
 	var peer_id := int(player.owner_peer_id)
 	if _remote(peer_id):
