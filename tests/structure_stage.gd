@@ -39,14 +39,18 @@ func _initialize() -> void:
 	world.add_child(cam)
 	cam.make_current()
 	var catalog: GDScript = load("res://game/structure_catalog.gd")
+	if not OS.get_environment("MANY").is_empty():
+		await _street(world, catalog, int(OS.get_environment("MANY")))
+		quit()
+		return
 	var show := OS.get_environment("SHOW").split(",", false)
 	if show.is_empty():
 		show = PackedStringArray(catalog.WORKS)
 	for type in show:
 		var thing: Node3D = load("res://scenes/structures/%s.gd" % ("works_exterior" if catalog.WORKS.has(type) else ("town_exterior" if type == "settlement" else "structure_exterior"))).new()
-		thing.setup(900, type, 0, 0.0)
+		thing.setup(900, type, 0, -0.3)
 		world.add_child(thing)
-		thing.dress(0, "Stage")
+		thing.dress(0, "Mara's %s" % str(catalog.spec(type).name))
 		if thing.has_method("show_town"):
 			thing.show_town({"staff": {"keeper": {"name": "Marta Quill", "look": 0}, "banker": {"name": "Silas Ardmore", "look": 1}, "guard_1": {"name": "Dagny Holt", "look": 0}, "guard_2": {"name": "Bram Castellan", "look": 0}}})
 		if thing.has_method("show_sign"):
@@ -71,6 +75,48 @@ func _initialize() -> void:
 		person.queue_free()
 		await process_frame
 	quit()
+
+
+## MANY=40: that many buildings of all types in rows, the time to put them up and what a frame costs.
+func _street(world: Node3D, catalog: GDScript, many: int) -> void:
+	cam.position = Vector3(0, 9, 30)
+	cam.look_at(Vector3(0, 2, -60))
+	cam.far = 600.0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for i in 60:
+		await process_frame
+	_cost("nothing", await _frames())
+	var worst := 0
+	var all := 0
+	for i in many:
+		var type: String = catalog.ORDER[i % catalog.ORDER.size()]
+		var from := Time.get_ticks_usec()
+		var house: Node3D = load("res://scenes/structures/structure_exterior.gd").new()
+		house.setup(900 + i, type, 0, -0.3)
+		house.position = Vector3((i % 5 - 2) * 30.0, 0, -floori(i / 5.0) * 26.0)
+		world.add_child(house)
+		house.dress(i % 4, "House %d" % i)
+		var took := Time.get_ticks_usec() - from
+		all += took
+		worst = maxi(worst, took if i >= catalog.ORDER.size() else 0)
+		await process_frame
+	print("STREET %d buildings, %.1f ms each, at most %.1f ms once a type is known" % [many, all / 1000.0 / many, worst / 1000.0])
+	for i in 60:
+		await process_frame
+	_cost("the street", await _frames())
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out + "street.png")
+
+
+func _frames() -> float:
+	var from := Time.get_ticks_usec()
+	for i in 200:
+		await process_frame
+	return (Time.get_ticks_usec() - from) / 200000.0
+
+
+func _cost(what: String, frame: float) -> void:
+	print("STREET %s: %.2f ms a frame, %d draw calls, %d objects, %d nodes" % [what, frame, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 
 
 func _person(world: Node3D, at: Vector3) -> Node3D:

@@ -12,7 +12,7 @@ const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 const STATION := preload("res://scenes/interact/production_station.tscn")
 
 const LOOKS := {
-	"home": {"side": [["WallPadded_Straight", "TopPadded_Flat_Straight"], ["WallAstra_Straight_Flat", "TopPlates_Straight"]], "end": ["WallWideBand_Straight", "TopSimple_Straight"], "floor": ["Platform_Simple2", "Platform_CenterPlate"], "light": Color(1.0, 0.86, 0.68)},
+	"home": {"side": [["WallAstra_Straight_Flat", "TopPlates_Straight"]], "end": ["WallAstra_Straight_Flat", "TopPlates_Straight"], "back": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_Simple2"], "light": Color(1.0, 0.86, 0.68)},
 	"shop": {"side": [["WallWideBand_Straight", "TopSimple_Straight"], ["WallAstra_Straight_Flat", "TopAstra_Straight"]], "end": ["WallWideBand_Straight", "TopSimple_Straight"], "floor": ["Platform_Squares", "Platform_Simple"], "light": Color(0.88, 0.96, 1.0)},
 	"workshop": {"side": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]], "end": ["WallBand_Straight", "TopCables_Straight"], "floor": ["Platform_Metal", "Platform_Metal2"], "light": Color(1.0, 0.84, 0.66)},
 	"hall": {"side": [["WallWideBand_Straight_TallBand", "TopSimple_Straight"], ["WallAstra_Straight", "TopAstra_Straight"]], "end": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_CenterPlate", "Platform_3Plates"], "light": Color(0.95, 0.9, 1.0)},
@@ -160,12 +160,12 @@ func _build_art() -> void:
 	var deep := cells.y * Catalog.CELL
 	var side := []
 	for i in cells.y:
-		side.append(look.side[i % 2])
+		side.append(look.side[i % look.side.size()])
 	var front := []
 	var back := []
 	for i in cells.x:
 		front.append(null if i == cells.x / 2 else look.end)
-		back.append(look.end)
+		back.append(look.get("back", look.end))
 	make.room(Vector2(-cells.x * 2.0, -deep), cells, look.floor, "Platform_DarkPlates", {"N": back, "S": front, "W": side, "E": side})
 	# The floor has a finish of its own.
 	var tiles := _walls.get_children().slice(0, cells.x * cells.y * 2)

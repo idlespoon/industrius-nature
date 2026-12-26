@@ -1,0 +1,9 @@
+build: 0.2.0a
+changed: houses have large lit windows, a porch and a bench, shops have display windows and their name on the roof
+changed: workshops have a roller door, and company halls a calmer front with banners
+changed: buildings stand on concrete foundations with ribs instead of bare walls
+added: a ramp to every door that is higher than a step
+added: signs for the shop and the bank of a settlement, and lights over the guards
+changed: guards stand behind armoured shields, and names no longer cover each other from afar
+changed: the panel of a settlement shows what each person costs and asks again before you let somebody go
+changed: the Obsidian finish is lighter, so that furniture no longer looks like a black hole

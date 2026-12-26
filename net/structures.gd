@@ -243,7 +243,11 @@ func inside_point(index: int) -> Vector3:
 
 ## On the ground in front of the door.
 func door_point(data: Dictionary) -> Vector3:
-	return at(data) + Vector3(0, float(data.ground) + 0.2, Catalog.half(str(data.type)).y + 1.5).rotated(Vector3.UP, deg_to_rad(float(data.yaw)))
+	var height := float(data.ground)
+	var ramp := Exterior.ramp(height)
+	if ramp.y > 0.0 and not bare(str(data.type)): # where the ramp is there
+		height = maxf(height, -ramp.x * 1.5 / ramp.y)
+	return at(data) + Vector3(0, height + 0.2, Catalog.half(str(data.type)).y + 1.5).rotated(Vector3.UP, deg_to_rad(float(data.yaw)))
 
 
 func owned_by(character_id: String) -> Array[int]:

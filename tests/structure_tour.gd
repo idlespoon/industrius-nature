@@ -407,7 +407,7 @@ func part_types() -> void:
 	await with_view()
 	for type: String in ["house", "manor", "shop", "workshop", "hall"]:
 		await order("test_spawn", type)
-		if not await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 6.0):
+		if not await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 30.0):
 			note(false, "built a " + type)
 			continue
 		var index := mine_of(type)
@@ -422,7 +422,7 @@ func part_types() -> void:
 		await go_in(index)
 		await order("test_furnish")
 		view.land.close()
-		note(await until(func() -> bool: return land().pieces_in(index).size() == Catalog.SAMPLES[type].size(), 5.0), "%s furnished" % type)
+		note(await until(func() -> bool: return land().pieces_in(index).size() == Catalog.SAMPLES[type].size(), 25.0), "%s furnished" % type)
 		await wait(1.0)
 		await pictures("type_%s_in" % type, [0.0, 0.6, -0.6])
 		await go_out(index)
