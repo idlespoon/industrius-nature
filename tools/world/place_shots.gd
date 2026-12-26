@@ -48,6 +48,7 @@ func _initialize() -> void:
 	var haze := env.environment.fog_density
 	process_frame.connect(func() -> void: env.environment.fog_density = haze) # as the space view does; weather adds to it
 	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
 	root.add_child(sun)
 	sun.look_at_from_position(Vector3.ZERO, -view.STAR_DIR)
 	sun.light_color = Galaxy.SYSTEMS[str(spec.system)].star_color

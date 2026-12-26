@@ -743,6 +743,7 @@ func _aurora() -> void:
 			look.shader = load("res://scenes/places/shaders/aurora.gdshader")
 			look.set_shader_parameter("shift", spec[4])
 			look.set_shader_parameter("power", spec[5])
+			by_night.append([look, "shader_parameter/power", float(spec[5]) * 0.12, float(spec[5]) * 1.15])
 			node.material_override = look
 			node.position = spec[0]
 			node.rotation_degrees.y = spec[3]

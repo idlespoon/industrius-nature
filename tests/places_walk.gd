@@ -88,6 +88,7 @@ func part_places() -> void:
 	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
 		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
 			continue
+		mode_walked += 1
 		near_enough = route[4] if route.size() > 4 else 0.9
 		note(await _go(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
@@ -125,6 +126,12 @@ func part_places() -> void:
 			if panel.has_method("close_dialogue"):
 				panel.close_dialogue()
 	note(me.global_position.y > -70.0, "never fell out of the world")
+	if mode_walked == 0 and OS.has_environment("WALK_ROUTE"):
+		note(false, "a route is called " + OS.get_environment("WALK_ROUTE"))
+	var lamp: DirectionalLight3D = root.find_children("Sun", "DirectionalLight3D", true, false).front()
+	print("light at the end: hour %.1f, sun or moon %.2f, " % [load("res://scenes/places/day.gd").hour(), lamp.light_energy], Engine.get_frames_per_second(), " frames a second")
+	if OS.has_environment("WALK_PICTURE"):
+		root.get_texture().get_image().save_jpg(OS.get_environment("WALK_PICTURE"), 0.9)
 
 
 func _walk_near(node: Node3D) -> bool:
@@ -139,6 +146,7 @@ func _walk_near(node: Node3D) -> bool:
 
 
 var _last_frame := 0
+var mode_walked := 0
 var _gone_at := 0
 var _next_note := 0
 var _next_trace := 0

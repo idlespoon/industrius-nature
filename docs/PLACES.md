@@ -38,3 +38,12 @@ of the air. It runs on clients only. A site fills it in from `_life()` with `wal
 - `tools/world/find_way.gd -- <site> "x,z x,z ..."` works out a clear way for a walker.
 - Weather follows the clock, so all players share it. `LIFE_STORM=1` in the environment forces the worst of it.
 - `scenes/places/sound_box.gd` makes the sounds from arithmetic. There are no sound files to install.
+
+## Day and night
+
+`scenes/places/day.gd` holds the clock and the looks. A day lasts 24 minutes, 15 with the sun up and 9 without.
+`hour()` gives the time of day (0 to 24, sunrise at 6, sunset at 18), `sun()` the direction to the sun, `light()` 0 at
+night to 1 by day, `is_night()` the obvious. All four are static and read the computer's own clock, so every player sees
+the same hour as long as their computers show the right time. `life.gd` applies the look of the hour on Cinder, Rustfall,
+Frosthollow and Glowmire; the station and everything below the ground stay as they are. `lamp()` posts are dim by day and
+brighter at night, and half of the passers-by go home. Set `DAY_HOUR=0` to see any hour in pictures and walks.
