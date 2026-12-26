@@ -152,7 +152,7 @@ static func blades(count: int, tall: float, wide: float, spread: float, joints: 
 		var first := points.size()
 		for j in joints + 1:
 			var t := float(j) / joints
-			var at := Vector3(way.x, 0, way.y) + lean * high * t * t * 0.8 + Vector3(0, high * (t - 0.18 * t * t), 0)
+			var at := Vector3(way.x, 0, way.y) + lean * high * t * t * 0.8 + Vector3(0, high * (t - 0.18 * t * t) - 0.05, 0)
 			var bend := (lean * 1.6 * t + Vector3(0, 1.0, 0)).normalized()
 			var face := side.cross(bend).normalized()
 			if face.y < 0.0:
@@ -162,7 +162,7 @@ static func blades(count: int, tall: float, wide: float, spread: float, joints: 
 				normals.append(face)
 				twos.append(Vector2(0.5, t))
 			else:
-				var half := side * wide * (1.0 - t * 0.55)
+				var half := side * wide * (0.6 + 1.3 * t - 1.75 * t * t)
 				for s: float in [-1.0, 1.0]:
 					points.append(at + half * s)
 					normals.append((face + side * s * 0.45).normalized())
@@ -204,20 +204,32 @@ static func pebbles() -> ArrayMesh:
 	var index := PackedInt32Array()
 	for stone: Array in [[Vector3.ZERO, 0.075], [Vector3(0.24, 0, 0.12), 0.04], [Vector3(-0.17, 0, 0.21), 0.027]]:
 		var ball := SphereMesh.new()
-		ball.radial_segments = 9
-		ball.rings = 5
+		ball.radial_segments = 14
+		ball.rings = 8
 		ball.radius = 1.0
 		ball.height = 2.0
 		var part := ball.get_mesh_arrays()
 		var first := points.size()
 		var squash := Vector3(rng.randf_range(0.9, 1.4), rng.randf_range(0.5, 0.75), rng.randf_range(0.7, 1.0))
 		for p: Vector3 in part[Mesh.ARRAY_VERTEX]:
-			var bump := 1.0 + noise.get_noise_3dv(p * 1.3 + stone[0] * 40.0) * 0.75
+			var bump := 1.0 + noise.get_noise_3dv(p * 0.9 + stone[0] * 40.0) * 0.55
 			points.append(stone[0] + p * bump * squash * float(stone[1]) + Vector3(0, float(stone[1]) * 0.15, 0))
-			normals.append((p / squash).normalized())
+			normals.append(Vector3.ZERO)
 			twos.append(Vector2(0, clampf(p.y * 0.5 + 0.75, 0.3, 1.0)))
 		for i: int in part[Mesh.ARRAY_INDEX]:
 			index.append(first + i)
+		# Worn edges: every point faces the way the stone really turns there.
+		var turned: PackedInt32Array = part[Mesh.ARRAY_INDEX]
+		for i in range(0, turned.size(), 3):
+			var a := first + turned[i]
+			var b := first + turned[i + 1]
+			var c := first + turned[i + 2]
+			var face := (points[c] - points[a]).cross(points[b] - points[a])
+			for k in [a, b, c]:
+				normals[k] += face
+		for k in range(first, points.size()):
+			var out := points[k] - (stone[0] as Vector3)
+			normals[k] = normals[k].normalized() if normals[k].length_squared() > 1e-14 else out.normalized()
 	return _build(points, normals, PackedVector2Array(), twos, index)
 
 

@@ -17,6 +17,7 @@ const SOILS := {
 	"city": ["gravel", "dirt", "rock", {"contrast": 0.8}],
 	"cloud": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 4.0, "strata": 0.5}],
 	"alien": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 3.6, "contrast": 0.9, "vein_part": 0.24}],
+	"ocean": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 4.0, "strata": 0.3}],
 	"verdant": ["grass", "grass", "rock", {"relief": 0.45, "flat_wide": 4.0, "patch_wide": 5.2, "strata": 0.35}],
 	"steppe": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 4.0, "strata": 0.6}],
 	"scorched": ["gravel", "dirt", "rock", {"contrast": 1.0, "relief": 1.3, "vein_part": 0.3}],
@@ -65,7 +66,7 @@ static func cover(biome_id: String, biome: Dictionary, image: Image, from: Vecto
 static func layers(spec: Dictionary, flat: Color, second: Color, steep: Color, sea: float, shift: float) -> Array:
 	var out := []
 	var tall: float = spec.get("tall", 1.0)
-	var root := flat.darkened(0.45)
+	var root := flat.darkened(0.3)
 	var tip := Color.from_hsv(flat.h, minf(1.0, flat.s * 0.95), minf(1.0, flat.v * 1.5))
 	var dry := Color.from_hsv(second.h, second.s * 0.85, minf(1.0, second.v * 1.55))
 	var tones := {"root": root, "tip": spec.get("tip", tip), "tip_two": spec.get("dry", dry), "low_at": sea, "patch_shift": shift}

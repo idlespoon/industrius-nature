@@ -27,6 +27,9 @@ static func mesh(label: String, colors := {}) -> ArrayMesh:
 	var key := "%s %s" % [label, colors]
 	if _meshes.has(key):
 		return _meshes[key]
+	if label.begins_with("Palm"):
+		_meshes[key] = load("res://scenes/look/palms.gd").mesh(int(label), colors, Look.weather())
+		return _meshes[key]
 	if not ResourceLoader.exists(NATURE + label + ".gltf"):
 		return null
 	var scene: Node = (load(NATURE + label + ".gltf") as PackedScene).instantiate()

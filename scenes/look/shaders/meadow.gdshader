@@ -30,6 +30,7 @@ varying vec3 tone;
 varying float up_blade;
 varying float dry;
 varying vec3 own;
+varying vec3 spot;
 
 vec3 land(ivec2 c) {
 	return texelFetch(land_tex, clamp(c, ivec2(0), textureSize(land_tex, 0) - 1), 0).rgb;
@@ -84,6 +85,7 @@ void vertex() {
 	}
 	vec3 world = vec3(at.x, y, at.z) + p + push;
 	if (show <= 0.001) world = vec3(at.x, y - 5.0, at.z);
+	spot = world;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 	vec3 n = stone > 0.5 ? normalize(turned * NORMAL) : normalize(up * 1.6 + turned * NORMAL * 0.55);
 	NORMAL = normalize(n * turned);
@@ -98,6 +100,10 @@ void fragment() {
 		if (leaf.a < 0.35) discard;
 		float light = dot(leaf.rgb, vec3(0.3, 0.6, 0.1));
 		col = stone > 0.5 ? leaf.rgb : mix(leaf.rgb, tone * light * 4.0, 0.75) * mix(0.5, 1.0, up_blade);
+	}
+	if (stone > 0.5) { // speckled, with paler tops
+		float speck = texture(patch_noise, spot.xz * 1.7 + spot.y * 0.9).r * 0.6 + texture(patch_noise, spot.zy * 5.3).r * 0.4;
+		col = mix(root, tone, 0.35 + 0.65 * up_blade) * (0.45 + speck * 1.15);
 	}
 	if (painted > 0.5) {
 		float green = max(smoothstep(0.0, 0.12, own.g - max(own.r, own.b)), 1.0 - smoothstep(0.04, 0.16, max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b))));

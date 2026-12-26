@@ -502,7 +502,9 @@ func _weather(camera: Camera3D, eye: Vector3, delta: float) -> void:
 		# Never so thick that somebody 25 m away is hard to see: fights go on in this.
 		var thick := air.fog_density * (1.0 + float(spec.thick) * storm * (0.45 if _sheltered > 0.5 else 1.0))
 		air.fog_density = maxf(air.fog_density, minf(thick, 0.02))
-		air.fog_sky_affect = storm * 0.9
+		if air.sky != null and air.sky.sky_material is ShaderMaterial:
+			(air.sky.sky_material as ShaderMaterial).set_shader_parameter("storm", storm)
+		air.fog_sky_affect = storm * 0.7
 		if _air != air:
 			_air = air
 			if not Day.LOOKS.has(place.site_name()):

@@ -12,6 +12,7 @@ uniform float rough = 0.95;
 uniform float low_at = -1000.0; // under this height the ground has another colour, as where no sun comes
 uniform vec3 low_color : source_color = vec3(0.1);
 uniform float shore_at = -1000.0; // the water line: wet below it, sand a little above
+uniform float shore_wide = 1.7;
 uniform vec3 shore_color : source_color = vec3(0.6, 0.52, 0.38);
 uniform float strata = 0.0; // layers in the rock faces
 uniform float cliff = 0.78; // how upright ground may stand before rock shows
@@ -119,7 +120,7 @@ void fragment() {
 	float wet = 0.0;
 	if (shore_at > -900.0) {
 		float over = world_pos.y - shore_at + (medium - 0.5) * 1.1;
-		float sand = (1.0 - smoothstep(0.5, 1.7, over)) * (1.0 - steep);
+		float sand = (1.0 - smoothstep(0.3 * shore_wide, shore_wide, over)) * (1.0 - steep);
 		col = mix(col, shore_color * soil_look * (0.85 + broad * 0.3), sand);
 		wet = 1.0 - smoothstep(0.05, 0.55, over);
 		col *= mix(1.0, 0.52, wet);
