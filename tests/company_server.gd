@@ -11,6 +11,16 @@ func _initialize() -> void:
 	change_scene_to_file(str(ProjectSettings.get_setting("application/run/main_scene")))
 	while true:
 		await create_timer(0.5).timeout
+		if OS.has_environment("RIFT"):
+			var calls: Node = root.get_node("Journal").anomalies
+			for site: String in calls.here:
+				if calls.here[site].has("at") and not calls.here[site].has("calmed"):
+					calls.here[site].merge({"done": true, "calmed": true, "charge": 1.0, "depth": int(OS.get_environment("RIFT"))}, true)
+					calls._share(site)
+		if OS.has_environment("FUEL"):
+			var ships: Dictionary = root.get_node("Fleet").ships
+			for slot: int in ships:
+				ships[slot].fuel = maxf(float(ships[slot].fuel), 60.0)
 		for node in get_nodes_in_group("player"):
 			var cid := str(node.character_id)
 			if not _paid.has(cid) and not cid.is_empty():

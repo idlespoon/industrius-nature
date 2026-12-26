@@ -57,6 +57,9 @@ func _ready() -> void:
 	_thing("WayOutLast", id, "leave", "Leave the rift", Vector3(2.0, 3.0, 2.0), last.at + Vector3(8.0, 0, 8.0))
 	_thing("Hoard", id, "hoard", "Take your share", Vector3(1.8, 1.4, 1.4), last.at)
 	_thing("VaultHoard", id, "vault_hoard", "Open the old chest", Vector3(1.4, 1.2, 1.2), plan.vault.at)
+	var wall: Array = Layout._wall_spots(plan, plan.rooms.size() - 1)[0]
+	_thing("LastDoor", id, "knock", "Knock", Vector3(1.8, 2.6, 1.8), wall[0])
+	_things.LastDoor.rotation_degrees.y = TURN[wall[1]] + 90.0
 	_thing("Panel", id, "panel", "Pull the loose plate", Vector3(1.0, 1.6, 1.0), plan.panel[0])
 	if DisplayServer.get_name() != "headless":
 		_build_art()
@@ -148,6 +151,9 @@ func apply(state: Dictionary) -> void:
 	_things.VaultHoard.ready_to_use = bool(run.vault)
 	_things.Hoard.ready_to_use = bool(run.done)
 	_things.WayOutLast.ready_to_use = bool(run.done)
+	# Only people who know what the wall is see a door in it.
+	var knows: bool = multiplayer.is_server() or (Journal.mine.get("codex", []) as Array).has("rift_5")
+	_things.LastDoor.ready_to_use = knows and (bool(run.done) or bool(run.get("friend", false)))
 	var kind: String = plan.rooms[int(run.at)].kind
 	for lamp in _lamps.size():
 		var lit: bool = (run.lit as Array).has(lamp) or _lock_index() < int(run.at)
@@ -228,6 +234,8 @@ func _build_art() -> void:
 		_things[label].add_child(_lamp_light(Vector3(0, 1.8, 0), Color(1.0, 0.82, 0.45), 6.0))
 	for label: String in ["WayOut", "WayOutLast"]:
 		_things[label].add_child(portal(Color(0.4, 0.9, 1.0), "WAY OUT"))
+	Art.place_sized(_things.LastDoor, Art.KIT + "Door_Frame_Square_Blocked.gltf", 3.4)
+	_things.LastDoor.add_child(_lamp_light(Vector3(0, 1.6, 0.9), Color(1.0, 0.8, 0.5), 5.0))
 	_dress_rooms(rng)
 	_say_line()
 	_make_air(mood)

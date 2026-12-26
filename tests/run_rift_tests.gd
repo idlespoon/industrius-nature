@@ -222,6 +222,27 @@ func _test_run() -> void:
 	_check(run.vault and run.rooms.vault_gate.collision_layer == 0, "the hidden room opens")
 	_rifts.use(_folk.p0, "vault_hoard", run.id, "", 0)
 	_check(_journal.state_of("p0").codex.has("rift_1") and _journal.Story.CODEX.has("rift_1"), "and has something to read")
+	# The last door: only after five pages, and then keepers sit down.
+	_rifts.use(_folk.p0, "knock", run.id, "", 0)
+	_check(run.knocks.is_empty(), "a wall is a wall")
+	for page: String in _rifts.LORE:
+		if not _journal.state_of("p0").codex.has(page):
+			_journal.state_of("p0").codex.append(page)
+	for i in 4:
+		_check(not _journal.state_of("p0").codex.has("rift_6"), "not before the fourth knock")
+		_rifts.use(_folk.p0, "knock", run.id, "", 0)
+	_check(_journal.state_of("p0").codex.has("rift_6"), "somebody opens")
+	run.done = false
+	run.at = run.plan.rooms.size() - 1
+	run.sent = 0
+	run.pause = 0.0
+	_rifts.step(0.1)
+	await physics_frame
+	var keeper: Array = run.rooms.camps[run.at]._alive.values().filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.is_queued_for_deletion() and f.health.current > 0.0)
+	_check(run.friend and keeper.size() == 1 and keeper[0].calm, "the keeper sits: %s" % [keeper])
+	for i in 4:
+		_rifts.use(_folk.p0, "knock", run.id, "", 0)
+	_check(run.done, "knocking opens the hoard")
 	_rifts.use(_folk.p2, "hoard", run.id, "", 0)
 	_check(not _journal.state_of("p2").rifts.has("count"), "nothing for people from outside")
 	# Out, and in again: the same rift, and no second share.

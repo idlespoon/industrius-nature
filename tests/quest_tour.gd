@@ -616,6 +616,9 @@ func _use_spot(id: String) -> bool:
 	if DOORS.has(id):
 		if not await _through(DOORS[id][0]):
 			return false
+		if id == "fro_room":
+			for way: Vector2 in [Vector2(0, 8), Vector2(2, -6), Vector2(-12, -23), Vector2(-32, -26), Vector2(-30, -4)]:
+				await _road(Vector3(4480 + way.x, -46, -20 + way.y), 1.6, true, 40.0)
 		var there: bool = await _road(journal.spots[id].global_position, 2.6, true, 90.0)
 		note(there, "reached %s from the door, at %s %s" % [id, me.global_position, _clock()])
 		journal.spots[id].request_interact.rpc_id(1)
@@ -1315,3 +1318,110 @@ func _dogfight(seconds: float) -> void:
 		return ship().mode != "flying", seconds)
 	Input.action_release("attack")
 	view._throttle = 0.0
+
+
+## Through a rift from its door to the way out. Needs SERVER=company_server and RIFT=<depth>.
+func part_rift() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	var site := OS.get_environment("SITE") if OS.has_environment("SITE") else "cinder"
+	var rifts: Node = journal.rifts
+	if not await _go_site(site):
+		return
+	note(await until(func() -> bool: return rifts.door_open(site), 10.0), "a door stands open on %s" % site)
+	var door: Node3D = rifts.doors[site]
+	await wait(1.0)
+	if not await _reach(site, func() -> Vector3: return door.global_position, 2.0):
+		note(false, "could not get to the door %s" % _clock())
+		return
+	await shot("rift_door")
+	var before := me.global_position
+	door.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return not rifts.mine.is_empty() and rifts.up_here(me.global_position), 6.0), "went in %s" % _clock())
+	if rifts.mine.is_empty():
+		return
+	await wait(1.0)
+	var middle: Vector3 = rifts.mine.rooms.position
+	var plan: Dictionary = rifts.mine.plan
+	print("at rift %d, %s, rooms %s, art took %d ms, fps %d" % [int(rifts.mine.number), plan.family, plan.rooms.map(func(r: Dictionary) -> String: return r.kind), 0, Engine.get_frames_per_second()])
+	await shot("rift_start")
+	var been := 0
+	var shots := {}
+	var stop := Time.get_ticks_msec() + 600000
+	while not bool(rifts.mine.done) and Time.get_ticks_msec() < stop:
+		var at := int(rifts.mine.at)
+		var room: Dictionary = plan.rooms[at]
+		if not me.is_alive() or me.global_position.distance_to(middle + plan.rooms[0].at) < 5.0 and been > 0:
+			print("at fell in room %d, falls %d %s" % [at, int(rifts.mine.falls), _clock()])
+			await until(func() -> bool: return me.is_alive(), 5.0)
+			await wait(1.0)
+			been = 0
+		while been < at:
+			var here: Dictionary = plan.rooms[been]
+			await _road(middle + Layout.doorway(here, here.way), 1.0, true, 25.0)
+			await _road(middle + plan.rooms[been + 1].at, 2.0, true, 30.0)
+			if not me.is_alive():
+				break
+			been += 1
+		if not me.is_alive():
+			continue
+		if not shots.has(at):
+			shots[at] = true
+			await shot("rift_%d_%s" % [at, room.kind])
+		match str(room.kind):
+			"lock":
+				for clue: Array in plan.clues:
+					print("at clue ", Layout.say(clue))
+				for lamp: int in plan.order:
+					await _road(middle + rifts.mine.rooms.lamp_spot(room, lamp), 1.8, true, 20.0)
+					rifts.mine.rooms._things["Lamp_%d" % lamp].request_interact.rpc_id(1)
+					await wait(0.5)
+				print("at lamps lit ", rifts.mine.lit, " room ", rifts.mine.at)
+			"hold":
+				await _road(middle + room.at, 2.0, true, 3.0)
+				await wait(0.3)
+			_:
+				await _road(middle + room.at + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), 1.5, true, 5.0)
+		if int(rifts.mine.at) > at:
+			note(true, "room %d, %s, is done %s" % [at, room.kind, _clock()])
+	note(bool(rifts.mine.done), "the keeper is down, falls %d %s" % [int(rifts.mine.falls), _clock()])
+	if not bool(rifts.mine.done):
+		return
+	await wait(0.5)
+	await _road(middle + plan.rooms.back().at, 1.6, true, 20.0)
+	await shot("rift_hoard")
+	rifts.mine.rooms._things.Hoard.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return int(journal.mine.rifts.get("count", 0)) > 0, 4.0), "took a share: %s %s" % [journal.mine.rifts, _clock()])
+	# Back for the loose plate and the hidden room.
+	for goal: int in [int(plan.panel_room), int(plan.vault.host)]:
+		while been != goal:
+			var step := signi(goal - been)
+			var from: Dictionary = plan.rooms[mini(been, been + step)]
+			await _road(middle + Layout.doorway(from, from.way), 1.0, true, 25.0)
+			been += step
+			await _road(middle + plan.rooms[been].at, 1.6, true, 25.0)
+		if goal == int(plan.panel_room) and not bool(rifts.mine.vault):
+			await _road(middle + plan.panel[0], 1.7, true, 20.0)
+			await shot("rift_panel")
+			rifts.mine.rooms._things.Panel.request_interact.rpc_id(1)
+			note(await until(func() -> bool: return bool(rifts.mine.vault), 3.0), "the loose plate opens a wall %s" % _clock())
+			await _road(middle + plan.rooms[goal].at, 1.6, true, 20.0)
+	await _road(middle + Layout.doorway(plan.rooms[plan.vault.host], plan.vault_way), 1.0, true, 20.0)
+	await _road(middle + plan.vault.at, 1.6, true, 20.0)
+	await shot("rift_vault")
+	rifts.mine.rooms._things.VaultHoard.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return int(journal.mine.rifts.get("vaults", 0)) > 0, 4.0), "the hidden room had something %s" % _clock())
+	while been > 0:
+		var from: Dictionary = plan.rooms[been - 1]
+		if been == int(plan.vault.host):
+			await _road(middle + plan.rooms[been].at, 1.6, true, 20.0)
+		await _road(middle + Layout.doorway(from, from.way), 1.0, true, 25.0)
+		been -= 1
+		await _road(middle + plan.rooms[been].at, 1.6, true, 25.0)
+	await _road(middle + rifts.mine.rooms.way_out(), 1.6, true, 20.0)
+	rifts.mine.rooms._things.WayOut.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return rifts.mine.is_empty() and me.global_position.distance_to(before) < 3.0, 5.0), "back on the hill %s" % _clock())
+	await wait(1.0)
+
+
+const Layout = preload("res://game/quests/rift_layout.gd")

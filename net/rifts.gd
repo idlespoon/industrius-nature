@@ -135,7 +135,7 @@ func _open(site: String, spot: Dictionary) -> Dictionary:
 	var run := {
 		"id": id, "site": site, "turn": int(spot.slot), "depth": depth, "number": int(spot.slot) * 11 + Journal.anomalies.SITES.keys().find(site),
 		"at": 1, "charge": 0.0, "lit": [], "wrong": 0, "vault": false, "done": false, "falls": 0, "people": 1,
-		"members": {}, "homes": {}, "down": {}, "empty": 0.0, "sent": 0, "pause": 4.0, "clock": 0.0, "again": false,
+		"members": {}, "homes": {}, "down": {}, "empty": 0.0, "sent": 0, "pause": 4.0, "clock": 0.0, "again": false, "friend": false, "knocks": {},
 	}
 	run["plan"] = Layout.make(run.number, float(Journal.anomalies.SITES[site].danger), depth)
 	runs[id] = run
@@ -180,6 +180,8 @@ func use(player: Node3D, action: String, id: int, site: String, arg: int) -> voi
 				_share(run)
 				for one: Node in inside(run):
 					Journal._tell(str(one.character_id), "found", "Something slides open", "A wall that was not a wall. It is on no plan.")
+		"knock":
+			_knock(player, run)
 		"hoard", "vault_hoard":
 			_take(player, run, action == "vault_hoard")
 
@@ -294,12 +296,15 @@ func _hold(run: Dictionary, room: Dictionary, up: Array, delta: float) -> void:
 
 func _send_foes(run: Dictionary, room: Dictionary) -> void:
 	run.sent += 1
-	var many := Layout.crowd(room, int(run.people))
+	if str(room.kind) == "boss":
+		run.friend = inside(run).any(func(p: Node) -> bool: return Journal.state_of(str(p.character_id)).codex.has("rift_6"))
+		_share(run)
+	var many := 1 if str(room.kind) == "boss" and run.friend else Layout.crowd(room, int(run.people))
 	var camp: Node3D = run.rooms.camps[run.at]
 	camp.level = int(Journal.anomalies.SITES[run.site].level) + int(run.depth)
 	for i in many:
 		var spread := 0.0 if str(room.foes[i]).ends_with(":boss") else minf(float(room.size.x), float(room.size.y)) * Layout.CELL * 0.5 - 2.2
-		camp._add(str(room.foes[i]), Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + run.sent * 0.5) / many) * spread)
+		camp._add(str(room.foes[i]) + (":calm" if str(room.kind) == "boss" and run.friend else ""), Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + run.sent * 0.5) / many) * spread)
 
 
 func living(run: Dictionary) -> int:
@@ -341,6 +346,28 @@ func _lamp(run: Dictionary, lamp: int) -> void:
 	_share(run)
 	for player: Node in inside(run):
 		Journal._tell(str(player.character_id), "info", "The lamps go out", "That was not the order. Something heard it.")
+
+
+## The people behind the last door only answer those who have read all five pages. Whoever has sat at their table
+## finds that the keepers leave them alone, and may knock instead of fighting.
+func _knock(player: Node3D, run: Dictionary) -> void:
+	var cid := str(player.character_id)
+	var state: Dictionary = Journal.state_of(cid)
+	if not state.codex.has(LORE[4]) or not (run.done or run.friend):
+		return
+	run.knocks[cid] = int(run.knocks.get(cid, 0)) + 1
+	if int(run.knocks[cid]) < 4:
+		Journal._tell(cid, "info", ["Knock.", "Knock, knock.", "Knock, knock, knock."][int(run.knocks[cid]) - 1], "Somebody on the other side has stopped talking.")
+		return
+	run.knocks[cid] = 0
+	if not state.codex.has("rift_6"):
+		var won: PackedStringArray = Journal._reward(cid, {"xp": 900, "items": [[Journal.Professions.PRISM, 5]], "rep": {"wayfinders": 100}, "codex": ["rift_6"]}, false)
+		Journal._tell(cid, "done", "The kettle is on", "Keepers will leave you alone from now on, unless you start it. " + ", ".join(won))
+	elif run.done:
+		Journal._tell(cid, "info", "Four notes answer", "The kettle is on. Come by any time.")
+	if not run.done and str(run.plan.rooms[run.at].kind) == "boss" and run.sent > 0:
+		_empty_camp(run)
+		_solved(run)
 
 
 func _solved(run: Dictionary) -> void:
@@ -392,6 +419,7 @@ func _take(player: Node3D, run: Dictionary, vault: bool) -> void:
 		won = Journal._reward(cid, reward, false)
 		book["vaults"] = int(book.get("vaults", 0)) + 1
 		Journal._tell(cid, "found", "The room on no plan", ", ".join(won))
+		Journal.event(player, "vault", str(run.site))
 	else:
 		won = Journal._reward(cid, {"xp": roundi(260 * danger), "credits": roundi(150 * danger), "items": [["choir_fragment", maxi(1, roundi((1 + float(site.danger) + depth * 0.4) * share))], [Journal.Professions.PRISM, 1 + int(depth / 5.0)]], "rep": {"wayfinders": 16 + depth * 2}}, false)
 		var piece := Pursuits.gear(depth + 2, int(player.level))
@@ -416,7 +444,7 @@ func _close(run: Dictionary) -> void:
 
 func _public(run: Dictionary) -> Dictionary:
 	var out := {}
-	for key: String in ["id", "site", "turn", "depth", "number", "at", "charge", "lit", "wrong", "vault", "done", "falls", "clock"]:
+	for key: String in ["id", "site", "turn", "depth", "number", "at", "charge", "lit", "wrong", "vault", "done", "falls", "clock", "friend"]:
 		out[key] = run[key]
 	return out
 
@@ -482,6 +510,8 @@ func hint(run: Dictionary) -> String:
 		return "Take your share and leave"
 	if str(room.kind) == "hold":
 		text += ", %d%%" % roundi(float(run.charge) * 100.0)
+	elif str(room.kind) == "boss" and bool(run.get("friend", false)):
+		text = "The keeper is waiting. Knock on the last door, or fight"
 	elif str(room.kind) == "lock":
 		text += ", %d of 4" % run.lit.size()
 	return text

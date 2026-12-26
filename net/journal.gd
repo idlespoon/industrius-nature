@@ -1924,7 +1924,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1962,6 +1962,11 @@ func waypoints(inventory: InventoryGrid) -> Array:
 					var spot: Dictionary = anomalies.here[site]
 					if spot.has("at") and not bool(spot.done) and str(do.target) in ["", site]:
 						out.append({"site": site, "at": (spot.at as Vector3) + Vector3(0, 3.0, 0), "label": "Anomaly"})
+			"rift", "vault":
+				for site: String in anomalies.here:
+					var door: Dictionary = anomalies.here[site]
+					if rifts.door_open(site) or door.has("at") and not bool(door.done):
+						out.append({"site": site, "at": (door.at as Vector3) + Vector3(0, 3.0, 0), "label": "Door to a rift" if rifts.door_open(site) else "Anomaly"})
 			"ride":
 				_add_vehicle(out, str(do.target), str(do.title))
 			"land":
