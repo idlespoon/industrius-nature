@@ -1,10 +1,11 @@
 extends Control
 
-## Trade terminal and shipyard. It only shows what the server sent and asks for orders.
+## Trade terminal, shipyard and residence tower. It only shows what the server sent and asks for orders.
 
 const Galaxy = preload("res://game/galaxy.gd")
 const Market = preload("res://game/market.gd")
 const Furnishings = preload("res://game/furnishings.gd")
+const Homes = preload("res://net/homes.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
 const GOLD := Color(1.0, 0.8, 0.4)
@@ -87,12 +88,19 @@ func _button(parent: Node, text: String, what: Callable, enabled := true) -> But
 func open(what: String, now: Dictionary) -> void:
 	state = now
 	if action != what or not visible:
-		tab = "goods" if what == "market" else "upgrades"
+		tab = {"market": "goods", "home": "rooms"}.get(what, "upgrades")
 		view.play("computerNoise_000", -16.0)
 	action = what
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
+
+
+func order_home(kind: String, value := 0) -> void:
+	view.play("computerNoise_003", -18.0)
+	Fleet.homes.request_home.rpc_id(1, kind, value)
+	if kind in ["enter", "visit"]:
+		close()
 
 
 func close() -> void:
@@ -106,17 +114,19 @@ func order(kind: String, id: String, qty := 1) -> void:
 
 
 func _refresh() -> void:
-	var data: Dictionary = Fleet.ship(int(state.slot))
-	if data.is_empty():
+	var data: Dictionary = state.mine if action == "home" else Fleet.ship(int(state.slot))
+	if data.is_empty() and action != "home":
 		close()
 		return
 	var place := str(Galaxy.SITES[str(state.site)].name)
-	_title.text = ("%s  TRADE TERMINAL" if action == "market" else "%s  SHIPYARD") % place.to_upper()
+	_title.text = str({"market": "%s  TRADE TERMINAL", "home": "%s  RESIDENCES"}.get(action, "%s  SHIPYARD")) % place.to_upper()
 	_money.text = "%d credits" % int(state.credits)
 	_said.text = str(state.said)
 	for child in _tabs.get_children() + _list.get_children():
 		child.free()
 	var tabs := {"goods": "Trade goods", "supplies": "Supplies"} if action == "market" else {"upgrades": "Upgrades", "hulls": "Hulls", "paint": "Hull finish", "trim": "Interior finish"}
+	if action == "home":
+		tabs = {"rooms": "Your home", "walls": "Wall finish", "visit": "Visit"} if not data.is_empty() else {"rooms": "Your home", "visit": "Visit"}
 	for id: String in tabs:
 		var button := _button(_tabs, tabs[id], func() -> void:
 			tab = id
@@ -212,6 +222,36 @@ func _show_hulls(data: Dictionary) -> void:
 			_button(row, "Buy for %d" % int(spec.price), order.bind("hull", id), int(state.credits) >= int(spec.price))
 
 
+func _show_rooms(home: Dictionary) -> void:
+	_text(_list, "Rooms high above the landing site, with a vault of their own. Furnish them in build mode (B).", 13, Color(0.75, 0.86, 0.92))
+	if not home.is_empty() and not bool(state.inside):
+		_button(_row("Go home", "Straight up from this door."), "Enter", order_home.bind("enter"))
+	var now := int(home.size) if not home.is_empty() else -1
+	for i in Homes.SIZES.size():
+		var spec: Dictionary = Homes.SIZES[i]
+		var row := _row(str(spec.name), "%s  %d x %d m" % [spec.note, spec.cols * 4, spec.rows * 4], GREEN if i == now else Color(0.88, 0.96, 1.0))
+		if i <= now:
+			_text(row, "You live here" if i == now else "", 14, GREEN)
+		elif i == now + 1:
+			_button(row, "%s for %d" % ["Buy" if now < 0 else "Enlarge", spec.price], order_home.bind("buy" if now < 0 else "size", i), int(state.credits) >= int(spec.price))
+		else:
+			_text(row, "After the %s" % str(Homes.SIZES[i - 1].name).to_lower(), 14, Color(0.6, 0.74, 0.82))
+	if not home.is_empty():
+		var open_now := bool(home.open)
+		_button(_row("Front door: %s" % ("open to visitors" if open_now else "locked"), "Visitors can use the vault too, so open it for people you trust."), "Lock it" if open_now else "Open it", order_home.bind("open", 0 if open_now else 1))
+
+
+func _show_walls(home: Dictionary) -> void:
+	_show_finishes(home, "trim")
+
+
+func _show_visit(_home: Dictionary) -> void:
+	if (state.others as Array).is_empty():
+		_text(_list, "Nobody has an open door here right now.", 13, Color(0.75, 0.86, 0.92))
+	for other: Dictionary in state.others:
+		_button(_row("%s's home" % other.owner_name, str(Homes.SIZES[int(other.size)].name)), "Visit", order_home.bind("visit", int(other.index)))
+
+
 func _show_paint(data: Dictionary) -> void:
 	_show_finishes(data, "paint")
 
@@ -232,4 +272,4 @@ func _show_finishes(data: Dictionary, kind: String) -> void:
 		if int(data.get(kind, 0)) == i:
 			_text(row, "Fitted", 14, GREEN)
 		else:
-			_button(row, "Apply for %d" % price if price > 0 else "Apply", order.bind(kind, str(i)), int(state.credits) >= price)
+			_button(row, "Apply for %d" % price if price > 0 else "Apply", order_home.bind(kind, i) if action == "home" else order.bind(kind, str(i)), int(state.credits) >= price)
