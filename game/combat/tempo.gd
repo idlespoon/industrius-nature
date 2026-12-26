@@ -21,7 +21,7 @@ const CLIPS := {
 ## too soon for one of them uses the clips above, and so does a computer that does not have the files.
 const RECORDED := {
 	"1H": [[], [], [], ["Attack1H02_R", 0.42]],
-	"2H": [["Attack2H03", 0.30], ["Attack2H04", 0.48], ["Attack2H01", 0.57], ["Attack2H02", 0.73]],
+	"2H": [["Attack2H04", 0.48], ["Attack2H01", 0.57], ["Attack2H04", 0.48], ["Attack2H02", 0.73]],
 	"Polearm": [["AttackPolearm04", 0.35], ["AttackPolearm01", 0.40], ["AttackPolearm02", 0.45], ["AttackPolearm03", 0.52]],
 }
 const GUARDS := {"1H": "Parry1H01_R", "2H": "Parry2H01", "Polearm": "ParryPolearm01"}
@@ -93,3 +93,15 @@ static func heft(w: Dictionary) -> float:
 ## How long before the hit, after taking off the time the order needed to arrive.
 static func wind_left(wind: float, round_trip: float) -> float:
 	return maxf(wind * LAG_WIND_LEFT, wind - clampf(round_trip, 0.0, LAG_MAX))
+
+
+## The second in which a movement such as "Sword_Light_A@1.59" strikes.
+static func strike_time(action: String) -> float:
+	var name := action.get_slice("@", 0)
+	var speed := maxf(action.get_slice("@", 1).to_float(), 0.1) if "@" in action else 1.0
+	for table: Dictionary in [CLIPS, RECORDED]:
+		for kind: String in table:
+			for one: Array in table[kind]:
+				if not one.is_empty() and one[0] == name:
+					return float(one[1]) / speed
+	return 0.2 / speed

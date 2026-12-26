@@ -16,6 +16,8 @@ const Rigs = preload("res://game/combat/rigs.gd")
 const Companions = preload("res://game/combat/companions.gd")
 const Modules = preload("res://game/combat/modules.gd")
 const BladeLight = preload("res://scenes/combat/blade_light.gd")
+const HitPause = preload("res://scenes/combat/hit_pause.gd")
+const BladeTrail = preload("res://scenes/combat/blade_trail.gd")
 ## How long an energy blade stays lit after the last swing, guard or hit.
 const LIT_SEC := 15.0
 const Bestiary = preload("res://game/combat/bestiary.gd")
@@ -127,6 +129,9 @@ func _ready() -> void:
 		var light := BladeLight.new()
 		light.player = player
 		add_child(light)
+		var trail := BladeTrail.new()
+		trail.player = player
+		add_child(trail)
 
 
 func _join_motion() -> void:
@@ -971,7 +976,7 @@ func trigger_held() -> bool:
 ## Seconds an order from this player takes to be answered.
 func player_delay() -> float:
 	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-	if peer == null or not _owner_online():
+	if peer == null or not multiplayer.is_server() or not _owner_online():
 		return 0.0
 	var link := peer.get_peer(int(player.owner_peer_id))
 	return 0.0 if link == null else link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
@@ -1027,6 +1032,10 @@ func blade_hits(def: ItemDef, w: Dictionary, move: Dictionary) -> int:
 		return 0
 	fx_cue.rpc(Arsenal.landing(def.id), _middle(struck[0]), -3.0, 45.0)
 	var most := struck.size() if w.has("sweep") else 2
+	var names: Array[NodePath] = []
+	for enemy in struck.slice(0, most):
+		names.append(enemy.get_path())
+	fx_contact.rpc(names, fight.heavy)
 	for i in mini(most, struck.size()):
 		var opts := _effects(w, (struck[i].global_position - player.global_position).normalized())
 		opts.crit = move.crit
@@ -2177,6 +2186,20 @@ func fx_swing(def_id: String) -> void:
 		return
 	var name := "blade_swing" if BladeLight.is_light(def_id) else ("swing_heavy" if float(Arsenal.weapon(def_id).get("cooldown", 0.0)) > 0.7 else "swing_light")
 	Fx.cue(name, player._muzzle(), -5.0, 35.0)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_contact(struck: Array, heavy: bool) -> void:
+	if multiplayer.get_remote_sender_id() != 0 and not heavy and own_swing.knows_contact():
+		return
+	var seconds := HitPause.HEAVY_SEC if heavy else HitPause.LIGHT_SEC
+	HitPause.hold(player, seconds)
+	for path: NodePath in struck:
+		HitPause.hold(get_node_or_null(path), seconds)
+	if player.is_local_owner():
+		var hud := player.get_node_or_null("CombatHud")
+		if hud:
+			hud.kick(2.2 if heavy else 0.7)
 
 
 @rpc("authority", "unreliable", "call_remote")

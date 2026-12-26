@@ -17,6 +17,9 @@ var _clip := "" # the swing that was shown early
 var _clip_until := -100000
 var _sound_until := -100000
 var _slow_until := -100000
+var _contact_until := -100000
+var _swing := 0
+var _shown := ""
 
 
 func press(def: ItemDef, w: Dictionary) -> void:
@@ -42,10 +45,24 @@ func press(def: ItemDef, w: Dictionary) -> void:
 	body.spend(float(move.stamina) * Tempo.heft(w))
 	body._begin_commit(wind + rest, Tempo.LIGHT_MOVE, (wind + rest * Tempo.FREE_REST) / (wind + rest))
 	_clip = clip.get_slice("@", 0)
+	_shown = _clip
 	_clip_until = now + ECHO_MSEC
 	_sound_until = now + ECHO_MSEC
 	_slow_until = now + ECHO_MSEC
 	_chain_until = now + int((wind + rest + Tempo.CHAIN_SEC) * 1000.0)
+	_swing += 1
+	player.get_tree().create_timer(wind).timeout.connect(_contact.bind(_swing, def.id, w))
+
+
+## The blow stops for a moment on the enemy in front, when it gets there on this screen.
+func _contact(swing: int, def_id: String, w: Dictionary) -> void:
+	if swing != _swing or not is_instance_valid(kit) or kit.player.held_def != def_id or not str(kit.player._action_clip).begins_with(_shown):
+		return
+	var struck: Array[Node3D] = kit._in_reach(w)
+	if struck.is_empty():
+		return
+	kit.fx_contact(struck.slice(0, struck.size() if w.has("sweep") else 2).map(func(enemy: Node3D) -> NodePath: return enemy.get_path()), false)
+	_contact_until = Time.get_ticks_msec() + ECHO_MSEC
 
 
 ## The server's word about the swing that is already on the screen. Each is left out once.
@@ -59,6 +76,12 @@ func knows_clip(clip: String) -> bool:
 func knows_sound() -> bool:
 	var known := Time.get_ticks_msec() < _sound_until
 	_sound_until = -100000
+	return known
+
+
+func knows_contact() -> bool:
+	var known := Time.get_ticks_msec() < _contact_until
+	_contact_until = -100000
 	return known
 
 

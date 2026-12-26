@@ -11,11 +11,12 @@ var _words: Label
 var _back: ColorRect
 var _pictures: Array[Dictionary] = []
 var _last_health := 0.0
+var _was_hit := false
 
 
 func _checks() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
-	_set()
+	_build_stage()
 	var wanted := OS.get_environment("SHOTS").split(",", false)
 	for id: String in ["arc_blade_azure", "mono_katana", "plasma_axe", "gravity_maul", "arc_staff", "shock_baton"]:
 		if wanted.is_empty() or wanted.has(id):
@@ -29,7 +30,7 @@ func _checks() -> void:
 		(one.image as Image).save_jpg("%s/%s_%03d.jpg" % [_out, one.shot, one.at], 0.9)
 
 
-func _set() -> void:
+func _build_stage() -> void:
 	var sky := WorldEnvironment.new()
 	sky.environment = Environment.new()
 	sky.environment.background_mode = Environment.BG_COLOR
@@ -75,9 +76,10 @@ func _film(shot: String, seconds: float, foe: Node3D) -> void:
 		_last_health = now
 		if hit:
 			_back.color = Color(0.85, 0.1, 0.1)
-		elif i % 2 == 0:
+		elif i % 2 == 1 and not _was_hit:
 			_back.color = Color(0.1, 0.1, 0.12)
 		_words.text = "%s %.2f s  %s  %s%s" % [shot, i / 60.0, _player._action_clip, _kit.fight.phase, "  HIT" if hit else ""]
+		_was_hit = hit # stays red for the picture that follows
 		if i % 2 == 0:
 			await RenderingServer.frame_post_draw
 			_pictures.append({"shot": shot, "at": i / 2, "image": root.get_texture().get_image()})
@@ -88,15 +90,19 @@ func _stage(id: String, kind: String) -> Node3D:
 	_player._health.heal_full()
 	_player._motion.stamina = 100.0
 	_equip(id)
+	_player.sync_equipment(_player.equipped_uid)
 	var foe := _foe(Vector3(0, 0, -1.7), kind)
 	_last_health = foe.health.current
-	await _ticks(40)
+	_player.sync_action("")
+	await _ticks(90) # until the last movement has died away
 	return foe
 
 
 func _swings(id: String) -> void:
 	var foe := await _stage(id, "raptor")
 	for i in 3:
+		if i > 0:
+			_kit.fight._chain_until = Time.get_ticks_msec() + 9999 # the stage runs slower than the clock
 		_kit.use(_player._equipped_def(), Vector3.INF)
 		await _film("%s_%d" % [id, i + 1], 0.5 if float(Arsenal.weapon(id).cooldown) < 0.6 else 0.95, foe)
 		for wait in 60:

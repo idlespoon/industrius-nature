@@ -307,7 +307,7 @@ static func describe(def_id: String) -> PackedStringArray:
 			out.append("Flux +%d" % roundi(float(s.flux) * share))
 		for need: int in Relics.SETS.get(info.set, {}):
 			out.append("%d %s pieces: %s" % [need, s.name, Relics.SETS[info.set][need].text])
-		out.append("N to wear")
+		out.append("{class_menu} to wear")
 		return out
 	var w := weapon(def_id)
 	if w.is_empty():

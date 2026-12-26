@@ -1,7 +1,7 @@
 #!/bin/bash
 # Films close combat and lays the pictures out in sheets. SHOTS=arc_blade_azure,guard,enemies tools/arms/film.sh
 cd "$(dirname "$0")/../.."; R="$(cygpath -m "$PWD")"; export FILM_OUT="$R/tests/results/film"; mkdir -p "$FILM_OUT"; rm -f "$FILM_OUT"/*.jpg
-TURN="../IN_window_turn_3"; . tools/arms/turn.sh
+. tools/arms/turn.sh; TURN="$PWD/../IN_window_turn_3" # shared with the movement work
 for i in $(seq 60); do [ "$(owner_plays)" = 0 ] && mkdir "$TURN" 2>/dev/null && GOT=1 && break; sleep 5; done; [ -n "$GOT" ] || { echo "NO TURN"; ls "$TURN"; exit 1; }
 echo "Add weapons, classes and armor, $(date)" > "$TURN/weapons.txt"
 G="$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe"
