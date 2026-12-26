@@ -19,6 +19,11 @@ func _initialize() -> void:
 		if words[0] == "to":
 			for player: Node3D in get_nodes_in_group("player"):
 				fleet.move_player(player, Vector3(float(words[1]), float(words[2]), float(words[3])), float(words[4]))
+		elif words[0] == "fly": # in front of a world, with alpha in the seat
+			fleet.wilds.open(words[1])
+			var spec: Dictionary = fleet.Galaxy.SITES[words[1]]
+			ship.merge({"mode": "flying", "site": "", "system": spec.system, "pos": fleet.Galaxy.orbit_point(str(spec.system), str(spec.body), 3), "speed": 0.0, "throttle": 0.0, "course": "", "pilot": int(get_nodes_in_group("player")[0].owner_peer_id)}, true)
+			fleet._broadcast()
 		elif words[0] == "town": # a settlement of alpha near where they stand
 			var land: Node = fleet.structures
 			var found: Dictionary = land.find_spot("settlement", get_nodes_in_group("player")[0].global_position)

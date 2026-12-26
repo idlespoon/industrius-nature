@@ -1229,6 +1229,8 @@ func part_worlds() -> void:
 ## POD_SITES lists the places. Needs SERVER=pod_host. CROWD=1 watches others come and go first.
 func part_pods() -> void:
 	var pods: Node = fleet.pods
+	if OS.has_environment("PICK"):
+		await _pick_site(OS.get_environment("PICK"))
 	for site: String in (OS.get_environment("POD_SITES") if OS.has_environment("POD_SITES") else "industria").split(","):
 		_wish(site)
 		note(await until(func() -> bool: return str(ship().site) == site, 20.0), "the ship is above " + site)
@@ -1274,6 +1276,37 @@ func part_pods() -> void:
 		note(fleet.ship_at(me.global_position).size() > 0, "back aboard from " + site)
 		await wait(0.6)
 		await shot("pod_%s_aboard" % site)
+
+
+## The screen where the pilot picks a landing site, and the ship on the ground there.
+func _pick_site(site: String) -> void:
+	_wish("fly " + site)
+	note(await until(func() -> bool: return str(ship().mode) == "flying" and str(ship().system) == str(fleet.Galaxy.SITES[site].system), 20.0), "in front of " + site)
+	await wait(3.0)
+	view.picker.open(site)
+	await wait(6.0)
+	await shot("pick_%s_open" % site)
+	view.picker.picked = 3
+	view.picker._refresh()
+	await wait(0.6)
+	await shot("pick_%s_third" % site)
+	note(not view.picker._land.disabled and str(view.picker._land.text).begins_with("Land at"), "the button says: %s" % view.picker._land.text)
+	view.picker._choose()
+	note(await until(func() -> bool: return str(ship().mode) == "docked", 90.0), "the ship comes down on " + site)
+	var Sites: GDScript = load("res://game/landing_sites.gd")
+	note(ship().has("spot") and Sites.nearest(site, ship().get("spot", Vector3.ZERO)) == 3, "beside the third site: %s" % [ship().get("spot")])
+	if not ship().has("spot"):
+		return
+	await wait(2.0)
+	var at: Vector3 = fleet.Galaxy.SITES[site].at + ship().spot
+	_wish("to %f %f %f 0" % [at.x + 22.0, at.y + 3.0, at.z + 26.0])
+	await wait(3.0)
+	var stand := Node3D.new()
+	root.add_child(stand)
+	stand.global_position = at
+	await _from(stand, Vector3(22, 9, 30), Vector3(0, 3, 0), "pick_%s_landed" % site)
+	await _from(stand, Vector3(-30, 14, -26), Vector3(0, 2, 0), "pick_%s_landed_back" % site)
+	stand.queue_free()
 
 
 ## The pod beacon behind the mast of a settlement, from all sides.

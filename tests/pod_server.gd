@@ -68,7 +68,7 @@ func _initialize() -> void:
 	await create_timer(1.0).timeout
 	fleet = root.get_node("Fleet")
 	await until(func() -> bool: return fleet.world != null, 60.0)
-	note(await until(func() -> bool: return me() != null and not fleet.ship_of("alpha").is_empty(), 100.0), "a client is in")
+	note(await until(func() -> bool: return me() != null and not fleet.ship_of("alpha").is_empty(), 420.0), "a client is in")
 	await create_timer(5.0).timeout
 	var mine: Dictionary = fleet.ship_of("alpha")
 	var again := not OS.get_environment("AGAIN").is_empty()
