@@ -12,6 +12,14 @@ const FACTIONS := {
 	"wayfinders": {"name": "Wayfinders", "color": Color(0.72, 0.52, 1.0), "note": "Explorers and archivists. They would rather know than own."},
 }
 const SpaceSignals = preload("res://net/space_signals.gd")
+## Roads that the marker follows, because the straight way leads into a hillside. From the outpost to the dead station.
+const ROADS := {
+	"industria": [
+		Vector2(0, 78), Vector2(0.4, 68), Vector2(2.5, 57), Vector2(3, 46), Vector2(1, 37), Vector2(0, 28), Vector2(-2, 18), Vector2(-7, 6),
+		Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -82),
+		Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -130), Vector2(0, -143),
+	],
+}
 const REP_STEPS := [0, 100, 300, 700, 1400]
 ## Equipment that comes on top of a quest's reward: [item, quality 0 to 4], and what it needs to be useful.
 const GEAR := {
@@ -20,7 +28,7 @@ const GEAR := {
 	"last_relay": [["arc_blade_violet", 3]], "the_answer": [["armor_voidwalker_chest", 4]],
 	"cold_eyes": [["shock_baton", 1]], "bone_yard": [["scatter_cannon", 2]], "small_warmth": [["armor_lifeline_chest", 2]],
 	"garden_of_light": [["armor_luminar_chest", 2]], "cartographer": [["rail_lance", 3]], "cove_cleaning": [["plasma_smg", 2]],
-	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]],
+	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]], "rooms_below": [["armor_shade_chest", 4]],
 }
 const GEAR_AMMO := {
 	"honest_work": {"energy_cell": 80}, "cinder_song": {"energy_cell": 120}, "red_ledger": {"energy_cell": 60}, "ice_remembers": {"scatter_shell": 30},
@@ -73,6 +81,12 @@ const TOPICS := {
 }
 
 const CODEX := {
+	"room_cinder": {"title": "The first letter", "group": "The rooms below", "text": "'To whoever has the next shift. You were told Station Three was never built. It was built to do one thing: count how many people the relays could hear asleep. Every night the number was nine thousand and one more than the living. I have stopped sending the reports. Look for the water under the sand. N.'"},
+	"room_rustfall": {"title": "The second letter", "group": "The rooms below", "text": "'They dug this well following a sound and found a drink, and were so pleased that nobody asked about the sound. It is four notes. It has been going since before there was a town. I have asked them to keep the water moving. It is quieter when something else is singing. Look under the ice. N.'"},
+	"room_frost": {"title": "The third letter", "group": "The rooms below", "text": "'This is the one room on nine worlds where the Choir cannot hear you. I built it so that somebody could say this aloud: it is not cruel. It asks. But it asks people when they are tired, and it never says what the others answered. Go and sit in the dream, and then come out again. That is important. N.'"},
+	"room_glow": {"title": "The fourth letter", "group": "The rooms below", "text": "'You sat down, did you not? Everybody does. It gives you the best afternoon you ever had and leaves the door open, because it is honest. I stayed eleven years. When I stood up, my tea was still warm. One of the sleepers wanted to leave as well. I carried her out. N.'"},
+	"room_meridian": {"title": "The last letter", "group": "The rooms below", "text": "'She has not woken yet. The bed is paid for, under a name that nobody will look up. If you have read the other four, you know what to do when she opens her eyes: do not ask her what she dreamed. Ask her what she would like for breakfast. I am getting old. The shift is yours. N.'"},
+	"rooms_all": {"title": "One who came back", "group": "The rooms below", "text": "Nine thousand sleepers said yes. One of them changed her mind, and somebody carried her across five worlds and paid for her bed for forty years. Behind the glass on Meridian her hand has moved. It is resting against the window now, as if somebody had just knocked."},
 	"fleet_halcyon": {"title": "The Long Morning", "group": "The first fleet", "text": SpaceSignals.LOST.halcyon.log},
 	"fleet_kestrel": {"title": "The Patient Hand", "group": "The first fleet", "text": SpaceSignals.LOST.kestrel.log},
 	"fleet_vesper": {"title": "The Quiet Orchard", "group": "The first fleet", "text": SpaceSignals.LOST.vesper.log},
@@ -120,6 +134,12 @@ const CODEX := {
 ## Things in the world. kind: terminal (read), shard, pylon, crystal, lock, relay, cache, echo, landmark, board, marker.
 ## "hidden" ones never get a map marker: the scanner or a sharp eye finds them.
 const SPOTS := {
+	# Letters in the hidden rooms under the hand-made places. They belong to one secret story.
+	"cin_room": {"site": "cinder", "kind": "room", "anchor": "vault", "at": Vector2(66, 30), "title": "A letter in Station Three", "codex": "room_cinder", "hidden": true},
+	"rus_room": {"site": "rustfall", "kind": "room", "anchor": "landmark_3", "at": Vector2(-60, 60), "title": "A letter by the water", "codex": "room_rustfall", "hidden": true},
+	"fro_room": {"site": "frosthollow", "kind": "room", "anchor": "vault", "at": Vector2(-70, -20), "title": "A letter in the quiet room", "codex": "room_frost", "hidden": true},
+	"glo_room": {"site": "glowmire", "kind": "room", "anchor": "vault", "at": Vector2(-60, 60), "title": "A letter in the dream", "codex": "room_glow", "hidden": true},
+	"mer_room": {"site": "meridian", "kind": "room", "anchor": "vault", "at": Vector2(12, 2), "title": "A letter in the hold", "codex": "room_meridian", "hidden": true},
 	# Industria Valley: world coordinates. "y" is where to look for the floor.
 	"ind_board": {"site": "industria", "kind": "board", "at": Vector2(6.4, 91.0), "yaw": 200, "title": "Contract board"},
 	"ind_summit": {"site": "industria", "kind": "landmark", "at": Vector2(15, -17), "y": 14.0, "title": "Summit camp", "codex": "hill_view"},
@@ -214,8 +234,8 @@ const SPOTS := {
 
 ## Camps of enemies: only used where scenes/enemies/encounter.gd exists.
 const CAMPS := {
-	"ind_pass_camp": {"site": "industria", "at": Vector2(-26, -98), "y": 20.0, "members": ["watcher", "watcher", "skitter"], "level": 1, "radius": 5.0},
-	"ind_station_camp": {"site": "industria", "at": Vector2(14, -122), "y": 12.0, "members": ["skitter", "skitter", "watcher"], "level": 2, "radius": 6.0},
+	"ind_pass_camp": {"site": "industria", "at": Vector2(-26, -98), "y": 20.0, "members": ["watcher", "skitter"], "level": 1, "radius": 5.0},
+	"ind_station_camp": {"site": "industria", "at": Vector2(14, -122), "y": 12.0, "members": ["watcher", "skitter"], "level": 1, "radius": 6.0},
 	"cin_relay_camp": {"site": "cinder", "at": Vector2(-70, -72), "members": ["watcher", "strider", "watcher"], "level": 3, "radius": 7.0},
 	"cin_raid_camp": {"site": "cinder", "at": Vector2(72, 82), "members": ["raider", "raider", "raider_gunner"], "level": 3, "radius": 7.0},
 	"rus_wreck_camp": {"site": "rustfall", "at": Vector2(52, -64), "members": ["raider", "raider_gunner", "raider", "raptor"], "level": 5, "radius": 8.0},
@@ -273,7 +293,7 @@ const QUESTS := {
 			{"text": "Something in the service area is still warm.", "do": [{"type": "use", "target": "ind_shard", "need": 1, "title": "Take the shard of dark glass"}]}],
 		"done": "So it was a relay house. And they switched it off by hand. My father always said there was no accident. There is a Wayfinder on Cinder, Oriel Tann. Show her that glass.",
 		"reward": {"xp": 220, "credits": 120, "rep": {"wayfinders": 60}, "blueprints": ["steelwork"]}},
-	"cinder_song": {"title": "The Song on Cinder", "kind": "main", "giver": "surveyor", "finish": "oriel", "after": ["dead_station"],
+	"cinder_song": {"title": "The Song on Cinder", "kind": "main", "level": 3, "giver": "surveyor", "finish": "oriel", "after": ["dead_station"],
 		"summary": "Oriel Tann keeps watch over a ring of dead pylons on the moon Cinder.",
 		"offer": "Fly to Cinder. It is in this system, so you will not need to jump. Take the pilot seat, launch, point at the grey moon and land when you are close.",
 		"stages": [
@@ -281,7 +301,7 @@ const QUESTS := {
 			{"text": "Wake the four pylons in the right order. The maintenance post has the clue.", "do": [{"type": "use", "target": "cin_log", "need": 1, "title": "Read the maintenance post"}, {"type": "solve", "target": "pylons", "need": 1, "title": "Play the pylon song", "spot": "cin_shard"}]},
 			{"text": "Take what the pylons were guarding.", "do": [{"type": "use", "target": "cin_shard", "need": 1, "title": "Take the singing shard"}]}],
 		"done": "It read out the names. All night, all of them. That is not a machine failing. That is somebody staying at their post.",
-		"reward": {"xp": 380, "credits": 180, "items": [["steel_ingot", 4]], "rep": {"wayfinders": 90}}},
+		"reward": {"xp": 450, "credits": 180, "items": [["steel_ingot", 4]], "rep": {"wayfinders": 90}}},
 	"meridian_price": {"title": "The Price of a Map", "kind": "main", "giver": "oriel", "finish": "sable", "after": ["cinder_song"],
 		"summary": "The first survey fleet carried a shard to Rustfall. Only the Freeholds on Meridian know where the wrecks lie.",
 		"offer": "The next shard was aboard the First Survey Fleet. Sable Vance on Meridian Station sells the only chart. She will want something for it. She always does.",
@@ -289,8 +309,8 @@ const QUESTS := {
 			{"text": "Jump to Kestrel Reach and dock at Meridian Station.", "do": [{"type": "warp", "target": "kestrel", "need": 1, "title": "Jump to Kestrel Reach"}, {"type": "talk", "target": "sable", "need": 1, "title": "Talk to Sable Vance", "say": "The fleet chart. For you, steel. Four ingots, honestly smelted. Meridian imports everything, and I am tired of paying the Compact for it."}]},
 			{"text": "Bring Sable what she asked for.", "do": [{"type": "bring", "target": "steel_ingot", "need": 4, "to": "sable", "title": "Bring steel ingots to Sable"}]}],
 		"done": "Pleasure. The chart is yours. A word for free: when you find the fleet's vault, read the ledger before you decide who your friends are.",
-		"reward": {"xp": 420, "credits": 150, "rep": {"freehold": 90}, "blueprints": ["fuel"]}},
-	"red_ledger": {"title": "The Red Ledger", "kind": "main", "giver": "sable", "finish": "juno", "after": ["meridian_price"],
+		"reward": {"xp": 600, "credits": 150, "rep": {"freehold": 90}, "blueprints": ["fuel"]}},
+	"red_ledger": {"title": "The Red Ledger", "kind": "main", "level": 5, "giver": "sable", "finish": "juno", "after": ["meridian_price"],
 		"summary": "Eleven ships lie in a line on Rustfall. Their vault opens to three rings, and three captains each knew one.",
 		"offer": "Rustfall is in this same system. Ask for Juno Kade. She has family out there, in a manner of speaking.",
 		"stages": [
@@ -302,8 +322,8 @@ const QUESTS := {
 			{"id": "publish", "label": "Publish the ledger everywhere", "text": "By morning it will be on every wall on nine worlds. Good. My grandmother would have liked you.", "reward": {"rep": {"wayfinders": 120, "compact": -30, "freehold": -30}}},
 			{"id": "compact", "label": "Give it to the Compact", "text": "They will use half of it. The half about the Freeholds. Still, that is half more than yesterday.", "reward": {"rep": {"compact": 140, "freehold": -50}, "credits": 200}},
 			{"id": "freehold", "label": "Sell it to the Freeholds", "text": "Sable will pay well to own it, and better to bury it. I will pretend I did not hear.", "reward": {"rep": {"freehold": 140, "wayfinders": -50}, "credits": 450}}],
-		"reward": {"xp": 620, "credits": 200, "items": [["cobalt_ingot", 3]]}},
-	"ice_remembers": {"title": "What the Ice Remembers", "kind": "main", "giver": "juno", "finish": "maren", "after": ["red_ledger"],
+		"reward": {"xp": 1100, "credits": 200, "items": [["cobalt_ingot", 3]]}},
+	"ice_remembers": {"title": "What the Ice Remembers", "kind": "main", "level": 7, "giver": "juno", "finish": "maren", "after": ["red_ledger"],
 		"summary": "The fourth shard is frozen into the shelf at Frosthollow, among crystals that sing.",
 		"offer": "The last heading in the Vane's log was for Vesper. A frozen world called Frosthollow. There is a doctor there who talks to crystals. You two should get along.",
 		"stages": [
@@ -311,8 +331,8 @@ const QUESTS := {
 			{"text": "Strike all five crystals within 70 seconds. Plan your route first.", "do": [{"type": "solve", "target": "crystals", "need": 1, "title": "Make the five crystals sing", "spot": "fro_cry_1"}]},
 			{"text": "Take the shard from the open ice.", "do": [{"type": "use", "target": "fro_shard", "need": 1, "title": "Take the frozen shard"}]}],
 		"done": "It asked. It asked them to do it. I have spent thirty years on the wrong question. There is one more relay, on Glowmire, and by every record it never went dark.",
-		"reward": {"xp": 850, "credits": 260, "items": [["cryo_crystal", 4]], "rep": {"wayfinders": 120}, "blueprints": ["resonance"]}},
-	"last_relay": {"title": "The Last Relay", "kind": "main", "giver": "maren", "finish": "tamsin", "after": ["ice_remembers"],
+		"reward": {"xp": 1900, "credits": 260, "items": [["cryo_crystal", 4]], "rep": {"wayfinders": 120}, "blueprints": ["resonance"]}},
+	"last_relay": {"title": "The Last Relay", "kind": "main", "level": 10, "giver": "maren", "finish": "tamsin", "after": ["ice_remembers"],
 		"summary": "On Glowmire one relay is still awake. It will only open to someone who understands what happened, and only a resonance core can let it speak aloud.",
 		"offer": "To hold a conversation it needs a resonance core. Nobody has built one in forty years. These are the drawings. Every world you have visited holds one piece of it.",
 		"stages": [
@@ -320,8 +340,8 @@ const QUESTS := {
 			{"text": "Answer the relay's three questions. Your codex holds the answers.", "do": [{"type": "solve", "target": "choir", "need": 1, "title": "Answer the last relay", "spot": "glo_relay"}, {"type": "use", "target": "glo_shard", "need": 1, "title": "Take the breathing shard"}]},
 			{"text": "Build a resonance core: alloy from Cinder, power from Rustfall, a lens from Frosthollow and gel from Glowmire.", "do": [{"type": "craft", "target": "resonance_core", "need": 1, "title": "Fabricate a resonance core"}]}],
 		"done": "Forty years I have been its only friend. I am not sure I am ready to share. Go on, before I change my mind.",
-		"reward": {"xp": 1300, "credits": 400, "rep": {"wayfinders": 150}}},
-	"the_answer": {"title": "The Answer", "kind": "main", "giver": "tamsin", "finish": "glo_relay", "after": ["last_relay"],
+		"reward": {"xp": 2800, "credits": 400, "rep": {"wayfinders": 150}}},
+	"the_answer": {"title": "The Answer", "kind": "main", "level": 11, "giver": "tamsin", "finish": "glo_relay", "after": ["last_relay"],
 		"summary": "Set the core in the last relay and let the Choir speak. Then decide what happens to it.",
 		"offer": "Take the core to the relay. It will ask you one more question, and there is no right answer to this one. I would know.",
 		"stages": [{"text": "Place the resonance core in the last relay.", "do": [{"type": "bring", "target": "resonance_core", "need": 1, "to": "glo_relay", "title": "Set the core in the relay"}]}],
@@ -330,7 +350,7 @@ const QUESTS := {
 			{"id": "wake", "label": "Wake: carry our voices again", "text": "Across nine worlds, forty years of silence ends in the middle of a sentence. (Contracts now pay a quarter more.)", "reward": {"rep": {"compact": 300}}},
 			{"id": "rest", "label": "Rest: you have done enough", "text": "'Then goodnight,' it says, and means it. The lights go down gently, one by one. (Traders now give you a fifth off.)", "reward": {"rep": {"freehold": 300}}},
 			{"id": "free", "label": "Go free: belong to nobody", "text": "It laughs, which is a sound like rain. 'Then I will come along for a while,' it says. (Your scanner now reaches half as far again.)", "reward": {"rep": {"wayfinders": 300}}}],
-		"reward": {"xp": 2500, "credits": 1500, "codex": ["choir"], "blueprints": ["masterwork"]}},
+		"reward": {"xp": 5000, "credits": 1500, "codex": ["choir"], "blueprints": ["masterwork"]}},
 	# ----- side stories -----
 	"first_kit": {"title": "Room of Your Own", "kind": "side", "giver": "quartermaster", "finish": "quartermaster", "after": ["honest_work"],
 		"summary": "Your ship's bay is bare metal. Put something in it.",
@@ -350,42 +370,42 @@ const QUESTS := {
 		"stages": [{"text": "Any hostile in the valley counts.", "do": [{"type": "kill", "target": "", "site": "industria", "need": 6, "title": "Defeat hostiles in the valley"}]}],
 		"done": "Quieter already. I pulled one apart. The parts are new. Somebody is still building them.",
 		"reward": {"xp": 240, "credits": 160, "items": [["circuit_board", 2]], "rep": {"compact": 50}}},
-	"brothers_marker": {"title": "The Name on the Ridge", "kind": "side", "giver": "dax", "finish": "dax", "after": ["wake_up"],
+	"brothers_marker": {"title": "The Name on the Ridge", "kind": "side", "level": 3, "giver": "dax", "finish": "dax", "after": ["wake_up"],
 		"summary": "Dax's uncle never came home from Cinder's relay. Dax has never been able to find where he lies.",
 		"offer": "My uncle Tomas worked the pylons the night of the Quiet. Company says there is a marker, east on the ridge. I have looked for years. Maybe you have better eyes.",
 		"stages": [{"text": "Search the eastern ridge of the crater.", "do": [{"type": "use", "target": "cin_grave", "need": 1, "title": "Find the marker on the ridge", "vague": true}]}],
 		"done": "'So that the others could sleep.' That is him. That is exactly him. I will go up tonight. Thank you.",
 		"reward": {"xp": 260, "credits": 100, "items": [["lunite_ore", 6]], "rep": {"compact": 80}}},
-	"moon_metal": {"title": "Moon Metal", "kind": "side", "giver": "dax", "finish": "dax", "after": ["brothers_marker"],
+	"moon_metal": {"title": "Moon Metal", "kind": "side", "level": 3, "giver": "dax", "finish": "dax", "after": ["brothers_marker"],
 		"summary": "Lunite is light, hard and found nowhere but Cinder. Dax wants to see what you can make of it.",
 		"offer": "Lunite. Pale rock, rings when you hit it. Marry it to steel and you get plate that laughs at bullets. Bring me two sheets and I will show you what we do with them.",
 		"stages": [{"text": "Mine lunite in the hills, smelt it, then press it with steel into alloy plate.", "do": [{"type": "harvest", "target": "lunite_ore", "need": 6, "title": "Mine lunite ore"}, {"type": "bring", "target": "alloy_plate", "need": 2, "to": "dax", "title": "Bring alloy plates to Dax"}]}],
 		"done": "Look at that grain. All right, you have earned the drawings for a proper pick.",
 		"reward": {"xp": 420, "credits": 180, "rep": {"compact": 90}, "blueprints": ["alloy_tools"]}},
-	"dead_reckoning": {"title": "Dead Reckoning", "kind": "side", "giver": "juno", "finish": "juno", "after": ["wake_up"],
+	"dead_reckoning": {"title": "Dead Reckoning", "kind": "side", "level": 5, "giver": "juno", "finish": "juno", "after": ["wake_up"],
 		"summary": "Raiders prey on anyone who flies Kestrel Reach. Juno pays for each one that stops.",
 		"offer": "There are raiders on the shoals and they fly like they learned it from a book. Take your ship out and give them a second lesson.",
 		"stages": [{"text": "Fight in your ship. Raiders gather near the asteroid fields.", "do": [{"type": "raider", "target": "", "need": 3, "title": "Destroy raider ships"}]}],
 		"done": "Three fewer. The haulers are buying drinks in your name, which is why there are none left.",
 		"reward": {"xp": 400, "credits": 380, "items": [["fuel_cell", 2]], "rep": {"freehold": 90}}},
-	"bone_yard": {"title": "Bone Yard", "kind": "side", "giver": "juno", "finish": "juno", "after": ["red_ledger"],
+	"bone_yard": {"title": "Bone Yard", "kind": "side", "level": 6, "giver": "juno", "finish": "juno", "after": ["red_ledger"],
 		"summary": "A siege mech has claimed the ground in front of the fleet vault.",
-		"offer": "Something big walks in front of that vault every night. Old war machine, too loyal to notice the war ended. Put it to rest, and bring friends or a very large gun.",
+		"offer": "Something big walks in front of that vault every night. Old war machine, too loyal to notice the war ended. It will not trouble you unless you trouble it. Put it to rest, and bring friends or a very large gun.",
 		"stages": [{"text": "The mech patrols by the vault on Rustfall.", "do": [{"type": "kill", "target": "rank:boss", "site": "rustfall", "need": 1, "title": "Defeat the siege mech", "camp": "rus_vault_boss"}]}],
 		"done": "I felt that one from here. I will bury what is left of it next to the ships. It kept them company, after all.",
-		"reward": {"xp": 750, "credits": 500, "items": [["power_cell", 2]], "rep": {"freehold": 80, "wayfinders": 40}}},
-	"small_warmth": {"title": "A Small Warmth", "kind": "side", "giver": "maren", "finish": "maren", "after": ["wake_up"],
+		"reward": {"xp": 900, "credits": 500, "items": [["power_cell", 2]], "rep": {"freehold": 80, "wayfinders": 40}}},
+	"small_warmth": {"title": "A Small Warmth", "kind": "side", "level": 8, "giver": "maren", "finish": "maren", "after": ["wake_up"],
 		"summary": "Maren's shelter runs on cells she can no longer get.",
 		"offer": "My heater is older than my grievances. Two power cells would see me through the season. Cobalt from Rustfall makes the best ones.",
 		"stages": [{"text": "Cobalt comes from Rustfall. Make power cells at a fabricator.", "do": [{"type": "bring", "target": "power_cell", "need": 2, "to": "maren", "title": "Bring power cells to Dr. Maren"}]}],
 		"done": "Oh, that is lovely. Take these drawings. A better scanner, my own design. It hears the shape of things.",
-		"reward": {"xp": 480, "credits": 160, "rep": {"wayfinders": 90}, "blueprints": ["scanner"]}},
-	"garden_of_light": {"title": "A Garden of Light", "kind": "side", "giver": "tamsin", "finish": "tamsin", "after": ["wake_up"],
+		"reward": {"xp": 950, "credits": 160, "rep": {"wayfinders": 90}, "blueprints": ["scanner"]}},
+	"garden_of_light": {"title": "A Garden of Light", "kind": "side", "level": 11, "giver": "tamsin", "finish": "tamsin", "after": ["wake_up"],
 		"summary": "Tamsin wants to know what the jungle is trying to say.",
 		"offer": "The jungle lights up in patterns, and I am too old to climb about reading them. Take your scanner round the valley, three places well apart, and bring me some resin while you are at it.",
 		"stages": [{"text": "Press U to scan, at least 50 metres apart each time.", "do": [{"type": "scan", "target": "", "site": "glowmire", "need": 3, "title": "Survey Glowmire"}, {"type": "bring", "target": "lumen_resin", "need": 6, "to": "tamsin", "title": "Bring lumen resin to Tamsin"}]}],
 		"done": "It is a lullaby. The whole jungle. It has been singing itself to sleep.",
-		"reward": {"xp": 700, "credits": 260, "items": [["lumen_gel", 1]], "rep": {"wayfinders": 90}}},
+		"reward": {"xp": 1700, "credits": 260, "items": [["lumen_gel", 1]], "rep": {"wayfinders": 90}}},
 	"cartographer": {"title": "Every Horizon", "kind": "side", "giver": "quill", "finish": "quill", "after": ["wake_up"],
 		"summary": "Quill is redrawing the atlas and wants first-hand accounts of the sights on each world.",
 		"offer": "The old atlas says 'here be Lattice' over nine worlds. I want to know what is actually there. Go and stand in front of six remarkable things, then tell me.",
@@ -397,7 +417,7 @@ const QUESTS := {
 		"offer": "The reserve tanks read full because I painted the needles. Four fuel cells, quietly.",
 		"stages": [{"text": "Fuel cells are made at a workbench.", "do": [{"type": "bring", "target": "fuel_cell", "need": 4, "to": "sable", "title": "Bring fuel cells to Sable"}]}],
 		"done": "And now the needles are telling the truth. How novel.",
-		"reward": {"xp": 450, "credits": 520, "rep": {"freehold": 110}}},
+		"reward": {"xp": 550, "credits": 520, "rep": {"freehold": 110}}},
 	"sea_legs": {"title": "Sea Legs", "kind": "side", "giver": "naila", "finish": "naila", "after": ["wake_up"],
 		"summary": "Naila does not talk business with people who cannot handle a boat.",
 		"offer": "Before we talk about anything else, take a Wave Runner round the harbour course. The rings show the way. Finish in time for any medal and I will know you will not sink my pier.",
@@ -412,7 +432,7 @@ const QUESTS := {
 		"stages": [{"text": "Hover Jet: Space climbs, Ctrl sinks. The Shoreline Dash is for anything that drives on land.", "do": [{"type": "race", "target": "tidewater_high_circuit", "medal": 1, "need": 1, "title": "Win a medal on the High Circuit"}, {"type": "race", "target": "tidewater_shoreline", "medal": 1, "need": 1, "title": "Win a medal on the Shoreline Dash"}]}],
 		"done": "Air, land and sea. There are pilots who were born here and never managed that.",
 		"reward": {"xp": 600, "credits": 480, "items": [["power_cell", 1]], "rep": {"freehold": 110}}},
-	"cove_cleaning": {"title": "Uninvited Guests", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"], "camp": "tid_smugglers",
+	"cove_cleaning": {"title": "Uninvited Guests", "kind": "side", "level": 5, "giver": "naila", "finish": "naila", "after": ["sea_legs"], "camp": "tid_smugglers",
 		"summary": "Raiders have moved onto the big islet south-east of the harbour.",
 		"offer": "The big islet out there has campers. Armed ones. They have started charging my fishermen a toll. Take a boat over and explain the harbour rules.",
 		"stages": [{"text": "The camp is on top of the south-east islet.", "do": [{"type": "kill", "target": "", "site": "tidewater", "need": 4, "title": "Drive the raiders off the islet"}]}],
@@ -433,7 +453,7 @@ const QUESTS := {
 			{"text": "Take the Deep Diver south-west, down into the trench.", "do": [{"type": "visit", "target": "tid_relay", "need": 1, "title": "Find the source of the lights"}]},
 			{"text": "Three lamps stand around it. The plate says: light the deepest first.", "do": [{"type": "solve", "target": "lamps", "need": 1, "title": "Light the three lamps", "spot": "tid_relay"}, {"type": "use", "target": "tid_log", "need": 1, "title": "Take the keeper's log"}]}],
 		"done": "He lied to all of them, to keep it company. Eleven years. I think I will dive on those nights from now on.",
-		"reward": {"xp": 760, "credits": 340, "items": [["cryo_lens", 1]], "rep": {"wayfinders": 140}}},
+		"reward": {"xp": 900, "credits": 340, "items": [["cryo_lens", 1]], "rep": {"wayfinders": 140}}},
 	"what_it_heard": {"title": "What the Dishes Heard", "kind": "side", "giver": "quill", "finish": "quill", "after": ["wake_up"],
 		"summary": "Quill has an invoice for twelve listening dishes on Tidewater, and no record of what they were for.",
 		"offer": "Somebody pointed twelve dishes at an empty sea and then lost the paperwork. Go and see what they heard. The lighthouse keeper of the time may have left a log as well.",
@@ -466,6 +486,11 @@ const QUESTS := {
 		"stages": [{"text": "There are three on every world, and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 21, "title": "Find echo marks"}]}],
 		"done": "The last echo joins the others, and all of them play at once.",
 		"reward": {"xp": 3000, "credits": 2000, "codex": ["echo_all"], "items": [["resonance_core", 1]], "rep": {"wayfinders": 300}}},
+	"rooms_below": {"title": "The Next Shift", "kind": "secret", "finish": "",
+		"summary": "Somebody who signs with an N has left letters in rooms that are on no map. Each one is addressed to whoever comes next.",
+		"stages": [{"text": "There are five rooms: one on Cinder, Rustfall, Frosthollow, Glowmire and Meridian. Look for lifts, wells, cracks and doors where no door should be.", "do": [{"type": "use", "target": "*room", "need": 5, "title": "Read the letters"}]}],
+		"done": "The last letter ends in the middle of the page. Under it there is room for one more, and a pencil.",
+		"reward": {"xp": 2600, "credits": 1500, "codex": ["rooms_all"], "items": [["choir_fragment", 8]], "rep": {"wayfinders": 150, "freehold": 100}}},
 	"buried_past": {"title": "Finders, Keepers", "kind": "secret", "finish": "",
 		"summary": "Someone has been hiding supplies on every world, always just off the path.",
 		"stages": [{"text": "Hidden caches answer to a survey pulse.", "do": [{"type": "use", "target": "*cache", "need": 6, "title": "Find hidden caches"}]}],

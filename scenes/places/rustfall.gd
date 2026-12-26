@@ -495,7 +495,7 @@ func _vault() -> void:
 	track([Vector2(-68, -20), Vector2(-78, -10), Vector2(-90, -16), Vector2(-86, -27), Vector2(-74, -28), Vector2(-68, -20)], 4.0, Color(0.32, 0.18, 0.12, 0.8))
 	for spot in [[-66, -34, 0.0], [-98, -14, 60.0]]:
 		stand("Prop_Crate_Large", spot[0], spot[1], spot[2], 1.3, Color(1.0, 0.8, 0.68))
-	camp("VaultKeeper", on(-79, -19, 0.4), ["mech_siege:boss"], 6, 4.0, 420.0)
+	camp("VaultKeeper", on(-79, -19, 0.4), ["mech_siege:boss:calm"], 6, 4.0, 420.0)
 
 
 # --- further out -------------------------------------------------------------------------------
