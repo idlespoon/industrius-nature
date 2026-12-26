@@ -356,7 +356,9 @@ func _fly(delta: float) -> void:
 	if not is_nan(wet) and wet > float(ground.height):
 		ground = {"height": wet, "normal": Vector3.UP, "slope": 0.0}
 	var gap := global_position.y - (float(ground.height) + float(def.ride))
-	grounded = gap < 0.25
+	# On a slope a wide hull touches down beside the middle first. That is landed too.
+	var perched := gap >= 0.25 and gap < 2.0 and input.z <= 0.0 and planar.length() < 6.0 and _touches_floor()
+	grounded = gap < 0.25 or perched
 	var parked := grounded and input.z <= 0.0
 	var along := move_toward(speed(), 0.0, 30.0 * delta) if parked else _throttle(delta, float(def.top))
 	_steer(delta, along, 0.0 if parked else 0.85)
@@ -371,6 +373,9 @@ func _fly(delta: float) -> void:
 	var rise := _rise_ahead()
 	if rise > 0.0:
 		climb = maxf(climb, minf(rise * 2.0, 32.0))
+	if perched:
+		climb = -0.05
+		vertical = climb
 	vertical = move_toward(vertical, climb, (70.0 if gap < 1.0 or rise > 0.0 else 18.0) * delta)
 	_tilt = _tilt.lerp(ground.normal if parked else Vector3.UP, 1.0 - exp(-5.0 * delta)).normalized()
 	var fast := clampf(along / float(def.top), -1.0, 1.0)
@@ -462,6 +467,13 @@ func _ledge(ground: Dictionary, limit: float) -> float:
 		if not hit.is_empty() and (hit.normal as Vector3).y > 0.8:
 			most = maxf(most, hit.position.y - level)
 	return most if most > 0.12 else 0.0
+
+
+func _touches_floor() -> bool:
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y > 0.6:
+			return true
+	return false
 
 
 ## How far a flyer must climb to clear the ground it is about to reach. Zero in open air.
