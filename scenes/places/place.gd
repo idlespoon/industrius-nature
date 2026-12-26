@@ -51,6 +51,7 @@ var herds: Array[Dictionary] = []
 var flocks: Array[Dictionary] = []
 var flights: Array[Dictionary] = []
 var geysers: Array[Dictionary] = []
+var beasts: Array[Dictionary] = []
 var sky := {}
 static var _templates := {}
 static var _paints := {}
@@ -1179,3 +1180,8 @@ func flight(model: String, from: Vector3, to: Vector3, every: float, seconds: fl
 ## Water that goes up by the clock.
 func geyser(at: Vector3, every: float, lasts: float, offset: float, tall: float) -> void:
 	geysers.append({"at": at, "every": every, "lasts": lasts, "offset": offset, "tall": tall})
+
+
+## A worm as long as a street that goes from one hole in the ground to another, by the clock.
+func great_worm(from: Vector3, to: Vector3, tall: float, radius: float, every: float, lasts: float, offset := 0.0) -> void:
+	beasts.append({"from": from, "to": to, "tall": tall, "radius": radius, "every": every, "lasts": lasts, "offset": offset})

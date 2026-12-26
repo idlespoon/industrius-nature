@@ -16,6 +16,7 @@ var _animals: Array[Dictionary] = []
 var _birds: Array[Dictionary] = []
 var _flights: Array[Dictionary] = []
 var _vents: Array[Dictionary] = []
+var _beasts: Array[Dictionary] = []
 var _grit: GPUParticles3D
 var _bed: AudioStreamPlayer
 var _gale: AudioStreamPlayer
@@ -50,6 +51,8 @@ func _ready() -> void:
 			_animals.append({"node": node, "spec": spec, "goal": node.position, "wait": _rng.randf_range(0.5, 7.0), "speed": 0.0, "step": _rng.randf() * 9.0})
 	for spec: Dictionary in place.flights:
 		_flights.append({"spec": spec, "node": null, "wanted": {place.path_of(spec.model): false}})
+	for spec: Dictionary in place.beasts:
+		_beasts.append(_make_beast(spec))
 	for spec: Dictionary in place.geysers:
 		_vents.append({"spec": spec, "node": _make_vent(spec), "on": false})
 	for spec: Dictionary in place.flocks:
@@ -83,6 +86,8 @@ func _live(delta: float) -> void:
 		_pass(one)
 	for one in _vents:
 		_vent(one)
+	for one in _beasts:
+		_breach(one)
 
 
 ## The ground, or a floor laid on it.
@@ -525,7 +530,7 @@ func _pass(one: Dictionary) -> void:
 	one.node.basis = Basis.looking_at(to - from)
 
 
-func _make_vent(spec: Dictionary) -> GPUParticles3D:
+func _make_vent(spec: Dictionary, tint := Color.WHITE) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
 	node.amount = 420
 	node.lifetime = 2.6
@@ -549,7 +554,7 @@ func _make_vent(spec: Dictionary) -> GPUParticles3D:
 	how.scale_curve = grown
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.1, 0.6, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.75), Color(0.9, 0.97, 1.0, 0.4), Color(0.9, 0.97, 1.0, 0.0)])
+	fade.colors = PackedColorArray([Color(tint, 0.0), Color(tint, 0.75), Color(tint, 0.4), Color(tint, 0.0)])
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
 	how.color_ramp = ramp
@@ -568,3 +573,103 @@ func _vent(one: Dictionary) -> void:
 		_voice("hiss", one.spec.at, 12.0, 90.0, _rng.randf_range(0.85, 1.1))
 	one.on = on
 	one.node.emitting = on
+
+
+# --- the great worm ------------------------------------------------------------------------------
+
+const PARTS := 44
+
+
+## A chain of armoured rings behind a mouth. Everything is made once and then only moved.
+func _make_beast(spec: Dictionary) -> Dictionary:
+	var hide: Material = place.weathered(Color(0.52, 0.3, 0.2), Color(0.78, 0.6, 0.42), 0.0, 0.9, 0.2)
+	var plate: Material = place.weathered(Color(0.3, 0.17, 0.13), Color(0.5, 0.33, 0.22), 0.1, 0.7, 0.25)
+	var bone: Material = place.paint(Color(0.9, 0.84, 0.7), 0.0, 0.0, 0.5)
+	var throat: Material = place.paint(Color(1.0, 0.42, 0.12), 2.2)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 24
+	ball.rings = 12
+	var band := TorusMesh.new()
+	band.inner_radius = 0.84
+	band.outer_radius = 1.12
+	band.rings = 24
+	band.ring_segments = 8
+	var spine := CylinderMesh.new()
+	spine.top_radius = 0.02
+	spine.bottom_radius = 0.16
+	spine.height = 0.9
+	spine.radial_segments = 6
+	var parts: Array[Node3D] = []
+	for i in PARTS:
+		var part := Node3D.new()
+		part.visible = false
+		add_child(part)
+		var t := float(i) / (PARTS - 1)
+		var wide: float = float(spec.radius) * (0.86 + 0.2 * sin(minf(t * 5.0, 1.0) * PI * 0.5)) * (1.0 - pow(t, 3.0) * 0.86)
+		part.scale = Vector3.ONE * wide
+		_piece(part, ball, hide, Vector3.ZERO, Vector3(1.0, 1.0, 0.95))
+		_piece(part, band, plate, Vector3.ZERO).rotation.x = PI * 0.5
+		if i > 0:
+			for side in [-0.5, 0.0, 0.5]:
+				_piece(part, spine, bone, Vector3(sin(side) * 1.2, cos(side) * 1.2, 0.1)).rotation = Vector3(0.7, 0, -side)
+		else: # the mouth, wide open along -Z
+			_piece(part, ball, throat, Vector3(0, 0, -0.42), Vector3(0.68, 0.68, 0.62))
+			for ring_of in [[14, 0.82, 0.8, 0.5], [10, 0.56, 0.98, 0.34]]:
+				for k in int(ring_of[0]):
+					var way := TAU * k / float(ring_of[0])
+					var tooth := _piece(part, spine, bone, Vector3(cos(way) * float(ring_of[1]), sin(way) * float(ring_of[1]), -float(ring_of[2])), Vector3.ONE * float(ring_of[3]) * 1.5)
+					tooth.basis = (Basis(Vector3.BACK, way + PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5 - 0.45)).scaled(Vector3.ONE * float(ring_of[3]) * 1.5)
+			var glow := OmniLight3D.new()
+			glow.light_color = Color(1.0, 0.5, 0.2)
+			glow.light_energy = 4.0
+			glow.omni_range = float(spec.radius) * 4.0
+			glow.position.z = -1.2
+			part.add_child(glow)
+		parts.append(part)
+	var sand := Color(0.86, 0.52, 0.32)
+	var plumes := []
+	for at: Vector3 in [spec.from, spec.to]:
+		var plume := _make_vent({"at": at, "tall": 13.0}, sand)
+		plume.amount = 600
+		(plume.process_material as ParticleProcessMaterial).spread = 32.0
+		(plume.process_material as ParticleProcessMaterial).emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		(plume.process_material as ParticleProcessMaterial).emission_sphere_radius = float(spec.radius) * 1.3
+		(plume.draw_pass_1 as QuadMesh).size = Vector2.ONE * 3.2
+		plume.visibility_aabb = AABB(Vector3(-30, -4, -30), Vector3(60, 40, 60))
+		plumes.append(plume)
+	return {"spec": spec, "parts": parts, "plumes": plumes, "up": false}
+
+
+func _breach(one: Dictionary) -> void:
+	var spec: Dictionary = one.spec
+	var into := _into(spec)
+	var up := into < float(spec.lasts)
+	if up and not one.up:
+		_voice("rumble", (spec.from + spec.to) * 0.5, 22.0, 220.0)
+	one.up = up
+	var from: Vector3 = spec.from
+	var to: Vector3 = spec.to
+	var span := from.distance_to(to)
+	var long := 0.0 # of the whole body, as a part of the way
+	for part: Node3D in one.parts:
+		long += part.scale.x * 0.66 / span
+	var head := into / float(spec.lasts) * (1.3 + long) - 0.15
+	var s := head
+	for i in PARTS:
+		var part: Node3D = one.parts[i]
+		part.visible = up and s > -0.15 and s < 1.15
+		if part.visible:
+			var at := _arc(from, to, float(spec.tall), s)
+			var big := part.scale
+			part.transform = Transform3D(Basis.looking_at(_arc(from, to, float(spec.tall), s + 0.02) - at), at)
+			part.scale = big
+		# The next ring sits just behind this one, measured along the bend.
+		s -= part.scale.x * 0.66 / Vector2(span, float(spec.tall) * 4.0 * (1.0 - 2.0 * s)).length()
+	one.plumes[0].emitting = up and head > -0.12 and s < 0.05
+	one.plumes[1].emitting = up and head > 0.92 and s < 1.05
+
+
+static func _arc(from: Vector3, to: Vector3, tall: float, s: float) -> Vector3:
+	return from.lerp(to, s) + Vector3(0, tall * 4.0 * s * (1.0 - s), 0)
