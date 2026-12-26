@@ -2,6 +2,7 @@ extends Node
 
 const WarmUp = preload("res://game/warm_up.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const CharacterPreview = preload("res://scenes/player/character_preview.gd")
 const TitleMark = preload("res://scenes/ui/title_mark.gd")
 ## What a server or client started from a command line uses when it names no world.
 const WORLD := "res://scenes/world/industrial_frontier.tscn"
@@ -44,6 +45,11 @@ var _continue: Label
 var _backdrop: ColorRect
 var _fresh: Button
 var _loading: ProgressBar
+## Lies over the menu from PLAY until the world is there.
+var _busy: Control
+var _busy_text: Label
+var _busy_note: Label
+var _busy_quit: Button
 var _credits: Control
 const CREDITS: PackedStringArray = [
 	"Hover car models by Papptimus, CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted and recolored",
@@ -94,6 +100,7 @@ func _ready() -> void:
 		_status.text = "Connection failed: %s" % Session.last_fail_reason
 		Session.last_fail_reason = ""
 	if Session.mode == "client":
+		_set_busy(true)
 		_connect_once()
 	Session.restore_window()
 	AudioManager.set_scene_music("Title")
@@ -128,7 +135,6 @@ func _load_world() -> void:
 	if _scene != null:
 		_scene.pause(true)
 	_loading.value = 0.0
-	_loading.visible = true
 
 
 func _process(_delta: float) -> void:
@@ -138,7 +144,10 @@ func _process(_delta: float) -> void:
 		_loading.value = read
 	if _loading_then_connect and read >= 1.0:
 		_loading_then_connect = false
-		_status.text = "Building the worlds. The picture stands still for a few seconds."
+		_say("Building the worlds", "The picture stands still for a few seconds. That is normal.")
+		# Nothing answers a click from here on.
+		_busy_quit.disabled = true
+		_busy_quit.modulate.a = 0.0
 		# Let the message reach the screen, because building the world takes a moment.
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -204,20 +213,59 @@ func _build_ui(show_form: bool) -> void:
 	_status.text = "" if show_form else "Connecting to %s:%d" % [Session.address, Session.port]
 	UiTheme.apply_label(_status, 14, UiTheme.ACCENT)
 	_nav.add_child(_status)
-	_loading = ProgressBar.new()
-	_loading.custom_minimum_size = Vector2(NAV_WIDTH - 10.0, 8)
-	_loading.max_value = 1.0
-	_loading.visible = false
-	UiTheme.apply_bar(_loading, UiTheme.CYAN)
-	_nav.add_child(_loading)
 	var version := Label.new()
 	version.text = "Build %s" % BuildInfo.VERSION
 	UiTheme.apply_label(version, 11, UiTheme.MUTED)
 	_nav.add_child(version)
 	if show_form:
 		_build_pages(root)
+	_build_busy(root)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+
+
+## The calm picture while a game is loading: the name, what happens, how far it is.
+func _build_busy(root: Control) -> void:
+	_busy = ColorRect.new()
+	_busy.name = "LoadingView"
+	_busy.color = Color(0.008, 0.018, 0.032, 0.84)
+	_busy.visible = false
+	root.add_child(_busy)
+	_busy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var middle := CenterContainer.new()
+	_busy.add_child(middle)
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 400
+	box.add_theme_constant_override("separation", 8)
+	middle.add_child(box)
+	var mark := TitleMark.make(40)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(mark)
+	_space(box, 18.0)
+	_busy_text = _text(box, _status.text, UiTheme.TEXT, 20)
+	_busy_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading = ProgressBar.new()
+	_loading.custom_minimum_size.y = 8
+	_loading.max_value = 1.0
+	UiTheme.apply_bar(_loading, UiTheme.CYAN)
+	box.add_child(_loading)
+	_busy_note = _text(box, "", UiTheme.MUTED, 14)
+	_busy_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Room for its line from the start, so that nothing moves when it is filled.
+	_busy_note.custom_minimum_size.y = 20
+	_space(box, 18.0)
+	_busy_quit = _button(box, "Quit", Session.quit_game)
+	_busy_quit.custom_minimum_size.x = 120
+	_busy_quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UiTheme.apply_button(_busy_quit)
+
+
+## What the game is doing on the way into a world.
+func _say(words: String, note := "") -> void:
+	_status.text = words
+	_busy_text.text = words
+	_busy_note.text = note
 
 
 func _build_nav() -> void:
@@ -255,7 +303,7 @@ func _build_pages(root: Control) -> void:
 	_page = PanelContainer.new()
 	_page.name = "Page"
 	_page.visible = false
-	_page.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.86))
+	_page.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.92))
 	root.add_child(_page)
 	_page_scroll = ScrollContainer.new()
 	_page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -263,6 +311,7 @@ func _build_pages(root: Control) -> void:
 	_page.add_child(_page_scroll)
 	var stack := VBoxContainer.new()
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_page_scroll.add_child(stack)
 	for caption: String in ["Host a game", "Join a friend", "Character", "What's new", "Credits"]:
 		var box := VBoxContainer.new()
@@ -286,17 +335,36 @@ func _build_pages(root: Control) -> void:
 func _build_character_page(box: VBoxContainer) -> void:
 	if not Session.seat.is_empty() and not Session.seat.by_name:
 		_text(box, "PLAY continues as %s, the character this game was started with. The name and looks here are for games you host or join." % Session.seat.character, UiTheme.MUTED)
+	# The choices on the left, the figure on the right at the full height of the page.
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var halves := _row(box)
+	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	halves.add_theme_constant_override("separation", 14)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 0.45
+	left.add_theme_constant_override("separation", 10)
+	halves.add_child(left)
+	_preview = CharacterPreview.new()
+	_preview.stage = true
+	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview.size_flags_stretch_ratio = 0.55
+	halves.add_child(_preview)
+	_preview.custom_minimum_size = Vector2(90, 280)
+	_preview.pause(true)
 	var saved := Session.split_public_name(Session.display_name)
-	var row := _row(box)
-	_name = _field(row, "Username", str(saved.get("username", Session.display_name)), "2 to 24 letters")
+	_name = _field(left, "Username", str(saved.get("username", Session.display_name)), "2 to 24 letters")
 	_name.max_length = 24
 	_name.text_changed.connect(func(_text_now: String) -> void: _say_who())
-	_tag = _field(row, "Number (optional)", Session.discriminator, "random", 128)
+	_tag = _field(left, "Number (optional)", Session.discriminator, "random")
 	_tag.max_length = 4
+	_tag.tooltip_text = "Four digits after your name, for when somebody else has the same one."
 	if _tag.text.is_empty() and str(saved.get("discriminator", "")).length() == 4:
 		_tag.text = str(saved.get("discriminator", ""))
-	_appearance_panel(box)
-	_fresh = _button(box, "New character", _on_new_character)
+	_appearance_panel(left)
+	var gap := _space(left, 0.0)
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_fresh = _button(left, "New character", _on_new_character)
 	_fresh.tooltip_text = "Your next game starts from the beginning. The old character can not be brought back."
 
 
@@ -316,17 +384,57 @@ func _build_join_page(box: VBoxContainer) -> void:
 func _build_host_page(box: VBoxContainer) -> void:
 	_text(box, "Your own world on this PC. It opens when you play and closes a little after the last player leaves. Friends can join while you are in it.")
 	var row := _row(box)
-	var mine := _field(row, "Give friends this address", _own_addresses()[0] if not _own_addresses().is_empty() else "No network found", "")
+	var addresses := _own_addresses()
+	var mine := _field(row, "Give friends this address", addresses[0] if not addresses.is_empty() else "No network found", "")
 	mine.editable = false
+	mine.add_theme_stylebox_override("read_only", mine.get_theme_stylebox("normal"))
+	mine.add_theme_color_override("font_uneditable_color", Color.WHITE)
+	var copy := Button.new()
+	copy.text = "Copy"
+	copy.disabled = addresses.is_empty()
+	copy.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UiTheme.apply_button(copy)
+	_cell(row, "", 76).add_child(copy)
+	var copied := Timer.new()
+	copied.one_shot = true
+	copied.wait_time = 2.0
+	copied.timeout.connect(func() -> void: copy.text = "Copy")
+	copy.add_child(copied)
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(mine.text)
+		copy.text = "Copied"
+		copied.start())
 	_host_port = _field(row, "Port", _port.text, "7777", 84)
 	_host_port.text_changed.connect(func(text: String) -> void: _port.text = text)
 	_port.text_changed.connect(func(text: String) -> void: _host_port.text = text)
-	var others := _own_addresses().slice(1)
-	if not others.is_empty():
-		_text(box, "If it does not work, this PC is also reached at %s." % " or ".join(others), UiTheme.MUTED)
-	_text(box, "The address works inside your own network. For friends elsewhere, your router has to pass this UDP port on to this PC.", UiTheme.MUTED)
 	_here = _button(box, "Host and play", _on_here_pressed)
 	UiTheme.apply_primary(_here)
+	var trouble := _folded(box, "Trouble connecting?")
+	if addresses.size() > 1:
+		_text(trouble, "This PC is also reached at %s." % " or ".join(addresses.slice(1)), UiTheme.MUTED, 13)
+	_text(trouble, "The address works inside your own network. For friends elsewhere, your router has to pass this UDP port on to this PC.", UiTheme.MUTED, 13)
+
+
+## Room for texts that only few players need, closed until its title is pressed.
+func _folded(parent: Node, title: String) -> VBoxContainer:
+	var fold := FoldableContainer.new()
+	fold.title = title
+	fold.folded = true
+	for look: String in ["title_panel", "title_hover_panel", "title_collapsed_panel", "title_collapsed_hover_panel", "focus"]:
+		fold.add_theme_stylebox_override(look, StyleBoxEmpty.new())
+	var inside := StyleBoxEmpty.new()
+	inside.content_margin_left = 20
+	inside.content_margin_top = 4
+	fold.add_theme_stylebox_override("panel", inside)
+	fold.add_theme_color_override("font_color", UiTheme.TEXT)
+	fold.add_theme_color_override("collapsed_font_color", UiTheme.MUTED)
+	fold.add_theme_color_override("hover_font_color", Color.WHITE)
+	fold.add_theme_font_size_override("font_size", 13)
+	parent.add_child(fold)
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", 6)
+	fold.add_child(texts)
+	return texts
 
 
 ## Where this PC is found in the home network.
@@ -435,26 +543,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _appearance_panel(side: VBoxContainer) -> void:
 	var catalog := load("res://game/character_catalog.gd")
-	var preview_script := load("res://scenes/player/character_preview.gd")
-	_preview = preview_script.new()
-	side.add_child(_preview)
-	_preview.custom_minimum_size.y = 280
-	_preview.pause(true)
-	var look := _row(side)
-	_model = _choice(look, "Body")
+	_model = _choice(side, "Body")
 	for model_id in catalog.model_ids():
 		_model.add_item(str(catalog.MODEL_LABELS[model_id]))
 		_model.set_item_metadata(_model.item_count - 1, model_id)
 		if str(model_id) == catalog.sanitize_model(Session.model_id):
 			_model.select(_model.item_count - 1)
-	var tone := _row(side)
-	_skin = _choice(tone, "Skin tone")
+	_skin = _choice(side, "Skin tone")
 	for tone_id in catalog.TONES:
 		_skin.add_item(str(catalog.TONES[tone_id]))
 		_skin.set_item_metadata(_skin.item_count - 1, tone_id)
 		if str(tone_id) == catalog.sanitize_skin(Session.skin_id):
 			_skin.select(_skin.item_count - 1)
-	_hair = _choice(tone, "Hair")
+	CharacterPreview.add_swatches(_skin.get_parent(), _skin, _skin.get_parent().get_child(0))
+	_hair = _choice(side, "Hair")
 	_model.item_selected.connect(func(_index: int) -> void: _refresh_hair_and_preview())
 	_skin.item_selected.connect(func(_index: int) -> void: _refresh_preview())
 	_hair.item_selected.connect(func(_index: int) -> void: _refresh_preview())
@@ -563,10 +665,10 @@ func _on_here_pressed() -> void:
 	_set_busy(true)
 	if not Session.udp_port_free(Session.port):
 		# A game is already running here, so join that one.
-		_status.text = "Joining the game already running on this PC..."
+		_say("Joining the game already running on this PC")
 		_connect_once()
 		return
-	_status.text = "Starting the game..."
+	_say("Starting the game")
 	if Session.start_hosted_server(_world_path()) != OK:
 		_on_failed("The game could not start its server.")
 		return
@@ -588,6 +690,10 @@ func _wait_for_host() -> void:
 func _set_busy(busy: bool) -> void:
 	if busy:
 		_show_page("")
+		_busy_quit.disabled = false
+		_busy_quit.modulate.a = 1.0
+	_busy.visible = busy
+	_nav_scroll.visible = not busy
 	for button: Button in [_host, _here, _connect]:
 		if button:
 			button.disabled = busy
@@ -620,7 +726,7 @@ func _prepare_client_identity(parsed: Dictionary) -> void:
 func _on_connect_pressed() -> void:
 	if not _read_form():
 		return
-	_status.text = "Connecting..."
+	_say("Connecting")
 	_set_busy(true)
 	_connect_once()
 
@@ -681,7 +787,7 @@ func _connect_once() -> void:
 			_on_failed(credential_problem)
 			return
 	_load_world()
-	_status.text = "Loading the galaxy..."
+	_say("Loading the galaxy")
 	_loading_then_connect = true
 
 
@@ -750,8 +856,6 @@ func _on_failed(reason: String) -> void:
 		_preview.pause(_open_page != "Character")
 	if _scene != null:
 		_scene.pause(false)
-	if _loading:
-		_loading.visible = false
 	Session.last_fail_reason = reason
 	_set_busy(false)
 	if _status:

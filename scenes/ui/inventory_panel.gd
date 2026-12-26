@@ -36,6 +36,14 @@ var _title: Label
 var _weight_label: Label
 var _credits_label: Label
 var _details: Label
+## Damage, rate and magazine of a weapon: a column with its big number, its word and the difference to the one in hand.
+var _stats: HBoxContainer
+var _stat_cells: Array[VBoxContainer] = []
+var _versus: Label
+var _kind: Label
+var _measures: Label
+var _container_keys: Array[Control] = []
+var _player_caption: Label
 var _help: Button
 var _controls_label: Label
 var _item_name: Label
@@ -232,6 +240,7 @@ func _build() -> void:
 	UiTheme.apply_title(_title, 19, UiTheme.TEXT)
 	header.add_child(_title)
 	_weight_label = Label.new()
+	_weight_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	UiTheme.apply_label(_weight_label, 12)
 	header.add_child(_weight_label)
 	_credits_label = Label.new()
@@ -252,11 +261,9 @@ func _build() -> void:
 	UiTheme.apply_label(_status_label, 12, UiTheme.ACCENT)
 	box.add_child(_status_label)
 	_controls_label = Label.new()
-	# A wrapping label with no width asks for one word per line, which stretches the window.
-	_controls_label.custom_minimum_size = Vector2(440, 0)
-	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_controls_label.text = "[{inventory_rotate}] Rotate   [{inventory_split}] Split   [{inventory_drop}] Drop one   [Shift+{inventory_drop}] Drop stack   [{inventory_transfer}] Transfer   [{inventory_sort}] Sort   [Shift+Click] Quick transfer   [{hotbar_1}-{hotbar_5}] Hotbar"
-	UiTheme.apply_label(_controls_label, 11, UiTheme.MUTED)
+	# Never shown: the row of keys below took its place, and a test reads the keys from here.
+	_controls_label.visible = false
+	_controls_label.text = "[{inventory_rotate}] Turn   [{inventory_split}] Split   [{inventory_drop}] Drop one   [{inventory_sort}] Sort"
 	_row = HBoxContainer.new()
 	_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -268,15 +275,29 @@ func _build() -> void:
 	_row.add_child(_container_view)
 	_row.add_child(_make_side())
 	box.add_child(_controls_label)
+	_make_keys(box)
 	_fit_root(root)
+
+
+## One little row for each key, so that they can wrap where the window is narrow.
+func _make_keys(parent: Node) -> void:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	parent.add_child(flow)
+	for pair: Array in [["{inventory_rotate}", "turn"], ["{inventory_split}", "split"], ["{inventory_drop}", "drop one"], ["Shift + {inventory_drop}", "drop all"], ["{inventory_sort}", "sort"], ["{hotbar_1}-{hotbar_5}", "hotbar"]]:
+		UiTheme.key_row(flow, [pair], 4)
+	# Moving things across only matters with something else open.
+	for pair: Array in [["{inventory_transfer}", "move"], ["Shift + Click", "move at once"]]:
+		_container_keys.append(UiTheme.key_row(flow, [pair], 4))
 
 
 func _make_side() -> Control:
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
-	side.add_theme_constant_override("separation", 6)
+	side.add_theme_constant_override("separation", 5)
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(SIDE_WIDTH, 132)
+	frame.custom_minimum_size = Vector2(SIDE_WIDTH, 104)
 	frame.add_theme_stylebox_override("panel", UiTheme.slot_style())
 	side.add_child(frame)
 	_preview = _make_icon()
@@ -286,12 +307,46 @@ func _make_side() -> Control:
 	_item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.apply_label(_item_name, 15, UiTheme.TEXT)
 	side.add_child(_item_name)
+	_kind = Label.new()
+	UiTheme.apply_label(_kind, 11, UiTheme.MUTED)
+	side.add_child(_kind)
+	_stats = HBoxContainer.new()
+	_stats.add_theme_constant_override("separation", 4)
+	side.add_child(_stats)
+	for word: String in ["Damage", "Attacks/s", "Magazine"]:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", -2)
+		_stats.add_child(cell)
+		_stat_cells.append(cell)
+		for part: Array in [["", 20, UiTheme.TEXT], [word, 10, UiTheme.MUTED], ["", 12, UiTheme.OK]]:
+			var label := Label.new()
+			label.text = part[0]
+			UiTheme.apply_label(label, part[1], part[2])
+			cell.add_child(label)
+	_versus = Label.new()
+	_versus.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
+	_versus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_versus, 10, UiTheme.MUTED)
+	side.add_child(_versus)
+	# A long description scrolls instead of pushing the window out of the screen.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiTheme.apply_scroll(scroll)
+	side.add_child(scroll)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 5)
+	scroll.add_child(words)
 	_details = Label.new()
-	_details.custom_minimum_size = Vector2(SIDE_WIDTH, 0)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_details.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_label(_details, 12, UiTheme.MUTED)
-	side.add_child(_details)
+	UiTheme.apply_label(_details, 12, Color(UiTheme.TEXT, 0.82))
+	words.add_child(_details)
+	_measures = Label.new()
+	_measures.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(_measures, 11, UiTheme.MUTED)
+	words.add_child(_measures)
 	var caption := Label.new()
 	caption.text = "Hotbar"
 	UiTheme.apply_label(caption, 12, UiTheme.MUTED)
@@ -300,18 +355,23 @@ func _make_side() -> Control:
 	slots.add_theme_constant_override("separation", 4)
 	side.add_child(slots)
 	for i in HOTBAR_SLOTS:
+		# The key stands above its slot, where no picture can run into it.
+		var place := VBoxContainer.new()
+		place.add_theme_constant_override("separation", 1)
+		slots.add_child(place)
+		var number := Label.new()
+		number.text = "{hotbar_%d}" % (i + 1)
+		number.clip_text = true
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.apply_label(number, 10, UiTheme.MUTED)
+		place.add_child(number)
 		var slot := PanelContainer.new()
 		slot.custom_minimum_size = Vector2((SIDE_WIDTH - 16.0) / HOTBAR_SLOTS, 34)
 		slot.add_theme_stylebox_override("panel", UiTheme.slot_style())
-		slots.add_child(slot)
+		place.add_child(slot)
 		var icon := _make_icon()
 		slot.add_child(icon)
 		_hotbar_icons.append(icon)
-		var number := Label.new()
-		number.text = str(i + 1)
-		number.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		UiTheme.apply_label(number, 9, UiTheme.MUTED)
-		slot.add_child(number)
 	return side
 
 
@@ -385,6 +445,8 @@ func _make_grid(label_text: String) -> Control:
 	wrap.add_child(label)
 	if label_text == "Storage":
 		_container_caption = label
+	else:
+		_player_caption = label
 	var view: Control = GridViewScript.new()
 	view.name = "Grid"
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -432,6 +494,11 @@ func _refresh_details() -> void:
 	var from_player := _held_from_player if not _held_uid.is_empty() else (_hover_from_player or _hover_uid.is_empty())
 	_item_name.text = ""
 	_item_name.visible = false
+	_kind.visible = false
+	_stats.visible = false
+	_versus.visible = false
+	_measures.visible = false
+	_details.visible = true
 	_preview.texture = null
 	if uid.is_empty():
 		_details.text = "Point at an item to see it here."
@@ -446,23 +513,70 @@ func _refresh_details() -> void:
 	var lines: PackedStringArray = []
 	_item_name.text = Quality.title(item)
 	_item_name.visible = true
+	_item_name.add_theme_color_override("font_color", Quality.color(item.traits) if Quality.of(item.traits) > 0 else UiTheme.TEXT)
 	_preview.texture = _icon_for(def)
 	if def:
-		lines.append(def.category.capitalize())
-	lines.append("Quantity %d" % item.quantity)
-	if def:
-		lines.append("Weight %.2f" % item.total_weight(Items.catalog()))
-		lines.append("Size %dx%d" % [footprint.x, footprint.y])
-		var facts := Arsenal.describe(def.id)
-		if not facts.is_empty():
-			lines.append("")
-			lines.append_array(facts)
+		_kind.text = def.category.capitalize()
+		_kind.visible = true
+		var numbers := _weapon_numbers(item)
+		var weapon := Arsenal.weapon(def.id)
+		if not numbers.is_empty():
+			_show_numbers(numbers, uid)
+			if not weapon.is_empty():
+				lines.append(str(weapon.text))
+			if int(numbers.shots) > 1:
+				lines.append("%d x %d damage with each shot" % [numbers.shots, roundi(numbers.each)])
+			if Arsenal.AMMO.has(def.ammo_def):
+				lines.append("Uses %ss" % str(Arsenal.AMMO[def.ammo_def].name).to_lower())
 			lines.append_array(Quality.lines(item))
-		elif def.damage > 0.0:
-			lines.append("Damage %.0f" % def.damage)
-	if item.rotated:
-		lines.append("Rotated")
+		else:
+			lines.append_array(Arsenal.describe(def.id))
+			if not lines.is_empty():
+				lines.append_array(Quality.lines(item))
+			elif def.damage > 0.0:
+				lines.append("Damage %.0f" % def.damage)
 	_details.text = "\n".join(lines)
+	_details.visible = not lines.is_empty()
+	_measures.text = "%d %s, weight %.1f, size %dx%d%s" % [item.quantity, "piece" if item.quantity == 1 else "pieces", item.total_weight(Items.catalog()), footprint.x, footprint.y, ", turned" if item.rotated else ""]
+	_measures.visible = true
+
+
+## Empty for everything that is not a gun or a blade. "damage" is what one pull of the trigger or one blow does.
+func _weapon_numbers(item: ItemInstance) -> Dictionary:
+	var def: ItemDef = Items.catalog().get_def(item.def_id) if item != null else null
+	if def == null or def.damage <= 0.0 or not def.equip_slot in ["firearm", "melee"]:
+		return {}
+	var weapon := Arsenal.weapon(def.id)
+	var shots := int(weapon.get("pellets", 1)) * int(weapon.get("burst", 1))
+	var each := def.damage * Quality.strength(item.traits)
+	return {"damage": each * shots, "each": each, "shots": shots, "rate": 1.0 / def.attack_cooldown, "magazine": def.magazine_size}
+
+
+## The numbers of a weapon, and how they differ from the weapon in hand if that is another one.
+func _show_numbers(numbers: Dictionary, uid: String) -> void:
+	var in_hand: ItemInstance = _player_grid.get_item(equipped_uid) if _player_grid != null and not equipped_uid.is_empty() and equipped_uid != uid else null
+	var other := _weapon_numbers(in_hand)
+	_stats.visible = true
+	var keys := ["damage", "rate", "magazine"]
+	for i in keys.size():
+		var cell := _stat_cells[i]
+		# Rounded first, so that the difference fits the numbers on the screen.
+		var step := 0.1 if keys[i] == "rate" else 1.0
+		var value := snappedf(float(numbers[keys[i]]), step)
+		var against := snappedf(float(other.get(keys[i], 0.0)), step)
+		cell.visible = value > 0.0
+		var form := "%.1f" if keys[i] == "rate" else "%.0f"
+		(cell.get_child(0) as Label).text = form % value
+		var more := value - against
+		var difference := cell.get_child(2) as Label
+		difference.visible = not other.is_empty()
+		# A blade has no magazine to compare with.
+		var same := absf(more) < step * 0.5 or against <= 0.0
+		difference.text = "" if same else ("+" if more > 0.0 else "") + form % more
+		difference.add_theme_color_override("font_color", UiTheme.OK if more > 0.0 else UiTheme.DANGER)
+	_versus.visible = not other.is_empty()
+	if in_hand != null:
+		_versus.text = "Compared with the %s in your hand" % Quality.title(in_hand)
 
 
 func _refresh() -> void:
@@ -473,10 +587,12 @@ func _refresh() -> void:
 	if _weight_label and _player_grid != null:
 		var used := _player_grid.occupied_count()
 		var slots := _player_grid.width * _player_grid.height
-		_weight_label.text = "Weight %.1f     Space %d / %d" % [_player_grid.total_weight(), used, slots]
-	# Moving things across only matters with something else open.
-	if _controls_label:
-		_controls_label.text = "[{inventory_rotate}] Turn   [{inventory_split}] Split   [{inventory_drop}] Drop one   [Shift+{inventory_drop}] Drop all   [{inventory_sort}] Sort   [{hotbar_1}-{hotbar_5}] Put on hotbar" + ("   [{inventory_transfer}] Move   [Shift+Click] Move at once" if _container_grid != null else "")
+		_weight_label.text = "Space %d / %d" % [used, slots]
+		_weight_label.tooltip_text = "Everything in here weighs %.1f. You can carry any weight, only the space is limited." % _player_grid.total_weight()
+	for row in _container_keys:
+		row.visible = _container_grid != null
+	if _player_caption:
+		_player_caption.visible = _container_grid != null
 	_refresh_details()
 	for i in _hotbar_icons.size():
 		var uid := hotbar[i] if i < hotbar.size() else ""

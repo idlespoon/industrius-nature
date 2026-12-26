@@ -383,7 +383,7 @@ func _process(_delta: float) -> void:
 			_chat.visible = bool(_chat.get("open")) or not (ui_open or _panel_open() or (_dialogue != null and bool(_dialogue.visible)))
 		if _hint_layer:
 			_hint_layer.visible = not ui_open and held_by != "ship"
-		_set_nameplates_visible(true)
+		_set_nameplates_visible(not HudScript.covered(self))
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)

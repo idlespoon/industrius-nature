@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Hud = preload("res://scenes/ui/hud.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
 var _panel: PanelContainer
@@ -41,7 +42,8 @@ func _ready() -> void:
 	_apply_style()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_panel.modulate.a = move_toward(_panel.modulate.a, 0.0 if Hud.covered(get_parent()) else 1.0, delta * 6.0)
 	if visible:
 		UiTheme.shrink(_panel)
 
@@ -73,10 +75,14 @@ func apply_quest(quest: Dictionary) -> void:
 	for objective: Dictionary in open.slice(0, MAX_ROWS):
 		_list.add_child(_row(objective))
 	if open.size() > MAX_ROWS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_list.add_child(row)
 		var more := Label.new()
-		more.text = "and %d more  [{quests}]" % (open.size() - MAX_ROWS)
+		more.text = "and %d more" % (open.size() - MAX_ROWS)
 		UiTheme.apply_label(more, 11, UiTheme.MUTED)
-		_list.add_child(more)
+		row.add_child(more)
+		UiTheme.key_cap(row, "{quests}", 10)
 
 
 func _row(objective: Dictionary) -> Control:
@@ -105,4 +111,4 @@ func _row(objective: Dictionary) -> Control:
 func _apply_style() -> void:
 	if _panel == null:
 		return
-	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.5))
+	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.66))

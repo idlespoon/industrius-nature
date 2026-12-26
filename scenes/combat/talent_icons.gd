@@ -1,6 +1,6 @@
 extends RefCounted
 
-## One line drawing for every talent, on a 24 x 24 sheet. They are drawn again at every interface scale, so they stay sharp.
+## One line drawing for every talent, and a lock, on a 24 x 24 sheet. They are drawn again at every interface scale, so they stay sharp.
 
 const LINES := {
 	"t_steady": "M12 3v5M12 16v5M3 12h5M16 12h5M12 12h.01",
@@ -32,6 +32,7 @@ const LINES := {
 	"t_medic": "M3 8h18v12H3zM8 8V4h8v4M12 11v6M9 14h6",
 	"t_salvage": "M4 9l8-5 8 5v8l-8 5-8-5zM4 9l8 5 8-5M12 14v8",
 	"t_sense": "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+	"lock": "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2",
 	"t_wander": "M12 3a9 9 0 1 0 .01 0M15 9l-2 5-5 2 2-5z",
 }
 

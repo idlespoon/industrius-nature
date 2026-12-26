@@ -37,6 +37,12 @@ var _player: Node
 var _quest := {}
 var _tracker_autohide := false
 var _station := "inventory"
+## The colour chosen for a weapon that comes in several: name of the weapon -> recipe id.
+var _colours := {}
+## Pictures whose empty border is still to be measured: [control, texture].
+var _waiting := []
+## The part of each picture that is not empty, by texture.
+static var _cuts := {}
 
 
 func _ready() -> void:
@@ -99,6 +105,8 @@ func _ready() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 6)
 	_scroll.add_child(_body)
+	JournalPages.fade_edge(_scroll)
+	set_process(false)
 	get_viewport().size_changed.connect(_fit_window)
 	_fit_window()
 
@@ -170,6 +178,7 @@ func refresh() -> void:
 		UiTheme.apply_plain(entry[0], here)
 		if here:
 			_title.text = entry[0].text
+	_waiting.clear()
 	for child in _body.get_children():
 		child.queue_free()
 	match _page:
@@ -273,81 +282,109 @@ func _build_craft() -> void:
 	note.text = str(STATIONS[_station][1]) if near else str(STATIONS[_station][2])
 	UiTheme.apply_label(note, 12, UiTheme.MUTED if near else UiTheme.ACCENT)
 	_body.add_child(note)
-	# What can be made now comes first, what is still locked comes last.
-	var ranked := []
+	# What can be made now comes first, then what lacks materials, then one group for each lock.
+	var ready := []
+	var short := []
+	var locked := {}
 	for recipe: Dictionary in CraftRegistry.recipes_for(_station):
-		var locked: String = Journal.recipe_block(Journal.mine, str(recipe.get("id", "")))
-		ranked.append([0 if locked.is_empty() and _can_craft(recipe) else 1 if locked.is_empty() else 2, ranked.size(), recipe, locked])
-	ranked.sort_custom(func(one: Array, two: Array) -> bool: return one[0] < two[0] if one[0] != two[0] else one[1] < two[1])
+		var why: String = Journal.recipe_block(Journal.mine, str(recipe.get("id", "")))
+		if not why.is_empty():
+			if not locked.has(why):
+				locked[why] = []
+			locked[why].append(recipe)
+		elif _can_craft(recipe):
+			ready.append(recipe)
+		else:
+			short.append(recipe)
+	for group: Array in [[ready, "You have the materials for these", UiTheme.OK], [short, "More materials needed", UiTheme.TEXT]]:
+		if (group[0] as Array).is_empty():
+			continue
+		var head := Label.new()
+		head.text = group[1]
+		UiTheme.apply_label(head, 13, group[2])
+		_body.add_child(head)
+		var grid := _card_grid(2)
+		for family: Array in _families(group[0], false):
+			grid.add_child(_recipe_card(family, near))
+		JournalPages.fill_row(grid)
+	for why: String in JournalPages.sorted_reasons(locked.keys()):
+		JournalPages.lock_heading(_body, why)
+		var grid := _card_grid(3)
+		for family: Array in _families(locked[why], true):
+			grid.add_child(_locked_card(family))
+		JournalPages.fill_row(grid)
+
+
+func _card_grid(columns: int) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = columns
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	_body.add_child(grid)
-	# Armor that is still locked would fill the page four pieces at a time, so a set takes one card.
-	var folded := {}
-	for entry: Array in ranked:
-		var outputs: Array = entry[2].get("outputs", [])
-		var kind := str(Arsenal.armor_info(str(outputs[0].def_id)).get("set", "")) if not outputs.is_empty() else ""
-		if str(entry[3]).is_empty() or kind.is_empty():
-			grid.add_child(_recipe_card(entry[2], near, entry[3]))
-			continue
-		var fold := kind + str(entry[3])
-		if not folded.has(fold):
-			folded[fold] = 0
-			for other: Array in ranked:
-				var made: Array = other[2].get("outputs", [])
-				if not made.is_empty() and str(Arsenal.armor_info(str(made[0].def_id)).get("set", "")) == kind and other[3] == entry[3]:
-					folded[fold] += 1
-			grid.add_child(_recipe_card(entry[2], near, entry[3], "%s armor, %d pieces" % [Arsenal.SETS[kind].name, folded[fold]] if folded[fold] > 1 else ""))
+	return grid
+
+
+func _output_of(recipe: Dictionary) -> String:
+	var outputs: Array = recipe.get("outputs", [])
+	return str(outputs[0].get("def_id", "")) if not outputs.is_empty() else ""
+
+
+## "Arc Blade" for a weapon named "Arc Blade, Azure", and nothing for one that has no colours.
+func _stem(def_id: String) -> String:
+	var called := str(Arsenal.weapon(def_id).get("name", ""))
+	return called.get_slice(", ", 0) if called.contains(", ") else ""
+
+
+## Recipes that share a card: the colours of one weapon and, with sets, the pieces of one armor.
+func _families(recipes: Array, sets: bool) -> Array:
+	var out := {}
+	for recipe: Dictionary in recipes:
+		var id := _output_of(recipe)
+		var key := _stem(id)
+		if key.is_empty() and sets:
+			key = str(Arsenal.armor_info(id).get("set", ""))
+		if key.is_empty():
+			key = str(recipe.get("id", ""))
+		if not out.has(key):
+			out[key] = []
+		out[key].append(recipe)
+	return out.values()
+
+
+## The one of a family that its card shows: the chosen colour, or the chest piece of an armor.
+func _shown(family: Array) -> Dictionary:
+	var chosen := str(_colours.get(_stem(_output_of(family[0])), ""))
+	for recipe: Dictionary in family:
+		if str(recipe.get("id", "")) == chosen or str(Arsenal.armor_info(_output_of(recipe)).get("slot", "")) == "chest":
+			return recipe
+	return family[0]
 
 
 func _near(station: String) -> bool:
 	return station == "inventory" or (_player != null and _player.has_method("near_station") and bool(_player.near_station(station)))
 
 
-func _recipe_card(recipe: Dictionary, near: bool, locked: String, heading: String = "") -> Control:
+func _recipe_card(family: Array, near: bool) -> Control:
+	var recipe := _shown(family)
 	var outputs: Array = recipe.get("outputs", [])
-	var output_id := str(outputs[0].get("def_id", "")) if not outputs.is_empty() else ""
+	var output_id := _output_of(recipe)
 	var def: ItemDef = Items.catalog().get_def(output_id)
 	var able := _can_craft(recipe)
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := UiTheme.glass_panel_style(0.5)
-	style.set_content_margin_all(6)
-	style.border_color = Color(UiTheme.CYAN, 0.55 if able and locked.is_empty() else 0.16)
-	card.add_theme_stylebox_override("panel", style)
+	var card := _plate(0.55 if able else 0.16, 6)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(38, 38)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if IconRegistry and def != null:
-		icon.texture = IconRegistry.texture_for_item(def)
-	row.add_child(icon)
+	row.add_child(_picture(def, 38.0))
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	words.add_theme_constant_override("separation", 1)
 	row.add_child(words)
-	var title := Label.new()
 	var made := int(outputs[0].get("qty", 1)) if not outputs.is_empty() else 1
-	title.text = (def.display_name if def else output_id) + (" x%d" % made if made > 1 else "")
-	if not heading.is_empty():
-		title.text = heading
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	UiTheme.apply_label(title, 14, UiTheme.TEXT if locked.is_empty() else UiTheme.MUTED)
-	words.add_child(title)
-	if not locked.is_empty():
-		var why := Label.new()
-		why.text = locked
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		UiTheme.apply_label(why, 11, UiTheme.MUTED)
-		words.add_child(why)
-		row.modulate.a = 0.7
-		return card
+	var head := HBoxContainer.new()
+	words.add_child(head)
+	_card_title(head, (def.display_name if def else output_id) + (" x%d" % made if made > 1 else ""), 14, UiTheme.TEXT)
+	_colour_dots(head, family, recipe, card, func() -> Control: return _recipe_card(family, near))
 	var needs := HFlowContainer.new()
 	needs.add_theme_constant_override("h_separation", 10)
 	needs.add_theme_constant_override("v_separation", 0)
@@ -369,6 +406,126 @@ func _recipe_card(recipe: Dictionary, near: bool, locked: String, heading: Strin
 	button.pressed.connect(func() -> void: craft_requested.emit(str(recipe.get("id", ""))))
 	row.add_child(button)
 	return card
+
+
+## Small, because the heading above already says what is missing. The materials are in the tooltip.
+func _locked_card(family: Array) -> Control:
+	var recipe := _shown(family)
+	var output_id := _output_of(recipe)
+	var def: ItemDef = Items.catalog().get_def(output_id)
+	var card := _plate(0.16, 4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	card.add_child(row)
+	row.add_child(_picture(def, 30.0, 0.85))
+	var title: String = def.display_name if def else output_id
+	var armor := str(Arsenal.armor_info(output_id).get("set", ""))
+	if family.size() > 1:
+		title = _stem(output_id) if armor.is_empty() else "%s armor, %d pieces" % [Arsenal.SETS[armor].name, family.size()]
+	_card_title(row, title, 12, UiTheme.MUTED)
+	_colour_dots(row, family, recipe, card, func() -> Control: return _locked_card(family))
+	if armor.is_empty() or family.size() == 1:
+		var parts := PackedStringArray()
+		for entry: Dictionary in recipe.get("inputs", []):
+			var input: ItemDef = Items.catalog().get_def(str(entry.get("def_id", "")))
+			parts.append("%d %s" % [int(entry.get("qty", 0)), input.display_name if input else str(entry.get("def_id", ""))])
+		card.tooltip_text = "%s\nMade from %s" % [def.display_name if def else output_id, ", ".join(parts)]
+	return card
+
+
+func _plate(edge: float, margin: int) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := UiTheme.glass_panel_style(0.5)
+	style.set_content_margin_all(margin)
+	style.border_color = Color(UiTheme.CYAN, edge)
+	card.add_theme_stylebox_override("panel", style)
+	return card
+
+
+func _card_title(parent: Node, text: String, size: int, color: Color) -> void:
+	var title := Label.new()
+	title.text = text
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UiTheme.apply_label(title, size, color)
+	parent.add_child(title)
+
+
+## One dot for every colour of a weapon. A click puts the card of that colour in the place of this one.
+func _colour_dots(parent: Node, family: Array, shown: Dictionary, card: Control, remake: Callable) -> void:
+	var stem := _stem(_output_of(shown))
+	if family.size() < 2 or stem.is_empty():
+		return
+	var dots := HBoxContainer.new()
+	dots.add_theme_constant_override("separation", 0)
+	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(dots)
+	for recipe: Dictionary in family:
+		var weapon := Arsenal.weapon(_output_of(recipe))
+		var chosen: bool = recipe.id == shown.id
+		var dot := Button.new()
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.custom_minimum_size = Vector2(16, 16)
+		dot.tooltip_text = str(weapon.name)
+		for look: String in ["normal", "hover", "pressed"]:
+			dot.add_theme_stylebox_override(look, StyleBoxEmpty.new())
+		dot.draw.connect(func() -> void:
+			var middle := dot.size * 0.5
+			dot.draw_circle(middle, 4.5, weapon.color, true, -1.0, true)
+			if chosen or dot.is_hovered():
+				dot.draw_arc(middle, 6.5, 0, TAU, 32, Color(Color.WHITE, 1.0 if chosen else 0.5), 1.0, true))
+		dot.pressed.connect(func() -> void:
+			_colours[stem] = str(recipe.id)
+			if not card.is_inside_tree() or card.is_queued_for_deletion():
+				return
+			var made: Control = remake.call()
+			card.add_sibling(made)
+			card.get_parent().remove_child(card)
+			card.queue_free(), CONNECT_DEFERRED)
+		dots.add_child(dot)
+
+
+## The picture of an item without the empty border around it, as large as fits. Long thin things lie across.
+func _picture(def: ItemDef, side: float, strength := 1.0) -> Control:
+	var view := Control.new()
+	view.custom_minimum_size = Vector2(side, side)
+	view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.modulate.a = strength
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if IconRegistry == null or def == null:
+		return view
+	var texture: Texture2D = IconRegistry.texture_for_item(def)
+	view.draw.connect(_draw_picture.bind(view, texture))
+	if not _cuts.has(texture.get_rid().get_id()):
+		_waiting.append([view, texture])
+		set_process(true)
+	return view
+
+
+func _draw_picture(view: Control, texture: Texture2D) -> void:
+	var cut: Rect2 = _cuts.get(texture.get_rid().get_id(), Rect2())
+	if not cut.has_area():
+		return
+	var full := texture.get_size()
+	var across := full.y >= full.x * 3.0
+	var side := view.size.x
+	var factor := side * sqrt(2.0) / (cut.size.x + cut.size.y) if across else minf(side / cut.size.x, side / cut.size.y)
+	view.draw_set_transform(view.size * 0.5, PI * 0.25 if across else 0.0)
+	view.draw_texture_rect_region(texture, Rect2(cut.size * factor * -0.5, cut.size * factor), cut)
+
+
+## Measuring a picture reads it back from the graphics card, so only a few are done in each frame.
+func _process(_delta: float) -> void:
+	var until := Time.get_ticks_usec() + 4000
+	while not _waiting.is_empty() and Time.get_ticks_usec() < until:
+		var entry: Array = _waiting.pop_front()
+		_cuts[entry[1].get_rid().get_id()] = ItemIconRenderer.content_rect(entry[1])
+		if is_instance_valid(entry[0]):
+			entry[0].queue_redraw()
+	if _waiting.is_empty():
+		set_process(false)
 
 
 func _can_craft(recipe: Dictionary) -> bool:

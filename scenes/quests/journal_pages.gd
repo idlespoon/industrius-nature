@@ -9,6 +9,8 @@ const Professions = preload("res://game/quests/professions.gd")
 const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PeoplePage = preload("res://scenes/quests/people_page.gd")
+const Reactions = preload("res://game/combat/reactions.gd")
+const TalentIcons = preload("res://scenes/combat/talent_icons.gd")
 
 static var page := "Quests"
 ## Which part of the Fabrication page is open.
@@ -99,6 +101,9 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of 18.  Hidden caches %d of 5." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Journal._count_found(state, "cache")], 12, UiTheme.CYAN)
 	if (state.codex as Array).is_empty():
 		_text(body, "Read old screens, find landmarks and use your scanner ({scan}). What you learn is kept here.", 13, UiTheme.MUTED)
+	_text(body, "Combining effects", 13, UiTheme.ACCENT)
+	for line: String in reaction_lines():
+		_text(body, line, 12, UiTheme.MUTED)
 	for group in ["Relay records", "Memory shards", "Mystery", "People", "Places", "History"]:
 		var shown := false
 		for id: String in state.codex:
@@ -116,6 +121,14 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 				_text(body, "Echoes", 13, UiTheme.ACCENT)
 				heard = true
 			_text(body, "%s: %s" % [str(Galaxy.SITES[Story.SPOTS[id].site].name), str(Story.SPOTS[id].text)], 12, UiTheme.MUTED)
+
+
+## What happens when one effect meets another on the same enemy. It is the same for every class.
+static func reaction_lines() -> PackedStringArray:
+	var lines := PackedStringArray()
+	for id: String in Reactions.KINDS:
+		lines.append("%s: %s" % [str(Reactions.KINDS[id].name).capitalize(), Reactions.KINDS[id].text])
+	return lines
 
 
 static func _standing(body: VBoxContainer, state: Dictionary) -> void:
@@ -172,8 +185,7 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 			part = title
 			panel.refresh())
 		tab.custom_minimum_size = Vector2(112, 26)
-		if title == part:
-			tab.add_theme_stylebox_override("normal", UiTheme.primary_style())
+		UiTheme.mark_tab(tab, title == part)
 		tabs.add_child(tab)
 	match part:
 		"Gathering":
@@ -249,24 +261,100 @@ static func _blueprints(body: VBoxContainer, state: Dictionary) -> void:
 	var grid := _two(body)
 	for id: String in Crafting.BLUEPRINTS:
 		var known: bool = state.blueprints.has(id)
-		var card := _card(grid, UiTheme.OK if known else UiTheme.BORDER)
-		_text(card, ("✓ " if known else "") + str(Crafting.BLUEPRINTS[id].title), 14, UiTheme.OK if known else UiTheme.TEXT)
-		_text(card, "Known" if known else "Where to look: %s" % Crafting.BLUEPRINTS[id].hint, 12, UiTheme.MUTED)
-	_text(body, "Advanced recipes", 14, UiTheme.ACCENT)
-	var recipes := _two(body)
-	for row: Dictionary in Crafting.RECIPES:
-		var why: String = Journal.recipe_block(state, str(row.id))
-		var parts := PackedStringArray()
-		for entry: Array in row["in"]:
-			parts.append("%d %s" % [int(entry[1]), Story.item_name(str(entry[0]))])
-		var card := _card(recipes, UiTheme.BORDER)
+		var card := _card(grid, UiTheme.OK if known else Color(UiTheme.BORDER, 0.5))
 		var head := HBoxContainer.new()
 		card.add_child(head)
-		_text(head, Story.item_name(str(row.out[0])), 13, UiTheme.TEXT if why.is_empty() else UiTheme.MUTED)
-		_right(head, str(row.station_type).capitalize(), 11, UiTheme.CYAN)
-		_text(card, ", ".join(parts), 12, UiTheme.MUTED)
+		_text(head, str(Crafting.BLUEPRINTS[id].title), 14, UiTheme.TEXT if known else UiTheme.MUTED)
+		_right(head, "Known" if known else "Not found", 12, UiTheme.OK if known else UiTheme.MUTED)
+		if known:
+			var makes := PackedStringArray()
+			for row: Dictionary in Crafting.RECIPES:
+				if str(row.blueprint) == id:
+					makes.append(Story.item_name(str(row.out[0])))
+			_text(card, "For %s" % ", ".join(makes), 12, UiTheme.MUTED)
+		else:
+			_text(card, "Where to look: %s" % Crafting.BLUEPRINTS[id].hint, 12, UiTheme.MUTED)
+	_text(body, "Advanced recipes", 14, UiTheme.ACCENT)
+	# One heading for each reason, instead of the reason on every card.
+	var groups := {"": []}
+	for row: Dictionary in Crafting.RECIPES:
+		var why: String = Journal.recipe_block(state, str(row.id))
+		if not groups.has(why):
+			groups[why] = []
+		groups[why].append(row)
+	for why: String in sorted_reasons(groups.keys()):
+		if (groups[why] as Array).is_empty():
+			continue
 		if not why.is_empty():
-			_text(card, why, 12, UiTheme.ACCENT)
+			lock_heading(body, why)
+		var recipes := _two(body)
+		for row: Dictionary in groups[why]:
+			var parts := PackedStringArray()
+			for entry: Array in row["in"]:
+				parts.append("%d %s" % [int(entry[1]), Story.item_name(str(entry[0]))])
+			var card := _card(recipes, UiTheme.BORDER if why.is_empty() else Color(UiTheme.BORDER, 0.5))
+			var head := HBoxContainer.new()
+			card.add_child(head)
+			_text(head, Story.item_name(str(row.out[0])), 13, UiTheme.TEXT if why.is_empty() else UiTheme.MUTED)
+			_right(head, str(row.station_type).capitalize(), 11, UiTheme.CYAN if why.is_empty() else UiTheme.MUTED)
+			_text(card, ", ".join(parts), 12, UiTheme.MUTED)
+		fill_row(recipes)
+
+
+## A grid with fewer cards than columns would stretch them over the whole width.
+static func fill_row(grid: GridContainer) -> void:
+	while grid.get_child_count() < grid.columns:
+		var room := Control.new()
+		room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(room)
+
+
+## Nothing in the way first, then the ranks from low to high, then the blueprints.
+static func sorted_reasons(reasons: Array) -> Array:
+	reasons.sort_custom(func(one: String, two: String) -> bool:
+		var prints := one.contains("blueprint")
+		return one.naturalnocasecmp_to(two) < 0 if prints == two.contains("blueprint") else not prints)
+	return reasons
+
+
+## Heads the recipes that share a reason from Journal.recipe_block.
+static func lock_heading(parent: Node, reason: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.custom_minimum_size.y = 24
+	parent.add_child(row)
+	var sign := TextureRect.new()
+	sign.texture = TalentIcons.picture("lock", 14)
+	sign.modulate = UiTheme.MUTED
+	sign.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(sign)
+	_text(row, reason.replace("Needs fabrication rank", "Unlocks at fabrication rank"), 13, UiTheme.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+## Lets the lower edge of a list fade out while there is more below. It hangs on the scroll bar, because a
+## container would lay it out as content, and the bar is drawn above the content.
+static func fade_edge(scroll: ScrollContainer, tall := 20.0) -> void:
+	var bar := scroll.get_v_scroll_bar()
+	var fade := Control.new()
+	fade.name = "Fade"
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(fade)
+	var dark := Color(UiTheme.BG, 0.96)
+	fade.draw.connect(func() -> void:
+		var clear := Color(dark, 0.0)
+		fade.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(fade.size.x, 0), fade.size, Vector2(0, fade.size.y)]), PackedColorArray([clear, clear, dark, dark])))
+	var place := func() -> void:
+		var wide := scroll.size.x - bar.size.x
+		fade.position = Vector2(-wide, bar.size.y - tall)
+		fade.size = Vector2(wide, tall)
+		fade.visible = wide > 1.0 and bar.value + bar.page < bar.max_value - 1.0
+	bar.changed.connect(place)
+	bar.value_changed.connect(func(_value: float) -> void: place.call())
+	bar.resized.connect(place)
+	scroll.resized.connect(place)
+	place.call()
 
 
 static func _goals(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:

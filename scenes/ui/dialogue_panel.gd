@@ -1,16 +1,30 @@
 extends CanvasLayer
 
+## A low, wide plate at the bottom edge: who speaks and what they say on the left, the answers on the right.
+
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 signal choice_picked(choice_id: String)
 signal closed
 signal bank_requested
 
+const WIDE := 760.0
+## Margins and the line between the two halves.
+const FRAME := 28.0 + 37.0
+const ANSWERS := 380.0
+const ROW := 22.0
+## More answers than fit in this height are scrolled, so that the face stays free.
+const TALLEST := 240.0
+## Answers of the journal that belong to a quest or a contract.
+const QUEST_VERBS := ["end", "give", "ask", "job"]
+
 var _panel: PanelContainer
 var _name: Label
 var _style: Label
 var _body: Label
+var _scroll: ScrollContainer
 var _choices: VBoxContainer
+var _hover: StyleBoxFlat
 var _payload := {}
 var _page := 0
 
@@ -28,30 +42,53 @@ func _ready() -> void:
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 1.0
 	_panel.anchor_bottom = 1.0
-	_panel.offset_left = -280
-	_panel.offset_right = 280
+	_panel.offset_left = -WIDE * 0.5
+	_panel.offset_right = WIDE * 0.5
 	_panel.offset_top = -150
-	_panel.custom_minimum_size.x = 560
+	_panel.custom_minimum_size.x = WIDE
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_panel.offset_bottom = -24
-	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.9))
+	_panel.offset_bottom = -16
+	var plate := UiTheme.glass_panel_style(0.9)
+	plate.content_margin_left = 14
+	plate.content_margin_right = 14
+	_panel.add_theme_stylebox_override("panel", plate)
+	_panel.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	root.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	_panel.add_child(box)
+	var halves := HBoxContainer.new()
+	halves.add_theme_constant_override("separation", 18)
+	_panel.add_child(halves)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 1)
+	halves.add_child(words)
 	_name = Label.new()
 	UiTheme.apply_title(_name, 17, UiTheme.ACCENT)
-	box.add_child(_name)
+	words.add_child(_name)
 	_style = Label.new()
 	UiTheme.apply_label(_style, 11, UiTheme.MUTED)
-	box.add_child(_style)
+	words.add_child(_style)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	words.add_child(gap)
 	_body = Label.new()
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UiTheme.apply_label(_body, 15)
-	box.add_child(_body)
+	UiTheme.apply_label(_body, 14)
+	words.add_child(_body)
+	var line := ColorRect.new()
+	line.color = Color(UiTheme.BORDER, 0.45)
+	line.custom_minimum_size.x = 1
+	halves.add_child(line)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiTheme.apply_scroll(_scroll)
+	halves.add_child(_scroll)
 	_choices = VBoxContainer.new()
-	_choices.add_theme_constant_override("separation", 4)
-	box.add_child(_choices)
+	_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choices.add_theme_constant_override("separation", 0)
+	_scroll.add_child(_choices)
+	_hover = StyleBoxFlat.new()
+	_hover.bg_color = Color(UiTheme.CYAN, 0.18)
+	_hover.border_color = UiTheme.CYAN
+	_hover.border_width_left = 3
 
 
 func open_dialogue(payload: Dictionary) -> void:
@@ -87,16 +124,117 @@ func _refresh() -> void:
 	for child in _choices.get_children():
 		_choices.remove_child(child)
 		child.queue_free()
-	var index := 1
-	for choice in _visible_choices():
-		var button := Button.new()
-		button.text = "%d    %s" % [index, str(choice.get("label", "Continue"))]
-		UiTheme.apply_plain(button)
-		button.add_theme_font_size_override("font_size", 14)
-		button.pressed.connect(_on_choice.bind(str(choice.get("id", ""))))
-		_choices.add_child(button)
-		index += 1
+	var choices := _visible_choices()
+	# A long speech with a short answer gets the larger half.
+	var total := minf(WIDE, get_viewport().get_visible_rect().size.x - 16.0)
+	_panel.custom_minimum_size.x = total
+	_panel.offset_left = -total * 0.5
+	_panel.offset_right = total * 0.5
+	var inner := total - FRAME
+	var wide := 250.0 if choices.size() <= 3 and _body.text.length() > 200 else minf(ANSWERS, inner * 0.55)
+	_body.custom_minimum_size.x = inner - wide
+	_body.size.x = inner - wide
+	_scroll.custom_minimum_size.x = wide
+	var marked := choices.any(_is_quest)
+	# Many answers may need the scroll bar.
+	var room := wide - (14.0 if choices.size() >= 8 else 0.0)
+	var tall := 0.0
+	for i in choices.size():
+		if i > 0 and str(choices[i].get("id", "")) == "bye":
+			tall += _add_line()
+		tall += _add_answer(choices[i], i + 1, room, 46.0 if marked else 34.0)
+	_scroll.custom_minimum_size.y = minf(tall, TALLEST)
+	_scroll.scroll_vertical = 0
 	_fit.call_deferred()
+
+
+func _is_quest(choice: Dictionary) -> bool:
+	var id := str(choice.get("id", ""))
+	return id.begins_with("jn|") and id.get_slice("|", 2) in QUEST_VERBS
+
+
+## Sets the goodbye apart from the rest. Returns its height.
+func _add_line() -> float:
+	var space := MarginContainer.new()
+	space.custom_minimum_size.y = 7
+	space.add_theme_constant_override("margin_top", 3)
+	space.add_theme_constant_override("margin_bottom", 3)
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var line := ColorRect.new()
+	line.color = Color(UiTheme.BORDER, 0.35)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	space.add_child(line)
+	_choices.add_child(space)
+	return 7.0
+
+
+## One answer: its key, a mark if it belongs to a quest, the words, and what it pays or costs on the right.
+## Returns its height.
+func _add_answer(choice: Dictionary, index: int, wide: float, inset: float) -> float:
+	var id := str(choice.get("id", ""))
+	var words := str(choice.get("label", "Continue"))
+	var quest := _is_quest(choice)
+	var button := Button.new()
+	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("hover", _hover)
+	button.add_theme_stylebox_override("pressed", _hover)
+	button.pressed.connect(_on_choice.bind(id))
+	_choices.add_child(button)
+	# The amount stands at the end of the label, after two spaces: "Survey: 5 readings  (115 credits)".
+	var amount := ""
+	var cut := words.rfind("  (")
+	var end := words.find(")", cut)
+	if cut > 0 and end > 0:
+		amount = words.substr(cut + 3, end - cut - 3)
+		words = words.left(cut) + words.substr(end + 1).replace("  ", ", ")
+	var right := 8.0
+	for part: Array in [[amount, 13, UiTheme.TEXT], [str(choice.get("tag", "")), 11, UiTheme.MUTED]]:
+		if not (part[0] as String).is_empty():
+			right += _side_note(button, part[0], part[1], part[2], right, wide * 0.4) + 8.0
+	var text := Label.new()
+	text.text = words
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.apply_label(text, 14, UiTheme.MUTED if id == "bye" else (UiTheme.ACCENT if quest and id.get_slice("|", 2) != "job" else UiTheme.TEXT))
+	button.add_child(text)
+	var room := wide - inset - right
+	var tall := maxf(ROW, ceilf(text.get_theme_font("font").get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, room - 4.0, 14).y) + 4.0)
+	text.position = Vector2(inset, 0)
+	text.size = Vector2(room, tall)
+	button.custom_minimum_size.y = tall
+	if index <= 9:
+		var cap := UiTheme.key_cap(button, str(index))
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cap.position = Vector2(8, roundf((ROW - cap.get_combined_minimum_size().y) * 0.5))
+	if quest:
+		var mark := Label.new()
+		mark.text = "◆"
+		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.apply_label(mark, 10, UiTheme.ACCENT)
+		button.add_child(mark)
+		mark.position = Vector2(32, 0)
+		mark.size.y = ROW
+	return tall
+
+
+## A short text at the right end of an answer. Returns how wide it is.
+func _side_note(button: Button, words: String, size_px: int, color: Color, right: float, most: float) -> float:
+	var note := Label.new()
+	note.text = words
+	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.apply_label(note, size_px, color)
+	button.add_child(note)
+	var wide := minf(ceilf(note.get_theme_font("font").get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x) + 2.0, most)
+	note.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	note.offset_left = -right - wide
+	note.offset_right = -right
+	return wide
 
 
 ## As tall as its text, growing up from the bottom edge.

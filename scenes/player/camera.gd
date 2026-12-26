@@ -55,9 +55,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var look := sensitivity * Session.mouse_sensitivity * look_scale
+		var look := sensitivity * Session.mouse_sensitivity * look_scale * (Session.aim_sensitivity if look_scale < 0.999 else 1.0)
 		rotate_y(-event.relative.x * look)
-		pitch = clampf(pitch - event.relative.y * look, min_pitch, max_pitch)
+		pitch = clampf(pitch - event.relative.y * look * (-1.0 if Session.invert_look else 1.0), min_pitch, max_pitch)
 		_arm.rotation.x = pitch
 
 

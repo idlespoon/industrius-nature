@@ -6,6 +6,7 @@ const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const PowerSlot = preload("res://scenes/combat/power_slot.gd")
+const Hud = preload("res://scenes/ui/hud.gd")
 
 var player: CharacterBody3D
 var _bars: VBoxContainer
@@ -26,6 +27,75 @@ var _target_hold := 0.0
 var _look_left := 0.0
 
 
+## A power on the same plate as the hotbar slots.
+class PlateSlot extends PowerSlot:
+	const SIDE := 52.0
+	const CUT := 7.0
+	const LOCKED := Color(0.45, 0.52, 0.57, 0.55)
+
+	var locked := false
+	var _plate := UiTheme.slot_style()
+
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(SIDE, SIDE)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+	func set_locked(on: bool) -> void:
+		if on != locked:
+			locked = on
+			queue_redraw()
+
+
+	func _draw() -> void:
+		if _power.is_empty():
+			return
+		var usable := _ready_now and not locked
+		var tint := _color if usable else (LOCKED if locked else Color(0.55, 0.60, 0.65))
+		_plate.border_color = Color(tint, 0.9 if usable else 0.4)
+		draw_style_box(_plate, Rect2(0, 0, SIDE, SIDE))
+		var center := Vector2.ONE * SIDE * 0.5
+		Glyphs.paint(self, str(_power.id), center + Vector2(0, 2), SIDE * 0.24, tint)
+		var font := get_theme_default_font()
+		if _left > 0.0:
+			_draw_sweep(center, clampf(_left / maxf(0.1, float(_power.cool)), 0.0, 1.0))
+			draw_string_outline(font, center + Vector2(-20, 9), str(ceili(_left)), HORIZONTAL_ALIGNMENT_CENTER, 40, 20, 4, Color(0, 0, 0, 0.8))
+			draw_string(font, center + Vector2(-20, 9), str(ceili(_left)), HORIZONTAL_ALIGNMENT_CENTER, 40, 20, UiTheme.TEXT)
+		if locked:
+			draw_rect(Rect2(SIDE - 17, SIDE - 13, 8, 6), UiTheme.MUTED)
+			draw_arc(Vector2(SIDE - 13, SIDE - 13), 2.6, PI, TAU, 10, UiTheme.MUTED, 1.4, true)
+		# A long name such as Right mouse gets smaller until it fits.
+		var key := Keys.name_of(action)
+		var tall := 11
+		while tall > 7 and font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x > SIDE - 9.0:
+			tall -= 1
+		draw_string_outline(font, Vector2(5, 12), key, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 4, Color(0.01, 0.02, 0.03, 0.8))
+		draw_string(font, Vector2(5, 12), key, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, UiTheme.MUTED if locked else UiTheme.TEXT)
+
+
+	## The part of the plate that still has to run down, clockwise from the top.
+	func _draw_sweep(center: Vector2, share: float) -> void:
+		if share < 0.01:
+			return
+		var half := SIDE * 0.5 - 1.0
+		var inner := half - CUT
+		var points := PackedVector2Array()
+		if share < 0.99:
+			points.append_array([center, center + Vector2(0, -half)])
+		# The corners of the plate, two of them cut, as far as the hand has not passed them yet.
+		for corner: Vector2 in [Vector2(half, -half), Vector2(half, inner), Vector2(inner, half), Vector2(-half, half), Vector2(-half, -inner), Vector2(-inner, -half)]:
+			if share >= 0.99 or fposmod(corner.angle() + PI * 0.5, TAU) < TAU * share - 0.02:
+				points.append(center + corner)
+		if share < 0.99:
+			var way := Vector2.from_angle(-PI * 0.5 + TAU * share)
+			var reach := half / maxf(absf(way.x), absf(way.y))
+			if way.x * way.y > 0.0:
+				reach = minf(reach, (half * 2.0 - CUT) / absf(way.x + way.y))
+			points.append(center + way * reach)
+		draw_colored_polygon(points, Color(0, 0, 0, 0.6))
+
+
 func _ready() -> void:
 	layer = 14
 	player = get_parent() as CharacterBody3D
@@ -42,7 +112,8 @@ func _ready() -> void:
 	add_child(_marks)
 
 	_bars = VBoxContainer.new()
-	_bars.add_theme_constant_override("separation", 3)
+	_bars.add_theme_constant_override("separation", 2)
+	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bars.anchor_left = 0.5
 	_bars.anchor_right = 0.5
 	_bars.anchor_top = 1.0
@@ -52,13 +123,15 @@ func _ready() -> void:
 	_effects = Label.new()
 	_effects.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiTheme.apply_label(_effects, 12, UiTheme.ACCENT)
+	_effects.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
+	_effects.add_theme_constant_override("outline_size", 4)
 	_bars.add_child(_effects)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	_bars.add_child(line)
 	var word := Label.new()
-	word.text = "FLUX"
-	UiTheme.apply_label(word, 10, Color(0.78, 0.64, 1.0))
+	word.text = "Flux"
+	UiTheme.apply_label(word, 11, Color(0.78, 0.64, 1.0))
 	word.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
 	word.add_theme_constant_override("outline_size", 4)
 	line.add_child(word)
@@ -69,11 +142,11 @@ func _ready() -> void:
 	_slot_row.anchor_right = 0.5
 	_slot_row.anchor_top = 1.0
 	_slot_row.anchor_bottom = 1.0
-	_slot_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_slot_row.add_theme_constant_override("separation", 6)
+	_slot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slot_row.add_theme_constant_override("separation", int(Hud.GAP))
 	add_child(_slot_row)
 	for i in Abilities.KEYS.size():
-		var slot := PowerSlot.new()
+		var slot := PlateSlot.new()
 		slot.action = "power_%d" % (i + 1)
 		_slot_row.add_child(slot)
 		_slots.append(slot)
@@ -95,13 +168,14 @@ func _ready() -> void:
 	_target_bar.show_percentage = false
 	UiTheme.apply_bar(_target_bar, UiTheme.DANGER)
 	_target.add_child(_target_bar)
-	get_viewport().size_changed.connect(_fit)
 	_fit()
+	get_viewport().size_changed.connect(_fit)
 
 
 func _bar(parent: Node, color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 7)
+	bar.custom_minimum_size = Vector2(0, 3)
+	bar.add_theme_font_size_override("font_size", 1)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
@@ -111,17 +185,21 @@ func _bar(parent: Node, color: Color) -> ProgressBar:
 
 
 func _fit() -> void:
-	var view := get_viewport().get_visible_rect().size
-	var compact := view.x < 1100.0 or view.y < 640.0
-	var half := 142.0 if compact else 162.0
-	_slot_row.offset_left = half + 14.0
-	_slot_row.offset_right = half + 260.0
-	_bars.offset_left = half + 14.0
-	_bars.offset_right = half + 14.0 + _slot_row.get_combined_minimum_size().x
-	_slot_row.offset_bottom = -12.0
-	_slot_row.offset_top = -72.0
-	_bars.offset_bottom = -74.0
-	_bars.offset_top = _bars.offset_bottom - 40.0
+	var left := Hud.WIDE * 0.5 + Hud.SIDE_GAP
+	var right := left + PlateSlot.SIDE * _slots.size() + Hud.GAP * (_slots.size() - 1)
+	for part: Control in [_slot_row, _bars]:
+		part.offset_left = left
+		part.offset_right = right
+	_slot_row.offset_top = -Hud.LOW - PlateSlot.SIDE
+	_slot_row.offset_bottom = -Hud.LOW
+	# The flux line has its middle where health has it.
+	_bars.offset_bottom = -Hud.VITALS_LOW + 1.0
+	_bars.offset_top = _bars.offset_bottom
+	# With a large interface there is less room beside the hotbar.
+	var room := get_viewport().get_visible_rect().size.x * 0.5 - 6.0
+	for part: Control in [_slot_row, _bars]:
+		part.pivot_offset = Vector2(0, part.offset_bottom - part.offset_top)
+		part.scale = Vector2.ONE * clampf((room - left) / maxf(1.0, right - left), 0.5, 1.0)
 
 
 func set_scope(on: bool) -> void:
@@ -148,11 +226,16 @@ func _process(delta: float) -> void:
 	_shield = lerpf(_shield, kit.shield, 1.0 - exp(-14.0 * delta))
 	if hud != null:
 		hud.set_shield(_shield, kit.max_shield)
+		if _hit > 0.0 or _target.visible:
+			hud.stir()
+		_slot_row.modulate.a = hud.seen
+		_target.modulate.a = hud.seen
+		_bars.modulate.a = hud.seen * (hud.calm if kit.flux >= kit.max_flux - 0.5 and kit.buffs.is_empty() else 1.0)
 	_flux.max_value = kit.max_flux
 	_flux.value = lerpf(_flux.value, kit.flux, 1.0 - exp(-14.0 * delta))
 	for i in _slots.size():
 		var power: Dictionary = kit.power(i)
-		_slots[i].modulate.a = 1.0 if kit.power_unlocked(i) else 0.35
+		_slots[i].set_locked(not kit.power_unlocked(i))
 		_slots[i].show_power(power, float(kit.cooldowns[i]), kit.flux >= float(power.get("cost", 0)), Abilities.class_def(str(player.class_id)).color)
 	var names := PackedStringArray()
 	for id: String in kit.buffs:
