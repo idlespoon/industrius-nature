@@ -533,7 +533,7 @@ func station_service(player: Node3D, action: String) -> void:
 	var data := ship_of(str(player.character_id))
 	var here := Galaxy.site_at(player.global_position)
 	if not is_at(data, here):
-		tell(peer_id, "Your ship must be docked here first.")
+		tell(peer_id, "Your ship must be here first, on the ground or in orbit.")
 		return
 	if action == "refuel":
 		var need := ceili(Galaxy.MAX_FUEL - float(data.fuel))
@@ -627,8 +627,8 @@ func trade(peer_id: int, kind: String, id: String, qty: int) -> String:
 		return ""
 	var data := ship_of(str(player.character_id))
 	var site := Galaxy.site_at(player.global_position)
-	if site.is_empty() or not is_at(data, site): # at settled places the ship waits in orbit
-		tell(peer_id, "Your ship must be docked here.")
+	if site.is_empty() or not is_at(data, site):
+		tell(peer_id, "Your ship must be here, on the ground or in orbit.")
 		return "not docked"
 	var yard := kind in ["hull", "upgrade", "paint", "trim"]
 	if yard and site != "meridian":

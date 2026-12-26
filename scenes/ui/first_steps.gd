@@ -7,6 +7,7 @@ extends CanvasLayer
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const ClassHomes = preload("res://game/class_homes.gd")
 const Hud = preload("res://scenes/ui/hud.gd")
+const PodPath = preload("res://game/pod_path.gd")
 const CONFIG_SECTION := "first_steps"
 ## A step that the player has gone past stays this long.
 const PATIENCE := 40.0
@@ -35,10 +36,10 @@ var _usual: Array[Dictionary] = [
 	{"id": "outside", "key": "{interact}", "text": "Walk to the airlock at the back of the ship and step outside.", "done": func() -> bool: return _outside},
 	{"id": "talk", "key": "{interact}", "text": "Follow the yellow marker to Mara in the outpost and talk to her.", "done": func() -> bool: return _talked},
 	{"id": "quests", "key": "{quests}", "text": "Open your journal. {skills} shows your talents and {class_menu} your class.", "done": func() -> bool: return _quests_seen},
-	{"id": "seat", "key": "{interact}", "text": "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
-	{"id": "launch", "key": "{jump}", "text": "Launch into orbit.", "done": func() -> bool: return _flew},
+	{"id": "seat", "key": "{interact}", "text": "To travel, call a pod back to your ship, walk to the cockpit and take the pilot seat." if PodPath.on else "To travel, go back aboard, walk to the cockpit and take the pilot seat.", "done": func() -> bool: return _in_seat() or _flew},
+	{"id": "launch", "key": "{jump}", "text": "Leave orbit." if PodPath.on else "Launch into orbit.", "done": func() -> bool: return _flew},
 	{"id": "map", "key": "{star_map}", "text": "Open the star map and choose a place to go.", "done": func() -> bool: return _map_seen},
-	{"id": "land", "key": "{build_lock}", "text": "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
+	{"id": "land", "key": "{build_lock}", "text": "Fly close to a world, then land or go into orbit." if PodPath.on else "Fly close to a landing site, then land.", "done": func() -> bool: return _has_landed()},
 ]
 var _steps: Array[Dictionary] = _usual.duplicate()
 ## The class whose home world the guide is about, empty for the usual start.

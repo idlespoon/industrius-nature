@@ -52,7 +52,7 @@ func _initialize() -> void:
 	await ticks(30)
 	pods = fleet.pods
 	var parts := OS.get_environment("PARTS")
-	for part: String in (parts if not parts.is_empty() else "paths,orbit,trip,crowd,places,saves,open,sites,town").split(","):
+	for part: String in (parts if not parts.is_empty() else "paths,orbit,trade,trip,crowd,places,saves,open,sites,town").split(","):
 		print("-- " + part)
 		await call("_" + part)
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
@@ -75,6 +75,39 @@ func _paths() -> void:
 		ok(smooth and hidden, "%s: nothing jumps, and only haze is seen between ground and space" % ("up" if up else "down"))
 	ok(Path.pose(true, 0.0).lift == 0.0 and Path.pose(false, Path.DOWN_SEC).lift == 0.0 and Path.pose(false, Path.DOWN_SEC).power == 0.0, "rides begin and end at rest in the tube")
 	ok(Path.pose(true, Path.UP_SEC).space == 1.0 and Path.pose(false, 0.0).space == 1.0, "and at the ship")
+
+
+## A ship that waits in orbit is as good as one on a pad: trade, supplies, crew, fuel, repairs and the shipyard.
+func _trade() -> void:
+	const Crew = preload("res://game/crew.gd")
+	for site: String in Galaxy.SITES:
+		if Galaxy.is_wild(site):
+			continue
+		var buyer := somebody("buyer", (Galaxy.SITES[site].at as Vector3) + Vector3(0, 60, 0))
+		buyer.set_physics_process(false)
+		var data: Dictionary = fleet.create_ship("buyer", "Buyer")
+		fleet.bring_to(data, site)
+		var peer: int = buyer.owner_peer_id
+		root.get_node("Economy").add_credits(peer, 90000)
+		var orders := [["buy_good", "rations", 2], ["sell_good", "rations", 1], ["buy_item", "fastener", 3], ["sell_item", "fastener", 1], ["buy_ammo", "energy_cell", 5]]
+		for id: String in Crew.PEOPLE:
+			if str(Crew.PEOPLE[id].site) == site:
+				orders.append(["crew_hire", id, 1])
+		if site == "meridian":
+			orders.append_array([["upgrade", "engine", 1], ["paint", "2", 1], ["trim", "2", 1], ["hull", "drover", 1]])
+		var refused := []
+		for order: Array in orders:
+			var before: int = root.get_node("Economy").credits_of(peer)
+			var said: String = fleet.trade(peer, order[0], order[1], order[2])
+			if root.get_node("Economy").credits_of(peer) == before:
+				refused.append("%s %s: %s" % [order[0], order[1], said])
+		data.merge({"fuel": 50.0, "hp": 10.0}, true)
+		fleet.use_console(-1, "refuel", peer)
+		if float(data.fuel) < 99.0 or float(data.hp) < fleet.max_hp(data):
+			refused.append("refuel %s %s" % [data.fuel, data.hp])
+		ok(data.mode == "orbit" and refused.is_empty(), "%s: %d orders with the ship in orbit %s" % [site, orders.size() + 1, ", ".join(refused)])
+		buyer.free()
+		fleet.ships.clear()
 
 
 ## Every berth has a place of its own above every world, clear of the planet and in reach of it.

@@ -56,6 +56,9 @@ func _initialize() -> void:
 	for id: String in Galaxy.SITES:
 		if not str(Galaxy.SITES[id].get("biome", "")) in Site.BIOMES or str(Galaxy.SITES[id].kind) != "planet":
 			continue
+		if bool(Galaxy.SITES[id].get("wide", false)): # its ground is made in tiles by wide_site.gd, which this test can't build
+			print("NOT LOOKED AT: ", id)
+			continue
 		var site: Node3D = Site.new()
 		site.setup(id)
 		site.position = Vector3.ZERO
