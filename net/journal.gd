@@ -1529,7 +1529,10 @@ func along_road(site: String, from: Vector3, to: Vector3) -> Dictionary:
 func _add_waypoint(out: Array, who: String, label: String) -> void:
 	if spots.has(who) and is_instance_valid(spots[who]):
 		if not bool(Story.SPOTS[who].get("hidden", false)):
-			out.append({"site": str(Story.SPOTS[who].site), "at": spots[who].global_position + Vector3(0, 1.6, 0), "label": label})
+			var point := {"site": str(Story.SPOTS[who].site), "at": spots[who].global_position + Vector3(0, 1.6, 0), "label": label}
+			if Story.SPOTS[who].has("door"):
+				point["door"] = Story.SPOTS[who].door
+			out.append(point)
 		return
 	if who == "board":
 		var here := Galaxy.site_at(get_viewport().get_camera_3d().global_position) if get_viewport().get_camera_3d() else ""
