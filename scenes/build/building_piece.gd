@@ -441,7 +441,7 @@ func _prompt() -> String:
 		match str(def.get("does", "")):
 			"rest":
 				return "Rest in %s" % title
-			"heal":
+			"heal", "teleport":
 				return "Use %s" % title
 		return "Use %s" % title if BuildingRegistry.is_equipment(def_id) else title
 	return "Inspect %s  %d/%d" % [title, int(health), int(max_health)]
