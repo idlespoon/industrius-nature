@@ -59,6 +59,7 @@ var _net_age := 0.0
 var _debt := Vector3.ZERO
 var _yaw_debt := 0.0
 var _still := 0.0
+var _crash_msec := 0
 ## Last place with ground or water below, to turn back to from beyond the edge of a world.
 var _solid := Vector3.INF
 var _over_ground := false
@@ -484,6 +485,13 @@ func _ledge(ground: Dictionary, limit: float) -> float:
 	return most if most > 0.12 else 0.0
 
 
+## Down, or as good as down: at rest on a slope that keeps one side of the hull up.
+func landed() -> bool:
+	if grounded:
+		return true
+	return velocity.length() < 1.5 and global_position.y - float(_probe(1.2, CEILING + 60.0).height) - float(def.ride) < 2.0
+
+
 func _touches_floor() -> bool:
 	for i in get_slide_collision_count():
 		if get_slide_collision(i).get_normal().y > 0.6:
@@ -545,8 +553,10 @@ func _crash_damage(before: Vector3) -> void:
 	if get_slide_collision_count() == 0:
 		return
 	var lost := before.length() - get_real_velocity().length()
-	if before.length() > 12.0 and lost > 8.0:
-		server_receive_damage((lost - 8.0) * 5.0, 0)
+	if before.length() > 12.0 and lost > 9.0 and Time.get_ticks_msec() >= _crash_msec:
+		_crash_msec = Time.get_ticks_msec() + 800
+		# Even a fast car survives three bad crashes.
+		server_receive_damage(minf((lost - 9.0) * 2.5, float(def.hull) * 0.3), 0)
 
 
 func _ram() -> void:
