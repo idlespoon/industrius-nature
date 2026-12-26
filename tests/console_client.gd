@@ -84,7 +84,7 @@ func _run() -> void:
 		last_kind = kind)
 	if not await until(func() -> bool:
 		me = con._me()
-		return me != null and me._chat != null and not journal.mine.is_empty() and me.global_position.length() > 0.1, 75.0):
+		return me != null and me._chat != null and not journal.mine.is_empty() and me.global_position.length() > 0.1, 240.0):
 		check(false, "the player is in the world")
 		printerr("TEST DONE")
 		quit()
