@@ -258,6 +258,9 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 	if str(def.get("does", "")) == "cook":
 		Journal.homestead.open_stove(player, "hs:" + str(piece.entity_id))
 		return
+	if str(def.get("does", "")) == "teleport":
+		Fleet.teleporters.show_panel(player, piece)
+		return
 	if str(def.get("does", "")) != "":
 		_tell(player, _comfort(player, piece, str(def.does)))
 		return

@@ -447,7 +447,8 @@ func _use_supply(w: Dictionary) -> void:
 	var health: Health = player._health
 	var full: bool = (not w.has("heal") or health.current >= health.max_health) and (not w.has("flux") or flux >= max_flux)
 	if full:
-		player.client_harvest_message.rpc_id(int(player.owner_peer_id), "Already full") if _owner_online() else null
+		if _owner_online():
+			player.client_harvest_message.rpc_id(int(player.owner_peer_id), "Already full")
 		return
 	if not _spend_one():
 		return
@@ -1243,7 +1244,7 @@ func wear_starter() -> void:
 ## For trying a class from scratch on a test server: empties the bag and armor first.
 @rpc("any_peer", "reliable", "call_remote")
 func request_dev_class(id: String) -> void:
-	if not _from_owner() or not Session.dev_cheats or not Abilities.CLASSES.has(id):
+	if not _from_owner() or not Session.cheat_sender_allowed(int(player.owner_peer_id)) or not Abilities.CLASSES.has(id):
 		return
 	for uid: String in player.inventory.items.keys():
 		player.inventory.remove(uid)
@@ -1258,7 +1259,7 @@ func request_dev_class(id: String) -> void:
 ## For trying one weapon on a test server: empties the bag and puts the weapon in hand, loaded.
 @rpc("any_peer", "reliable", "call_remote")
 func request_dev_weapon(id: String) -> void:
-	if not _from_owner() or not Session.dev_cheats or not Items.catalog().has_def(id):
+	if not _from_owner() or not Session.cheat_sender_allowed(int(player.owner_peer_id)) or not Items.catalog().has_def(id):
 		return
 	for uid: String in player.inventory.items.keys():
 		player.inventory.remove(uid)
@@ -1557,6 +1558,7 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
+	Fx.WaterFx.swing(player)
 	var glows := def_id.begins_with("arc_")
 	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
 

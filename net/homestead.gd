@@ -5,6 +5,7 @@ extends Node
 ## because they stand in a planter that anybody on board can see.
 
 const Data = preload("res://game/quests/homestead.gd")
+const Clock = preload("res://game/clock.gd")
 const Thing = preload("res://scenes/quests/field_thing.gd")
 const Story = preload("res://game/quests/story.gd")
 const Galaxy = preload("res://game/galaxy.gd")
@@ -28,7 +29,7 @@ var now_override := -1
 
 
 func now() -> int:
-	return now_override if now_override >= 0 else int(Time.get_unix_time_from_system())
+	return now_override if now_override >= 0 else int(Clock.now())
 
 
 func reset() -> void:
@@ -466,26 +467,36 @@ func eat(player: Node, meal: String) -> bool:
 	if bool(spec.get("table", false)):
 		guests.append_array(Journal.company.mates(player))
 	for guest: Node in guests:
-		var cid := str(guest.character_id)
-		Journal.state_of(cid)["meal"] = {"id": meal, "until": now() + int(spec.get("minutes", Data.MEAL_MINUTES)) * 60}
-		Journal._tell(cid, "info", str(spec.name), Data.meal_text(meal))
-		Journal._touch(cid)
+		feel(guest, meal)
 	Journal.event(player, "eat", meal)
-	step()
 	return true
+
+
+## Starts what a meal does, from the own stove or from a counter. A new meal takes the place of the last one.
+func feel(player: Node, meal: String) -> void:
+	var cid := str(player.character_id)
+	var spec := Data.meal(meal)
+	Journal.state_of(cid)["meal"] = {"id": meal, "until": now() + int(spec.get("minutes", Data.MEAL_MINUTES)) * 60}
+	step()
+	var health: Node = player.get("_health")
+	if health != null and spec.has("heal"):
+		health.current = minf(health.max_health, health.current + health.max_health * float(spec.heal))
+		player._push_stats()
+	Journal._tell(cid, "info", str(spec.name), Data.meal_text(meal))
+	Journal._touch(cid)
 
 
 ## The meal a journal still feels, or nothing.
 func meal_in(state: Dictionary) -> String:
 	var meal: Dictionary = state.get("meal", {})
-	return str(meal.get("id", "")) if Data.MEALS.has(meal.get("id", "")) and int(meal.get("until", 0)) > now() else ""
+	return str(meal.get("id", "")) if not Data.meal(str(meal.get("id", ""))).is_empty() and int(meal.get("until", 0)) > now() else ""
 
 
 ## Asked by the combat kit whenever it counts bonuses, on the server and on the player's own computer.
 func bonus_for(player: Node) -> Dictionary:
 	var state: Dictionary = Journal.states.get(str(player.character_id), {}) if Journal._is_server() else (Journal.mine if player.has_method("is_local_owner") and player.is_local_owner() else {})
 	var meal := meal_in(state)
-	return Data.MEALS[meal].bonus if not meal.is_empty() else {}
+	return Data.meal(meal).bonus if not meal.is_empty() else {}
 
 
 ## Counts bonuses again when a meal begins or ends, also after a player comes back.

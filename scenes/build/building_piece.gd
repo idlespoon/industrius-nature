@@ -442,7 +442,7 @@ func _prompt() -> String:
 				return "Rest in %s" % title
 			"cook":
 				return "Cook on %s" % title
-			"heal":
+			"heal", "teleport":
 				return "Use %s" % title
 		return "Use %s" % title if BuildingRegistry.is_equipment(def_id) else title
 	return "Inspect %s  %d/%d" % [title, int(health), int(max_health)]

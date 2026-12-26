@@ -48,6 +48,8 @@ var _dirty := {}
 var company: Node
 var rifts: Node
 var homestead: Node
+## Food, drink and small trade over a counter.
+var counters: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -67,6 +69,9 @@ func _ready() -> void:
 	company = load("res://net/company.gd").new()
 	company.name = "Company"
 	add_child(company)
+	counters = load("res://net/counters.gd").new()
+	counters.name = "Counters"
+	add_child(counters)
 	multiplayer.server_disconnected.connect(_reset)
 
 
@@ -1169,10 +1174,10 @@ func _choice(who: String, verb: String, arg: String, label: String) -> Dictionar
 	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
 
 
-func _show(player: Node, who: String, line: String, choices: Array = [], role := "") -> void:
+func _show(player: Node, who: String, line: String, choices: Array = [], role := "", title := "") -> void:
 	if role.is_empty():
 		role = str(Story.NPCS.get(who, {}).get("role", {"quartermaster": "Quartermaster of Industria", "surveyor": "Surveyor", "banker": "Banker"}.get(who, "")))
-	var payload := {"npc_id": who, "name": who_name(who), "style": "choices", "role": role, "lines": PackedStringArray([line]), "choices": choices + [{"id": "bye", "label": "Goodbye" if Story.NPCS.has(who) or Story.TOPICS.has(who) else "Close"}]}
+	var payload := {"npc_id": who, "name": title if not title.is_empty() else who_name(who), "style": "choices", "role": role, "lines": PackedStringArray([line]), "choices": choices + [{"id": "bye", "label": "Goodbye" if Story.NPCS.has(who) or Story.TOPICS.has(who) else "Close"}]}
 	last_shown = payload
 	var peer_id := int(player.owner_peer_id)
 	if _remote(peer_id):
@@ -1277,6 +1282,8 @@ func pick(player: Node, choice_id: String) -> void:
 		"swap":
 			if Crafting.FRAGMENT_TRADERS.has(who):
 				_swap(player, who, arg, back)
+		"counter":
+			counters.pick(player, who, arg)
 		"ring":
 			_turn_rings(player, who, arg, back)
 		"quiz":

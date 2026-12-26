@@ -44,6 +44,8 @@ const PIECES: Array[Array] = [
 	["mug", "Mug", "living", ESS + "Prop_Mug.gltf", Vector3(0.18, 0.17, 0.13), 1, {}, {"soft": true}],
 	["med_kit_wall", "Wall Med Kit", "living", ESS + "Prop_HealthPack.gltf", Vector3(0.43, 0.6, 0.17), 2, {}, {"mount": "wall", "does": "heal"}],
 
+	["teleporter", "Teleporter Pad", "living", "make:teleporter", Vector3(1.7, 0.08, 1.7), 8, {"circuit_board": 2, "copper_wire": 4}, {"soft": true, "does": "teleport"}],
+
 	["locker", "Locker", "stores", ESS + "Prop_Locker.gltf", Vector3(0.98, 2.67, 0.5), 4, {}, {"holds": [8, 6]}],
 	["supply_chest", "Supply Chest", "stores", ESS + "Prop_Chest.gltf", Vector3(1.84, 0.94, 0.98), 5, {}, {"holds": [10, 6]}],
 	["ammo_box", "Ammo Box", "stores", ESS + "Prop_Ammo_Closed.gltf", Vector3(0.57, 0.41, 0.72), 2, {}, {"holds": [5, 4]}],

@@ -88,6 +88,7 @@ func _physics_process(delta: float) -> void:
 	if server and data.kind != "grenade" and not data.has("mine") and _enemy_near(0.75) != null:
 		kit.detonate(self)
 		return
+	Fx.WaterFx.shot(next - velocity * delta, next)
 	_trail -= delta
 	if Fx.shown() and _trail <= 0.0 and data.kind != "grenade":
 		_trail = 0.02

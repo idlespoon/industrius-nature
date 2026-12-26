@@ -270,7 +270,7 @@ func _berth() -> void:
 		tween.tween_interval(6.0))
 	anchor("terminal_1", BERTH + Vector3(17.6, 0, 13.6), 200)
 	anchor("landmark_1", BERTH + Vector3(10, 0, 3.0), 0)
-	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Keeps the bar", {"lines": [
+	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Bar: tea and spirits", {"lines": [
 		"This was a freighter once. Docked for one night, forty years ago. The captain said wait for the all clear. So.",
 		"House rule. If your ship is on the wall, your drink is free. Do not hope for a free drink.",
 		"There is a hatch behind the pipes. I do not know about it, and it sticks, so push."]}, "Idle")

@@ -185,7 +185,7 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 		_text(body, "%s Rank %d: %s" % ["✓" if rank >= need else "·", need, Crafting.PERKS[need]], 12, UiTheme.OK if rank >= need else UiTheme.MUTED)
 	var meal: String = Journal.homestead.meal_in(state)
 	if not meal.is_empty():
-		_text(body, "Your last meal was %s: %s. %d min left." % [Homestead.MEALS[meal].name, Homestead.MEALS[meal].text, ceili((int(state.meal.until) - Journal.homestead.now()) / 60.0)], 12, UiTheme.OK)
+		_text(body, "Your last meal was %s: %s. %d min left." % [Homestead.meal(meal).name, Homestead.meal(meal).text, ceili((int(state.meal.until) - Journal.homestead.now()) / 60.0)], 12, UiTheme.OK)
 	var supplies := false
 	for def_id: String in ["fuel_cell", "ration_pack"] + Homestead.MEALS.keys().map(func(id: String) -> String: return "meal_" + id):
 		var held: int = Journal.held(player, def_id) if def_id.begins_with("meal_") else player.inventory.count_def(def_id)

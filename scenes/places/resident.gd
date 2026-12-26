@@ -72,5 +72,7 @@ func _choices() -> Array:
 ## Quest givers have their own talk. These people always say what the place gave them.
 func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
-	if player != null and can_reach(player.global_position) and player.has_method("client_open_dialogue"):
+	if player != null and can_reach(player.global_position) and Journal.active and Journal.counters.serves(npc_id):
+		Journal.counters.open(player, self)
+	elif player != null and can_reach(player.global_position) and player.has_method("client_open_dialogue"):
 		player.client_open_dialogue.rpc_id(peer_id, dialogue_payload())

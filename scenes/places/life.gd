@@ -179,7 +179,16 @@ func _walk(one: Dictionary, eye: Vector3, delta: float) -> void:
 	var goal: Array = one.spec.points[one.leg]
 	if one.wait > 0.0:
 		one.wait -= delta
+		# Standing about, people look up when somebody comes close.
+		var near := _player_near(node)
+		if near != null:
+			var way := (node.get_parent() as Node3D).to_local(near.global_position) - node.position
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-3.5 * delta))
+			one["met"] = true
+		elif bool(one.get("met", false)) and goal.size() > 4:
+			node.rotation.y = lerp_angle(node.rotation.y, deg_to_rad(float(goal[4])), 1.0 - exp(-3.5 * delta))
 		return
+	one["met"] = false
 	var away := Vector3(goal[0], node.position.y, goal[1]) - node.position
 	var to_eye := eye - node.position
 	to_eye.y = 0.0
@@ -210,6 +219,17 @@ func _unseen(node: Node3D, eye: Vector3) -> bool:
 	var camera := get_viewport().get_camera_3d()
 	var far := node.position.distance_to(eye)
 	return far > 60.0 or (far > 8.0 and not camera.is_position_in_frustum(node.global_position + Vector3.UP))
+
+
+func _player_near(node: Node3D) -> Node3D:
+	var best: Node3D = null
+	var nearest := 4.0
+	for player in get_tree().get_nodes_in_group("player"):
+		var far: float = player.global_position.distance_to(node.global_position)
+		if far < nearest:
+			nearest = far
+			best = player
+	return best
 
 
 func _do(one: Dictionary, what: String) -> void:
@@ -422,7 +442,7 @@ func _strength() -> float:
 		return 0.0
 	if OS.has_environment("LIFE_STORM"):
 		return float(OS.get_environment("LIFE_STORM"))
-	var into := fmod(Time.get_unix_time_from_system() + float(spec.get("offset", 0.0)), float(spec.every))
+	var into := fmod(preload("res://game/clock.gd").now() + float(spec.get("offset", 0.0)), float(spec.every))
 	return smoothstep(0.0, 25.0, into) * (1.0 - smoothstep(float(spec.lasts) - 25.0, float(spec.lasts), into))
 
 
@@ -552,7 +572,7 @@ func _sound(here: bool, delta: float) -> void:
 static func _into(spec: Dictionary) -> float:
 	if OS.has_environment("LIFE_PASS"): # for pictures
 		return float(OS.get_environment("LIFE_PASS")) * float(spec.get("seconds", spec.get("lasts", 1.0)))
-	return fmod(Time.get_unix_time_from_system() + float(spec.offset), float(spec.every))
+	return fmod(preload("res://game/clock.gd").now() + float(spec.offset), float(spec.every))
 
 
 func _voice(label: String, at: Vector3, volume: float, reach: float, pitch := 1.0) -> void:

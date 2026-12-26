@@ -71,6 +71,8 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var began := Time.get_ticks_msec()
 	var picture := root.get_texture().get_image()
@@ -139,7 +141,7 @@ func mine() -> Dictionary:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	fleet = root.get_node("Fleet")
-	await _join("Nova" if role == "host" else "Rook")
+	await _join("Nova" if role == "host" else OS.get_environment("GUEST_NAME") if OS.has_environment("GUEST_NAME") else "Rook")
 	if me != null:
 		for part in parts.split(","):
 			await call("part_" + part)
@@ -167,7 +169,7 @@ func _join(who: String) -> void:
 	if role == "host":
 		menu._host.pressed.emit()
 	else:
-		menu._address.text = "127.0.0.1"
+		menu._address.text = OS.get_environment("JOIN_ADDRESS") if OS.has_environment("JOIN_ADDRESS") else "127.0.0.1"
 		menu._connect.pressed.emit()
 	var inside := await until(func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id()) if fleet.active else null
@@ -218,6 +220,13 @@ func part_aboard() -> void:
 	note(me._chat.open, "T opens chat")
 	me._chat._entry.text_submitted.emit("hello from " + role)
 	await wait(0.3)
+
+
+## Free building must be off for a friend (CHEATS=no) and on for somebody at the server's own computer (CHEATS=yes).
+func part_cheat() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	await wait(1.5)
+	note(me.dev_cheat == (OS.get_environment("CHEATS") == "yes"), "free building is %s from %s: %s" % ["on" if me.dev_cheat else "off", OS.get_environment("JOIN_ADDRESS"), me._hud._toast.text if me._hud != null else ""])
 
 
 func pieces_aboard() -> int:

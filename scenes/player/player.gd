@@ -284,13 +284,15 @@ func _physics_process(delta: float) -> void:
 			var result: Dictionary = Movement.step(
 				velocity, _wish, _yaw, _jump, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 			)
-			_swim(result)
+			_swim(result, _jump, delta)
 			velocity = _kit.steer(result.velocity, delta)
 			_yaw = float(result.yaw)
 			_jump = false
 			stance = int(result.stance)
-			_stance = stance
-			_applied_stance = stance
+			# Diving is asked for with crouch, which must last until the next input arrives.
+			if int(result.locomotion) != Movement.LOCO_SWIM:
+				_stance = stance
+			_applied_stance = _stance
 			_apply_stance_shape()
 			move_and_slide()
 			_try_step_up()
@@ -746,7 +748,7 @@ func _ray_interactable() -> Node3D:
 ## Then the closest thing to the crosshair counts, if it is in reach and nothing is in the way.
 func _near_crosshair() -> Node3D:
 	if Time.get_ticks_msec() < _near_next_msec:
-		return _near_found if is_instance_valid(_near_found) and _near_found.can_reach(global_position) else null
+		return _near_found if is_instance_valid(_near_found) and _near_found.is_inside_tree() and _near_found.can_reach(global_position) else null
 	_near_next_msec = Time.get_ticks_msec() + 100
 	_near_found = null
 	var camera := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
@@ -1101,6 +1103,10 @@ func server_treat() -> void:
 		_push_stats()
 
 
+func server_in_fight() -> bool:
+	return Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS
+
+
 ## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.
 func server_rest() -> String:
 	if Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS:
@@ -1448,6 +1454,9 @@ func _push_stats() -> void:
 		"strength": strength,
 		"endurance": endurance,
 		"equipped_uid": equipped_uid,
+		# A loaded character has a class and skills that its own screen does not know yet.
+		"class_id": class_id,
+		"skill_ranks": skill_ranks,
 	}
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer:
@@ -1460,6 +1469,8 @@ func _push_stats() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func receive_stats(data: Dictionary) -> void:
+	class_id = str(data.get("class_id", class_id))
+	skill_ranks = (data.get("skill_ranks", skill_ranks) as Dictionary).duplicate(true)
 	level = int(data.get("level", level))
 	xp = int(data.get("xp", xp))
 	strength = int(data.get("strength", strength))
@@ -2829,7 +2840,7 @@ func _predict_local(delta: float) -> void:
 	var result: Dictionary = Movement.step(
 		velocity, _wish, _sample_yaw(), _jump_latch > 0.0, _sprint, is_on_floor(), delta, _gait, _stance, _jump_held, _climb, move_scale
 	)
-	_swim(result)
+	_swim(result, _jump_latch > 0.0, delta)
 	velocity = _kit.steer(result.velocity, delta)
 	_yaw = float(result.yaw)
 	move_and_slide()
@@ -2844,11 +2855,16 @@ func _predict_local(delta: float) -> void:
 
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
-func _swim(result: Dictionary) -> void:
+func _swim(result: Dictionary, leap: bool, delta: float) -> void:
 	var depth := Water.depth(get_tree(), global_position)
-	if depth < Water.SWIM_DEPTH - 0.1:
+	if depth < Water.WADE_DEPTH:
 		return
-	result.velocity = Water.swim(result.velocity, depth, _jump_held)
+	if depth < (0.9 if locomotion == Movement.LOCO_SWIM else Water.SWIM_DEPTH - 0.1):
+		if is_on_floor():
+			result.velocity = Water.wade(result.velocity, depth)
+		return
+	var keys := {"up": _jump_held, "leap": leap, "dive": _stance != Movement.STANCE_STAND, "sprint": _sprint}
+	result.velocity = Water.swim(result.velocity, velocity, depth, keys, delta)
 	result.locomotion = Movement.LOCO_SWIM
 	result.stance = Movement.STANCE_STAND
 
@@ -2858,6 +2874,9 @@ func _refresh_held_visual() -> void:
 	if current.is_empty() and not equipped_uid.is_empty():
 		var equipped := _equipped_def()
 		current = equipped.id if equipped else ""
+	# Hands are needed for swimming. What is held comes back while it is used.
+	if locomotion == Movement.LOCO_SWIM and _action_clip.is_empty():
+		current = ""
 	if current == _shown_held:
 		return
 	_shown_held = current
@@ -3311,6 +3330,11 @@ func request_open_bank() -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
 		return
 	server_open_bank(owner_peer_id)
+
+
+## True on this player's own computer while their conversation with the character is open.
+func talks_to(npc: Node) -> bool:
+	return _dialogue != null and bool(_dialogue.visible) and str(_dialogue.partner()) == str(npc.get("npc_id"))
 
 
 @rpc("authority", "reliable", "call_remote")

@@ -5,6 +5,7 @@ extends RefCounted
 ## net/homestead.gd runs it on the server.
 
 const Bestiary = preload("res://game/combat/bestiary.gd")
+const Counters = preload("res://game/quests/counters.gd")
 const ENV := "res://assets/scifi_runtime/spacekit/env/"
 const ESS := "res://assets/scifi_runtime/essentials/"
 const KIT := "res://assets/scifi_runtime/kit/"
@@ -138,8 +139,14 @@ static func grown(crop: String, planted: int, now: int) -> float:
 	return clampf(float(now - planted) / (float(CROPS[crop].minutes) * 60.0), 0.0, 1.0)
 
 
+## A meal from the own stove, or a dish from somebody's counter. They are told, felt and kept the same way.
+static func meal(id: String) -> Dictionary:
+	return MEALS.get(id, Counters.DISHES.get(id, {}))
+
+
 static func meal_text(id: String) -> String:
-	return "%s, for %d minutes" % [str(MEALS[id].text), int(MEALS[id].get("minutes", MEAL_MINUTES))] if not bool(MEALS[id].get("table", false)) else str(MEALS[id].text)
+	var spec := meal(id)
+	return str(spec.text) if bool(spec.get("table", false)) else "%s, for %d minutes" % [spec.text, int(spec.get("minutes", MEAL_MINUTES))]
 
 
 static func items() -> Array:
