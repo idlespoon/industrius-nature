@@ -3,7 +3,7 @@
 # Without "window" both clients run headless and take no pictures. Everything it writes stays in tests/results/strata_<port>.
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/strata_$1"; rm -rf "$O"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; P="$R/$O/save"; PORT=$1
-[ "$2" = window ] && LOOK="--audio-driver Dummy --resolution 1600x900" || LOOK="--headless"
+[ "$2" = window ] && LOOK="--audio-driver Dummy --resolution 1280x720" || LOOK="--headless"
 server() { # A new APPDATA each time, so that the test can become admin
 	mkdir -p "$O/user$1"
 	APPDATA="$(cygpath -w "$R/$O/user$1")" timeout 420 "$G" --headless --path . -- --server --port "$PORT" --world galaxy --allow-dev-auth --dev-cheats --persist-dir "$P" --result "$R/$O/server.txt" > "$O/server$1.log" 2>&1 & S=$!
