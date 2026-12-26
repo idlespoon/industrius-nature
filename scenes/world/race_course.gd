@@ -11,6 +11,9 @@ const MEDALS: Array[String] = ["", "bronze", "silver", "gold"]
 const REWARDS: Array[Array] = [[20, 10], [60, 50], [90, 90], [140, 150]] # XP and credits, by medal
 const REPEAT_REWARD: Array[int] = [15, 10]
 
+## Half the width of the strip along a ground course that has to stay open.
+const TRACK := 6.0
+
 @export var course_id := "course"
 @export var title := "Course"
 ## "ground", "sky" or "water". Other vehicles pass through without starting it.
@@ -29,6 +32,7 @@ var _paints: Array[StandardMaterial3D] = []
 var _next := 0
 var _hud: CanvasLayer
 var _sign: Label3D
+var _beam: MeshInstance3D
 
 
 func _ready() -> void:
@@ -47,6 +51,28 @@ func medal_for(seconds: float) -> int:
 
 func allows(vehicle: Node3D) -> bool:
 	return str(vehicle.def.domain) == domain and (drive.is_empty() or str(vehicle.def.drive) == drive)
+
+
+## The title of the ground course that something this wide would stand on, or nothing. For rules about where
+## players may build.
+static func blocked_by(tree: SceneTree, at: Vector3, radius: float) -> String:
+	for course: Node3D in tree.get_nodes_in_group("race_course"):
+		if course.domain == "ground" and course.on_track(at, radius):
+			return course.title
+	return ""
+
+
+func on_track(at: Vector3, radius: float) -> bool:
+	var local := to_local(at)
+	if absf(local.y) > 60.0 + absf(gates[0].y):
+		return false
+	var spot := Vector2(local.x, local.z)
+	for i in gates.size():
+		var a := Vector2(gates[i].x, gates[i].z)
+		var b := a if i == 0 else Vector2(gates[i - 1].x, gates[i - 1].z)
+		if spot.distance_to(a) < reach + radius or spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, a, b)) < TRACK + radius:
+			return true
+	return false
 
 
 # --- server ------------------------------------------------------------------------------------
@@ -211,10 +237,30 @@ func _draw_gates() -> void:
 	sign.visibility_range_end = 160.0
 	add_child(sign)
 	_sign = sign
+	if domain == "ground":
+		# Players may build beside a track. A beam over the next gate shows above any house.
+		_beam = MeshInstance3D.new()
+		var pole := CylinderMesh.new()
+		pole.top_radius = 0.25
+		pole.bottom_radius = 0.6
+		pole.height = 60.0
+		pole.radial_segments = 8
+		_beam.mesh = pole
+		var light := StandardMaterial3D.new()
+		light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		light.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		light.albedo_color = Color(1.0, 0.75, 0.25, 0.4)
+		_beam.material_override = light
+		_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_beam)
 
 
 ## Before a run only the first gate shows. During a run, the next one is bright and the one after it is faint.
 func _show_gates(next: int) -> void:
+	if _beam:
+		_beam.visible = next > 0
+		_beam.position = gates[next] + Vector3.UP * 30.0
 	for i in _rings.size():
 		_rings[i].visible = i == next or (next > 0 and i == next + 1)
 		var color: Color = Color(1.0, 0.75, 0.25) if i == next and next > 0 else Look.GLOW[domain]

@@ -43,6 +43,11 @@ func _kinds(_course: Node3D, short: String) -> Array:
 	return KINDS.get(short, [])
 
 
+## What stands beside the course before the race.
+func _prepare(_course: Node3D) -> void:
+	pass
+
+
 ## The courses run side by side, each with its own driver.
 func _race_all(course: Node3D, kinds: Array, peer: int) -> void:
 	var player: Node3D = load("res://scenes/player/player.tscn").instantiate()
@@ -59,6 +64,7 @@ func _race(course: Node3D, kind: String, player: Node3D, peer: int) -> void:
 	var gates: Array = course.gates
 	var toward: Vector3 = gates[1] - gates[0]
 	var yaw := atan2(-toward.x, -toward.z)
+	_prepare(course)
 	var from: Vector3 = course.to_global(gates[0] - toward.normalized() * 6.0)
 	var craft: Node3D = _vehicles.spawn_vehicle(kind, from, yaw)
 	await physics_frame
