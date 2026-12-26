@@ -4,6 +4,7 @@ extends SceneTree
 ## and as many energy cells as CELLS says. GIVE (item:count,...), DONE (quest,...) and REP (points) prepare a character for a later quest.
 
 var _paid := {}
+var _put := {}
 
 
 func _initialize() -> void:
@@ -17,6 +18,14 @@ func _initialize() -> void:
 				if calls.here[site].has("at") and not calls.here[site].has("calmed"):
 					calls.here[site].merge({"done": true, "calmed": true, "charge": 1.0, "depth": int(OS.get_environment("RIFT"))}, true)
 					calls._share(site)
+		if OS.has_environment("DOORSTEP"):
+			var rifts: Node = root.get_node("Journal").rifts
+			for node in get_nodes_in_group("player"):
+				if not _put.has(str(node.character_id)) and rifts.host != null and rifts.door_open("cinder"):
+					_put[str(node.character_id)] = true
+					await create_timer(3.0).timeout
+					if is_instance_valid(node):
+						root.get_node("Fleet").move_player(node, (root.get_node("Journal").anomalies.here.cinder.at as Vector3) + Vector3(3, 0.6, _put.size() * 1.5), 0.0)
 		if OS.has_environment("FUEL"):
 			var ships: Dictionary = root.get_node("Fleet").ships
 			for slot: int in ships:

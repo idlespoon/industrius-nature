@@ -410,7 +410,8 @@ func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool
 			stuck = 0
 	Input.action_release("move_forward")
 	if quiet:
-		print("at stuck %s on the way to %s" % [me.global_position, goal])
+		var bump: Variant = me.move_and_collide((goal - me.global_position).normalized() * 0.5, true)
+		print("at stuck %s on the way to %s" % [me.global_position, goal], " against ", bump.get_collider().get_path() if bump != null else "nothing", bump.get_position() if bump != null else "")
 		return false
 	note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
 	return false
@@ -1335,6 +1336,12 @@ func part_rift() -> void:
 		note(false, "could not get to the door %s" % _clock())
 		return
 	await shot("rift_door")
+	await _through_rift(door, true)
+
+
+## In by the door, through every room, and out again.
+func _through_rift(door: Node3D, leave: bool) -> void:
+	var rifts: Node = journal.rifts
 	var before := me.global_position
 	door.request_interact.rpc_id(1)
 	note(await until(func() -> bool: return not rifts.mine.is_empty() and rifts.up_here(me.global_position), 6.0), "went in %s" % _clock())
@@ -1392,6 +1399,8 @@ func part_rift() -> void:
 	await shot("rift_hoard")
 	rifts.mine.rooms._things.Hoard.request_interact.rpc_id(1)
 	note(await until(func() -> bool: return int(journal.mine.rifts.get("count", 0)) > 0, 4.0), "took a share: %s %s" % [journal.mine.rifts, _clock()])
+	if not leave:
+		return
 	# Back for the loose plate and the hidden room.
 	for goal: int in [int(plan.panel_room), int(plan.vault.host)]:
 		while been != goal:
