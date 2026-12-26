@@ -163,11 +163,11 @@ const DEFS := {
 }
 
 const KEYS := {
-	"wheels": "W/S drive   A/D steer   Shift boost   Space brake   E get out",
-	"hover": "W/S drive   A/D steer   Shift boost   Space brake   E get off",
-	"flyer": "W/S throttle   A/D turn   Space up   Ctrl down   Shift boost   E get out",
-	"boat": "W/S throttle   A/D steer   Shift boost   E get out",
-	"sub": "W/S throttle   A/D turn   Space rise   Ctrl dive   Shift boost   E get out",
+	"wheels": "{move_forward}/{move_back} drive   {move_left}/{move_right} steer   {sprint} boost   {jump} brake   {interact} get out",
+	"hover": "{move_forward}/{move_back} drive   {move_left}/{move_right} steer   {sprint} boost   {jump} brake   {interact} get off",
+	"flyer": "{move_forward}/{move_back} throttle   {move_left}/{move_right} turn   {jump} up   {walk} down   {sprint} boost   {interact} get out",
+	"boat": "{move_forward}/{move_back} throttle   {move_left}/{move_right} steer   {sprint} boost   {interact} get out",
+	"sub": "{move_forward}/{move_back} throttle   {move_left}/{move_right} turn   {jump} rise   {walk} dive   {sprint} boost   {interact} get out",
 }
 
 

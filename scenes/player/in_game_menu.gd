@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const CharacterPreviewScript = preload("res://scenes/player/character_preview.gd")
+const KeysPage = preload("res://scenes/ui/keys_page.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 signal closed
@@ -89,7 +90,7 @@ func _ready() -> void:
 	_pages["Graphics"] = _build_graphics_page()
 	_pages["Audio"] = _build_audio_page()
 	_pages["Gameplay"] = _build_gameplay_page()
-	_pages["Controls"] = _build_controls_page()
+	_pages["Controls"] = KeysPage.new()
 	for page in _pages.values():
 		pages.add_child(page)
 	var done := Button.new()
@@ -335,54 +336,20 @@ func _build_gameplay_page() -> VBoxContainer:
 	box.add_child(sensitivity)
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.text = "Harvesting with a pickaxe or axe locks movement until the progress bar finishes. Esc opens this menu. Alt frees the cursor."
+	note.text = "Harvesting with a pickaxe or axe locks movement until the progress bar finishes. Esc opens this menu. {free_cursor} frees the cursor."
 	UiTheme.apply_label(note, 12, UiTheme.MUTED)
 	box.add_child(note)
-	return box
-
-
-func _build_controls_page() -> VBoxContainer:
-	var box := _page()
-	var lines := [
-		"W A S D  Move",
-		"Ctrl  Walk",
-		"Shift  Sprint",
-		"C  Crouch",
-		"Z  Prone, or sort while the inventory is open",
-		"Space  Jump",
-		"E  Interact",
-		"LMB  Attack or harvest",
-		"R  Reload, or rotate a selected inventory item",
-		"Tab  Inventory",
-		"X  Split selected stack",
-		"Q  Drop one selected item",
-		"Shift+Q  Drop the selected stack",
-		"F  Transfer selected item while a container is open, or pick up a placed object",
-		"I  Inventory crafting",
-		"J  Quests",
-		"O  Settlement management and privacy",
-		"1-9  Dialogue choices",
-		"K  Skills",
-		"N  Class",
-		"Shift+LMB  Transfer while a container is open",
-		"Right-click  Place one from the held stack",
-		"Shift+Right-click  Split by quantity",
-		"1-5  Hotbar",
-		"G  Equip hotbar slot",
-		"B  Build",
-		"T  Chat",
-		"V  Voice",
-		"Y  Trade",
-		"Alt  Free cursor",
-		"Esc  Menu",
-		"F3  Debug overlay",
-		"F9  Free build and free craft",
-	]
-	for line in lines:
-		var label := Label.new()
-		label.text = line
-		UiTheme.apply_label(label, 13)
-		box.add_child(label)
+	var motion := CheckButton.new()
+	motion.name = "CameraMotion"
+	motion.text = "Camera shake and movement"
+	motion.toggled.connect(func(on: bool) -> void:
+		var session := _session()
+		if session == null:
+			return
+		session.camera_motion = on
+		session.save_client_settings()
+	)
+	box.add_child(motion)
 	return box
 
 
@@ -433,6 +400,7 @@ func _sync_settings_controls() -> void:
 	_set_slider("Audio", "Music", float(session.music_volume))
 	_set_slider("Audio", "Ambience", float(session.ambience_volume))
 	_set_slider("Gameplay", "Sensitivity", float(session.mouse_sensitivity))
+	_set_check("Gameplay", "CameraMotion", bool(session.camera_motion))
 
 
 func _set_check(page: String, node_name: String, value: bool) -> void:

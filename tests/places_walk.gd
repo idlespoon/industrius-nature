@@ -51,7 +51,7 @@ func _against_things() -> void:
 		for i in 4:
 			var way := Vector2.from_angle(TAU * i / 4.0 + 0.2)
 			var from: Vector2 = spec[1] + way * float(spec[2])
-			if not await _go(_spot(from.x, from.y)):
+			if not await _stroll_to(_spot(from.x, from.y)):
 				print("at no room to start against ", spec[0], " side ", i)
 				continue
 			await wait(0.6)
@@ -104,7 +104,7 @@ var site := ""
 var base := Vector3.ZERO
 
 
-func _go(to: Vector3) -> bool:
+func _stroll_to(to: Vector3) -> bool:
 	var file := FileAccess.open(OS.get_environment("WALK_OUT") + "/part.txt", FileAccess.WRITE)
 	file.store_string("%f,%f,%f" % [to.x, to.y, to.z])
 	file.close()
@@ -123,20 +123,20 @@ func part_places() -> void:
 	var part := OS.get_environment("WALK_PART")
 	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
 	if part == "solid":
-		await _go(_spot(0, 12))
+		await _stroll_to(_spot(0, 12))
 		await wait(2.0)
 		if site == "industria":
-			note(await _go(_spot(OUTPOST[0].x, OUTPOST[0].y)) and await _walk(OUTPOST.map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0, p.y))), "walked through the workshop, the store and the shelter")
+			note(await _stroll_to(_spot(OUTPOST[0].x, OUTPOST[0].y)) and await _walk(OUTPOST.map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0, p.y))), "walked through the workshop, the store and the shelter")
 		await _against_things()
 		return
 	var places: Node3D = current_scene.sites[site].get_node("Places")
-	await _go(_spot(0, 12))
+	await _stroll_to(_spot(0, 12))
 	await wait(2.0)
 	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
 		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
 			continue
 		near_enough = route[4] if route.size() > 4 else 0.9
-		note(await _go(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
+		note(await _stroll_to(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
 	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage")) if part in ["", "doors"] else []:
 		var out_spot: Vector3 = places.to_global(door.to)
@@ -148,7 +148,7 @@ func part_places() -> void:
 		if near == null:
 			note(false, "%s has a partner" % door.name)
 			continue
-		await _go(places.to_global(near.to))
+		await _stroll_to(places.to_global(near.to))
 		await wait(0.4)
 		note(door.can_reach(me.global_position) or await _walk_near(door), "%s: walked to it" % door.name)
 		door.request_interact.rpc_id(1)
@@ -157,7 +157,7 @@ func part_places() -> void:
 		note(absf(me.global_position.y - out_spot.y) < 1.5, "%s: stands on the other side" % door.name)
 		await shot("%s_%s" % [site, door.name])
 	for person in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("town_npc")) if part in ["", "people"] else []:
-		await _go(person.global_position + person.global_basis.z * -1.9 + Vector3(0, 0.3, 0))
+		await _stroll_to(person.global_position + person.global_basis.z * -1.9 + Vector3(0, 0.3, 0))
 		await wait(0.5)
 		var way: Vector3 = person.global_position - me.global_position
 		look(atan2(-way.x, -way.z))

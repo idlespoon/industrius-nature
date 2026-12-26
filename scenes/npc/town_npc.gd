@@ -136,7 +136,7 @@ func _lines() -> PackedStringArray:
 			return PackedStringArray([
 				"The outpost pad is marked south of the sign.",
 				"Craft a crate or workbench kit in your inventory, then place it on a foundation.",
-				"Press J to read the quest objectives. The chest needs planks, fasteners, bricks, plates, and a machine frame.",
+				"Press {quests} to read the quest objectives. The chest needs planks, fasteners, bricks, plates, and a machine frame.",
 			])
 		"topics":
 			return PackedStringArray([
