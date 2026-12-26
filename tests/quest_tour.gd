@@ -91,7 +91,7 @@ func _talk(id: String) -> void:
 
 func press(words: String) -> void:
 	for choice: Dictionary in me._dialogue._payload.get("choices", []):
-		if str(choice.label).begins_with(words):
+		if str(choice.label).begins_with(words) or str(choice.get("tag", "")).begins_with(words):
 			me._dialogue._on_choice(str(choice.id))
 			await wait(0.4)
 			return

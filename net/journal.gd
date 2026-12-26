@@ -1191,7 +1191,7 @@ func _menu(player: Node, who: String) -> Array:
 	for qid: String in state.active:
 		var def := quest_def(state, qid)
 		if ready_to_finish(state, qid) and _same(str(def.get("finish", "")), who):
-			out.append(_choice(who, "end", qid, "Finish: %s" % str(def.title)))
+			out.append(_choice(who, "end", qid, "The work is done. Please sign it off." if _is_board(who) else str(def.get("report", "It's done.")), "Finish: %s" % str(def.title)))
 			continue
 		var stage := current_stage(state, qid)
 		for i in (stage.get("do", []) as Array).size():
@@ -1203,7 +1203,7 @@ func _menu(player: Node, who: String) -> Array:
 				out.append(_choice(who, "give", "%s:%d" % [qid, i], "Hand over %d %s" % [int(do.need), Story.item_name(str(do.target))]))
 	for qid: String in Story.QUESTS:
 		if str(Story.QUESTS[qid].get("giver", "")) == who and offered(state, qid):
-			out.append(_choice(who, "ask", qid, "Job: %s" % str(Story.QUESTS[qid].title)))
+			out.append(_choice(who, "ask", qid, "You have work for me?", "Job: %s" % str(Story.QUESTS[qid].title)))
 	if _is_board(who):
 		var offers := Contracts.offers(who, int(player.level))
 		for i in offers.size():
@@ -1237,8 +1237,9 @@ func _level_hint(wanted: int, level: int) -> String:
 	return "\n\nSuggested level %d. You are level %d. Contracts, side quests and anomalies will get you there." % [wanted, level]
 
 
-func _choice(who: String, verb: String, arg: String, label: String) -> Dictionary:
-	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
+## "label" is what the player says, "tag" is the small note beside it, for example the name of the quest.
+func _choice(who: String, verb: String, arg: String, label: String, tag := "") -> Dictionary:
+	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label, "tag": tag}
 
 
 func _show(player: Node, who: String, line: String, choices: Array = [], role := "", title := "") -> void:
