@@ -388,3 +388,92 @@ func _duo(id: String) -> void:
 		await wait(0.3)
 		await shot(id + "_mate")
 	print("DUO ", id, " xp=", p.xp, " hp=", p._health.current, " mate lowest hp seen=", lowest)
+
+
+## Fights the boss that tests/boss_server.gd sends us to: keeps moving sideways, shoots, and uses every power.
+## CLASS picks who fights.
+func _do_boss() -> void:
+	await pick(OS.get_environment("CLASS") if OS.get_environment("CLASS") != "" else "trooper")
+	while nearest() == null or nearest().global_position.distance_to(p.global_position) > 40.0:
+		await wait(0.2)
+	await wait(1.0)
+	await shot("start")
+	Input.action_press("attack")
+	var side := "move_left"
+	var turn := 0
+	while nearest() != null and p.is_alive() and turn < 120:
+		Input.action_press(side)
+		var far := nearest().global_position.distance_to(p.global_position)
+		var push := "move_forward" if far > 16.0 else ("move_back" if far < 9.0 else "")
+		if push != "":
+			Input.action_press(push)
+		await track(randf_range(1.0, 1.9))
+		Input.action_release(side)
+		if push != "":
+			Input.action_release(push)
+		side = "move_right" if side == "move_left" else "move_left"
+		turn += 1
+		tap("power_%d" % (turn % 4 + 1))
+		if turn == 6:
+			await shot("middle")
+	Input.action_release("attack")
+	await shot("end")
+
+
+## One picture from a camera beside the player, with the interface hidden.
+func portrait(file: String, turn: float = 0.75, far: float = 2.6) -> void:
+	var own := get_viewport().get_camera_3d()
+	var near := Camera3D.new()
+	near.fov = 50.0
+	add_child(near)
+	var middle := p.global_position + Vector3.UP * 1.0
+	var face: Vector3 = p._aim_forward()
+	face = Vector3(face.x, 0, face.z).normalized()
+	near.look_at_from_position(middle + face.rotated(Vector3.UP, -turn) * far + Vector3.UP * 0.35, middle)
+	near.make_current()
+	var hidden := []
+	for layer in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if layer.visible:
+			hidden.append(layer)
+			layer.visible = false
+	await get_tree().process_frame
+	await shot(file)
+	for layer in hidden:
+		layer.visible = true
+	own.make_current()
+	near.queue_free()
+
+
+## Pictures to show how far things are: a fight on a planet, some classes up close, and the pages.
+func _do_show() -> void:
+	await pick("trooper")
+	while nearest() == null or nearest().global_position.distance_to(p.global_position) > 40.0:
+		await wait(0.2)
+	Input.action_press("attack")
+	await track(1.2)
+	await shot("fight_1")
+	await track(0.4)
+	tap("power_2")
+	await track(0.35)
+	await shot("fight_2")
+	await track(0.5)
+	await shot("fight_3")
+	await portrait("gun_1")
+	await track(0.4)
+	Input.action_release("attack")
+	for id: String in ["umbral", "luminar", "vanguard", "ghost", "medic"]:
+		await pick(id)
+		await track(1.0, "move_forward", 3.0)
+		await portrait("hold_" + id)
+		Input.action_press("attack")
+		await track(0.35)
+		await portrait("use_" + id)
+		await shot("own_" + id)
+		Input.action_release("attack")
+		tap("power_2")
+		await track(0.25)
+		await shot("power_" + id)
+	for page: String in ["class", "talents", "armor"]:
+		p.get_node("LoadoutPanel").open(page)
+		await wait(0.5)
+		await shot("page_" + page)
