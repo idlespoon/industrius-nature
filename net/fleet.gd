@@ -34,8 +34,8 @@ const LAUNCH_SEC := FlightPath.LAUNCH_SEC
 const LAND_SEC := FlightPath.LAND_SEC
 const WARP_SEC := 6.0
 const LAND_RANGE := 750.0
-const LONG_CRUISE := 1400.0 ## Metres per second far from everything, for a ship of ordinary speed.
-const CRUISE_NEAR := 0.3 ## The cruise drive allows this much speed for every metre to the nearest body.
+const LONG_CRUISE := 3600.0 ## Metres per second far from everything, for a ship of ordinary speed.
+const CRUISE_NEAR := 0.7 ## The cruise drive allows this much speed for every metre to the nearest body.
 const SYNC_SEC := 0.05
 const INPUT_TIMEOUT_MSEC := 700
 const DOCKED_FUEL_FLOOR := 45.0
@@ -1227,7 +1227,7 @@ func _fly(data: Dictionary, delta: float) -> void:
 	var spin: Vector3 = data.spin
 	rot = (rot * Quaternion(Vector3.RIGHT, spin.x * delta) * Quaternion(Vector3.UP, spin.y * delta) * Quaternion(Vector3.BACK, spin.z * delta)).normalized()
 	data.rot = rot
-	data.speed = move_toward(float(data.speed), goal, delta * (260.0 if goal > float(data.speed) else 380.0))
+	data.speed = move_toward(float(data.speed), goal, delta * maxf(260.0 if goal > float(data.speed) else 380.0, float(data.speed) * 0.5))
 	var pos: Vector3 = (data.pos as Vector3) + rot * Vector3.FORWARD * float(data.speed) * delta
 	data.pos = _keep_clear(data, pos)
 	if float(data.speed) > top_speed(data) * BOOST * 1.05:
