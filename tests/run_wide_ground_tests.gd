@@ -199,7 +199,7 @@ func _picture() -> void:
 		print("       at most %.1f ms in one step" % _site.busiest)
 	# Somebody steps into a house and out again, then lands somewhere else at once.
 	_site.look_from = Vector3(0, 90000, 0)
-	await _wait(120)
+	await _frames(120)
 	_site.look_from = _base + Vector3(300, 30, 300)
 	var bare := 0
 	for i in 120:

@@ -117,7 +117,7 @@ func _side(kind: String) -> void:
 	for i in 300:
 		var ahead := 0.0 if i < 40 or i > 235 else 1.0
 		_steer(craft, Vector4(1.0 if i > 120 and i < 160 else 0.0, ahead, 1.0 if i > 185 and i < 215 else 0.0, 1.0 if i > 90 and i < 120 else 0.0))
-		camera.look_at_from_position(craft.global_position + Vector3(away * 0.35, body.y * 0.55, away), craft.global_position + Vector3(0, body.y * 0.45, 0))
+		camera.look_at_from_position(_over(craft.global_position + Vector3(away * 0.35, body.y * 0.55, away)), craft.global_position + Vector3(0, body.y * 0.45, 0))
 		camera.make_current()
 		await process_frame
 		if i % 2 == 0:
@@ -125,6 +125,12 @@ func _side(kind: String) -> void:
 	vehicles.server_leave(1, true)
 	vehicles.remove_vehicle(craft)
 	camera.queue_free()
+
+
+## The camera never goes under a hill.
+func _over(eye: Vector3) -> Vector3:
+	eye.y = maxf(eye.y, _site.position.y + _site.height(eye.x - _site.position.x, eye.z - _site.position.z) + 0.8)
+	return eye
 
 
 ## Without a server nobody sends the keys, so they go straight in.
@@ -147,8 +153,12 @@ func _drive(kind: String) -> void:
 	if not vehicles.server_enter(craft, 1):
 		print("nobody at the wheel")
 	_player.visible = true
-	_player.get_node("CameraRig").rotation.y = yaw
-	_player.get_node("CameraRig/SpringArm3D/Camera3D").make_current()
+	# The player's own camera only follows a vehicle in a game with a server, so this one takes its place.
+	var camera := Camera3D.new()
+	camera.far = 9000.0
+	camera.fov = 70.0
+	_world.add_child(camera)
+	var behind := yaw
 	var flies: bool = craft.def.drive == "flyer"
 	var goal := 2
 	for i in 540:
@@ -158,6 +168,11 @@ func _drive(kind: String) -> void:
 		var way: Vector2 = road[goal] - here
 		var off := wrapf(craft.yaw - atan2(-way.x, -way.y), -PI, PI)
 		_steer(craft, Vector4(clampf(off * 2.2, -1, 1), 1.0, clampf((_site.position.y + _site.height(here.x, here.y) + 28.0 - craft.global_position.y) * 0.1, -1, 1) if flies else 0.0, 1.0 if i > 120 else 0.0))
+		behind = lerp_angle(behind, craft.yaw, 0.12)
+		var length := float(craft.def.camera)
+		var eye: Vector3 = craft.global_position + Vector3(sin(behind) * length, length * 0.38, cos(behind) * length)
+		camera.look_at_from_position(_over(eye), craft.global_position + Vector3.UP * float((craft.def.body as Vector3).y) * 0.8)
+		camera.make_current()
 		await process_frame
 		if i % 3 == 0:
 			await _shot("%s_%03d" % [kind, i])

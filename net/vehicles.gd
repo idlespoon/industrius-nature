@@ -528,6 +528,7 @@ func _set_down(peer_id: int, spot: Vector3) -> void:
 	(player.get_node("CollisionShape3D") as CollisionShape3D).set_deferred("disabled", false)
 	var visual := player.get_node_or_null("Visual") as Node3D
 	if visual:
+		visual.position = Vector3.ZERO # a mech moves its driver with the cockpit
 		visual.visible = true
 		visual.rotation = Vector3(0.0, visual.global_rotation.y, 0.0)
 
