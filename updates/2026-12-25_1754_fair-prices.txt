@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: Balanced prices between traders, and extra experience the first time you make something.

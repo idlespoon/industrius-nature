@@ -1,0 +1,3 @@
+build: 0.1.0c.R3
+added: A bank vault to use beside the banker.
+fixed: Characters no longer tremble when standing still, and tools sit in the hand.

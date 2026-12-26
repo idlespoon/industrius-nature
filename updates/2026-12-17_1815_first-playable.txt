@@ -1,0 +1,2 @@
+build: 0.0.1
+added: The first playable version: one small map, a character that runs, jumps and turns the way it walks.

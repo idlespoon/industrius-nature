@@ -131,7 +131,7 @@ func _process(delta: float) -> void:
 
 func _tend(delta: float) -> void:
 	_look -= delta
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	if camera == null:
 		return
 	var eye := to_local(camera.global_position)

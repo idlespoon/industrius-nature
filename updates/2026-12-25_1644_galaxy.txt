@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: A galaxy: your own starship to walk around in, space flight, star systems to jump between, asteroid mining and raiders.
+added: The worlds Cinder, Rustfall, Frosthollow, Glowmire and Tidewater, and Meridian Station.
+added: Vehicles for ground, air and water.
+changed: A sci-fi look for all panels, and a guide for your first minutes.

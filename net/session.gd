@@ -14,10 +14,16 @@ signal client_connected
 signal client_failed(reason: String)
 signal join_accepted(character_id: String)
 signal join_rejected(reason: String)
+## The player is out of a game, by choice or not. Whatever outlives the world goes quiet.
+signal left_game
 ## Why the server refused the last join. It closes the connection right after saying so.
 var refused_reason := ""
 
 var mode := "menu"
+## The command line counts once. Back at the main menu the player decides.
+var begun := false
+## The game and character a start file chose. PLAY goes there. Empty: the player's own game on this PC.
+var seat := {}
 var address := DEFAULT_ADDRESS
 var port := DEFAULT_PORT
 var drive := false
@@ -92,6 +98,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 	var parsed := {
 		"server": false,
 		"client": false,
+		"menu": false,
 		"drive": false,
 		"watch": false,
 		"stance_drive": false,
@@ -145,6 +152,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.stay = true
 			"--exit-when-empty":
 				parsed.exit_when_empty = true
+			"--menu":
+				parsed.menu = true
 			"--client":
 				parsed.client = true
 			"--drive":
@@ -218,6 +227,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
+	if bool(parsed.get("menu", false)) and not headless:
+		return "menu"
 	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.stance_drive) or bool(parsed.stance_watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
 		return "client"
 	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.build_probe) or bool(parsed.server) or headless:
@@ -312,7 +323,6 @@ func _ready() -> void:
 	_bind_key("class_menu", KEY_N)
 	_bind_key("craft_menu", KEY_I)
 	_bind_key("pickup_object", KEY_F)
-	_bind_key("dev_cheat", KEY_F9)
 	_bind_key("settlement_menu", KEY_O)
 	_bind_key("star_map", KEY_M)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -372,7 +382,7 @@ func start_server() -> Error:
 	set_process(exit_when_empty)
 	print("Server listening on UDP port %d (all interfaces)" % port)
 	print("Build %s protocol %d" % [BuildInfo.VERSION, BuildInfo.PROTOCOL])
-	print("Free build and craft hotkey %s" % ("enabled" if dev_cheats else "disabled"))
+	print("Test tools and admin console %s" % ("enabled" if dev_cheats else "disabled"))
 	return OK
 
 
@@ -449,8 +459,19 @@ static func playtest_cheats_enabled(parsed: Dictionary, allow_auth: bool, templa
 func cheat_sender_allowed(peer_id: int) -> bool:
 	if not dev_cheats or peer_id <= 1:
 		return false
-	if not cheats_here_only:
+	if _is_here(peer_id):
 		return true
+	# Somebody on another computer has to know the admin password.
+	var console := get_node_or_null("/root/DevConsole")
+	return not cheats_here_only and console != null and console.is_admin(peer_id)
+
+
+## Who may try the admin password at all.
+func admin_may_ask(peer_id: int) -> bool:
+	return dev_cheats and peer_id > 1 and (not cheats_here_only or _is_here(peer_id))
+
+
+func _is_here(peer_id: int) -> bool:
 	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	return net == null or (net.get_peer(peer_id) != null and is_loopback(net.get_peer(peer_id).get_remote_address()))
 
@@ -728,6 +749,48 @@ func clear_local_identity() -> void:
 	save_identity()
 
 
+## Out of the game for good: the server hears it at once, saves the character and takes it out of the world,
+## and the main menu opens.
+func leave_game() -> void:
+	remember_window()
+	last_fail_reason = ""
+	_to_menu()
+
+
+func quit_game() -> void:
+	_farewell()
+	get_tree().quit()
+
+
+func _to_menu() -> void:
+	mode = "menu"
+	var world := get_tree().current_scene
+	if world != null:
+		# Without a connection the world would take itself for a server in the moment that is left.
+		world.process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+	connect_deadline = 0.0
+	_farewell()
+	# The same state as at startup. A closed peer would report an error every frame.
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	left_game.emit()
+
+
+## Sends what is still waiting, then closes. Without it the server waits until the player times out.
+func _farewell() -> void:
+	if _peer == null:
+		return
+	if mode != "server" and _peer.host != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_peer.host.flush()
+	_peer.close()
+	_peer = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and mode != "server":
+		_farewell()
+
+
 func connection_timed_out() -> bool:
 	return connect_deadline > 0.0 and Time.get_ticks_msec() / 1000.0 >= connect_deadline
 
@@ -786,12 +849,7 @@ func lose_connection(reason: String) -> void:
 		get_tree().quit(1)
 	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
 		remember_window()
-		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
-		if _peer != null:
-			_peer.close()
-			_peer = null
-		# The same state as at startup. A closed peer would report an error every frame.
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		_to_menu()
 
 
 func _bind_key(action: String, keycode: Key) -> void:

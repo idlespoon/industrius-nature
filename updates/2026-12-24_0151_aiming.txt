@@ -1,0 +1,3 @@
+build: 0.1.1b.R2
+changed: Shots go where the crosshair points, up and down too. Walls stop bullets, blades and enemies' attacks.
+changed: Smoother enemies.

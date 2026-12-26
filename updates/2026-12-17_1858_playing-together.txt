@@ -1,0 +1,2 @@
+build: 0.0.2
+added: Playing together: players see and bump into each other, and doors and objects behave the same for everybody.

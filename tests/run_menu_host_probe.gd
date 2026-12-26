@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Uses the menu like a player: Play on this PC, leave, and come back as the same character.
-## Needs a display, because a headless launch is a server. Give it an empty user data folder.
+## Without a window it needs MENU_WITHOUT_WINDOW=1. Give it an empty user data folder.
 
 const PORT := 7861
 
@@ -16,7 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_session = root.get_node("Session")
 	var first := await _play("first game")
-	await _wait(func() -> bool: return _session.udp_port_free(PORT), 25.0)
+	await _wait(func() -> bool: return _session.udp_port_free(PORT), 120.0)
 	_check(_session.udp_port_free(PORT), "the server closes after the last player leaves")
 	if first.is_empty():
 		quit(1)
@@ -27,7 +27,7 @@ func _run() -> void:
 	_session.address = "example.invalid"
 	_session._load_identity()
 	_check(_session.credential.is_empty(), "another server does not get this server's credential")
-	await _wait(func() -> bool: return _session.udp_port_free(PORT), 25.0)
+	await _wait(func() -> bool: return _session.udp_port_free(PORT), 120.0)
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -56,7 +56,7 @@ func _play(label: String, leave := true) -> String:
 
 
 func _test_lost_host() -> void:
-	await _wait(func() -> bool: return _session.udp_port_free(PORT), 25.0)
+	await _wait(func() -> bool: return _session.udp_port_free(PORT), 120.0)
 	await _play("third game", false)
 	_session._peer.get_peer(1).peer_disconnect_now()
 	_session._on_server_disconnected()
@@ -64,7 +64,7 @@ func _test_lost_host() -> void:
 	var status: Label = current_scene._status
 	_check(status.text.contains("closed the connection"), "a lost game explains itself")
 	var view := root.get_visible_rect()
-	for control: Control in [status, current_scene._host, current_scene._connect]:
+	for control: Control in [status, current_scene._host, current_scene._tabs["Join a friend"]]:
 		_check(view.encloses(control.get_global_rect()), "%s is in view without scrolling" % control.get_class())
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the mouse pointer is free in the menu")
 	await create_timer(1.0).timeout

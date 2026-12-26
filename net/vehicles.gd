@@ -111,6 +111,9 @@ func _enter(scene: Node) -> void:
 	jobs.clear()
 	falls.clear()
 	_leave_seat()
+	if is_instance_valid(_panel):
+		_panel.queue_free()
+		_panel = null
 	if scene == null or not scene.has_node("Spawner"):
 		return
 	_host = Node3D.new()
