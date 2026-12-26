@@ -403,7 +403,7 @@ static var QUESTS := {
 			{"text": "Fly your ship to Cinder and land.", "do": [{"type": "land", "target": "cinder", "need": 1, "title": "Land on Cinder"}, {"type": "talk", "target": "oriel", "need": 1, "title": "Talk to Oriel Tann", "say": "May I? Oh. It is warm. There is another in the ring of pylons, west of here, but they only open for a song. The old maintenance post may still have the order."}]},
 			{"text": "Wake the four pylons in the right order. The maintenance post has the clue.", "do": [{"type": "use", "target": "cin_log", "need": 1, "title": "Read the maintenance post"}, {"type": "solve", "target": "pylons", "need": 1, "title": "Play the pylon song", "spot": "cin_shard"}]},
 			{"text": "Take what the pylons were guarding.", "do": [{"type": "use", "target": "cin_shard", "need": 1, "title": "Take the singing shard"}]},
-			{"text": "A song that loud carries. Raiders are coming over the rim, and they want the shard. The pylons are good cover.", "do": [{"type": "guard", "target": "song", "need": 1, "title": "Hold the ring against the raiders"}]}],
+			{"text": "A song that loud carries. Raiders are coming up the ramp, and they want the shard. The pylons are good cover.", "do": [{"type": "guard", "target": "song", "need": 1, "title": "Hold the ring against the raiders"}]}],
 		"done": "It read out the names. All night, all of them. That is not a machine failing. That is somebody staying at their post.",
 		"reward": {"xp": 450, "credits": 180, "items": [["steel_ingot", 4]], "rep": {"wayfinders": 90}}},
 	"meridian_price": {"title": "The Price of a Map", "kind": "main", "giver": "oriel", "finish": "sable", "after": ["cinder_song"],

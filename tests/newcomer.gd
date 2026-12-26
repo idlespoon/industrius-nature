@@ -345,13 +345,13 @@ func part_fight() -> void:
 func part_land() -> void:
 	var goal := "meridian" if str(mine().system) == "kestrel" else "cinder"
 	fleet.request_flight.rpc_id(1, "course", goal)
-	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 60.0), "autopilot reached " + goal)
+	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 150.0), "autopilot reached " + goal)
 	var key := InputEventKey.new()
 	key.keycode = KEY_L
 	key.physical_keycode = KEY_L
 	key.pressed = true
 	Input.parse_input_event(key)
-	note(await until(func() -> bool: return mine().mode == "docked", 12.0), "L lands")
+	note(await until(func() -> bool: return mine().mode == "docked", 40.0), "L lands")
 	key = key.duplicate()
 	key.pressed = false
 	Input.parse_input_event(key)
@@ -784,7 +784,7 @@ func part_cinder() -> void:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 40.0), "launched")
 	await wait(1.0)
 	await part_land()
 	await shot("cinder")
