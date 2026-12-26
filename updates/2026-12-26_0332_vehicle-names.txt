@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: The Tide Skimmer and the City Sedan have new names

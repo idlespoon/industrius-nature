@@ -274,12 +274,13 @@ func _build_art() -> void:
 	_make.kit("Decal_Authorized", Vector3(0, 2.6, back - 0.42), 180, Vector3(90, 0, 0))
 	# Helm.
 	_make.prop("Prop_Chair", Layout.SEAT, 180)
-	var desk := _make.prop("Prop_Desk_Medium", Layout.SEAT + Vector3(0, 0, -1.35), 180)
-	desk.scale *= Vector3(1.1, 0.8, 0.8)
-	for x in [-0.75, 0.75]:
-		_make.prop("Prop_Screen", Layout.SEAT + Vector3(x, 0.74, -1.35), -signf(x) * 18.0)
-	for x in [-2.3, 2.3]:
-		_make.kit("Prop_Computer", Layout.SEAT + Vector3(x, 0, -1.3), -signf(x) * 30.0)
+	var helm := Node3D.new()
+	helm.set_script(load("res://scenes/space/helm.gd"))
+	helm.slot = slot
+	helm.position = Layout.SEAT + Vector3(0, 1.75, -0.35)
+	_art.add_child(helm)
+	for x in [-3.1, 3.1]:
+		_make.kit("Prop_Computer", Layout.SEAT + Vector3(x, 0, -1.6), -signf(x) * 40.0)
 	_make.prop("Prop_Desk_Large", Vector3(-3.6, 0, -10.4))
 	var globe := _make.prop("Prop_HologramHexagonPlanet", Vector3(-3.6, 1.85, -10.4))
 	globe.scale = Vector3.ONE * 0.75
