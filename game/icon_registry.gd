@@ -18,6 +18,11 @@ func _ready() -> void:
 	# Weapons and armor, drawn from their models by tools/arms/make_icons.gd.
 	for data: Dictionary in Arsenal.item_dicts():
 		_by_id[str(data.icon_id)] = {"id": data.icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % data.id}
+	# Older items with a new look get the picture of that look.
+	for id: String in Arsenal.LOOKS:
+		for icon_id: String in ["tool." + id, "weapon." + id]:
+			if _by_id.has(icon_id) and ResourceLoader.exists("res://assets/scifi_runtime/icons/arms/%s.png" % id):
+				_by_id[icon_id] = {"id": icon_id, "path": "assets/scifi_runtime/icons/arms/%s.png" % id}
 	_fallback = _load_texture_path(FALLBACK_PATH)
 	if _fallback:
 		_textures[FALLBACK_ID] = _fallback

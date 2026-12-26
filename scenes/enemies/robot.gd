@@ -36,7 +36,7 @@ func _ready() -> void:
 	health.setup(float(_def.hp) * float(rank.hp) * Bestiary.level_scale(level))
 	health.died.connect(_on_died)
 	move_speed = float(_def.speed)
-	attack_damage = float(_def.damage) * float(rank.damage) * Bestiary.level_scale(level)
+	attack_damage = float(_def.damage) * float(rank.damage) * Bestiary.damage_scale(level)
 	attack_range = float(_def.range) + (_size - 1.0) * 1.2
 	attack_cooldown = float(_def.cooldown)
 	aggro_range = float(_def.aggro)
