@@ -36,7 +36,7 @@ static func find(player: CharacterBody3D, way: Vector3, further: float = 0.0, fr
 	query.collision_mask = 1
 	query.exclude = [player.get_rid()]
 	var pace := Vector2(player.velocity.x, player.velocity.z).length()
-	var reach := REACH + clampf(pace * 0.06, 0.0, 0.45) + further
+	var reach := REACH + clampf((pace - 1.5) * 0.24, 0.0, 1.3) + further
 	var wall := {}
 	var gap := INF
 	for high: float in [0.32, 0.7, 1.1, 1.5, 1.9, 2.15]:
@@ -78,13 +78,15 @@ static func find(player: CharacterBody3D, way: Vector3, further: float = 0.0, fr
 	var below := _down(space, query, feet + inward * across, top.position.y + 0.3, feet.y - DEEPEST)
 	if below.is_empty():
 		return {}
+	# Out of a run the leap comes from the last step. From standing the body crouches first.
+	var leaps := pace > VAULT_PACE or running
 	var kind := "mantle"
 	if high <= VAULT_HIGH and (running or pace > VAULT_PACE):
 		var behind := _down(space, query, feet + inward * (near + 1.35), top.position.y + 0.3, feet.y - DEEPEST)
 		if not behind.is_empty() and behind.position.y < top.position.y - 0.35 and not player.test_move(raised, inward * (near + 1.5)):
 			kind = "vault"
 			across = near + 1.3
-	return {"kind": kind, "from": feet, "top": float(top.position.y), "high": high, "inward": inward, "edge": edge, "near": near, "across": across, "skip": 0.0 if kind == "vault" or stands or high < 1.0 else 0.2}
+	return {"kind": kind, "from": feet, "top": float(top.position.y), "high": high, "inward": inward, "edge": edge, "near": near, "across": across, "skip": 0.0 if kind == "vault" or (stands and not leaps) or high < 1.0 else 0.2}
 
 
 static func seconds(plan: Dictionary) -> float:
@@ -104,6 +106,10 @@ static func place(plan: Dictionary, share: float) -> Vector3:
 	if share > turn:
 		var rest := (share - turn) / (1.0 - turn)
 		on = lerpf(close, float(plan.across), rest if vault else rest * (2.0 - rest))
+	if vault:
+		# The body is already coming down when the feet have passed the wall.
+		var down := clampf((share - 0.78) / 0.22, 0.0, 1.0)
+		up -= down * down * 0.35
 	return (plan.from as Vector3) + Vector3.UP * ((float(plan.high) + 0.04) * up) + (plan.inward as Vector3) * on
 
 

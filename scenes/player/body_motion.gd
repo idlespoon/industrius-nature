@@ -6,6 +6,8 @@ extends SkeletonModifier3D
 
 ## How far the back straightens in a steady run, in radians.
 const RUN_UPRIGHT := 0.26
+## In a guard the chest stays up and the eyes on the opponent.
+const GUARD_UPRIGHT := 0.52
 const Movement = preload("res://net/movement.gd")
 const Motion = preload("res://scenes/player/motion.gd")
 
@@ -66,6 +68,7 @@ var _ball_rest := 0.015
 var _feet := [{}, {}]
 var _on := 0.0
 var _drop := 0.0
+var _brake := 0.0
 var _ride := 0.0
 var _last_y := NAN
 var _last_yaw := 0.0
@@ -177,7 +180,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# In a run both feet leave the ground, and the hips keep their own line.
 	var share := lerpf(1.0, 0.55, clampf((speed - 3.0) / 4.0, 0.0, 1.0))
 	_drop = lerpf(_drop, clampf(low * share, -MOST_DROP, 0.12), 1.0 - exp(-12.0 * delta))
-	var sink := (_drop + _ride) * _on - (_stand * 0.055 + _knees) * _on
+	var sink := (_drop + _ride) * _on - (_stand * 0.055 + _knees + _brake * 0.13) * _on
 	var into := world.affine_inverse()
 	var pelvis := skeleton.get_bone_global_pose(_pelvis)
 	pelvis.origin += into.basis * Vector3(0.0, sink, 0.0)
@@ -229,7 +232,12 @@ func _feel(delta: float) -> void:
 		wanted.x = push.dot(-body.z) * 0.011
 		# The recorded runs lean like somebody off the blocks. At a steady pace the back is nearly upright.
 		if not OS.has_environment("OLD_RING"):
-			wanted.x -= RUN_UPRIGHT * smoothstep(2.6, 4.6, ahead) * (1.0 - 0.35 * smoothstep(6.0, 8.5, ahead))
+			# They lean where the hips point, and in a fight that is not where the chest looks.
+			var guarded := (flags & Motion.STEADY) != 0
+			var along := velocity.dot(-body.z * cos(hip) - body.x * sin(hip))
+			var straight := (GUARD_UPRIGHT if guarded else RUN_UPRIGHT) * smoothstep(2.6, 4.6, along) * (1.0 - 0.35 * smoothstep(6.0, 8.5, along))
+			wanted.x -= straight * cos(hip)
+			wanted.y += straight * sin(hip)
 		wanted.y = push.dot(body.x) * 0.008 - turning * clampf(ahead, 0.0, 8.0) * 0.007
 		var normal := Vector3.UP
 		if host is CharacterBody3D and (host as CharacterBody3D).is_on_floor():
@@ -240,7 +248,14 @@ func _feel(delta: float) -> void:
 			# Into the hill going up, back on the heels going down.
 			var rise := -normal.dot(-body.z) / normal.y
 			wanted.x += clampf(rise * 0.3, -0.12, 0.26)
-	wanted = wanted.clamp(Vector2(-0.36, -0.2), Vector2(0.36, 0.2))
+	# Braking and turning on the spot, the hips go down between the feet.
+	var braking := 0.0
+	if grounded and speed > 0.6:
+		braking = clampf(-push.dot(velocity.normalized()) / 16.0, 0.0, 1.0)
+	if grounded:
+		braking = maxf(braking, clampf((absf(turning) - 4.0) / 8.0, 0.0, 0.8))
+	_brake = lerpf(_brake, braking, 1.0 - exp(-(16.0 if braking > _brake else 5.0) * delta))
+	wanted = wanted.clamp(Vector2(-0.5, -0.3), Vector2(0.36, 0.3))
 	_lean = _lean.lerp(wanted, 1.0 - exp(-7.0 * delta))
 	_stand = move_toward(_stand, 1.0 - stanced if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
 	_tired = move_toward(_tired, 1.0 if (flags & Motion.TIRED) != 0 else 0.0, delta * 0.9)
@@ -332,15 +347,21 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	var down: bool = foot.get("down", false)
 	if moving:
 		foot.erase("step")
-		if not down and lift < TOUCH:
+		# How fast the animation carries this foot over the ground. In a low shuffle that tells a step from a standing foot.
+		var gone: Vector3 = ball - (foot.get("ball", ball) as Vector3)
+		gone.y = 0.0
+		foot.pace = lerpf(float(foot.get("pace", 0.0)), minf(gone.length() / maxf(delta, 0.001), 20.0), 1.0 - exp(-30.0 * delta))
+		var swings := float(foot.pace) > speed * 0.8 + 0.3
+		if not down and lift < TOUCH and not swings:
 			down = true
 			foot.lock = ball
 			foot.hold = 1.0
 			if float(foot.get("air", 0.0)) > 0.07:
 				foot.sound = true
-		elif down and lift > LIFTED:
+		elif down and (lift > LIFTED or bool(foot.get("late", false)) and swings):
 			down = false
 		foot.air = 0.0 if down else float(foot.get("air", 0.0)) + delta
+		foot.late = false
 		if foot.has("lock"):
 			if not foot.has("hold"):
 				foot.hold = 1.0
@@ -354,6 +375,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 				gap = gap.limit_length(most)
 				_slip = (foot.lock - ball - gap).length()
 				foot.lock = ball + gap
+				foot.late = true
 			foot.hold = move_toward(float(foot.hold), 1.0 if down else 0.0, delta * (30.0 if down else 9.0))
 			shift = gap * float(foot.hold)
 			if not down and float(foot.hold) <= 0.0:
@@ -393,6 +415,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 		foot.air = 0.0
 	if moving:
 		foot.erase("still")
+	foot.ball = ball
 	foot.down = down
 	spot += shift
 	var hit := _ground(spot, floor_y)
@@ -400,7 +423,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	var under := 0.0
 	if not hit.is_empty():
 		under = clampf((hit.position as Vector3).y - floor_y, -REACH_DOWN, REACH_UP)
-		normal = normal.slerp(hit.normal, 1.0 - exp(-16.0 * delta)).normalized() if normal.dot(hit.normal) > -0.9 else hit.normal
+		normal = normal.lerp(hit.normal, 1.0 - exp(-16.0 * delta)).normalized() if normal.dot(hit.normal) > -0.9 else hit.normal
 		foot.ground = hit.collider
 	# A foot in the air already looks for where it will land. It rises quickly and sinks slowly.
 	var was := float(foot.get("rise", under))
@@ -466,6 +489,11 @@ func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]
 		if (hand.origin - spot).length() > 1.2:
 			continue
 		hand.origin = hand.origin.lerp(spot, hold)
+		# The palm lies flat on the edge, fingers forward.
+		var fingers := (inward * 0.96 + Vector3.DOWN * 0.12).normalized()
+		var now := hand.basis.y.normalized()
+		if now.cross(fingers).length() > 0.01:
+			hand.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, fingers), hold)) * hand.basis
 		_solve_leg(skeleton, _arms[side], into * hand, into.basis * (Vector3.DOWN - inward * 0.5))
 
 

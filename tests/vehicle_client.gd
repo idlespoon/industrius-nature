@@ -63,7 +63,8 @@ func _run() -> void:
 	for node in me.find_children("*", "", true, false):
 		if "_asked_class" in node:
 			node._asked_class = true
-			node.panel.visible = false
+			if node.panel != null: # made only when it is first asked for
+				node.panel.visible = false
 	vehicles.guns.scripted_fire = OS.get_environment("VEHICLE_FIRE") == "1"
 	var from := craft.global_position
 	var shots := OS.get_environment("VEHICLE_SHOTS")

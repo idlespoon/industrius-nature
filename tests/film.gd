@@ -7,6 +7,7 @@ extends SceneTree
 const Movement = preload("res://net/movement.gd")
 const BodyMotion = preload("res://scenes/player/body_motion.gd")
 const Climbing = preload("res://scenes/player/climbing.gd")
+const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CELL := 300
 const COLUMNS := 7
 
@@ -31,6 +32,8 @@ var SHOTS := [
 	["stairs_up", Vector3(60, 0, 0), 95, 4, 21, [{"at": 0, "wish": Vector2(0, -0.7), "gait": 0}]],
 	["blade_stand", Vector3(0, 0, 0), 80, 14, 7, [{"at": 0, "guard": true, "held": "iron_blade"}]],
 	["blade_strafe", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(1, 0), "gait": 1}]],
+	["blade_strafe_front", Vector3(0, 0, 0), 20, 4, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(1, 0), "gait": 1}]],
+	["blade_slow", Vector3(0, 0, 0), 20, 5, 14, [{"at": 0, "guard": true, "held": "iron_blade", "wish": Vector2(0.5, 0), "gait": 0}]],
 	["rifle_back", Vector3(0, 0, 0), 90, 5, 14, [{"at": 0, "guard": true, "held": "hunting_rifle", "wish": Vector2(0, 1), "gait": 1}]],
 	["roll", Vector3(0, 0, 0), 60, 4, 21, [{"at": 0, "wish": Vector2(0, -1), "gait": 1}, {"at": 64, "act": 2, "wish": Vector2(0, -1), "gait": 1}]],
 	["step", Vector3(0, 0, 0), 60, 3, 14, [{"at": 0, "guard": true, "held": "iron_blade"}, {"at": 62, "act": 1, "guard": true, "held": "iron_blade"}]],
@@ -144,12 +147,16 @@ func _film(shot: Array, folder: String) -> void:
 		while next < shot[5].size() and int(shot[5][next].at) <= frame:
 			now = shot[5][next]
 			next += 1
-			_p.held_def = OS.get_environment("HELD") if OS.has_environment("HELD") else str(now.get("held", ""))
 			if now.has("act"):
 				var way := Vector3(now.get("wish", Vector2(1, 0)).x, 0, now.get("wish", Vector2.ZERO).y)
 				_p._motion._begin(now.act, way.normalized(), float(_p._motion.DODGES[now.act].time))
 			if now.get("jump", false):
 				_p._jump = true
+		var item := OS.get_environment("HELD") if OS.has_environment("HELD") else str(now.get("held", ""))
+		# The server part of the player keeps putting its own equipment back.
+		if not item.is_empty() and (_p._shown_held != item or _p.held_def != item):
+			_p.held_def = item
+			_p._refresh_held_visual()
 		_p._health.current = _p._health.max_health
 		_p._wish = now.get("wish", Vector2.ZERO)
 		_p._gait = now.get("gait", 1)
