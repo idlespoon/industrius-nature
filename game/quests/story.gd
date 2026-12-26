@@ -552,9 +552,9 @@ const QUESTS := {
 		"reward": {"xp": 550, "credits": 520, "rep": {"freehold": 110}}},
 	"sea_legs": {"title": "Sea Legs", "kind": "side", "giver": "naila", "finish": "naila", "after": ["wake_up"],
 		"summary": "Naila does not talk business with people who cannot handle a boat.",
-		"offer": "Before we talk about anything else, take a Skipjack and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I'll know you won't sink my pier.",
+		"offer": "Before we talk about anything else, take one of my boats and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I'll know you won't sink my pier.",
 		"stages": [
-			{"text": "Boats are moored at the pier, south of the harbour. {interact} gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Skipjack"}]},
+			{"text": "Boats are moored at the pier, south of the harbour. {interact} gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a boat at the pier"}]},
 			{"text": "The markers show where the fishing boats lie, one east and one south-west of the harbour. Stay in the boat and come close.", "do": [{"type": "drive", "target": "tid_east", "domain": "water", "need": 1, "title": "Mail for the eastern boat"}, {"type": "drive", "target": "tid_south", "domain": "water", "need": 1, "title": "Mail for the southern boat"}]}],
 		"done": "You soaked half the letters and scared a fisherman. Perfect. You'll fit right in.",
 		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
@@ -763,6 +763,11 @@ static func item_name(def_id: String) -> String:
 
 
 ## How the valley's own characters greet someone they have nothing new for.
+## Said instead to somebody who began on another world, until The Dead Station is done.
+const ARRIVALS := {
+	"quartermaster": "So you're the one they sent. Somebody's taught you to stand up straight, I can see that. Did they teach you to make your own nails? No. They never do.",
+	"surveyor": "You're not from here. Good. Everybody from here has got used to those lights in the north.",
+}
 const GREETINGS := {
 	"quartermaster": "Quartermaster's desk. If it can be cut, dug, smelted or bolted together, I want to hear about it.",
 	"surveyor": "Mind the wind up on the hill. And mind the drones past the pass, they mind you.",

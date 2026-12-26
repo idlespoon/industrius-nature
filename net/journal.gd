@@ -1173,6 +1173,8 @@ func talk(player: Node, who: String, greeting := "", extra: Array = []) -> void:
 	_talking_to = ""
 	var line := said
 	if line.is_empty():
+		if not str(state.path).is_empty() and not state.done.has("dead_station") and Story.ARRIVALS.has(who):
+			greeting = str(Story.ARRIVALS[who])
 		line = greeting if not greeting.is_empty() else str(Story.NPCS.get(who, {}).get("greet", Story.GREETINGS.get(who, "")))
 	if _is_board(who):
 		line = "Work posted at %s. New jobs go up every half hour. You can carry %d at a time.\nFinished contracts: %d" % [str(Galaxy.SITES[str(Story.SPOTS[who].site)].name), MAX_CONTRACTS, int(state.contract_count)]
