@@ -4,8 +4,6 @@ extends Node
 ## sits where and where each vehicle is. A world gets vehicles from nodes in the group "vehicle_pad" with the
 ## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
 
-## A player finished a timed course. Server only. medal is 0 to 3, 3 for gold.
-
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
