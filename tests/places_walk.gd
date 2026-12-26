@@ -11,7 +11,7 @@ const ROUTES := {
 		["through the hold", 0.0, Vector2(-0.4, -78), [Vector2(-3, -97), Vector2(4, -105.5), Vector2(9, -103), Vector2(20, -103.6), Vector2(30.5, -104.8)]],
 		["west gate to the vault", 0.0, Vector2(-13, -42), [Vector2(-30, -41), Vector2(-36, -29)]]],
 	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
-		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)]],
+		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -53), Vector2(98, -45), Vector2(111, -76), Vector2(82, -99), Vector2(57, -80), Vector2(71, -56)]],
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]]],
 	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
