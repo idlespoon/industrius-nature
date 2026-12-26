@@ -15,6 +15,7 @@ const CABINS := Vector3(19120, 2000, -500)
 const IN_ROW := 80
 const APART := 3.2
 const REACH := 5.0
+const TOWN_BEACON := Vector3(0, 0.05, -5.5) ## Behind the mast of a settlement marker, see BEACON in game/structure_catalog.gd.
 
 signal changed
 ## For the panel of the player at this computer.
@@ -58,6 +59,21 @@ func reset() -> void:
 	_floor.add_child(shape)
 	_floor.position = CABINS + Vector3(IN_ROW * APART * 0.5, -0.5, 0)
 	fleet.world.add_child(_floor)
+	if not fleet.structures.changed.is_connected(_dress_towns):
+		fleet.structures.changed.connect(_dress_towns)
+	_dress_towns()
+
+
+## Every settlement of players has a pod beacon behind its mast, on the server and on every client.
+func _dress_towns() -> void:
+	if not Path.on:
+		return
+	for index: int in fleet.structures.structures:
+		if str(fleet.structures.structures[index].type) != "settlement":
+			continue
+		var marker: Node3D = fleet.structures.outside_of(index)
+		if marker != null and not marker.has_node("PodBeacon"):
+			marker.add_child(Station.slim("town:%d" % index, TOWN_BEACON))
 
 
 # --- lookups -----------------------------------------------------------------------------------
@@ -387,7 +403,7 @@ func free_from_wall(player: Node3D) -> void:
 		return
 	var here := at.global_transform.affine_inverse() * player.global_position
 	for tube: int in at.tubes.size():
-		if Vector2(here.x - at.tubes[tube], here.z - at.TUBE_Z).length() < at.RADIUS + 0.55 and absf(here.y) < at.TALL:
+		if Vector2(here.x - at.tubes[tube], here.z - at.tube_z).length() < at.RADIUS + 0.55 and absf(here.y) < at.TALL:
 			fleet.move_player(player, _room(player, at.exit_of(tube)), at.yaw())
 
 

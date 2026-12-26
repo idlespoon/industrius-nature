@@ -5,3 +5,4 @@ added: The airlock of a ship in orbit sends you down in a pod. You see the whole
 changed: On uncharted worlds there are no pads either. A ship picks level ground and lands there, and never on a person, a building or another ship.
 added: From a ship above an uncharted world, a pod brings you down in open country and waits there for you until you go back up.
 fixed: However many players arrive at the same place, everybody gets in. Nobody has to wait for a free pad any more.
+added: Every settlement founded by players has a pod beacon behind its mast, so people can come and go without a ship on the ground.

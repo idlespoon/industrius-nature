@@ -182,7 +182,7 @@ func _crowd() -> void:
 	var down := 0
 	for one: CharacterBody3D in riders:
 		var here := station.global_transform.affine_inverse() * one.global_position
-		down += 1 if one.is_on_floor() and here.length() < 14.0 and here.z > station.TUBE_Z + 0.9 else 0
+		down += 1 if one.is_on_floor() and here.length() < 14.0 and here.z > station.tube_z + 0.9 else 0
 	spots = riders.map(func(one: Node3D) -> Vector3: return one.global_position) + [idler.global_position]
 	ok(down == 24 and _nearest(spots) > 0.5, "%d of 24 stand on the deck, nobody in anybody else: %.2f m" % [down, _nearest(spots)])
 	# Both ways at the same time.

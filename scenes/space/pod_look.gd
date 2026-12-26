@@ -182,7 +182,7 @@ static func dress_station(station: Node3D) -> void:
 	var tall: float = station.TALL
 	for x: float in station.tubes:
 		var tube := Node3D.new()
-		tube.position = Vector3(x, 0, station.TUBE_Z)
+		tube.position = Vector3(x, 0, station.tube_z)
 		station.add_child(tube)
 		# Foot and collar, a back of steel, glass round the rest, and three rails that throw the pod.
 		add(tube, shape("tube foot", func() -> Mesh: return turned([Vector2(1.12, -0.4), Vector2(1.12, 0.05), Vector2(1.06, 0.12), Vector2(0.96, 0.12), Vector2(0.94, 0.02), Vector2(0.94, -0.4)])), steel)
@@ -215,8 +215,8 @@ static func dress_station(station: Node3D) -> void:
 	# A beam ties the tubes of a side together, with a light underneath.
 	if station.tubes.size() > 2:
 		for side: float in [-1.0, 1.0]:
-			box(station, Vector3(4.2, 0.28, 0.34), Vector3(side * 4.75, 3.35, station.TUBE_Z - 1.12), steel)
-			box(station, Vector3(4.2, 0.5, 0.5), Vector3(side * 4.75, 0.25, station.TUBE_Z - 1.2), steel)
+			box(station, Vector3(4.2, 0.28, 0.34), Vector3(side * 4.75, 3.35, station.tube_z - 1.12), steel)
+			box(station, Vector3(4.2, 0.5, 0.5), Vector3(side * 4.75, 0.25, station.tube_z - 1.2), steel)
 	for x: float in station.desks():
 		_desk(station, x, white, steel, orange)
 	var name_board := Label3D.new()
@@ -227,20 +227,20 @@ static func dress_station(station: Node3D) -> void:
 	name_board.outline_size = 0
 	var over := 4.95
 	if station.tubes.size() > 2:
-		box(station, Vector3(3.5, 0.72, 0.16), Vector3(0, over, station.TUBE_Z), dark)
+		box(station, Vector3(3.5, 0.72, 0.16), Vector3(0, over, station.tube_z), dark)
 		for side: float in [-1.0, 1.0]:
-			box(station, Vector3(0.14, over + 0.5, 0.2), Vector3(side * 1.45, (over + 0.3) * 0.5, station.TUBE_Z - 0.1), steel)
-		name_board.position = Vector3(0, over, station.TUBE_Z + 0.09)
+			box(station, Vector3(0.14, over + 0.5, 0.2), Vector3(side * 1.45, (over + 0.3) * 0.5, station.tube_z - 0.1), steel)
+		name_board.position = Vector3(0, over, station.tube_z + 0.09)
 	else:
-		box(station, Vector3(2.7, 0.6, 0.14), Vector3(0, over, station.TUBE_Z), dark)
+		box(station, Vector3(2.7, 0.6, 0.14), Vector3(0, over, station.tube_z), dark)
 		name_board.pixel_size = 0.0034
-		name_board.position = Vector3(0, over, station.TUBE_Z + 0.08)
+		name_board.position = Vector3(0, over, station.tube_z + 0.08)
 	station.add_child(name_board)
 
 
 static func _desk(station: Node3D, x: float, white: Material, steel: Material, orange: Material) -> void:
 	var desk := Node3D.new()
-	desk.position = Vector3(x, 0, 1.2)
+	desk.position = Vector3(x, 0, station.desk_z)
 	station.add_child(desk)
 	add(desk, shape("desk foot", func() -> Mesh: return turned([Vector2(0.44, 0.0), Vector2(0.42, 0.06), Vector2(0.2, 0.12), Vector2(0.15, 0.3), Vector2(0.15, 0.86), Vector2(0.26, 0.96)])), white)
 	add(desk, shape("desk band", func() -> Mesh: return turned([Vector2(0.155, 0.5), Vector2(0.165, 0.51), Vector2(0.165, 0.57), Vector2(0.155, 0.58)])), orange)
