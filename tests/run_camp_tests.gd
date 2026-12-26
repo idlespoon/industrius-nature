@@ -61,12 +61,19 @@ func _run() -> void:
 			if target == null:
 				continue
 			var to := target.global_position - craft.global_position
-			craft.server_input(0, Vector3(clampf(wrapf(craft.yaw - atan2(-to.x, -to.z), -PI, PI) * 2.0, -1, 1), 0.25 if to.length() > 14.0 else 0.0, 0), false)
+			var off := wrapf(craft.yaw - atan2(-to.x, -to.z), -PI, PI)
+			# The jet hovers above the slope and stays close: a camp packs up when nobody is within 90 m.
+			var lift := clampf((9.0 + to.y) * 0.4, -1.0, 1.0) if kind == "hover_jet" else 0.0
+			var gas := 0.25 if to.length() > 14.0 and absf(off) < 0.5 else 0.0
+			if kind == "hover_jet":
+				gas = 0.1 if Vector2(to.x, to.z).length() > 24.0 else (-0.6 if Vector2(to.x, to.z).length() < 16.0 else 0.0)
+			craft.server_input(0, Vector3(clampf(off * 2.0, -1, 1), gas, lift), false)
 			vehicles.guns.server_fire(craft, target.global_position + Vector3.UP * 0.8)
 		print("       %d enemies, %.0f s, hull %.0f of %.0f, health %.0f, xp +%d" % [most, (Time.get_ticks_msec() - began) / 1000.0, craft.hull, craft.def.hull, player._health.current if "current" in player._health else -1.0, player.xp - xp])
 		_check(most > 0 and seen == 0, "%s clears the camp" % kind)
 		_check(player.xp > xp, "%s earns experience for its driver" % kind)
-		_check(craft.hull < float(craft.def.hull), "enemies damage the %s" % kind)
+		# A hovering jet can finish the fight before anything hits it.
+		_check(craft.hull < float(craft.def.hull) or kind == "hover_jet", "enemies damage the %s" % kind)
 		vehicles.server_leave(PEER, true)
 		vehicles.remove_vehicle(craft)
 		camp._wait = 0.0

@@ -7,10 +7,11 @@ const Galaxy = preload("res://game/galaxy.gd")
 const Course = preload("res://scenes/world/race_course.gd")
 
 ## Gates on the ground, relative to the middle of the site. The last one is the first again.
+## They start away from the parked vehicles, so that nobody starts a race by accident.
 const DASHES := {
-	"cinder": {"title": "Crater Dash", "pars": [20.0, 25.0, 36.0], "gates": [Vector2(0, 64), Vector2(-28, 58), Vector2(-41, 32), Vector2(-57, 13), Vector2(-57, -13), Vector2(-55, -44), Vector2(-30, -63), Vector2(0, -64), Vector2(30, -63), Vector2(59, -47), Vector2(57, -13), Vector2(57, 13), Vector2(55, 44), Vector2(30, 63), Vector2(0, 64)]},
-	"rustfall": {"title": "Rust Run", "pars": [16.0, 20.0, 30.0], "gates": [Vector2(0, 64), Vector2(-28, 58), Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-36, -29), Vector2(-20, -41), Vector2(0, -46), Vector2(20, -41), Vector2(36, -29), Vector2(45, -10), Vector2(51, 12), Vector2(55, 44), Vector2(30, 63), Vector2(0, 64)]},
-	"glowmire": {"title": "Lantern Trail", "pars": [15.0, 19.0, 28.0], "gates": [Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-36, -29), Vector2(-23, -47), Vector2(0, -46), Vector2(23, -47), Vector2(45, -36), Vector2(45, -10), Vector2(45, 10), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46)]},
+	"cinder": {"title": "Crater Dash", "pars": [20.0, 25.0, 36.0], "gates": [Vector2(-36, 29), Vector2(-57, 13), Vector2(-57, -13), Vector2(-55, -44), Vector2(-30, -63), Vector2(0, -64), Vector2(30, -63), Vector2(59, -47), Vector2(57, -13), Vector2(51, 12), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)]},
+	"rustfall": {"title": "Rust Run", "pars": [16.0, 20.0, 30.0], "gates": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-41, -32), Vector2(-30, -63), Vector2(0, -70), Vector2(30, -63), Vector2(45, -36), Vector2(57, -13), Vector2(51, 12), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)]},
+	"glowmire": {"title": "Lantern Trail", "pars": [15.0, 19.0, 28.0], "gates": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-50, -40), Vector2(-30, -63), Vector2(0, -70), Vector2(28, -58), Vector2(45, -36), Vector2(45, -10), Vector2(45, 10), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)]},
 }
 ## near, far: distance of the gates from the middle, in turn. low, high: height above the hills, in turn.
 const LOOPS := {
