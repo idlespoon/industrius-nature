@@ -11,7 +11,6 @@ const Vista = preload("res://scenes/look/vista.gd")
 
 const FIR := {"leaf": Color(0.07, 0.16, 0.085), "leaf_two": Color(0.13, 0.24, 0.10), "bark": Color(0.75, 0.66, 0.6)}
 const LEAF := {"leaf": Color(0.13, 0.25, 0.045), "leaf_two": Color(0.27, 0.36, 0.075), "bark": Color(0.9, 0.85, 0.8)}
-const BIRCH := {"leaf": Color(0.24, 0.34, 0.06), "leaf_two": Color(0.42, 0.42, 0.09)}
 const AMBER := {"leaf": Color(0.42, 0.17, 0.035), "leaf_two": Color(0.62, 0.31, 0.05), "bark": Color(0.8, 0.7, 0.66)}
 
 var world: Node3D
@@ -34,12 +33,12 @@ func _ready() -> void:
 	if _terrain == null:
 		return
 	_bounds()
-	if Trees.here():
-		_forest()
 	_far_land()
 	# The first physics frames build the shapes that show where houses and pads stand.
 	for i in 4:
 		await get_tree().physics_frame
+	if Trees.here():
+		_forest()
 	_meadow()
 
 
@@ -94,9 +93,6 @@ func _tree(rng: RandomNumberGenerator, at: Vector3, tall: float, firs: float) ->
 	elif rng.randf() < 0.14:
 		label = "CommonTree_%d" % rng.randi_range(1, 5)
 		colors = AMBER
-	elif rng.randf() < 0.3:
-		label = "Birch_%d" % [1, 2, 3, 5][rng.randi() % 4]
-		colors = BIRCH
 	else:
 		label = "CommonTree_%d" % rng.randi_range(1, 5)
 		colors = LEAF
