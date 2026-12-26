@@ -75,7 +75,10 @@ func _process(delta: float) -> void:
 
 func _live(delta: float) -> void:
 	var camera: Camera3D = load("res://game/art.gd").eye(self)
-	var here := camera != null and is_visible_in_tree()
+	# Only over its own land: before anybody has arrived all sites count as visible, and each would leave its sky
+	# and its storm on the first one.
+	var off := to_local(camera.global_position) if camera != null else Vector3.INF
+	var here := camera != null and is_visible_in_tree() and Vector2(off.x, off.z).length() < maxf(740.0, float(place.site.size) * 0.8 if "size" in place.site else 0.0)
 	_sound(here, delta)
 	if not here:
 		return
@@ -521,8 +524,10 @@ func _weather(camera: Camera3D, eye: Vector3, delta: float) -> void:
 	if air != null and air.fog_enabled and eye.y > -20.0:
 		# Never so thick that somebody 25 m away is hard to see: fights go on in this.
 		var thick := air.fog_density * (1.0 + float(spec.thick) * storm * (0.45 if _sheltered > 0.5 else 1.0))
-		air.fog_density = maxf(air.fog_density, minf(thick, 0.02))
-		air.fog_sky_affect = storm * 0.9
+		air.fog_density = maxf(air.fog_density, minf(thick, 0.011))
+		if air.sky != null and air.sky.sky_material is ShaderMaterial:
+			(air.sky.sky_material as ShaderMaterial).set_shader_parameter("storm", storm)
+		air.fog_sky_affect = storm * 0.7
 		if _air != air:
 			_air = air
 			if not Day.LOOKS.has(place.site_name()):
@@ -556,6 +561,12 @@ func _make_grit(spec: Dictionary) -> GPUParticles3D:
 	how.turbulence_noise_scale = 4.0
 	how.scale_min = 0.5
 	how.scale_max = 1.5
+	if wind.y < -8.0: # rain falls side by side, it does not swirl like dust
+		how.turbulence_enabled = false
+		how.spread = 1.2
+		how.initial_velocity_min = wind.length() * 0.92
+		how.scale_min = 0.7
+		how.scale_max = 1.1
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
 	fade.colors = PackedColorArray([Color(spec.color, 0), spec.color, spec.color, Color(spec.color, 0)])

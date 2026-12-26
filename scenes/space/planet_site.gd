@@ -24,8 +24,8 @@ static var BIOMES := {
 		"rocks": ["Rock_1", "Rock_2", "Rock_3", "Rock_Large_1"], "plants": [], "resources": {"iron_deposit": 10, "rock": 8, "scrap_pile": 5},
 	},
 	"desert": {
-		"flat": Color(0.6, 0.32, 0.18), "steep": Color(0.38, 0.18, 0.11), "patch": Color(0.72, 0.45, 0.26), "vein": Color.BLACK, "vein_power": 0.0,
-		"top": Color(0.42, 0.24, 0.2), "horizon": Color(0.86, 0.56, 0.36), "air": 0.92, "stars": 0.3, "fog": 0.0042, "fog_color": Color(0.8, 0.5, 0.33),
+		"flat": Color(0.56, 0.36, 0.24), "steep": Color(0.44, 0.25, 0.17), "patch": Color(0.66, 0.48, 0.34), "vein": Color.BLACK, "vein_power": 0.0,
+		"top": Color(0.23, 0.34, 0.5), "horizon": Color(0.85, 0.74, 0.62), "air": 0.92, "stars": 0.15, "fog": 0.0042, "fog_color": Color(0.78, 0.66, 0.56),
 		"sun": 1.7, "ambient": 0.75, "relief": 20.0, "wave": 0.009, "rock_tint": Color(1, 1, 1), "craters": 2,
 		"rocks": ["Rock_1", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"], "plants": ["Grass_3", "Grass_1", "Tree_Spikes_1", "Tree_Lava_2"], "resources": {"copper_deposit": 10, "rock": 6, "scrap_pile": 8},
 	},
@@ -94,8 +94,10 @@ var _plots: Array[Vector4] = [] # x, z, radius, height: level ground on an uncha
 var _art: Node3D
 var _waiting: Array[Callable] = [] # models that are only made once a player comes here
 var _clear: Array[Vector3] = [] # x, z, radius that hand-made places keep free of props
+var lawns: Array[Vector3] = [] # those of them where grass grows between the houses
 var built := false
 var _shown := false
+var _cover: Node3D
 var _slice := 0
 
 
@@ -251,7 +253,11 @@ func _ready() -> void:
 			if mark.is_in_group("keep_clear"):
 				var at: Vector3 = to_local(mark.global_position)
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
-	_clear.append_array(preload("res://scenes/world/open_ground.gd").clear_spots(site_id))
+				if mark.has_meta("lawn"):
+					lawns.append(_clear[-1])
+	var open: Array[Vector3] = preload("res://scenes/world/open_ground.gd").clear_spots(site_id)
+	_clear.append_array(open)
+	lawns.append_array(open) # grass does not stop a vehicle
 	await _place_props()
 	built = true
 	if _shown:
@@ -411,6 +417,7 @@ func _ground_material() -> ShaderMaterial:
 		material.set_shader_parameter("low_at", biome.low_at)
 		material.set_shader_parameter("low_color", biome.low_color)
 	material.set_shader_parameter("rough", float(biome.get("rough", 0.35 if str(spec.biome) == "ice" else 0.95)))
+	load("res://scenes/look/ground.gd").paint(material, str(spec.biome), biome)
 	for bumps in [false, true]:
 		material.set_shader_parameter("detail_normal" if bumps else "noise_tex", _grain(bumps))
 	return material
@@ -542,6 +549,16 @@ func _place_props() -> void:
 
 
 func _plant(piece: String, at: Transform3D, lit: bool) -> void:
+	var flora: Script = load("res://scenes/look/flora.gd")
+	if flora.has(str(spec.biome)) and not piece.begins_with("Grass"):
+		var tree := piece.begins_with("Tree")
+		for one: Array in flora.grow(str(spec.biome), absi(hash(piece)), at.origin, at.basis.get_scale().x * (0.7 if tree else 1.2), at.basis.get_euler().y, Color(0.2, 0.3, 0.1), Color(0.3, 0.4, 0.12), tree):
+			var node := MeshInstance3D.new()
+			node.mesh = one[0]
+			node.transform = one[1]
+			node.position.y = height(node.position.x, node.position.z) - 0.05
+			_art.add_child(node)
+		return
 	var plant := Art.place(_art, Art.NATURE + piece + ".gltf", at)
 	if lit and piece.begins_with("Tree_Light"):
 		var light := OmniLight3D.new()
@@ -570,6 +587,13 @@ func _rock_body(at: Vector3, radius: float, tall: float) -> void:
 ## Makes the models. Loading every world's art at once would keep players waiting at the start.
 func show_art() -> void:
 	_shown = true
+	if built and _cover == null and DisplayServer.get_name() != "headless":
+		var ground: Script = load("res://scenes/look/ground.gd")
+		_cover = ground.cover(str(spec.biome), biome, ground.land_of(self), Vector2(global_position.x, global_position.z) - Vector2.ONE * size * 0.5, step)
+		add_child(_cover)
+		var beyond: Node3D = ground.beyond(self)
+		if beyond != null:
+			add_child(beyond)
 	for make in _waiting:
 		make.call()
 	_waiting.clear()

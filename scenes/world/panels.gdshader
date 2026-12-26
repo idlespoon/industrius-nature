@@ -35,5 +35,6 @@ void fragment() {
 	}
 	ALBEDO = mix(color, seam, max(line, bolt * 0.6));
 	METALLIC = metal;
-	ROUGHNESS = mix(0.42, 0.8, line);
+	ROUGHNESS = mix(0.62, 0.85, line);
+	SPECULAR = 0.35;
 }

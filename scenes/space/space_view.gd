@@ -13,6 +13,7 @@ const StarMap = preload("res://scenes/space/star_map.gd")
 const LandingPicker = preload("res://scenes/space/landing_picker.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
 const Outlook = preload("res://scenes/space/outlook.gd")
+const Look = preload("res://scenes/look/look.gd")
 const FlightPath = preload("res://game/flight_path.gd")
 const PodView = preload("res://scenes/space/pod_view.gd")
 const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
@@ -78,11 +79,14 @@ func setup(galaxy_world: Node3D) -> void:
 	world = galaxy_world
 	_environment = world.get_node("WorldEnvironment")
 	_sun = world.get_node("Sun")
-	_home_environment = _environment.environment
-	_home_sun = {"basis": _sun.basis, "color": _sun.light_color, "energy": _sun.light_energy}
+	_home_environment = Look.home()
+	_environment.environment = _home_environment
+	Look.sunlight(_sun)
+	_home_sun = {"basis": _sun.basis, "color": _sun.light_color, "energy": _sun.light_energy * 1.5}
 	_space_environment = _make_environment("moon")
 	_space_environment.ambient_light_color = Color(0.66, 0.76, 0.9)
 	_space_environment.ambient_light_energy = 0.95
+	_space_environment.ambient_light_sky_contribution = 0.0
 	_sky = _space_environment.sky.sky_material
 	_space = Node3D.new()
 	_space.name = "Outside"
@@ -245,18 +249,12 @@ func _make_environment(biome_id: String) -> Environment:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = (biome.horizon as Color).lerp(Color(0.7, 0.75, 0.85), 0.6)
 	env.ambient_light_energy = float(biome.ambient)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.ssao_enabled = true
-	if float(biome.fog) > 0.001:
-		env.fog_enabled = true
+	env.fog_enabled = float(biome.fog) > 0.001
+	if env.fog_enabled:
 		env.fog_light_color = biome.fog_color
 		env.fog_density = float(biome.fog)
 		env.fog_sky_affect = 0.0
+	Look.breathe(env, material, biome_id, biome.flat, float(biome.fog))
 	return env
 
 
@@ -294,6 +292,7 @@ func _light(site: String) -> void:
 		_sun.basis = _home_sun.basis
 		_sun.light_color = _home_sun.color
 		_sun.light_energy = _home_sun.energy
+		_home_environment.sky.sky_material.set_shader_parameter("star_dir", _sun.basis.z.normalized())
 		return
 	var spec: Dictionary = Galaxy.SITES[site]
 	_sun.look_at_from_position(Vector3.ZERO, -STAR_DIR)
@@ -523,23 +522,34 @@ func _body(id: String, spec: Dictionary) -> Node3D:
 		return _keep(key, holder)
 	var ball := MeshInstance3D.new()
 	ball.mesh = SphereMesh.new()
-	ball.mesh.radial_segments = 96
-	ball.mesh.rings = 48
+	ball.mesh.radial_segments = 256
+	ball.mesh.rings = 128
 	ball.mesh.radius = 1.0
 	ball.mesh.height = 2.0
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = load("res://scenes/space/shaders/planet.gdshader")
-	for i in 3:
-		material.set_shader_parameter(["low", "mid", "high"][i], spec.colors[i])
-	material.set_shader_parameter("air", spec.air)
-	material.set_shader_parameter("clouds", spec.clouds)
-	material.set_shader_parameter("bands", 1.0 if str(spec.kind) == "gas" else 0.0)
-	material.set_shader_parameter("glow", 1.0 if id in ["pyre", "glowmire"] else 0.0)
-	material.set_shader_parameter("seed", float(hash(id) % 100))
+	var site := str(spec.get("site", ""))
+	var biome: Dictionary = load("res://game/frontier.gd").biome(Galaxy.SITES[site]) if Galaxy.is_wild(site) else {}
+	if biome.is_empty() and Galaxy.SITES.has(site):
+		biome = PlanetSite.BIOMES.get(str(Galaxy.SITES[site].biome) if Galaxy.SITES[site].has("biome") else "", {})
+	Look.planet(material, id, spec, biome)
 	material.set_shader_parameter("star_color", Galaxy.SYSTEMS[_drawn_system].star_color)
 	ball.material_override = material
 	ball.set_meta("lit", true)
+	var air: Color = spec.get("air", Color.BLACK)
+	if air.get_luminance() > 0.05: # its glow reaches a little beyond the edge
+		var halo := MeshInstance3D.new()
+		halo.mesh = ball.mesh
+		halo.scale = Vector3.ONE * 1.05
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shine := ShaderMaterial.new()
+		shine.shader = load("res://scenes/space/shaders/halo.gdshader")
+		shine.set_shader_parameter("air", air)
+		shine.set_shader_parameter("rim", 1.05)
+		halo.material_override = shine
+		halo.set_meta("lit", true)
+		ball.add_child(halo)
 	if bool(spec.get("rings", false)) and ResourceLoader.exists(Art.ESSENTIALS + "Prop_PlanetRings.gltf"):
 		Art.place(ball, Art.ESSENTIALS + "Prop_PlanetRings.gltf", Transform3D(Basis(Vector3.RIGHT, 0.35).scaled(Vector3.ONE * 0.0125), Vector3.ZERO))
 	return _keep(key, ball)

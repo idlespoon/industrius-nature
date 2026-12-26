@@ -80,6 +80,8 @@ func _against_things() -> void:
 			note(nearest[0] >= float(spec[3]), "%s from side %d: stopped %.1f m from the middle, began at %.1f, now at %s" % [spec[0], i, nearest[0], spec[2], me.global_position - base])
 
 
+
+
 func note(ok: bool, text: String) -> void:
 	super(ok, "%s  [%.1f s]" % [text, Time.get_ticks_msec() * 0.001])
 
