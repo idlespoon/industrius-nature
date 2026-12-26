@@ -2,7 +2,8 @@ extends SceneTree
 
 ## Pictures of Saffra as a player sees it, in one process without a server. Needs a window, and a fixed frame rate:
 ## godot --path . --fixed-fps 30 --resolution 1600x900 -s res://tests/saffra_film.gd -- <folder> <part...>
-## Parts: views (stills from the places), drive_<vehicle> (every third frame of a fast drive along a track).
+## Parts: views (stills from the places), drive_<vehicle> (every third frame of a fast drive along a track),
+## side_<vehicle> (every second frame seen from beside it, starting, turning and stopping: feet, wheels, the driver).
 
 const VIEWS := {
 	"pads": [Vector3(30, 7, 66), Vector3(-10, 3, -30)],
@@ -56,6 +57,8 @@ func _run() -> void:
 			await _views()
 		elif part.begins_with("drive_"):
 			await _drive(part.trim_prefix("drive_"))
+		elif part.begins_with("side_"):
+			await _side(part.trim_prefix("side_"))
 	quit()
 
 
@@ -91,6 +94,39 @@ func _views() -> void:
 		print("%s: %d draws, %d triangles, %.1f ms" % [label, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	camera.queue_free()
 	_player.visible = true
+
+
+## Seen from beside, on open ground near Halfway: two seconds still, walking on, a turn, jets or boost, a stop.
+func _side(kind: String) -> void:
+	var vehicles := root.get_node("Vehicles")
+	var from := Vector2(120, 90)
+	_player.global_position = _on(from.x, from.y, 1.0)
+	for _i in 60:
+		await process_frame
+		OS.delay_msec(20)
+	var craft: Node3D = vehicles.spawn_vehicle(kind, _on(from.x, from.y, 0.8), -PI * 0.5)
+	_player.global_position = craft.global_position
+	if not vehicles.server_enter(craft, 1):
+		print("nobody at the wheel")
+	vehicles.use_scripted = true
+	var camera := Camera3D.new()
+	camera.far = 9000.0
+	camera.fov = 45.0
+	_world.add_child(camera)
+	var body: Vector3 = craft.def.body
+	var away := maxf(body.length() * 1.7, 6.0)
+	for i in 300:
+		var ahead := 0.0 if i < 40 or i > 235 else 1.0
+		vehicles.scripted = Vector4(1.0 if i > 120 and i < 160 else 0.0, ahead, 1.0 if i > 185 and i < 215 else 0.0, 1.0 if i > 90 and i < 120 else 0.0)
+		camera.look_at_from_position(craft.global_position + Vector3(away * 0.35, body.y * 0.55, away), craft.global_position + Vector3(0, body.y * 0.45, 0))
+		camera.make_current()
+		await process_frame
+		if i % 2 == 0:
+			await _shot("side_%s_%03d" % [kind, i])
+	vehicles.use_scripted = false
+	vehicles.server_leave(1, true)
+	vehicles.remove_vehicle(craft)
+	camera.queue_free()
 
 
 ## Follows a track, as fast as the vehicle goes, by looking 25 m along it.
