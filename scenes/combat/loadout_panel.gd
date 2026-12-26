@@ -262,7 +262,7 @@ func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", 1)
 	row.add_child(words)
-	var title := "%s   %s" % [Abilities.KEYS[i], power.name]
+	var title := "{power_%d}   %s" % [i + 1, power.name]
 	if i == 3:
 		title += "   Ultimate" + ("" if open_now else ", unlocks at mastery %d" % Talents.ULTIMATE_AT)
 	if trained > 0:

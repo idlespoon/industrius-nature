@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Everybody stands and steps differently in a fight: with a blade, with a heavy two-handed weapon, with a staff, with a gun or with bare fists.
+added: Badly hurt people hold their side while they stand still, and a step back in a fight has its own movement.
+changed: Guns stay level while you walk, run sideways or back away.

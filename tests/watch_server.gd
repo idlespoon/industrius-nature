@@ -23,9 +23,8 @@ func _process(delta: float) -> bool:
 
 func _arm(p: Node) -> void:
 	await create_timer(1.0).timeout
-	var item: Variant = p.inventory.add("arc_blade_azure", 1)
-	for uid: String in p.inventory.items.keys():
-		if p.inventory.get_item(uid).def_id == "arc_blade_azure":
-			p.equipped_uid = uid
+	var item: ItemInstance = root.get_node("Items").catalog().make_instance("arc_blade_azure", 1)
+	p.inventory.add_or_stack(item)
+	p.equipped_uid = item.uid
 	p._push_stats()
-	print("STEPS armed: %s %s" % [p.held_def, item])
+	print("STEPS armed: %s" % p._equipped_def().id)

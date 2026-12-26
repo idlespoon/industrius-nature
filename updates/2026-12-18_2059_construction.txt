@@ -1,0 +1,3 @@
+build: 0.0.9
+added: Building with foundations, walls, doors and roofs. Repair, take apart, lock and share what you built.
+added: The Industrial Outpost, a settlement to build together.

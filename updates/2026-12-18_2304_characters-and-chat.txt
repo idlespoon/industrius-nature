@@ -1,0 +1,4 @@
+build: 0.0.9a
+added: Choose your character, chat, talk by voice, better gear in several tiers, and a larger map.
+added: Walking, sprinting, crouching, crawling and climbing walls.
+changed: Real models in place of blocks, and items held in the hand.

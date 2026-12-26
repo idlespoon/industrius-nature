@@ -141,6 +141,22 @@ const ENTRIES := {
 	"npc.attack": {"source": UAL2, "clip": "Zombie_Scratch", "loop": false, "use": "scavenger attack"},
 }
 
+## Clips made by tools/moves/bake.gd from packs that may not be published, and whether they repeat. A copy of the game
+## without them shows the clips above instead.
+const MOVES_AT := "res://assets/scifi_runtime/moves/%s.res"
+const MOVES := {
+	"CombatIdle01": true, "CombatIdle1H01": true, "CombatIdle2H01": true, "CombatIdlePolearm01": true, "IdleWounded01": true,
+	"Dodge01": false, "Stun01": true, "Knockdown01_Fall": false, "Knockdown01_Ground": true, "Knockdown01_StandUp": false,
+	"CombatDamage01": false, "CombatDamage02": false,
+	"Attack1H01_R": false, "Attack1H02_R": false, "Attack1H03_R": false, "Attack1H04_R": false, "Attack1H05_R": false,
+	"Attack2H01": false, "Attack2H02": false, "Attack2H03": false, "Attack2H04": false,
+	"AttackPolearm01": false, "AttackPolearm02": false, "AttackPolearm03": false, "AttackPolearm04": false,
+	"AttackPunch01_L": false, "AttackPunch01_R": false, "AttackPunch02_L": false, "AttackPunch02_R": false, "AttackKick01_R": false, "AttackKick02_R": false,
+	"Parry1H01_R_Loop": true, "Parry1H01_R_Hit": false, "Parry2H01_Loop": true, "Parry2H01_Hit": false, "ParryPolearm01_Loop": true, "ParryPolearm01_Hit": false,
+	"ClimbLadder01_90_EnterBottom_L": false, "ClimbLadder01_90_EnterTop_L": false, "ClimbLadder01_90_ExitBottom_L": false, "ClimbLadder01_90_ExitTop_L": false,
+	"ClimbLadder01_90_Idle_L": true, "ClimbLadder01_90_Idle_R": true, "ClimbLadder01_90_MoveUp_L": false, "ClimbLadder01_90_MoveUp_R": false, "ClimbLadder01_90_MoveDown_L": false, "ClimbLadder01_90_MoveDown_R": false,
+}
+
 ## Requested states with no matching clip in either installed library.
 const MISSING := [
 	"Hang",
@@ -163,6 +179,8 @@ static var _clips := {}
 
 
 static func has_clip(clip: String) -> bool:
+	if MOVES.has(clip):
+		return true
 	if _clips.is_empty():
 		for key: String in ENTRIES:
 			_clips[ENTRIES[key].clip] = true

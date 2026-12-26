@@ -1,5 +1,6 @@
 extends Node
 
+const Keys = preload("res://game/keys.gd")
 const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
@@ -14,10 +15,16 @@ signal client_connected
 signal client_failed(reason: String)
 signal join_accepted(character_id: String)
 signal join_rejected(reason: String)
+## The player is out of a game, by choice or not. Whatever outlives the world goes quiet.
+signal left_game
 ## Why the server refused the last join. It closes the connection right after saying so.
 var refused_reason := ""
 
 var mode := "menu"
+## The command line counts once. Back at the main menu the player decides.
+var begun := false
+## The game and character a start file chose. PLAY goes there. Empty: the player's own game on this PC.
+var seat := {}
 var address := DEFAULT_ADDRESS
 var port := DEFAULT_PORT
 var drive := false
@@ -66,6 +73,7 @@ var music_volume := 0.2
 var ambience_volume := 0.13
 var mouse_sensitivity := 1.0
 var quest_autohide := false
+var camera_motion := true
 ## A short tap on the sprint key is a dodge.
 var tap_dodge := true
 var _window_remembered := false
@@ -94,6 +102,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 	var parsed := {
 		"server": false,
 		"client": false,
+		"menu": false,
 		"drive": false,
 		"watch": false,
 		"stance_drive": false,
@@ -147,6 +156,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				parsed.stay = true
 			"--exit-when-empty":
 				parsed.exit_when_empty = true
+			"--menu":
+				parsed.menu = true
 			"--client":
 				parsed.client = true
 			"--drive":
@@ -220,6 +231,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 
 static func launch_mode(parsed: Dictionary, headless: bool) -> String:
+	if bool(parsed.get("menu", false)) and not headless:
+		return "menu"
 	if bool(parsed.drive) or bool(parsed.watch) or bool(parsed.stance_drive) or bool(parsed.stance_watch) or bool(parsed.prod_watch) or bool(parsed.build_watch) or bool(parsed.client):
 		return "client"
 	if bool(parsed.inv_probe) or bool(parsed.prod_probe) or bool(parsed.build_probe) or bool(parsed.server) or headless:
@@ -320,7 +333,12 @@ func _ready() -> void:
 	_bind_key("dodge", KEY_X)
 	_bind_mouse("dodge", MOUSE_BUTTON_XBUTTON1)
 	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
-	_bind_key("lock_on", KEY_U)
+	_bind_key("lock_on", KEY_L)
+	_bind_key("scan", KEY_U)
+	_bind_key("accept_invite", KEY_F6)
+	_bind_key("hide_guide", KEY_H)
+	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
+	Keys.take_in()
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -629,7 +647,9 @@ func load_client_settings() -> void:
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("client", "mouse_sensitivity", mouse_sensitivity)), 0.4, 2.0)
 	quest_autohide = bool(cfg.get_value("client", "quest_autohide", quest_autohide))
+	camera_motion = bool(cfg.get_value("client", "camera_motion", camera_motion))
 	tap_dodge = bool(cfg.get_value("client", "tap_dodge", tap_dodge))
+	Keys.load_from(cfg)
 	apply_display_settings()
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("apply_volumes"):
@@ -688,7 +708,9 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "ambience_volume", ambience_volume)
 	cfg.set_value("client", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("client", "quest_autohide", quest_autohide)
+	cfg.set_value("client", "camera_motion", camera_motion)
 	cfg.set_value("client", "tap_dodge", tap_dodge)
+	Keys.save_to(cfg)
 	cfg.save(settings_path())
 
 
@@ -734,6 +756,48 @@ func clear_local_identity() -> void:
 	credential = ""
 	save_client_settings()
 	save_identity()
+
+
+## Out of the game for good: the server hears it at once, saves the character and takes it out of the world,
+## and the main menu opens.
+func leave_game() -> void:
+	remember_window()
+	last_fail_reason = ""
+	_to_menu()
+
+
+func quit_game() -> void:
+	_farewell()
+	get_tree().quit()
+
+
+func _to_menu() -> void:
+	mode = "menu"
+	var world := get_tree().current_scene
+	if world != null:
+		# Without a connection the world would take itself for a server in the moment that is left.
+		world.process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+	connect_deadline = 0.0
+	_farewell()
+	# The same state as at startup. A closed peer would report an error every frame.
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	left_game.emit()
+
+
+## Sends what is still waiting, then closes. Without it the server waits until the player times out.
+func _farewell() -> void:
+	if _peer == null:
+		return
+	if mode != "server" and _peer.host != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_peer.host.flush()
+	_peer.close()
+	_peer = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and mode != "server":
+		_farewell()
 
 
 func connection_timed_out() -> bool:
@@ -794,12 +858,7 @@ func lose_connection(reason: String) -> void:
 		get_tree().quit(1)
 	elif get_tree().current_scene != null and str(get_tree().current_scene.scene_file_path) != "res://scenes/boot/boot.tscn":
 		remember_window()
-		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
-		if _peer != null:
-			_peer.close()
-			_peer = null
-		# The same state as at startup. A closed peer would report an error every frame.
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		_to_menu()
 
 
 func _bind_key(action: String, keycode: Key) -> void:

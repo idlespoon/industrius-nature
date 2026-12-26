@@ -1,0 +1,2 @@
+build: 0.0.5
+added: Your character and the world are saved, so you go on where you stopped.

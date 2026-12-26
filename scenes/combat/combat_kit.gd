@@ -1898,9 +1898,9 @@ func gain_xp(amount: int) -> int:
 	var before := mastery_rank()
 	mastery[str(player.class_id)] = int(mastery.get(str(player.class_id), 0)) + total
 	if mastery_rank() > before:
-		_tell("%s mastery %d. You can improve a power (N)" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
+		_tell("%s mastery %d. You can improve a power ({class_menu})" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
 		if mastery_rank() == Talents.ULTIMATE_AT:
-			_tell("Ultimate unlocked: %s (%s)" % [power(3).name, Abilities.KEYS[3]])
+			_tell("Ultimate unlocked: %s ({power_4})" % power(3).name)
 		fx_power.rpc("buff", player.global_position, Vector3.ZERO, PackedVector3Array(), Color(1.0, 0.85, 0.4))
 	return total
 
