@@ -171,6 +171,17 @@ const KEYS := {
 }
 
 
+## Crates a vehicle can carry on a job.
+const CARGO := {
+	"scout_rover": 4, "hauler": 12, "hover_bike": 1, "sedan": 2, "taxi": 2, "coupe": 1, "van": 6, "box_truck": 10, "rescue_van": 6, "patrol_cruiser": 2,
+	"hover_jet": 1, "interceptor": 1, "sky_skiff": 4, "shuttle": 8, "wave_runner": 2, "cutter": 10, "deep_diver": 4,
+}
+
+
+static func cargo(kind: String) -> int:
+	return int(CARGO.get(kind, 0))
+
+
 static func has_kind(kind: String) -> bool:
 	return DEFS.has(kind)
 
