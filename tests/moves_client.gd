@@ -71,6 +71,12 @@ func _run() -> void:
 			Input.action_release(way[0])
 		await _wait(1.0)
 		var kinds := _kinds()
+		# The server's answer waits behind bigger messages while the world is still arriving.
+		var asked := Time.get_ticks_msec()
+		while (int(_p.motion_act) >> 3 & 63) != motion._act_count and Time.get_ticks_msec() - asked < 3000:
+			await process_frame
+		if Time.get_ticks_msec() - asked > 50:
+			print("STEPS   the server's count came %d ms later than one second" % (Time.get_ticks_msec() - asked))
 		var seen: int = int(_p.motion_act) >> 3 & 63
 		_check(kinds.size() == 1 and kinds[0] in [Motion.STEP, Motion.ROLL], "one dodge %s: %s, %.1f m, breath %.0f to %.0f, %d corrections" % [way[1], kinds, from.distance_to(_p.global_position), had, motion.stamina, _p._diag_corr_count - fixes])
 		_check(seen == motion._act_count, "the server did the same dodge (%d, %d)" % [seen, motion._act_count])
@@ -110,6 +116,7 @@ func _run() -> void:
 	print("STEPS   breath %.0f when asked, dodges %s, tired %s" % [low, _kinds(), motion.has(Motion.TIRED)])
 	_check(low < 20.0, "being out of breath arrives from the server")
 
+	_order("calm")
 	await _wait(3.5)
 	_kinds()
 	_order("lift 13")

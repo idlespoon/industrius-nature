@@ -3039,6 +3039,7 @@ func _smooth_remote(delta: float) -> void:
 	_playback.advance(maxf(delta, 0.0))
 	global_position = _playback.place
 	$Visual.rotation.y = _playback.turn
+	_motion.follow(_playback.newest(), _playback.clock())
 
 
 func _rtt_seconds() -> float:

@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: Other players now hold on to the edge with their hands when they climb, and no longer hop after pulling themselves up.
+fixed: Rolls, dodges and climbs of other players start when they get there, not a moment before.

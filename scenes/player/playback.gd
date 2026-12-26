@@ -54,6 +54,23 @@ func push(time: float, at: Vector3, facing: float) -> void:
 		turn = facing
 
 
+func newest() -> float:
+	return _times[-1] if not _times.is_empty() else 0.0
+
+
+## The time of the server that is shown now.
+func clock() -> float:
+	return _clock
+
+
+## Metres per second at the time that is shown.
+func pace() -> float:
+	for i in range(_times.size() - 1, 0, -1):
+		if _times[i - 1] <= _clock or i == 1:
+			return _places[i - 1].distance_to(_places[i]) / maxf(_times[i] - _times[i - 1], 0.001)
+	return 0.0
+
+
 ## Moves on by one frame.
 func advance(delta: float) -> void:
 	if _times.is_empty():

@@ -137,6 +137,7 @@ const LOWER_BONES := ["root", "pelvis", "thigh_l", "calf_l", "foot_l", "ball_l",
 const GRIP_FINGERS := ["index_0", "middle_0", "ring_0", "pinky_0", "thumb_0"]
 const SOLE_BONES := ["foot_l", "ball_l", "foot_r", "ball_r"]
 const BODY_BONES := ["calf_l", "calf_r", "thigh_l", "thigh_r", "pelvis", "spine_01", "spine_02", "spine_03", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
+const ROLL_BONES := ["Head", "neck_01", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r"]
 const SOLE_CLEARANCE := 0.002
 ## How somebody stands who expects a fight. Guns have the pistol pose and keep their own feet.
 const STANCES := {"none": "CombatIdle01", "1H": "CombatIdle1H01", "2H": "CombatIdle2H01", "Polearm": "CombatIdlePolearm01", "gun": CLIP_FIREARM_IDLE}
@@ -1659,12 +1660,21 @@ static func _rest_soles(tree: AnimationTree, host: CharacterBody3D, locomotion: 
 	if not tree.has_meta("lows"):
 		align_soles(host)
 		return
+	# Legs that hang from an edge say nothing about the ground.
+	var moves := host.get_node_or_null("Motion")
+	if moves != null and moves.climbed() >= 0.0:
+		(tree.get_meta("lows") as Array).clear()
+		return
 	var visual := host.get_node("Visual") as Node3D
 	var low := _lowest_point(visual, SOLE_BONES + BODY_BONES if locomotion == Movement.LOCO_PRONE else SOLE_BONES)
 	var step := 0.1
 	if speed > 0.3:
 		step = 0.8 if locomotion in [Movement.LOCO_CROUCH, Movement.LOCO_PRONE] else 0.55 / _sample(GAIT_CADENCE, float(tree.get_meta("gait", 0.0)))
 	var lows: Array = tree.get_meta("lows")
+	if moves != null and moves.rolled() >= 0.0:
+		# In a roll whatever is lowest lies on the ground: hands, shoulders, back, feet. The steps after it start afresh.
+		lows.clear()
+		low = clampf(_lowest_point(visual, SOLE_BONES + BODY_BONES + ROLL_BONES) - 0.012, -0.35, SOLE_CLEARANCE)
 	lows.push_front(low)
 	lows.resize(mini(lows.size(), maxi(1, ceili(step / delta))))
 	visual.position.y = lerpf(visual.position.y, SOLE_CLEARANCE - float(lows.min()), 1.0 - exp(-BLEND_RATE * delta))
@@ -1719,7 +1729,7 @@ static func _skin_points(model: Node, skeleton: Skeleton3D) -> Dictionary:
 				var bind: int = arrays[Mesh.ARRAY_BONES][top]
 				var bone := names[bind]
 				var sole := bone in SOLE_BONES
-				if not sole and not bone in BODY_BONES:
+				if not sole and not bone in BODY_BONES and not bone in ROLL_BONES:
 					continue
 				var point: Vector3 = inst.skin.get_bind_pose(bind) * vertices[i]
 				for x in [-1, 0, 1]:

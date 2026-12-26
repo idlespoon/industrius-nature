@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: In a roll the body stays on the ground, and the boots no longer hover above it for a moment afterwards.
