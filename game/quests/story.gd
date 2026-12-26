@@ -70,7 +70,7 @@ const TOPICS := {
 		["What was the Quiet?", "Forty years back every relay in the Lattice stopped in the same second. No distress call, no blast. My mother was on a call to her sister on Rustfall. She kept the handset her whole life, in case it finished the sentence."],
 		["What is there to do here?", "Cut timber and stone, feed the furnace, then make something worth having at the bench. When your hands are steady, read the contract board. After that you have a ship, and there are five more skies."]],
 	"surveyor": [
-		["How do I find hidden things?", "Press U to send a survey pulse. It answers with a tone when something unusual is close, and the closer it is, the more it tells you. Good scanners reach further. Look where nobody would build."],
+		["How do I find hidden things?", "Press {scan} to send a survey pulse. It answers with a tone when something unusual is close, and the closer it is, the more it tells you. Good scanners reach further. Look where nobody would build."],
 		["Tell me about the dead station.", "North through the pass. It was a relay house, not a laboratory. The sign on the door is a lie that somebody painted later."]],
 	"banker": [["Who runs the money now?", "The Compact prints it, the Freeholds move it and the Wayfinders forget to spend it. Get known by any of them and doors open. J shows where you stand."]],
 	"oriel": [["Who are the Wayfinders?", "People who could not leave the question alone. We walk to dead relays and write down what they do not say."]],
@@ -392,8 +392,8 @@ const QUESTS := {
 	# ----- side stories -----
 	"first_kit": {"title": "Room of Your Own", "kind": "side", "giver": "quartermaster", "finish": "quartermaster", "after": ["honest_work"],
 		"summary": "Your ship's bay is bare metal. Put something in it.",
-		"offer": "I have seen your ship. It looks like nobody lives there. Make something to put in the bay and press B to place it.",
-		"stages": [{"text": "Press B in your ship's bay, or on open ground, to place things.", "do": [{"type": "build", "target": "", "need": 3, "title": "Place furniture or structures"}]}],
+		"offer": "I have seen your ship. It looks like nobody lives there. Make something to put in the bay and press {build} to place it.",
+		"stages": [{"text": "Press {build} in your ship's bay, or on open ground, to place things.", "do": [{"type": "build", "target": "", "need": 3, "title": "Place furniture or structures"}]}],
 		"done": "Better. A place to come back to is worth more than a cannon. Do not tell the cannon people.",
 		"reward": {"xp": 120, "credits": 120, "items": [["wood_plank", 8], ["fastener", 6]], "rep": {"compact": 40}}},
 	"iris_ledger": {"title": "The Missing Column", "kind": "side", "giver": "banker", "finish": "banker", "after": ["wake_up"],
@@ -453,7 +453,7 @@ const QUESTS := {
 	"garden_of_light": {"title": "A Garden of Light", "kind": "side", "level": 11, "giver": "tamsin", "finish": "tamsin", "after": ["wake_up"],
 		"summary": "Tamsin wants to know what the jungle is trying to say.",
 		"offer": "The jungle lights up in patterns, and I am too old to climb about reading them. Take your scanner round the valley, three places well apart, and bring me some resin while you are at it.",
-		"stages": [{"text": "Press U to scan, at least 50 metres apart each time.", "do": [{"type": "scan", "target": "", "site": "glowmire", "need": 3, "title": "Survey Glowmire"}, {"type": "bring", "target": "lumen_resin", "need": 6, "to": "tamsin", "title": "Bring lumen resin to Tamsin"}]}],
+		"stages": [{"text": "Press {scan} to scan, at least 50 metres apart each time.", "do": [{"type": "scan", "target": "", "site": "glowmire", "need": 3, "title": "Survey Glowmire"}, {"type": "bring", "target": "lumen_resin", "need": 6, "to": "tamsin", "title": "Bring lumen resin to Tamsin"}]}],
 		"done": "It is a lullaby. The whole jungle. It has been singing itself to sleep.",
 		"reward": {"xp": 1700, "credits": 260, "items": [["lumen_gel", 1]], "rep": {"wayfinders": 90}}},
 	"cartographer": {"title": "Every Horizon", "kind": "side", "giver": "quill", "finish": "quill", "after": ["wake_up"],
@@ -472,14 +472,14 @@ const QUESTS := {
 		"summary": "Naila does not talk business with people who cannot handle a boat.",
 		"offer": "Before we talk about anything else, take a Wave Runner and carry the mail out. Two fishing boats lie off the island and have not had a letter in a month. Bring my boat back dry and I will know you will not sink my pier.",
 		"stages": [
-			{"text": "Boats are moored at the pier, south of the harbour. E gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Wave Runner"}]},
+			{"text": "Boats are moored at the pier, south of the harbour. {interact} gets in and out.", "do": [{"type": "ride", "target": "wave_runner", "need": 1, "title": "Board a Wave Runner"}]},
 			{"text": "The markers show where the fishing boats lie, one east and one south-west of the harbour. Stay in the boat and come close.", "do": [{"type": "drive", "target": "tid_east", "domain": "water", "need": 1, "title": "Mail for the eastern boat"}, {"type": "drive", "target": "tid_south", "domain": "water", "need": 1, "title": "Mail for the southern boat"}]}],
 		"done": "You soaked half the letters and frightened a fisherman. Perfect. You will fit right in.",
 		"reward": {"xp": 300, "credits": 220, "items": [["fuel_cell", 2]], "rep": {"freehold": 70}}},
 	"above_it_all": {"title": "Above It All", "kind": "side", "giver": "naila", "finish": "naila", "after": ["sea_legs"],
 		"summary": "Naila has two more deliveries, one by air and one along the shore.",
 		"offer": "You can float. Can you fly? The jet stands west of the landing pads, the hover bike down by the harbour. The Quiet Array needs a new lamp, and nobody walks there. And the keeper on the west beach has been out of tea since Tuesday.",
-		"stages": [{"text": "Hover Jet: Space climbs, Ctrl sinks. Anything that drives on land will do for the beach.", "do": [{"type": "drive", "target": "tid_array_top", "domain": "sky", "need": 1, "title": "Fly the lamp to the Quiet Array"}, {"type": "drive", "target": "tid_west_beach", "domain": "ground", "need": 1, "title": "Drive the tea to the west beach"}]}],
+		"stages": [{"text": "Hover Jet: {jump} climbs, {walk} sinks. Anything that drives on land will do for the beach.", "do": [{"type": "drive", "target": "tid_array_top", "domain": "sky", "need": 1, "title": "Fly the lamp to the Quiet Array"}, {"type": "drive", "target": "tid_west_beach", "domain": "ground", "need": 1, "title": "Drive the tea to the west beach"}]}],
 		"done": "Air, land and sea. There are pilots who were born here and never managed that.",
 		"reward": {"xp": 600, "credits": 480, "items": [["power_cell", 1]], "rep": {"freehold": 110}}},
 	"cove_cleaning": {"title": "Uninvited Guests", "kind": "side", "level": 5, "giver": "naila", "finish": "naila", "after": ["sea_legs"], "camp": "tid_smugglers",
@@ -492,7 +492,7 @@ const QUESTS := {
 		"summary": "Freighters went down off Tidewater on the night of the Quiet. Their cargo is still there.",
 		"offer": "Four hundred metres short of the port. Every one of them. Take the Deep Diver down to the first wreck and bring up three crates. Keep what is in them. I only want to know that somebody went.",
 		"stages": [
-			{"text": "The Deep Diver is moored by the pier. Ctrl dives, Space rises.", "do": [{"type": "ride", "target": "deep_diver", "need": 1, "title": "Board the Deep Diver"}, {"type": "visit", "target": "tid_wreck", "need": 1, "title": "Dive to the wreck"}]},
+			{"text": "The Deep Diver is moored by the pier. {walk} dives, {jump} rises.", "do": [{"type": "ride", "target": "deep_diver", "need": 1, "title": "Board the Deep Diver"}, {"type": "visit", "target": "tid_wreck", "need": 1, "title": "Dive to the wreck"}]},
 			{"text": "Crates glow on the sea floor all around the island. Pass close and the grabber takes them.", "do": [{"type": "use", "target": "*salvage", "need": 3, "title": "Recover sunken cargo"}]}],
 		"done": "Her name was the Long Tide. I will put that on the harbour wall. Thank you for going.",
 		"reward": {"xp": 420, "credits": 260, "rep": {"wayfinders": 90}}},
@@ -515,7 +515,7 @@ const QUESTS := {
 	"loose_threads": {"title": "Loose Threads", "kind": "side", "giver": "quill", "finish": "quill", "after": ["dead_station"],
 		"summary": "The old network is leaking. Quill wants the leaks calmed, and whatever they leave behind.",
 		"offer": "Every quarter of an hour something starts singing in the hills of some world or other. We call them anomalies, because we are out of ideas. Stand your ground in the ring, or catch the lights, and it settles. Bring me what it leaves and I will trade you things money does not buy.",
-		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse (U) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
+		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse ({scan}) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
 		"done": "Hold it to your ear. Go on. That is somebody's Tuesday, forty years ago. Keep them coming.",
 		"reward": {"xp": 650, "credits": 320, "items": [["choir_fragment", 4]], "rep": {"wayfinders": 120}}},
 	# ----- for people a faction has come to trust -----
@@ -552,7 +552,7 @@ const QUESTS := {
 		"summary": "Quill's oldest maps all have holes in them, and the holes move.",
 		"offer": "I do not show this to visitors. Nine maps, drawn by nine people who never met, and all nine leave the same places blank. Not the same coordinates, you understand. The same moments. I overlaid them with your anomaly reports, and they fit. Somebody saw these places before the Quiet and chose not to draw them. Please go and draw one for me.",
 		"stages": [
-			{"text": "The scanner (U) reads the ground. Take readings where the maps are blank.", "do": [
+			{"text": "The scanner ({scan}) reads the ground. Take readings where the maps are blank.", "do": [
 				{"type": "scan", "target": "", "site": "cinder", "need": 2, "title": "Take readings on Cinder"},
 				{"type": "scan", "target": "", "site": "frosthollow", "need": 2, "title": "Take readings on Frosthollow"}]},
 			{"text": "Anomalies move every quarter of an hour. A scanner pulse points the way.", "do": [
@@ -567,7 +567,7 @@ const QUESTS := {
 	"salvage_rights": {"title": "Salvage Rights", "kind": "side", "giver": "sable", "finish": "sable", "after": ["meridian_price"],
 		"summary": "Sable buys what the dark has finished with, and wants somebody who can fly to fetch it.",
 		"offer": "Open space is full of things nobody has signed for. Wrecks, caches, people calling for help. I register whatever you touch as mine and pay you for the touching. Everybody wins, except whoever lost it.",
-		"stages": [{"text": "Fly in open space, look for signals and hold F beside one. Slow down first. Some distress calls are bait.", "do": [{"type": "salvage", "target": "", "need": 3, "title": "Work signals in open space"}]}],
+		"stages": [{"text": "Fly in open space, look for signals and press {pickup_object} beside one. Slow down first. Some distress calls are bait.", "do": [{"type": "salvage", "target": "", "need": 3, "title": "Work signals in open space"}]}],
 		"done": "Lovely. This one still has a birthday cake in the galley. I will not be selling the cake.",
 		"reward": {"xp": 420, "credits": 340, "items": [["power_cell", 1], ["fuel_cell", 2]], "rep": {"freehold": 80}}},
 	"five_ships": {"title": "Nine Thousand Sleepers", "kind": "side", "giver": "quill", "finish": "quill", "after": ["dead_station"],

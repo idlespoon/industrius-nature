@@ -759,7 +759,7 @@ func _look_around() -> void:
 		var ship: Dictionary = Fleet.ship_at(at)
 		var system := str(ship.get("system", "")) if not ship.is_empty() else str(Galaxy.SITES.get(site, {}).get("system", ""))
 		if not site.is_empty() and site != str(_was_at.get(cid, "")) and anomalies.here.get(site, {}).has("at") and not bool(anomalies.here[site].done):
-			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press U to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
+			_tell(cid, "info", "Anomaly on %s" % str(Galaxy.SITES[site].name), "Something here is singing. Press {scan} to find it. Expect enemies of level %d." % int(anomalies.SITES[site].level))
 		_was_at[cid] = site
 		if not system.is_empty() and not state.systems.has(system):
 			state.systems.append(system)
@@ -819,7 +819,7 @@ func _find(player: Node, id: String) -> bool:
 			for entry: Array in spec.get("loot", []):
 				give(player, str(entry[0]), int(entry[1]))
 				got.append("%s x%d" % [Story.item_name(str(entry[0])), int(entry[1])])
-			_tell(cid, "found", str(spec.title), "The grabber brings up %s." % ", ".join(got) if not got.is_empty() else "Added to your codex (J)")
+			_tell(cid, "found", str(spec.title), "The grabber brings up %s." % ", ".join(got) if not got.is_empty() else "Added to your codex ({quests})")
 			event(player, "use", id)
 		"cache":
 			player.server_add_xp(90)
@@ -840,7 +840,7 @@ func _find(player: Node, id: String) -> bool:
 		var needs := str(spec.get("needs", ""))
 		if not kind in ["echo", "cache"] and (needs.is_empty() or state_of(str(mate.character_id)).found.has(needs)):
 			if _find(mate, id) and kind != "landmark":
-				_tell(str(mate.character_id), "found", str(spec.title), "%s found it. It is in your codex (J)." % company._name_of(cid))
+				_tell(str(mate.character_id), "found", str(spec.title), "%s found it. It is in your codex ({quests})." % company._name_of(cid))
 	return true
 
 
@@ -925,7 +925,7 @@ func use_spot(player: Node, id: String) -> void:
 				_show(player, id, str(spec.locked), [], "Sealed")
 				return
 			_find(player, id)
-			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex (J)")
+			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex ({quests})")
 
 
 func _count_found(state: Dictionary, kind: String) -> int:
@@ -1291,7 +1291,7 @@ func _sign(player: Node, who: String, id: String) -> void:
 	if not _is_board(who) or state.contracts.has(id) or state.contract_done.has(id):
 		return
 	if state.contracts.size() >= MAX_CONTRACTS:
-		_show(player, who, "You already carry %d contracts. Finish or drop one first (J)." % MAX_CONTRACTS, [_choice(who, "back", "", "Back")])
+		_show(player, who, "You already carry %d contracts. Finish or drop one first ({quests})." % MAX_CONTRACTS, [_choice(who, "back", "", "Back")])
 		return
 	for job: Dictionary in Contracts.offers(who, int(player.level)):
 		if str(job.id) != id:

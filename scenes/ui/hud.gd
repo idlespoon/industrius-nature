@@ -129,7 +129,7 @@ func _ready() -> void:
 		var box := VBoxContainer.new()
 		slot.add_child(box)
 		var key := Label.new()
-		key.text = str(i + 1)
+		key.text = "{hotbar_%d}" % (i + 1)
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UiTheme.apply_title(key, 11, UiTheme.MUTED)
 		box.add_child(key)

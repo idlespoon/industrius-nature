@@ -2,6 +2,7 @@ extends Control
 
 ## The helm display: speed, hull, targets and messages, drawn over the view from the cockpit.
 
+const Keys = preload("res://game/keys.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const FlightPath = preload("res://game/flight_path.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
@@ -52,6 +53,7 @@ func _process(delta: float) -> void:
 
 
 func _text(at: Vector2, text: String, color: Color, size := 13, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	text = Keys.say(text)
 	draw_string_outline(_font, at, text, align, width, size, 4, Color(0, 0.04, 0.08, 0.75 * color.a))
 	draw_string(_font, at, text, align, width, size, color)
 
@@ -104,7 +106,7 @@ func _draw() -> void:
 	match mode:
 		Fleet.DOCKED:
 			_center(Vector2(mid.x, area.y - 92), "DOCKED AT %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
-			_keys([["Space", "Launch"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+			_keys([["{jump}", "Launch"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 			return
 		Fleet.LAUNCHING, Fleet.LANDING, Fleet.WARPING:
 			_center(Vector2(mid.x, area.y - 92), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
@@ -124,12 +126,12 @@ func _draw() -> void:
 	if data.has("work"):
 		_draw_work(data, mid, area)
 	elif not target.is_empty() and str(Fleet.signals.found[target].kind) != "":
-		_center(Vector2(mid.x, area.y - 92), "[F]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
+		_center(Vector2(mid.x, area.y - 92), "[{pickup_object}]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
 	elif not near.is_empty():
-		_center(Vector2(mid.x, area.y - 92), "[L]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
+		_center(Vector2(mid.x, area.y - 92), "[{build_lock}]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
 		_center(Vector2(mid.x, area.y - 92), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
-	_keys([["Mouse", "Steer"], ["W S", "Throttle"], ["A D", "Roll"], ["Shift", "Boost"], ["Click", "Fire"], ["Space", "Stop"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+	_keys([["Mouse", "Steer"], ["{move_forward} {move_back}", "Throttle"], ["{move_left} {move_right}", "Roll"], ["{sprint}", "Boost"], ["{attack}", "Fire"], ["{jump}", "Stop"], ["{star_map}", "Star map"], ["{crouch}", "Outside view"], ["{interact}", "Leave seat"]])
 	if _log_left > 0.0:
 		_draw_log(area)
 

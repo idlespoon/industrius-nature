@@ -1162,7 +1162,7 @@ func _buy_deed(player: Node3D, peer_id: int, type: String) -> String:
 			said = "Not enough credits."
 		else:
 			player.inventory.add_or_stack(deed)
-			said = "The deed is in your bag. Find open ground, press B and pick Structures."
+			said = "The deed is in your bag. Find open ground, press {build} and pick Structures."
 			player._push_inventory()
 			player._push_credits()
 			Persist.commit_related([str(player.character_id)], false)
@@ -1361,14 +1361,14 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 					var why := ""
 					if str(structures[index].site) != site:
 						why = "There is no free ground left on %s. " % Galaxy.SITES[site].name
-					fleet.tell(peer_id, why + "%s is ready on %s. Walk up to the door and press E." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
+					fleet.tell(peer_id, why + "%s is ready on %s. Walk up to the door and press {interact}." % [structures[index].name, Galaxy.SITES[str(structures[index].site)].name])
 					return "spawned"
 		"deed":
 			if not Catalog.TYPES.has(id):
 				return "unknown"
 			var leftover: ItemInstance = player.inventory.add_or_stack(Items.catalog().make_instance(Catalog.DEED + id, 1))
 			player._push_inventory()
-			said = "Your bag is full." if leftover != null else "The deed is in your bag. Press B and pick Structures."
+			said = "Your bag is full." if leftover != null else "The deed is in your bag. Press {build} and pick Structures."
 		"goto":
 			var index := int(id) if id.is_valid_int() else -1
 			if not structures.has(index):
@@ -1405,7 +1405,7 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				for row: Array in Catalog.SAMPLES[str(structures[index].type)]:
 					Construction.furnish(cid, row[0], origin(index) + row[1], row[2], row[3])
 				Persist.commit_related([cid], true)
-				said = "Furnished. Press B to move things around."
+				said = "Furnished. Press {build} to move things around."
 	show_panel(player, "structure_test", -1, said)
 	return said
 

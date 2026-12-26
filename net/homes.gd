@@ -201,7 +201,7 @@ func _change(player: Node3D, peer_id: int, cid: String, site: String, mine: Dict
 		changed.emit()
 		for row: Array in [["bunk", Vector3(-4.75, 0, -9.75), 0, 0], ["rug", Vector3(0, 0, -6.5), 90, 1], ["lamp_ceiling_warm", Vector3(0, HEIGHT, -6.0), 0, 0], ["planter", Vector3(5.25, 0, -9.5), 270, 0]]:
 			Construction.furnish(cid, row[0], origin(index) + row[1], row[2], row[3])
-		return "Welcome home. Step inside and press B to furnish it."
+		return "Welcome home. Step inside and press {build} to furnish it."
 	if mine.is_empty():
 		return "You have no home here yet."
 	match kind:

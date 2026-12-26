@@ -51,9 +51,9 @@ func _ready() -> void:
 func show_for(vehicle: Node3D) -> void:
 	_vehicle = vehicle
 	_title.text = str(vehicle.def.label).to_upper()
-	_keys.text = Catalog.keys(vehicle.kind) if vehicle.driver() == multiplayer.get_unique_id() else "E get out"
+	_keys.text = Catalog.keys(vehicle.kind) if vehicle.driver() == multiplayer.get_unique_id() else "{interact} get out"
 	if vehicle.def.has("gun") and vehicle.driver() == multiplayer.get_unique_id():
-		_keys.text += "   Left mouse fire"
+		_keys.text += "   {attack} fire"
 	_hull.max_value = float(vehicle.def.hull)
 	# The controls fade once they have been read.
 	var tween := create_tween()
@@ -69,7 +69,7 @@ func _process(_delta: float) -> void:
 	_hull.value = _vehicle.hull
 	if _vehicle.hull < float(_vehicle.def.hull) * 0.6 and not _told:
 		_told = true
-		_keys.text += "   R use a Repair Kit"
+		_keys.text += "   {reload} use a Repair Kit"
 		_keys.modulate.a = 1.0
 	var lines := "Hull %d%%" % roundi(100.0 * float(_vehicle.hull) / float(_vehicle.def.hull))
 	match str(_vehicle.def.drive):
