@@ -350,6 +350,16 @@ func _build_gameplay_page() -> VBoxContainer:
 		session.save_client_settings()
 	)
 	box.add_child(motion)
+	var tap := CheckButton.new()
+	tap.name = "TapDodge"
+	tap.text = "A short tap on the sprint key dodges"
+	tap.toggled.connect(func(on: bool) -> void:
+		var session := _session()
+		if session != null:
+			session.tap_dodge = on
+			session.save_client_settings()
+	)
+	box.add_child(tap)
 	return box
 
 
@@ -401,6 +411,7 @@ func _sync_settings_controls() -> void:
 	_set_slider("Audio", "Ambience", float(session.ambience_volume))
 	_set_slider("Gameplay", "Sensitivity", float(session.mouse_sensitivity))
 	_set_check("Gameplay", "CameraMotion", bool(session.camera_motion))
+	_set_check("Gameplay", "TapDodge", bool(session.tap_dodge))
 
 
 func _set_check(page: String, node_name: String, value: bool) -> void:

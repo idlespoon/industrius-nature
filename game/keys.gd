@@ -13,6 +13,7 @@ const SECTION := "keys"
 
 ## Where a key counts. Two actions with the same key only get in each other's way in the same place.
 const PLACES := {
+	"dodge": ["world"], "lock_on": ["world"], "aim": ["world"],
 	"move_forward": ["world", "build", "ship"], "move_back": ["world", "build", "ship"], "move_left": ["world", "build", "ship"], "move_right": ["world", "build", "ship"],
 	"jump": ["world", "build", "ship"], "sprint": ["world", "build", "ship"], "walk": ["world", "build", "ship"], "crouch": ["world", "build", "ship"], "prone": ["world", "build", "ship"],
 	"attack": ["world", "build", "ship"], "interact": ["world", "build", "ship"], "pickup_object": ["world", "build", "ship"], "reload": ["world", "build", "ship"],
@@ -29,7 +30,7 @@ const GROUPS := [
 		["jump", "Jump, launch, brake"], ["sprint", "Sprint, boost"], ["walk", "Walk, sink"], ["crouch", "Crouch, outside view"], ["prone", "Lie down"],
 	]],
 	["Fighting", [
-		["attack", "Attack, harvest, place"], ["aim", "Aim or guard"], ["reload", "Reload, turn a piece, use a Repair Kit"],
+		["attack", "Attack, harvest, place"], ["aim", "Aim or guard"], ["dodge", "Dodge"], ["lock_on", "Keep an enemy in view"], ["reload", "Reload, turn a piece, use a Repair Kit"],
 		["power_1", "First power"], ["power_2", "Second power"], ["power_3", "Third power"], ["power_4", "Ultimate"],
 		["equip", "Draw or put away"],
 		["hotbar_1", "Hotbar 1"], ["hotbar_2", "Hotbar 2"], ["hotbar_3", "Hotbar 3"], ["hotbar_4", "Hotbar 4"], ["hotbar_5", "Hotbar 5"], ["hotbar_6", "Hotbar 6"],
