@@ -137,7 +137,7 @@ func _test_inventory_scaling() -> void:
 	_check(int(panel.COLUMN_CELL) < 36, "column cells are smaller than the previous 36 px lock")
 	panel.free()
 	var shipping := load("res://scenes/interact/shipping_container.tscn").instantiate() as Node
-	_check(int(shipping.get("grid_width")) == 15 and int(shipping.get("grid_height")) == 64, "shipping capacity is 15x64, room for one of everything")
+	_check(int(shipping.get("grid_width")) == 15 and int(shipping.get("grid_height")) == 80, "shipping capacity is 15x80, room for one of everything")
 	shipping.free()
 
 
