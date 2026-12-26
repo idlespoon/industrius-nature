@@ -408,6 +408,7 @@ static func attach_held(host: Node3D, def: ItemDef) -> void:
 	hold.set_meta("held_id", def.id)
 	attach.add_child(hold)
 	_place_held(hold, def.id)
+	load("res://scenes/combat/carry_pose.gd").ensure(attach.get_parent() as Skeleton3D, host)
 	if tree:
 		tree.set_meta("held_id", def.id)
 

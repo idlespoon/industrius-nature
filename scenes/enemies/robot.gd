@@ -263,7 +263,7 @@ func _process(delta: float) -> void:
 		var hand := (gun.get_parent() as Node3D).global_position
 		var facing := _visual.global_basis.orthonormalized()
 		var blade: bool = str(Arsenal.weapon(str(_def.gun)).kind) == "blade"
-		gun.global_transform = Transform3D(facing * (Basis(Vector3.RIGHT, -0.9) if blade else Basis(Vector3.UP, -PI * 0.5)), hand + facing * Vector3(0, 0.02, -0.06))
+		gun.global_transform = Transform3D(facing * (Basis(Vector3.RIGHT, Lunge.blade_angle(_visual)) if blade else Basis(Vector3.UP, -PI * 0.5)), hand + facing * Vector3(0, 0.02, -0.06))
 		gun.visible = state != "dead"
 
 
@@ -730,7 +730,7 @@ func _on_died() -> void:
 
 @rpc("authority", "unreliable", "call_remote")
 func show_windup(sec: float = 0.4) -> void:
-	_play(["Attack", "Bite_Front", "Headbutt", "Punch", "Shoot", "Gun_Shoot", "Sword_Slash", "Idle_Gun_Shoot", "Punch_Right"], false)
+	_play(["Sword_Slash"] if str(_def.style) == "melee" and _has_any(["Sword_Slash"]) else ["Attack", "Bite_Front", "Headbutt", "Punch", "Shoot", "Gun_Shoot", "Sword_Slash", "Idle_Gun_Shoot", "Punch_Right"], false)
 	if str(_def.style) != "melee":
 		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius), _def.color, 0.16)
 		return
@@ -742,7 +742,7 @@ func show_windup(sec: float = 0.4) -> void:
 		_clip_left = sec + 0.3
 	await get_tree().create_timer(maxf(0.05, sec - Tempo.ENEMY_AIM_LOCK - 0.12)).timeout
 	if is_inside_tree() and state != "dead":
-		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius) * _size, Color(1.0, 0.85, 0.5), 0.2)
+		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius) * _size, Color(1.0, 0.85, 0.5), clampf(0.06 + 0.1 * float(_def.radius) * _size, 0.08, 0.2))
 
 
 @rpc("authority", "unreliable", "call_remote")

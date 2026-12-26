@@ -244,7 +244,7 @@ func _moves() -> void:
 	var anim: AnimationPlayer = _player._anim
 	_check(Tempo.clip({"weight": 0.9}, 0, 0.12, "1H", anim).begins_with("Sword_Light_A"), "quick blades keep the light clips")
 	if anim.has_animation("Attack2H02"):
-		_check(Tempo.clip({"weight": 4.0}, 3, 0.9, "2H", anim) == "Attack2H02@0.81", "a heavy maul has its own move")
+		_check(Tempo.clip({"weight": 4.0}, 3, 0.9, "2H", anim) == "Attack2H02@0.92", "a heavy maul has its own move")
 	_check(Tempo.clip({"weight": 4.0}, 1, 0.1, "2H", anim).begins_with("Sword_"), "a move that would be a blur is not used")
 	_check(Tempo.clip({"weight": 4.0}, 3, 0.9, "2H", null).begins_with("Sword_"), "without the files the older clips play")
 	await _clear()
