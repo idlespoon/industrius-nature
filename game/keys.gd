@@ -18,6 +18,7 @@ const PLACES := {
 	"jump": ["world", "build", "ship"], "sprint": ["world", "build", "ship"], "walk": ["world", "build", "ship"], "crouch": ["world", "build", "ship"], "prone": ["world", "build", "ship"],
 	"attack": ["world", "build", "ship"], "interact": ["world", "build", "ship"], "pickup_object": ["world", "build", "ship"], "reload": ["world", "build", "ship"],
 	"inventory": ["world", "build", "bag"], "chat": ["world", "build", "ship"], "voice": ["world", "build", "ship"], "build": ["world", "build", "ship"],
+	"admin_console": ["world", "build", "ship", "bag"],
 	"inventory_drop": ["bag", "build"], "inventory_rotate": ["bag"], "inventory_sort": ["bag"], "inventory_split": ["bag"], "inventory_transfer": ["bag"],
 	"call_vehicle": ["world"],
 	"build_repair": ["build"], "build_dismantle": ["build"], "build_permission": ["build"], "build_lock": ["build", "ship"],
@@ -54,12 +55,18 @@ const GROUPS := [
 	["While building", [
 		["build_repair", "Repair"], ["build_dismantle", "Take down"], ["build_permission", "Who may use it"], ["build_lock", "Lock, land the ship"],
 	]],
+	["Testing", [
+		["admin_console", "Admin console"],
+	]],
 ]
 
 const MOUSE := {
 	MOUSE_BUTTON_LEFT: "Left mouse", MOUSE_BUTTON_RIGHT: "Right mouse", MOUSE_BUTTON_MIDDLE: "Middle mouse",
 	MOUSE_BUTTON_XBUTTON1: "Mouse 4", MOUSE_BUTTON_XBUTTON2: "Mouse 5",
 }
+
+## Keys whose own names nobody would know.
+const SIGNS := {KEY_QUOTELEFT: "~", KEY_ASCIITILDE: "~", KEY_ASCIICIRCUM: "^"}
 
 ## action -> the events the game gave it
 static var standard := {}
@@ -173,7 +180,7 @@ static func event_name(event: InputEvent) -> String:
 		var printed := DisplayServer.keyboard_get_label_from_physical(code)
 		if printed != KEY_NONE:
 			code = printed
-	return OS.get_keycode_string(code)
+	return str(SIGNS.get(code, OS.get_keycode_string(code)))
 
 
 ## The key of an action, as the player knows it.

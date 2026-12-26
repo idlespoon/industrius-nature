@@ -1154,7 +1154,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46440002, 0)
 shape = SubResource("BoxShape3D_utgg4")
 
 [node name="PlanksA" type="StaticBody3D" parent="Outpost/Yard" unique_id=801384501]
-transform = Transform3D(0.9781476, 0, 0.2079117, 0, 1, 0, -0.2079117, 0, 0.9781476, -25.2, 0, 71)
+transform = Transform3D(0.9781476, 0, 0.2079117, 0, 1, 0, -0.2079117, 0, 0.9781476, -26.4, 0, 69.9)
 collision_mask = 0
 
 [node name="Model" type="Node3D" parent="Outpost/Yard/PlanksA" unique_id=620626690 instance=ExtResource("23_rvtrt")]
@@ -1257,7 +1257,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86899996, 0)
 shape = SubResource("BoxShape3D_nkayn")
 
 [node name="OfficeDesk" type="StaticBody3D" parent="Outpost/Interiors" unique_id=1504126621]
-transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -15.900001, 0.08, 74.2)
+transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -15.98, 0.08, 74.2)
 collision_mask = 0
 
 [node name="Model" type="Node3D" parent="Outpost/Interiors/OfficeDesk" unique_id=1144171747 instance=ExtResource("30_yfqek")]
@@ -1389,7 +1389,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11658399, 0)
 shape = SubResource("BoxShape3D_221ey")
 
 [node name="Computer" type="Node3D" parent="Outpost/Interiors" unique_id=664839803]
-transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -15.8, 0.88, 74.2)
+transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -15.98, 0.88, 74.2)
 
 [node name="Model" type="Node3D" parent="Outpost/Interiors/Computer" unique_id=1945133731 instance=ExtResource("37_r84ph")]
 transform = Transform3D(1.8, 0, 0, 0, 1.8, 0, 0, 0, 1.8, -0.35341918, 1.4426688e-31, 0.093603596)

@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Rocks on the uninhabited planets are weathered boulders that lie in the ground, in groups, instead of blocky lumps.
+changed: Landing pads have a paved edge, ribs and lamps. Nocturne has street lamps in its side streets.
+fixed: The birds on uninhabited planets are no longer gigantic.

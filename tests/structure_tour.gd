@@ -420,9 +420,175 @@ func part_types() -> void:
 		await go_out(index)
 
 
+## Presses a button in the open panel by its words, as a player does.
+func _press(text: String, in_row := "") -> bool:
+	for button: Button in view.land.find_children("*", "Button", true, false):
+		if button.text == text and not button.disabled and (in_row.is_empty() or button.get_parent().find_children("*", "Label", true, false).any(func(label: Label) -> bool: return label.text.begins_with(in_row))):
+			button.pressed.emit()
+			await wait(0.7)
+			return true
+	return false
+
+
+## Waits for the panel to say something, and tells what it says instead.
+func _shows(text: String) -> bool:
+	var good := await until(func() -> bool: return _words().contains(text), 6.0)
+	if not good:
+		print("at panel saying ", _words().replace("\n", " / ").left(400))
+	return good
+
+
+func _words() -> String:
+	return "\n".join(view.land.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
+
+
+func _look_at(type: String) -> void:
+	await _to_door(mine_of(type))
+	use("Out_%d/Door" % mine_of(type))
+	note(await panel("works"), "the panel of the %s opens" % type)
+
+
+## The four machines, run through their panels.
+func part_works() -> void:
+	await with_view()
+	for type: String in Catalog.WORKS:
+		await order("test_spawn", type)
+		note(await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 8.0), "built a " + type)
+		view.land.close()
+		await wait(1.0)
+	var middle: Vector3 = land().at(land().structures[mine_of("generator")])
+	for type: String in Catalog.WORKS:
+		var data: Dictionary = land().structures[mine_of(type)]
+		print("at %s %d m from the generator, says %s" % [type, middle.distance_to(land().at(data)), land().works.says(type, land().at(data))])
+	await _look_at("mine")
+	note(_words().contains("No power"), "a mine without fuel says so")
+	await shot("panel_mine")
+	view.land.close()
+	await _look_at("generator")
+	note(not await _press("Fill the tank"), "no fuel without wood")
+	view.land.close()
+	await order("test_works")
+	view.land.close()
+	await _look_at("mine")
+	note(_words().contains("Running") and _words().contains("Ready: "), "it runs now")
+	note(await _press("Take it"), "takes what is ready")
+	var ore: String = land().works.ground("mine", land().at(land().structures[mine_of("mine")])).ore
+	note(me.inventory.count_def(ore) > 0, "%d %s in the bag" % [me.inventory.count_def(ore), ore])
+	view.land.close()
+	await _look_at("well")
+	note(await _press("Take it") and me.inventory.count_def("water") > 0, "%d water in the bag" % me.inventory.count_def("water"))
+	view.land.close()
+	await _look_at("factory")
+	note(await _press("10", "Wood Plank"), "orders ten times planks")
+	note(_words().contains("Making Wood Plank, 10 to go"), "the order stands")
+	await shot("panel_factory")
+	view.land.close()
+	for type: String in Catalog.WORKS:
+		await _to_door(mine_of(type))
+		var data: Dictionary = land().structures[mine_of(type)]
+		await _stroll(land().door_point(data) + Vector3(3.0, 0, 7.0).rotated(Vector3.UP, deg_to_rad(data.yaw)), 4.0) # as far as it goes
+		look(deg_to_rad(data.yaw) + 0.3, 0.02)
+		await wait(0.8)
+		await shot("work_" + type)
+	var outside: Node = land().outside_of(mine_of("generator"))
+	note(land().works.seen.has(mine_of("generator")), "signs reach the player: %s" % land().works.seen)
+	note(outside != null and outside.running, "and the generator turns")
+	await wait(6.0)
+
+
+func part_works_back() -> void:
+	await with_view()
+	for type: String in Catalog.WORKS:
+		note(mine_of(type) >= 0 and land().outside_of(mine_of(type)) != null, "the %s is back" % type)
+	await _look_at("factory")
+	note(_words().contains("Making Wood Plank, 10 to go"), "the order still stands")
+	view.land.close()
+	await _look_at("generator")
+	note(_words().contains("Fuel for 4"), "the fuel is still there")
+	view.land.close()
+
+
+## A settlement from its marker to people at work, through its panels.
+func part_town() -> void:
+	await with_view()
+	await order("test_credits")
+	await order("test_spawn", "settlement")
+	note(await until(func() -> bool: return mine_of("settlement") >= 0 and me.global_position.y < 100.0, 8.0), "founded a settlement")
+	view.land.close()
+	await wait(1.5)
+	await shot("town_square")
+	await _at_town("Door", "town")
+	await _press("Rules and name")
+	for field: LineEdit in view.land.find_children("*", "LineEdit", true, false):
+		if field.max_length == 32:
+			field.text = "Amber Rest"
+	note(await _press("Change") and land().structures[mine_of("settlement")].name == "Amber Rest", "it is called Amber Rest")
+	await shot("panel_town_rules")
+	await _press("Settlement")
+	for box: SpinBox in view.land.find_children("*", "SpinBox", true, false):
+		box.value = 2000
+	note(await _press("Put in") and await _shows("Chest: 2000 credits"), "2000 credits in the chest")
+	await shot("panel_town")
+	await _press("People at work")
+	for i in 4:
+		await _press("Hire")
+	note(await _shows("Paid for 24 more hours"), "people work here")
+	await shot("panel_town_staff")
+	view.land.close()
+	note(land().structures[mine_of("settlement")].town.staff.size() == 4, "all four of them")
+	note(land().owns_on(str(land().structures[mine_of("settlement")].site)) and land().settlements(str(land().structures[mine_of("settlement")].site)).size() == 1, "maps know it")
+	me.request_dev_cheat.rpc_id(1)
+	await _at_town("Stall", "stall")
+	await _press("Put up for sale")
+	note(await _press("Sell"), "something is on the stall")
+	await _press("For sale")
+	note(await _shows("credits each, from"), "and can be seen there")
+	await shot("panel_stall")
+	view.land.close()
+	await _at_town("Bank", "")
+	note(await until(func() -> bool: return me._bank_open, 4.0), "the banker opens my storage")
+	await shot("panel_bank")
+	if me.get("_ui") != null and me._ui.has_method("close_all"):
+		me._ui.close_all()
+	await _to_door(mine_of("settlement"))
+	var data: Dictionary = land().structures[mine_of("settlement")]
+	var turn := Basis(Vector3.UP, deg_to_rad(data.yaw))
+	await _stroll(land().at(data) + turn * Vector3(5.0, 0, 13.0), 4.0)
+	look(deg_to_rad(data.yaw) + 0.35, 0.08)
+	await wait(2.0)
+	for i in 4:
+		await shot("town_people_%d" % i)
+		await wait(0.3)
+
+
+func part_town_back() -> void:
+	await with_view()
+	var index := mine_of("settlement")
+	note(index >= 0 and land().structures[index].name == "Amber Rest" and land().structures[index].town.staff.size() == 4, "Amber Rest is back with everybody who works there")
+	await _at_town("Door", "town")
+	note(await _shows("Chest: 1620 credits"), "the chest is as it was")
+	await order("test_towns")
+	view.land.close()
+	await _at_town("Door", "town")
+	note(await _shows("Chest: 1240 credits"), "a day later everybody is paid")
+	view.land.close()
+
+
+## Walks up to a counter or the marker and uses it.
+func _at_town(part: String, what: String) -> void:
+	var index := mine_of("settlement")
+	var data: Dictionary = land().structures[index]
+	await _to_door(index)
+	var spot: Vector3 = land().at(data) + Basis(Vector3.UP, deg_to_rad(data.yaw)) * Vector3({"Door": 0.0, "Stall": -1.2, "Bank": 1.2}[part], 0, 0.4)
+	await _stroll(spot, 4.0)
+	use("Out_%d/%s" % [index, part])
+	if not what.is_empty():
+		note(await panel(what), "the panel at the %s opens" % part)
+
+
 ## Without a window the world makes no panels, so the tour adds the real ones itself.
 func with_view() -> void:
-	if view == null:
+	if view == null or view.get("land") == null:
 		view = load("res://scenes/space/space_view.gd").new()
 		view.name = "SpaceView"
 		current_scene._view = view

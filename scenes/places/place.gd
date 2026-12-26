@@ -49,7 +49,8 @@ const TOPS := {
 }
 ## Things that lie on furniture. Whoever stands in a shelf or on a desk is put down on the nearest board of it.
 const LOOSE := ["Prop_Mug", "Prop_Screen", "Prop_Ammo_Closed", "Prop_Ammo_Small", "Prop_Mine", "Prop_Barrel2_Closed", "Prop_HealthPack_Tube", "Prop_Syringe", "Prop_Clamp", "Pickup_Jar"]
-const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
+const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3", "Rock_Big_1", "Rock_Big_2", "Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3", "Rock_Medium_4"]
+const STONES := "res://assets/scifi_runtime/nature/"
 
 var site: Node3D
 var headless := true
@@ -226,6 +227,8 @@ func job(work: Callable) -> void:
 static func path_of(piece: String) -> String:
 	if piece.begins_with("res://"):
 		return piece
+	if piece in ROCKS and ResourceLoader.exists(STONES + piece + ".gltf"):
+		return STONES + piece + ".gltf"
 	if piece.contains("/"):
 		return WORLDS + piece + (".glb" if piece.begins_with("kenney/") else ".gltf")
 	for dir in [Art.ESSENTIALS, Art.KIT] if piece.begins_with("Prop_") else [Art.KIT, Art.NATURE, Art.ITEMS, Art.VEHICLES, Art.SHIPS, Art.ESSENTIALS]:
@@ -523,14 +526,14 @@ func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := fa
 
 
 ## A lamp post for streets and paths.
-func lamp(x: float, z: float, color: Color, tall := 4.2) -> void:
+func lamp(x: float, z: float, color: Color, tall := 4.2, energy := 1.8, reach := 11.0) -> void:
 	var foot := on(x, z)
 	var steel := paint(Color(0.13, 0.14, 0.16), 0.0, 0.5, 0.5)
 	tube(foot - Vector3(0, 0.4, 0), 0.22, 0.75, steel, 0.8)
 	tube(foot, 0.07, tall, steel, 0.8, false, 8)
 	tube(foot + Vector3(0, tall - 0.05, 0), 0.34, 0.1, steel, 0.7, false, 12)
 	tube(foot + Vector3(0, tall - 0.22, 0), 0.2, 0.18, paint(color, 4.0), 1.2, false, 12)
-	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0, false, true)
+	light(foot + Vector3(0, tall - 0.5, 0), color, energy, reach, false, true)
 
 
 func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true, wide := INF) -> void:
@@ -720,13 +723,19 @@ func cache(label: String, at: Vector3, yaw: float, prompt: String, goods: Array,
 			node.seed_item(str(goods[i][0]), int(goods[i][1]), (i % 3) * 3, (i / 3) * 3)
 
 
+## The outfit, or a like one where a copy of the game does not have it yet.
+static func outfit(look: String) -> String:
+	var like: String = {"M_Farmer": "M_Worker", "F_Formal": "F_Suit"}.get(look, "")
+	return look if like.is_empty() or ResourceLoader.exists(WORLDS + "people/" + look + ".gltf") else like
+
+
 ## Someone to talk to. look: a model in worlds/people. talk: {"lines": [...], "topics": {question: answer}}
 func person(label: String, look: String, at: Vector3, yaw: float, role: String, talk: Dictionary, pose_name := "Idle") -> void:
 	var node := Resident.new()
 	node.name = label.validate_node_name().replace(" ", "")
 	node.npc_id = _id(node.name)
 	node.display_name = label
-	node.look = WORLDS + "people/" + look + ".gltf"
+	node.look = WORLDS + "people/" + outfit(look) + ".gltf"
 	node.role = role
 	node.talk = talk
 	node.pose_name = pose_name
@@ -1225,6 +1234,7 @@ func sky_globe(at: Vector3, radius: float, colors: Array, sun: Vector3, clouds :
 		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var look := ShaderMaterial.new()
 		look.shader = _clear_sky_shader()
+		look.render_priority = -1 # before any rings, which it hides where they pass behind it
 		for i in 5:
 			look.set_shader_parameter(["low", "mid", "high", "air", "star_color"][i], colors[i])
 		look.set_shader_parameter("star_dir", sun)
@@ -1235,11 +1245,12 @@ func sky_globe(at: Vector3, radius: float, colors: Array, sun: Vector3, clouds :
 		data.node.add_child(globe))
 
 
-## The planet shader of the space view, left alone by the haze of a site.
+## The planet shader of the space view, left alone by the haze of a site. It only adds light, so that the night side
+## has the colour of the sky, like the moon by day.
 static func _clear_sky_shader() -> Shader:
 	if not _paints.has("sky globe"):
 		var made := Shader.new()
-		made.code = (load("res://scenes/space/shaders/planet.gdshader") as Shader).code.replace("render_mode ambient_light_disabled;", "render_mode ambient_light_disabled, fog_disabled;")
+		made.code = (load("res://scenes/space/shaders/planet.gdshader") as Shader).code.replace("render_mode ambient_light_disabled;", "render_mode ambient_light_disabled, fog_disabled, blend_add, depth_draw_always;")
 		_paints["sky globe"] = made
 	return _paints["sky globe"]
 
@@ -1249,7 +1260,7 @@ static func _clear_sky_shader() -> Shader:
 ## Somebody who goes round and round a way: [x, z] to pass, or [x, z, seconds, pose, yaw] to stop there. Nobody can
 ## talk to them. tools/world/find_way.gd works out a way that is clear.
 func walker(look: String, points: Array, pace := 1.0) -> void:
-	walkers.append({"look": look, "points": points, "pace": pace})
+	walkers.append({"look": outfit(look), "points": points, "pace": pace})
 
 
 ## Small animals round a spot: puff, snail, bot or shell. shy is how fast they run from people, 0 for not at all.

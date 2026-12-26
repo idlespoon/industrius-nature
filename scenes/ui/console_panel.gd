@@ -3,6 +3,7 @@ extends CanvasLayer
 ## The window of the admin console: what was said, a line to type in, and what Tab would complete.
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Keys = preload("res://game/keys.gd")
 const Password = preload("res://net/admin_password.gd")
 const COLORS := {"ok": UiTheme.TEXT, "error": UiTheme.DANGER, "info": UiTheme.MUTED, "typed": UiTheme.CYAN}
 const KEEP := 60
@@ -17,7 +18,8 @@ var _history: Array[String] = []
 var _at := 0
 var _draft := ""
 var _mouse_was := Input.MOUSE_MODE_CAPTURED
-var _asking := "" # "", "choose", "again" or "ask"
+var _asking := "" # "", "wait" for the server's word, "choose", "again" or "ask"
+var _waits := 0
 var _first := ""
 var _salt := PackedByteArray()
 var _question := PackedByteArray()
@@ -58,7 +60,7 @@ func _ready() -> void:
 	DevConsole.said.connect(write)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
-	write("Admin console. Type admin to switch the test tools on, help for a list, Tab to complete a name, Up for earlier lines. The key left of 1, or Esc, closes it.", "info")
+	write(Keys.say("Admin console. Type admin to switch the test tools on, help for a list, Tab to complete a name, Up for earlier lines. {admin_console} or Esc closes it."), "info")
 
 
 func _fit() -> void:
@@ -121,6 +123,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _submit(line: String) -> void:
+	if _asking == "wait":
+		return # it stays, hidden, until the server has said what it asks for
 	_entry.clear()
 	_forget_found()
 	if not _asking.is_empty():
@@ -143,14 +147,23 @@ func _submit(line: String) -> void:
 	match word:
 		"admin":
 			DevConsole.request_login.rpc_id(1)
+			_wait()
 		"password":
 			DevConsole.request_login.rpc_id(1, true)
+			_wait()
 		"clear":
 			_log.clear()
 		"close", "exit", "quit":
 			close()
 		"help", "?":
 			write(DevConsole.commands.help(line.substr(word.length()).strip_edges()))
+		"report":
+			var text := line.substr(word.length()).strip_edges()
+			if text == "open":
+				DirAccess.make_dir_recursive_absolute(DevConsole.reports.FOLDER)
+				OS.shell_open(ProjectSettings.globalize_path(DevConsole.reports.FOLDER))
+			else:
+				write(await DevConsole.reports.write(text, self))
 		_:
 			DevConsole.send(line)
 
@@ -167,14 +180,28 @@ func _typed(text: String) -> void:
 
 # --- password ----------------------------------------------------------------------------------
 
+## Whatever is typed from now on may be a password already, so nobody can read it.
+func _wait() -> void:
+	_asking = "wait"
+	_entry.secret = true
+	_show_hint()
+	_waits += 1
+	var mine := _waits
+	await get_tree().create_timer(20.0, true, false, true).timeout
+	if _asking == "wait" and _waits == mine:
+		_ask_nothing()
+		write("The server did not answer. Try again.", "error")
+
+
 func login(state: String, text: String, salt: PackedByteArray, question: PackedByteArray) -> void:
 	_salt = salt
 	_question = question
 	if state in ["choose", "ask"]:
-		if not visible:
-			return
+		if not visible or _asking.is_empty():
+			return # cancelled meanwhile
+		if _asking != "wait":
+			_entry.clear()
 		_asking = state
-		_entry.clear()
 		_entry.secret = true
 		if state == "choose":
 			write("Choose an admin password for the games you host on this computer. It is not shown, and only a hash of it is saved here.", "info")
@@ -267,6 +294,8 @@ func _complete(step: int) -> void:
 
 func _show_hint() -> void:
 	match _asking:
+		"wait":
+			_hint.text = "One moment. What you type is hidden. Esc cancels."
 		"choose":
 			_hint.text = "New admin password, at least %d characters. Esc cancels." % Password.MIN_LENGTH
 		"again":

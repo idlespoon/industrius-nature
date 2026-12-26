@@ -428,13 +428,13 @@ transform = Transform3D(0.17364822, 0, 0.9848077, 0, 1, 0, -0.9848077, 0, 0.1736
 transform = Transform3D(0.9396926, 0.023858117, 0.341187, 0, 0.9975641, -0.06975647, -0.34202012, 0.06554964, 0.9374036, -8, 0.12, 0.6)
 
 [node name="Prop_Crate4_93" type="Node3D" parent="Lab" unique_id=917422444 instance=ExtResource("19_xwyg8")]
-transform = Transform3D(0.99026805, 0, 0.1391731, 0, 1, 0, -0.1391731, 0, 0.99026805, -8.6, 0.56, 2.6)
+transform = Transform3D(0.99026805, 0, 0.1391731, 0, 1, 0, -0.1391731, 0, 0.99026805, -8.6, 0.56, 2.85)
 
 [node name="Prop_Crate3_94" type="Node3D" parent="Lab" unique_id=688818193 instance=ExtResource("20_ntrhv")]
-transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, -7.4, 0.5, 3)
+transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, -6.75, 0.5, 3.05)
 
 [node name="Prop_Crate3_95" type="Node3D" parent="Lab" unique_id=1484060668 instance=ExtResource("20_ntrhv")]
-transform = Transform3D(0.9135454, 0, 0.40673664, 0, 1, 0, -0.40673664, 0, 0.9135454, -8.5, 1.62, 2.6)
+transform = Transform3D(0.9135454, 0, 0.40673664, 0, 1, 0, -0.40673664, 0, 0.9135454, -8.5, 1.62, 2.85)
 
 [node name="Prop_Chest_96" type="Node3D" parent="Lab" unique_id=797865722 instance=ExtResource("21_at1ye")]
 transform = Transform3D(-0.9961947, 0, 0.08715564, 0, 1, 0, -0.08715564, 0, -0.9961947, 6.4, 0, 3)
@@ -929,25 +929,25 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -12.
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -12.8, 4.7, -4)
 
 [node name="Prop_Barrel_Small_45" type="Node3D" parent="Service" unique_id=193654555 instance=ExtResource("35_1b5eg")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.35, 0.33, -11)
+transform = Transform3D(0.55, 0, 0, 0, 0.55, 0, 0, 0, 0.55, -11.35, 0.33, -11.05)
 
 [node name="Prop_Barrel_Small_46" type="Node3D" parent="Service" unique_id=377751193 instance=ExtResource("35_1b5eg")]
-transform = Transform3D(0.34202015, 0, 0.9396926, 0, 1, 0, -0.9396926, 0, 0.34202015, -11.35, 0.33, -10.4)
+transform = Transform3D(0.188, 0, 0.517, 0, 0.55, 0, -0.517, 0, 0.188, -11.35, 0.33, -10.4)
 
 [node name="Prop_Barrel_Small_47" type="Node3D" parent="Service" unique_id=2121689017 instance=ExtResource("35_1b5eg")]
-transform = Transform3D(0.9396926, 0, 0.34202012, 0, 1, 0, -0.34202012, 0, 0.9396926, -11.35, 1.03, -9.5)
+transform = Transform3D(0.517, 0, 0.188, 0, 0.55, 0, -0.188, 0, 0.517, -11.35, 1.03, -9.6)
 
 [node name="Prop_Barrel_Large_48" type="Node3D" parent="Service" unique_id=1331952911 instance=ExtResource("22_x6i4g")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, -0.9)
 
 [node name="Prop_Barrel_Large_49" type="Node3D" parent="Service" unique_id=1930821951 instance=ExtResource("22_x6i4g")]
-transform = Transform3D(0.76604444, 0, 0.6427876, 0, 1, 0, -0.6427876, 0, 0.76604444, -12.7, 0, -1.3)
+transform = Transform3D(0.76604444, 0, 0.6427876, 0, 1, 0, -0.6427876, 0, 0.76604444, -11.65, 0, -2.95)
 
 [node name="Prop_Barrel_Large_50" type="Node3D" parent="Service" unique_id=1808638261 instance=ExtResource("22_x6i4g")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -11.7, 0, -1.7)
 
 [node name="Prop_Crate3_51" type="Node3D" parent="Service" unique_id=2050395699 instance=ExtResource("20_ntrhv")]
-transform = Transform3D(0.9781476, 0, 0.2079117, 0, 1, 0, -0.2079117, 0, 0.9781476, -18, 0.5, -11.2)
+transform = Transform3D(0.9781476, 0, 0.2079117, 0, 1, 0, -0.2079117, 0, 0.9781476, -17.0, 0.5, -4.2)
 
 [node name="Prop_ItemHolder_52" type="Node3D" parent="Service" unique_id=561851050 instance=ExtResource("43_6j4na")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -11.35, 1.03, -10.7)
@@ -1022,7 +1022,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 5.89, -10)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 5.89, -6)
 
 [node name="Prop_Crate3_7" type="Node3D" parent="Roof" unique_id=3186683 instance=ExtResource("20_ntrhv")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 6.09, -3.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.6, 6.09, -3.6)
 
 [node name="Decal_Logo_8" type="Node3D" parent="Roof" unique_id=703478588 instance=ExtResource("31_b6s4s")]
 transform = Transform3D(1.6, 0, 0, 0, -6.9938224e-08, -1.6, 0, 1.6, -6.9938224e-08, 13.35, 2.3, 5.12)
