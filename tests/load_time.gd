@@ -8,7 +8,7 @@ func _initialize() -> void:
 	print("inst valley ", Time.get_ticks_msec() - t); t = Time.get_ticks_msec()
 	root.add_child(v)
 	print("add valley ", Time.get_ticks_msec() - t); t = Time.get_ticks_msec()
-	for id in ["cinder", "rustfall", "frosthollow", "glowmire"]:
+	for id in ["cinder", "rustfall", "frosthollow", "glowmire", "nocturne"]:
 		var p = load("res://scenes/space/planet_site.gd").new()
 		p.setup(id)
 		print("setup ", id, " ", Time.get_ticks_msec() - t); t = Time.get_ticks_msec()

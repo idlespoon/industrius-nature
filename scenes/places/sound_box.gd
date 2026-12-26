@@ -32,13 +32,13 @@ static func fetch(label: String) -> AudioStreamWAV:
 
 
 static func loops(label: String) -> bool:
-	return label in ["wind", "gale", "night", "station", "suit"]
+	return label in ["rain", "wind", "gale", "night", "station", "suit"]
 
 
 static func work(label: String) -> PackedByteArray:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(label)
-	var seconds: float = {"wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0, "engine": 14.0, "hiss": 8.0, "launch": 3.0, "rumble": 13.0}.get(label, 1.1)
+	var seconds: float = {"rain": 7.0, "wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0, "engine": 14.0, "hiss": 8.0, "launch": 3.0, "rumble": 13.0}.get(label, 1.1)
 	var count := int(seconds * RATE)
 	var fade := RATE if loops(label) else 0 # the end runs into the beginning
 	var out := PackedFloat32Array()
@@ -66,6 +66,13 @@ static func work(label: String) -> PackedByteArray:
 					var beat := fmod(t * [1.25, 0.75, 1.0][k] + k * 0.31, 1.0)
 					if beat < 0.3:
 						v += 0.045 * sin(TAU * [2900.0, 3700.0, 2300.0][k] * t) * sin(PI * beat / 0.3) * (0.5 + 0.5 * sin(TAU * 34.0 * t))
+			"rain": # a steady hiss, drops close by, and the city behind it
+				slow += 0.35 * (hiss - slow)
+				low += 0.01 * (hiss - low)
+				if rng.randf() < 0.0016:
+					band = rng.randf_range(0.1, 0.4)
+				band *= 0.985
+				v = slow * 0.13 + low * 0.9 + band * sin(TAU * (900.0 + 700.0 * band) * t) * 0.5 + 0.03 * sin(TAU * 55.0 * t)
 			"station":
 				slow += 0.05 * (hiss - slow)
 				v = 0.16 * sin(TAU * 50.0 * t) + 0.07 * sin(TAU * 100.0 * t + 0.6 * sin(t * 2.0)) + 0.03 * sin(TAU * 200.0 * t) + slow * 0.4

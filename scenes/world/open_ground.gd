@@ -6,6 +6,7 @@ extends RefCounted
 const Galaxy = preload("res://game/galaxy.gd")
 ## Points relative to the middle of the site.
 const TRACKS := {
+	"nocturne": [Vector2(0, -14), Vector2(0, -39), Vector2(0, -62), Vector2(-4, -85), Vector2(-30, -86), Vector2(-56, -84), Vector2(-59, -62), Vector2(-56, -41), Vector2(-28, -39), Vector2(0, -39), Vector2(28, -39), Vector2(51, -41), Vector2(52, -63), Vector2(50, -84), Vector2(27, -86), Vector2(3, -85), Vector2(0, -62), Vector2(0, -39), Vector2(0, -14)],
 	"cinder": [Vector2(-36, 29), Vector2(-57, 13), Vector2(-57, -13), Vector2(-55, -44), Vector2(-30, -63), Vector2(8, -61), Vector2(15, -50), Vector2(-6, -40), Vector2(-28, -41), Vector2(-36, -30), Vector2(-56, -27), Vector2(-58, -10), Vector2(-57, 13), Vector2(-36, 29)],
 	"rustfall": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-41, -32), Vector2(-30, -63), Vector2(0, -70), Vector2(30, -63), Vector2(45, -36), Vector2(57, -13), Vector2(51, 12), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)],
 	"glowmire": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-50, -40), Vector2(-30, -63), Vector2(0, -70), Vector2(28, -58), Vector2(45, -36), Vector2(45, -10), Vector2(45, 10), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)],

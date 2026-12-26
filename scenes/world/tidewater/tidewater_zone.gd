@@ -5,6 +5,7 @@ extends Node3D
 ## anywhere in a larger world. The sea is at this node's height. The flat landing spot is at LANDING.
 
 const WaterBody = preload("res://scenes/world/water_body.gd")
+const WaterFx = preload("res://scenes/world/water_fx.gd")
 const Pad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const SIZE := 800.0
 const CELL := 4.0
@@ -170,11 +171,6 @@ func _build_sea() -> void:
 	add_child(water)
 	if not _draws:
 		return
-	var plane := PlaneMesh.new()
-	# Drawn far past the edge, so that the sea reaches the horizon.
-	plane.size = Vector2.ONE * SIZE * 5.0
-	plane.subdivide_width = 100
-	plane.subdivide_depth = 100
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://scenes/world/tidewater/water.gdshader")
 	var waves := NoiseTexture2D.new()
@@ -185,11 +181,14 @@ func _build_sea() -> void:
 	swell.frequency = 0.018
 	load("res://game/late_noise.gd").fill(waves, swell)
 	paint.set_shader_parameter("ripples", waves)
-	plane.material = paint
+	WaterFx.follow(paint, waves)
 	var drawn := MeshInstance3D.new()
-	drawn.mesh = plane
+	# Finest around the camera, which it follows, and reaching far past the edge to the horizon.
+	drawn.mesh = WaterFx.sheet(SIZE * 2.5)
+	drawn.material_override = paint
 	drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.add_child(drawn)
+	water.drawn = drawn
 
 
 ## Unseen walls keep people from leaving the sea.

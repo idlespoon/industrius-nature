@@ -79,7 +79,7 @@ func _exit_tree() -> void:
 
 ## Something to ride at every planet, next to the landing pads.
 func _add_vehicles(site: Node3D) -> void:
-	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire"] else "hauler"]
+	var kinds := ["scout_rover", "hover_bike", "hover_jet" if site.site_id in ["rustfall", "glowmire", "nocturne"] else "hauler"]
 	for i in kinds.size():
 		var pad := Node3D.new()
 		pad.set_script(VehiclePad)

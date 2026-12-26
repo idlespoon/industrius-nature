@@ -30,7 +30,8 @@ func _run() -> void:
 		for node in me.find_children("*", "", true, false):
 			if "_asked_class" in node:
 				node._asked_class = true
-				node.panel.visible = false
+				if node.panel:
+					node.panel.visible = false
 		await _ride(vehicles, me, next)
 	quit()
 
@@ -76,7 +77,7 @@ func _ride(vehicles: Node, me: Node3D, craft: Node3D) -> void:
 		var camera := root.get_camera_3d()
 		if camera and t > 0.8:
 			close = minf(close, camera.global_position.distance_to(craft.global_position))
-		if not shot and t > 2.2:
+		if not shot and t > 2.2 and DisplayServer.get_name() != "headless":
 			shot = true
 			await RenderingServer.frame_post_draw
 			var picture := root.get_texture().get_image()

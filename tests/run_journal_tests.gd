@@ -336,6 +336,8 @@ func _play(qid: String, option := "") -> void:
 					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
 				"anomaly":
 					_calm_anomalies(int(do.need))
+				"rift", "vault":
+					_journal.event(_player, str(do.type), "cinder", int(do.need))
 				"ride":
 					_journal.event(_player, "ride", target)
 				"drive":

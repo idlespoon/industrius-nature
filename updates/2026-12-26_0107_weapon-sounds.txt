@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Every gun has its own firing sound, and reloads, empty guns, blades, powers, grenades and shields have new sounds too.
+fixed: You now hear your own empty gun, your injuries and your defeat when you play online.

@@ -11,7 +11,7 @@ const SCENE_MUSIC := "res://assets/scifi_runtime/music/%s.mp3"
 const SCENE_MUSIC_DB := {"Title": 19.0, "Airy": 22.0, "Pulse": 12.0, "Sector": 20.0, "Transmission": 15.0, "Urgent": 23.0, "Victory": 15.0}
 const VALLEY_MUSIC_DB := -4.0
 const SFX_POOL_SIZE := 10
-const SPATIAL_POOL_SIZE := 16
+const SPATIAL_POOL_SIZE := 32
 const SPATIAL_MAX_DISTANCE := 42.0
 const SPATIAL_UNIT_SIZE := 8.0
 

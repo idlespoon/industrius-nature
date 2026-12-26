@@ -14,5 +14,7 @@ void fragment() {
 	ALBEDO = mix(mix(vec3(0.03, 0.028, 0.045), glow * 0.16, clamp(light * 1.6 + (high - low) * 0.2, 0.0, 1.0)), vec3(0.0), eye);
 	METALLIC = 0.35;
 	ROUGHNESS = 0.28;
-	EMISSION = glow * (eye * 3.0 + rim * 0.55);
+	// Pale markings on the hide glow faintly in slow waves, so that the creature can be made out at night.
+	float marks = smoothstep(0.28, 0.6, light) * (0.65 + 0.35 * sin(TIME * 1.7 + UV.x * 9.0));
+	EMISSION = glow * (eye * 3.5 + rim * 0.9 + marks * 0.4 + 0.035);
 }

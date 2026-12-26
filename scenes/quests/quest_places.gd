@@ -50,6 +50,7 @@ func _ready() -> void:
 		for id: String in Story.CAMPS:
 			_add_camp(id)
 	Journal.anomalies.add_camps(_hosts)
+	Journal.rifts.add_places(_hosts, self)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
 		for site: String in Journal.anomalies.SITES:
 			var view := AnomalyView.new()

@@ -16,6 +16,7 @@ const DAILY := {
 	"d_contract": {"title": "Good for business", "text": "Finish %d contracts", "type": "contract", "need": 2, "level": 2},
 	"d_scan": {"title": "Keep listening", "text": "Take %d scanner readings ({scan})", "type": "scan", "need": 4, "level": 1},
 	"d_anomaly": {"title": "Quiet, please", "text": "Calm %d anomaly", "type": "anomaly", "need": 1, "level": 5},
+	"d_rift": {"title": "Behind the door", "text": "Bring down the keeper of %d rift", "type": "rift", "need": 1, "level": 5},
 	"d_salvage": {"title": "Lost and found", "text": "Work %d signals in open space", "type": "salvage", "need": 2, "level": 4},
 	"d_raider": {"title": "Safe lanes", "text": "Destroy %d raider ships", "type": "raider", "need": 2, "level": 5},
 	"d_mine": {"title": "Rock breaker", "text": "Mine %d ore from asteroids", "type": "mine", "need": 12, "level": 3},
@@ -28,6 +29,7 @@ const WEEKLY := {
 	"w_craft": {"title": "Master of the house", "text": "Make %d things at a machine", "type": "craft", "need": 60, "level": 1},
 	"w_contract": {"title": "A name on every board", "text": "Finish %d contracts", "type": "contract", "need": 10, "level": 2},
 	"w_anomaly": {"title": "Choir practice", "text": "Calm %d anomalies", "type": "anomaly", "need": 6, "level": 5},
+	"w_rift": {"title": "Nobody left inside", "text": "Bring down the keepers of %d rifts", "type": "rift", "need": 4, "level": 5},
 	"w_salvage": {"title": "Nobody left behind", "text": "Work %d signals in open space", "type": "salvage", "need": 8, "level": 4},
 	"w_drive": {"title": "Known at every gate", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 8, "level": 1},
 }
