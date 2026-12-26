@@ -82,6 +82,8 @@ func _run() -> void:
 		var t := float(Time.get_ticks_msec() - began) / 1000.0
 		var lift := 1.0 if str(craft.def.drive) == "flyer" and t < 2.0 else 0.0
 		var side := -0.5 if str(craft.def.domain) == "water" else 0.5
+		if str(craft.def.drive) == "legs":
+			lift = 1.0 if t > 2.6 and t < 3.4 else (-1.0 if t > 3.8 else 0.0)
 		vehicles.scripted = Vector4(side if t > 2.5 and t < 4.0 else 0.0, 1.0 if t < 4.5 else 0.0, lift, 0.0)
 		if not shots.is_empty() and shot < 4 and t > 0.3 + shot * 1.4:
 			shot += 1

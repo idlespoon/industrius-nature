@@ -13,6 +13,12 @@ const DASHES := {
 	"cinder": {"title": "Crater Dash", "pars": [16.5, 21.0, 31.0], "gates": [Vector2(-36, 29), Vector2(-57, 13), Vector2(-57, -13), Vector2(-55, -44), Vector2(-30, -63), Vector2(8, -61), Vector2(15, -50), Vector2(-6, -40), Vector2(-28, -41), Vector2(-36, -30), Vector2(-56, -27), Vector2(-58, -10), Vector2(-57, 13), Vector2(-36, 29)]},
 	"rustfall": {"title": "Rust Run", "pars": [16.0, 20.0, 30.0], "gates": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-41, -32), Vector2(-30, -63), Vector2(0, -70), Vector2(30, -63), Vector2(45, -36), Vector2(57, -13), Vector2(51, 12), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)]},
 	"glowmire": {"title": "Lantern Trail", "pars": [15.0, 19.0, 28.0], "gates": [Vector2(-36, 29), Vector2(-45, 10), Vector2(-45, -10), Vector2(-50, -40), Vector2(-30, -63), Vector2(0, -70), Vector2(28, -58), Vector2(45, -36), Vector2(45, -10), Vector2(45, 10), Vector2(36, 29), Vector2(20, 41), Vector2(0, 46), Vector2(-20, 41), Vector2(-36, 29)]},
+	# Up Halflight Street and round the blocks on both sides of it, in an eight.
+	"nocturne": {"title": "Neon Eight", "pars": [26.0, 33.0, 47.0], "gates": [Vector2(0, -14), Vector2(0, -39), Vector2(0, -62), Vector2(-4, -85), Vector2(-30, -86), Vector2(-56, -84), Vector2(-59, -62), Vector2(-56, -41), Vector2(-28, -39), Vector2(0, -39), Vector2(28, -39), Vector2(51, -41), Vector2(52, -63), Vector2(50, -84), Vector2(27, -86), Vector2(3, -85), Vector2(0, -62), Vector2(0, -39), Vector2(0, -14)]},
+}
+## Gates in the air where the hills do not set the way: height above the site.
+const FLIGHTS := {
+	"nocturne": {"title": "Skyline Run", "pars": [48.0, 60.0, 84.0], "gates": [Vector3(0, 20, 6), Vector3(0, 26, -39), Vector3(0, 38, -80), Vector3(-30, 44, -96), Vector3(-59, 34, -78), Vector3(-59, 26, -41), Vector3(-26, 24, -39), Vector3(26, 24, -39), Vector3(54, 32, -41), Vector3(56, 44, -84), Vector3(96, 40, -84), Vector3(112, 34, -40), Vector3(80, 28, 2), Vector3(40, 22, 14), Vector3(0, 20, 6)]},
 }
 ## near, far: distance of the gates from the middle, in turn. low, high: height above the hills, in turn.
 const LOOPS := {
@@ -43,6 +49,10 @@ func build(world: Node3D) -> void:
 		for at: Vector2 in DASHES[site].gates:
 			gates.append(_above(world, site, at, 1.0))
 		_add(site, "dash", DASHES[site], "ground", gates, 8.0)
+	for site: String in FLIGHTS:
+		var gates: Array[Vector3] = []
+		gates.assign(FLIGHTS[site].gates)
+		_add(site, "loop", FLIGHTS[site], "sky", gates, 14.0)
 	for site: String in LOOPS:
 		var spec: Dictionary = LOOPS[site]
 		var gates: Array[Vector3] = []
