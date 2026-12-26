@@ -118,6 +118,8 @@ func _ground(space: PhysicsDirectSpaceState3D, site: String, rng: RandomNumberGe
 		if hit.is_empty() or hit.normal.y < 0.88:
 			continue
 		var at: Vector3 = hit.position
+		if Journal.origins.Data.kept_free(site).any(func(yard: Array) -> bool: return Vector2(yard[0].x, yard[0].z).distance_to(way) < float(yard[1])):
+			continue # training yards and the places of first missions
 		if ground != null and ground.has_method("height"):
 			# A roof or a rock is not the ground, and nothing grows under water.
 			if absf(at.y - ground.position.y - ground.height(way.x, way.y)) > 0.35 or site == "tidewater" and at.y < base.y + 0.8:
