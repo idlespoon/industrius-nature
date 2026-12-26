@@ -147,8 +147,34 @@ func _process(delta: float) -> void:
 	if _refresh <= 0.0:
 		_refresh = 0.3
 		_points = Journal.waypoints(player.inventory) if player != null else []
+		_follow_roads(player)
 	visible = player != null and str(player.held_by) != "ship"
 	_marks.queue_redraw()
+
+
+## On a world with a road the mark shows the next bend, with the whole way still to go.
+func _follow_roads(player: Node3D) -> void:
+	if player == null:
+		return
+	var site := Galaxy.site_at(player.global_position)
+	for point: Dictionary in _points:
+		if str(point.site) != site or not point.has("at"):
+			continue
+		if point.has("door") and player.global_position.y > float(point.at.y) + 12.0:
+			var middle: Vector3 = Galaxy.SITES[site].at
+			var door := Vector3(middle.x + point.door.x, player.global_position.y + 1.6, middle.z + point.door.y)
+			var ray := PhysicsRayQueryParameters3D.create(door + Vector3.UP * 40.0, door + Vector3.DOWN * 60.0, 1)
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
+			point.at = hit.position + Vector3(0, 1.8, 0) if not hit.is_empty() else door
+		var next := Journal.along_road(site, player.global_position, point.at)
+		if next.is_empty():
+			continue
+		point.left = next.left
+		point.at = next.at
+		var terrain := get_tree().current_scene.get_node_or_null("Terrain3D")
+		if terrain != null:
+			var ground: float = terrain.data.get_height(next.at)
+			point.at.y = (0.0 if is_nan(ground) else ground) + 2.2
 
 
 func _draw_marks() -> void:
@@ -160,7 +186,7 @@ func _draw_marks() -> void:
 	var elsewhere := ""
 	for point: Dictionary in _points:
 		if str(point.site) == site and point.has("at"):
-			_mark(camera, font, point.at, Color(0.95, 0.75, 0.3), str(point.label))
+			_mark(camera, font, point.at, Color(0.95, 0.75, 0.3), str(point.label), float(point.get("left", 0.0)))
 		elif str(point.site) != site and elsewhere.is_empty():
 			elsewhere = str(point.site)
 	if not elsewhere.is_empty() and Galaxy.SITES.has(elsewhere):
@@ -195,7 +221,7 @@ func _draw_anomaly(camera: Camera3D, font: Font, site: String) -> void:
 			_mark(camera, font, spot.lights[i], Color(KIND_COLOR.found, 0.8), "Light")
 
 
-func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: String) -> void:
+func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: String, left := 0.0) -> void:
 	var view := _marks.size
 	var behind := camera.is_position_behind(at)
 	var spot := camera.unproject_position(at)
@@ -212,7 +238,7 @@ func _mark(camera: Camera3D, font: Font, at: Vector3, color: Color, label: Strin
 	_marks.draw_colored_polygon(diamond, color)
 	diamond.append(diamond[0])
 	_marks.draw_polyline(diamond, Color(0, 0, 0, 0.7 * color.a), 1.5)
-	var gap := camera.global_position.distance_to(at)
+	var gap := left if left > 0.0 else camera.global_position.distance_to(at)
 	var text := "%d m" % int(gap)
 	if inside and gap > 5.0:
 		text = "%s  %d m" % [label, int(gap)]

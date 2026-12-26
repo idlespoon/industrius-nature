@@ -9,7 +9,7 @@ const Story = preload("res://game/quests/story.gd")
 @export var prompt_text := "Look closer"
 @export var max_range := 3.6
 
-const PROMPTS := {"terminal": "Read", "shard": "Take", "pylon": "Strike the", "crystal": "Strike the", "lock": "Examine", "relay": "Approach", "cache": "Open", "echo": "Touch", "board": "Read the"}
+const PROMPTS := {"terminal": "Read", "room": "Read", "shard": "Take", "pylon": "Strike the", "crystal": "Strike the", "bell": "Ring the", "stone": "Touch the", "lock": "Examine", "relay": "Approach", "cache": "Open", "echo": "Touch", "board": "Read the"}
 const TITLES := {"cache": "hidden cache", "echo": "cube of light", "board": "contract board"}
 
 var spot_id := ""
@@ -35,15 +35,15 @@ func _ready() -> void:
 		return
 	add_to_group("interactable")
 	add_to_group("quest_spot")
-	prompt_text = "%s %s" % [PROMPTS.get(kind, "Use"), TITLES.get(kind, str(spec.title).to_lower() if kind in ["pylon", "crystal", "shard"] else str(spec.title))]
+	prompt_text = "%s %s" % [PROMPTS.get(kind, "Use"), TITLES.get(kind, str(spec.title).to_lower() if kind in ["pylon", "crystal", "shard", "bell", "stone"] else str(spec.title))]
 	var body := StaticBody3D.new()
 	body.name = "Body"
 	# Solid things also stop people, small ones do not.
-	body.collision_layer = 4 if kind in ["echo", "shard"] else 5
+	body.collision_layer = 4 if kind in ["echo", "shard", "bell", "stone"] else 5
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = {"pylon": Vector3(1.0, 3.4, 1.0), "crystal": Vector3(1.4, 2.6, 1.4), "relay": Vector3(3.0, 5.0, 3.0), "echo": Vector3(0.9, 1.0, 0.9), "shard": Vector3(1.0, 1.8, 1.0), "cache": Vector3(1.3, 0.9, 0.9), "lock": Vector3(2.4, 2.4, 1.0)}.get(kind, Vector3(1.1, 1.9, 0.8))
+	box.size = {"pylon": Vector3(1.0, 3.4, 1.0), "crystal": Vector3(1.4, 2.6, 1.4), "relay": Vector3(3.0, 5.0, 3.0), "echo": Vector3(0.9, 1.0, 0.9), "shard": Vector3(1.0, 1.8, 1.0), "cache": Vector3(1.3, 0.9, 0.9), "lock": Vector3(2.4, 2.4, 1.0), "bell": Vector3(1.6, 3.0, 1.6), "stone": Vector3(1.6, 1.0, 1.6)}.get(kind, Vector3(1.1, 1.9, 0.8))
 	shape.shape = box
 	shape.position.y = box.size.y * 0.5
 	body.add_child(shape)
@@ -51,10 +51,32 @@ func _ready() -> void:
 	if kind == "relay":
 		max_range = 5.0
 	set_process(DisplayServer.get_name() != "headless")
+	if kind == "lock":
+		# The way in opens for each player who has solved it, on the server and on their own computer.
+		var timer := Timer.new()
+		timer.wait_time = 0.4
+		timer.autostart = true
+		timer.timeout.connect(_let_through.bind(body))
+		add_child(timer)
 
 
 func can_reach(from_position: Vector3) -> bool:
 	return global_position.distance_to(from_position) <= max_range
+
+
+func opened_by(player: Node) -> bool:
+	var found: Dictionary = Journal.state_of(str(player.character_id)).found if multiplayer.is_server() else Journal.mine.get("found", {})
+	return found.has(str(spec.puzzle))
+
+
+func _let_through(body: StaticBody3D) -> void:
+	for player: PhysicsBody3D in get_tree().get_nodes_in_group("player"):
+		if str(player.character_id).is_empty() or player.global_position.distance_to(global_position) > 40.0:
+			continue
+		if not multiplayer.is_server() and int(player.owner_peer_id) != multiplayer.get_unique_id():
+			continue
+		if opened_by(player):
+			player.add_collision_exception_with(body)
 
 
 func focus_point() -> Vector3:
@@ -80,7 +102,7 @@ func light_up(seconds: float) -> void:
 	_lit = maxf(_lit, seconds)
 	if DisplayServer.get_name() == "headless":
 		return
-	var tones := {"amber": 0.7, "cyan": 0.94, "violet": 1.12, "white": 1.4, "1": 0.8, "2": 0.95, "3": 1.1, "4": 1.3, "5": 1.5}
+	var tones := {"amber": 0.7, "cyan": 0.94, "violet": 1.12, "white": 1.4, "bell_1": 0.7, "bell_2": 0.79, "bell_3": 0.88, "bell_4": 1.05, "bell_5": 1.18, "bell_6": 1.41, "bell_7": 1.57, "1": 0.8, "2": 0.95, "3": 1.1, "4": 1.3, "5": 1.5}
 	var sound := AudioStreamPlayer3D.new()
 	sound.stream = Art.sound("forceField_000")
 	sound.pitch_scale = float(tones.get(str(spec.get("key", "")), 1.0))
@@ -103,11 +125,14 @@ func _process(delta: float) -> void:
 	if kind in ["echo", "shard", "salvage"]:
 		# Everyone finds their own, so what is taken only disappears for the one who took it.
 		_art.visible = not found
+	if kind == "lock":
+		var open: bool = (Journal.mine.get("found", {}) as Dictionary).has(str(spec.puzzle))
+		_art.position.y = move_toward(_art.position.y, 3.1 if open else 0.0, delta * 1.6)
 	if _spin != null:
 		_spin.rotation.y += delta * 0.8
 		_spin.position.y = 1.0 + sin(_time * 1.6) * 0.08 if kind == "shard" else 0.45 + sin(_time * 1.6) * 0.05
 	if _light != null:
-		var base: float = 0.35 if kind in ["pylon", "crystal", "lamp"] else 1.0
+		var base: float = 0.35 if kind in ["pylon", "crystal", "lamp"] else (0.0 if kind == "bell" else 1.0)
 		_light.light_energy = lerpf(_light.light_energy, 4.0 if _lit > 0.0 else base, minf(1.0, delta * 6.0))
 
 
@@ -118,7 +143,7 @@ func show_art() -> void:
 	_art.name = "Art"
 	add_child(_art)
 	match str(spec.kind):
-		"terminal":
+		"terminal", "room":
 			match str(spec.get("look", "screen")):
 				"wreck":
 					_wreck()
@@ -139,6 +164,12 @@ func show_art() -> void:
 			Art.place_sized(_art, Art.KIT + "Column_Astra.gltf", 3.4)
 			_orb(Vector3(0, 3.7, 0), 0.32, spec.color)
 			_glow(Vector3(0, 3.7, 0), spec.color, 9.0)
+		"bell":
+			# The flower itself belongs to the place. This is the light in it, and a ring to stand on.
+			_orb(Vector3(0, 0.12, 0), 0.16, spec.color)
+			_glow(Vector3(0, 2.6, 0), spec.color, 11.0)
+		"stone":
+			_glow(Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.85), 4.0)
 		"crystal":
 			for i in 5:
 				_crystal(Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * (0.0 if i == 0 else 0.42), 2.5 if i == 0 else 1.0 + 0.22 * i, i * 17.0, spec.color)

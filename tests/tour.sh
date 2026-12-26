@@ -2,7 +2,7 @@
 # Usage: tests/tour.sh <port> <name> [parts] [system]. Runs a galaxy server and one touring client.
 cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/tour_$2"; mkdir -p "$O"
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"
-P="$R/$O/save_$(date +%s)"; rm -f "$O/server.txt"
+P="$R/$O/save_$(date +%s)"; [ -n "$SAVE" ] && cp -r "$SAVE" "$P"; rm -f "$O/server.txt"
 timeout "${LIMIT:-110}" "$G" --headless --path . ${SERVER:+-s tests/$SERVER.gd} -- --server --port "$1" --world galaxy --allow-dev-auth --persist-dir "$P" --result "$R/$O/server.txt" > "$O/server.log" 2>&1 &
 S=$!
 for i in $(seq 60); do grep -q LISTENING "$O/server.txt" 2>/dev/null && break; grep -q "Server listening" "$O/server.log" 2>/dev/null && [ $i -gt 12 ] && break; sleep 0.5; done

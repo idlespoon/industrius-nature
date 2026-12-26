@@ -383,6 +383,20 @@ func part_home() -> void:
 	current_scene.get_node("Residences_industria").request_interact.rpc_id(1)
 	note(await until(func() -> bool: return view.services.visible, 4.0), "the residence panel opened")
 	await shot("home_panel")
+	# Real clicks on the tabs, there and back.
+	for title: String in ["Visit", "Your home"]:
+		var tab: Button = view.services._tabs.get_children().filter(func(b: Node) -> bool: return b.text == title)[0]
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.position = root.get_final_transform() * tab.get_global_rect().get_center()
+		press.global_position = press.position
+		for down: bool in [true, false]:
+			press = press.duplicate()
+			press.pressed = down
+			Input.parse_input_event(press)
+			await wait(0.1)
+		await wait(0.2)
+		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s" % title)
 	view.services.order_home("buy")
 	var bought := await until(func() -> bool: return homes.homes.size() == 1, 4.0)
 	note(bought, "bought a studio, %s" % view.services.state.said)
@@ -399,9 +413,10 @@ func part_home() -> void:
 	var at: Vector3 = homes.origin(index)
 	var build := root.get_node("Construction")
 	var before: int = build.piece_records().size()
-	for row: Array in [["sofa", Vector3(-3.5, 0, -7), 90, 6], ["computer", Vector3(4.5, 0, -5), 270, 0], ["hab_dome", Vector3(0, 0, -7), 0, 0]]:
+	for row: Array in [["sofa", Vector3(-3.5, 0, -7), 90, 6], ["computer", Vector3(3.5, 0, -7), 270, 0], ["hab_dome", Vector3(0, 0, -7), 0, 0]]:
 		build.request_place.rpc_id(1, row[0], at.x + row[1].x, at.y, at.z + row[1].z, float(row[2]), "home-" + str(row[0]), int(row[3]))
 		await wait(0.4)
+	await until(func() -> bool: return build.piece_records().size() == before + 2, 4.0)
 	note(build.piece_records().size() == before + 2, "furnished it, and a dome does not fit: %d placed" % (build.piece_records().size() - before))
 	view.services.order_home("trim", 1)
 	await wait(1.0)
@@ -419,8 +434,25 @@ func part_home() -> void:
 	await wait(0.6)
 	await shot("home_door_side")
 	print("at home ", homes.homes[index], " ", view.services.state.said, " ", view.services.state.credits)
+	await _walk([at + Vector3(0, 0, -2)])
 	use("Home_%d/Door" % index)
 	note(await until(func() -> bool: return me.global_position.y < 100.0, 4.0), "back outside at %s" % me.global_position)
+
+
+## Counts the enemies this client sees in every camp it is taken to. Needs SERVER=camp_server and CAMP_SITE.
+func part_camps() -> void:
+	var seen := {}
+	var ends := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < ends:
+		await wait(0.5)
+		for camp: Node3D in get_nodes_in_group("encounter"):
+			var here := camp.get_children().filter(func(n: Node) -> bool: return n is CharacterBody3D and n.visible).size()
+			if here > 0 and here > int(seen.get(str(camp.get_path()), 0)):
+				seen[str(camp.get_path())] = here
+				await shot("camp_%s" % camp.name)
+	for path: String in seen:
+		print("at camp ", path, " client saw ", seen[path])
+	note(not seen.is_empty(), "camp enemies reach this client: %d camps" % seen.size())
 
 
 ## Hangs a print in a fresh ship, then builds a small base outside.

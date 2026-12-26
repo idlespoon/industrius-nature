@@ -10,7 +10,9 @@ func _ready_up() -> void:
 	if me.class_id != "trooper" or not me._kit.granted.has("trooper"):
 		me.request_select_class.rpc_id(1, "trooper")
 		note(await until(func() -> bool: return me.class_id == "trooper" and me.inventory.count_def("pulse_rifle") > 0, 20.0), "became a trooper with a rifle")
-	me.find_child("LoadoutPanel", true, false).close_panel()
+	var picker := me.find_child("LoadoutPanel", true, false)
+	if picker != null:
+		picker.close_panel()
 	print("at class ", me.class_id, " hotbar ", me.hotbar.map(func(uid: String) -> String: return _held(uid)))
 
 
@@ -312,3 +314,449 @@ func part_link() -> void:
 		var server := link.get_peer(1)
 		print("at link %2d s: %6d bytes %4d packets, %3d frames, worst %4d ms, round trip %d, loss %d" % [i + 1, link.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA), link.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS), frames, worst, server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), server.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS)])
 	note(heard >= 0 and heard < 3000, "the class choice was answered after %d ms" % heard)
+
+
+## After part_start: Bram's job, on foot through the north pass to the dead station, its records and its shard.
+func part_station() -> void:
+	if journal == null:
+		await _ready_up()
+	var panel: Node = me.get("_dialogue")
+	await _hike([Vector3(2, 0, 97.6), Vector3(2, 0, 88), Vector3(3, 0, 76), Vector3(5.6, 0, 74.4)])
+	_talk("surveyor")
+	note(await until(func() -> bool: return panel.visible, 3.0), "Bram answers")
+	await press("Job: ")
+	await press("I will do it")
+	note(await until(func() -> bool: return journal.mine.active.has("dead_station"), 3.0), "The Dead Station was taken")
+	panel.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var stage := func(n: int) -> bool: return int(journal.mine.active.get("dead_station", {}).get("stage", -1)) >= n
+	var points: Array = load("res://tests/terrain_hill_walker.gd").ROUTES.valley.slice(2, -1)
+	for point: Vector2 in points:
+		var at := Vector3(point.x, 0, point.y)
+		if not await _road(at):
+			await shot("blocked")
+			return
+		if points.find(point) % 5 == 4:
+			await shot("road_%d" % points.find(point))
+	note(await until(func() -> bool: return stage.call(1), 4.0), "reached the station")
+	var rooms := {"ind_log": [Vector2(0, -147.6)], "ind_order": [Vector2(1, -150.4), Vector2(6.4, -150.8), Vector2(8.6, -152)], "ind_shard": [Vector2(8.4, -152), Vector2(4, -151), Vector2(0, -152.2), Vector2(-2.2, -153.4), Vector2(-6, -155), Vector2(-8.5, -156)]}
+	for id: String in ["ind_log", "ind_order", "ind_shard"]:
+		for point: Vector2 in rooms[id]:
+			await _road(Vector3(point.x, 0, point.y), 0.8)
+		var to: Vector3 = journal.spots[id].global_position
+		var got := await _road(to, 2.4)
+		note(got, "walked to " + id)
+		look(atan2(-(to.x - me.global_position.x), -(to.z - me.global_position.z)))
+		await wait(0.3)
+		await shot(id)
+		journal.spots[id].request_interact.rpc_id(1)
+		note(await until(func() -> bool: return journal.mine.found.has(id), 3.0), "used " + id)
+		panel.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	note(await until(func() -> bool: return str(journal.mine.active.get("dead_station", {})).contains("ready") or stage.call(3), 3.0), "everything is found: %s" % [journal.mine.active.get("dead_station")])
+	print("at level ", me.level, " xp ", me.xp, " health ", me._health.current)
+
+
+## Walks to a place, shoots what comes close, and goes round what is in the way.
+func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool:
+	var stop := Time.get_ticks_msec() + int(patience * 1000.0)
+	var last := me.global_position
+	var stuck := 0
+	var side := 1.0
+	var tried := {} # enemy -> [shots without effect, its health]
+	while Time.get_ticks_msec() < stop:
+		if not me.is_alive():
+			Input.action_release("move_forward")
+			if quiet:
+				return false
+			note(false, "died at %s on the way to %s" % [me.global_position, goal])
+			return false
+		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and not bool(e.get("calm")) and int(tried.get(e, [0])[0]) < 8 and _sees(e))
+		if not foes.is_empty():
+			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+			Input.action_release("move_forward")
+			var way: Vector3 = foes[0].global_position + Vector3.UP * 0.9 - root.get_camera_3d().global_position
+			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			Input.action_press("attack")
+			await wait(0.4)
+			Input.action_release("attack")
+			if is_instance_valid(foes[0]):
+				var seen: Array = tried.get(foes[0], [0, INF])
+				var left: float = foes[0].health.current
+				tried[foes[0]] = [0 if left < float(seen[1]) else int(seen[0]) + 1, left]
+			last = me.global_position + Vector3.UP * 9.0
+			stop += 400 # fighting is not dawdling
+			continue
+		var away := goal - me.global_position
+		away.y = 0
+		if away.length() < near:
+			Input.action_release("move_forward")
+			return true
+		look(atan2(-away.x, -away.z))
+		Input.action_press("move_forward")
+		await wait(0.2)
+		stuck = stuck + 1 if me.global_position.distance_to(last) < 0.25 else 0
+		if not quiet or patience != 5.0:
+			if _crumbs.is_empty() or (_crumbs[-1] as Vector3).distance_to(me.global_position) > 1.6:
+				_crumbs.append(me.global_position)
+		last = me.global_position
+		if stuck > 2:
+			look(atan2(-away.x, -away.z) + side * 1.7)
+			Input.action_press("jump")
+			await wait(0.1)
+			Input.action_release("jump")
+			await wait(0.9)
+			side = -side
+			stuck = 0
+	Input.action_release("move_forward")
+	if quiet:
+		print("at stuck %s on the way to %s" % [me.global_position, goal])
+		return false
+	note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
+	return false
+
+
+func _sees(foe: Node3D) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.6, foe.global_position + Vector3.UP * 0.9, 1)
+	return me.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+# --- the rest of the main story, from a save made after part_station: SAVE=<save folder> TOUR parts "saga" ---
+
+const Galaxy = preload("res://game/galaxy.gd")
+var deaths := 0
+var _began := 0
+
+
+func _clock() -> String:
+	return "[%d s, level %d, %d credits, fuel %d, %d deaths]" % [(Time.get_ticks_msec() - _began) / 1000, me.level, me.credits, int(ship().fuel), deaths]
+
+
+func part_saga() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	note(await until(func() -> bool: return not journal.mine.is_empty(), 8.0), "the journal came back from the save")
+	print("at start ", me.global_position, " active ", journal.mine.active.keys(), " done ", journal.mine.done.keys())
+	if me.global_position.z < -130.0 and me.global_position.y < 1000.0:
+		for point: Vector2 in [Vector2(-8.5, -156), Vector2(-6, -155), Vector2(-2.2, -153.4), Vector2(0, -152.2), Vector2(0, -147.6), Vector2(0, -140)]:
+			await _road(Vector3(point.x, 0, point.y), 0.8)
+	for qid: String in ["dead_station", "cinder_song", "meridian_price", "red_ledger", "ice_remembers", "last_relay"]:
+		if journal.mine.done.has(qid):
+			continue
+		if not await _do_quest(qid):
+			await shot("stopped_" + qid)
+			return
+
+
+## Puts on whatever armor is in the bag for a slot that has none, or has plain starter armor.
+var _had := {} # armor that was worn or tried before
+
+
+func _dress() -> void:
+	for slot: String in me._kit.worn:
+		_had[str(me._kit.worn[slot].uid)] = true
+	for uid: String in me.inventory.items.keys():
+		if not _had.has(uid) and me.inventory.items.has(uid) and str(me.inventory.items[uid].item.def_id).begins_with("armor_"):
+			_had[uid] = true
+			print("at wears ", me.inventory.items[uid].item.def_id)
+			me._kit.request_wear.rpc_id(1, uid)
+			await wait(0.5)
+
+
+func _do_quest(qid: String) -> bool:
+	await _dress()
+	if me.inventory.count_def("energy_cell") < 240 and me.credits >= 60:
+		fleet.request_trade.rpc_id(1, "buy_ammo", "energy_cell", 5)
+		await wait(0.8)
+		for panel in root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.get_script() != null and n.get_script().resource_path.ends_with("service_panel.gd")):
+			panel.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		print("at ammo ", me.inventory.count_def("energy_cell"), " credits ", me.credits)
+	var def: Dictionary = journal.quest_def(journal.mine, qid)
+	if not journal.mine.active.has(qid):
+		if not await _speak_to(str(def.giver)):
+			return false
+		await press("Job: " + str(def.title))
+		await press("I will do it")
+		if not await until(func() -> bool: return journal.mine.active.has(qid), 4.0):
+			note(false, "%s could not be taken %s" % [qid, _clock()])
+			return false
+		_shut()
+	note(true, "%s is under way %s" % [qid, _clock()])
+	for turn in 14:
+		var stage: Dictionary = journal.current_stage(journal.mine, qid)
+		if stage.is_empty():
+			break
+		for i in (stage.do as Array).size():
+			if journal.current_stage(journal.mine, qid) != stage:
+				break
+			var do: Dictionary = stage.do[i]
+			if int(journal.mine.active[qid].have[i]) >= int(do.need):
+				continue
+			if str(do.type) == "craft":
+				print("at %s needs crafting next, which this tour does not do %s" % [qid, _clock()])
+				return false
+			await _do_job(do)
+			await wait(0.8)
+			print("at %s: %s, %s %s" % [qid, do.title, journal.mine.active.get(qid), _clock()])
+	if not journal.current_stage(journal.mine, qid).is_empty():
+		note(false, "%s is not finished: %s %s" % [qid, journal.mine.active.get(qid), _clock()])
+		return false
+	if not await _speak_to(str(def.finish)):
+		return false
+	await press("Finish: " + str(def.title))
+	if def.has("options"):
+		await press(str(def.options[0].label))
+	note(await until(func() -> bool: return journal.mine.done.has(qid), 4.0), "%s is done %s" % [qid, _clock()])
+	await shot("done_" + qid)
+	_shut()
+	return journal.mine.done.has(qid)
+
+
+func _shut() -> void:
+	me._dialogue.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _do_job(do: Dictionary) -> void:
+	var target := str(do.target)
+	match str(do.type):
+		"land":
+			await _go_site(target)
+		"warp":
+			await _go_site("meridian" if target == "kestrel" else target)
+		"talk":
+			await _speak_to(target)
+			_shut()
+		"use":
+			await _use_spot(target)
+			_shut()
+		"bring":
+			await _speak_to(str(do.to))
+			await press("Hand over")
+			_shut()
+		"solve":
+			await _solve(target)
+			_shut()
+
+
+func _solve(puzzle: String) -> void:
+	var spec: Dictionary = load("res://game/quests/story.gd").PUZZLES[puzzle]
+	match puzzle:
+		"pylons":
+			for key: String in spec.answer:
+				await _use_spot("cin_" + key)
+		"crystals":
+			for i in 5:
+				await _use_spot("fro_cry_%d" % (i + 1))
+		"vault":
+			await _use_spot("rus_lock")
+			await press("Turn the rings")
+			for mark: String in spec.answer:
+				await press(mark)
+		"choir":
+			await _use_spot("glo_relay")
+			await press("Put your hand on the relay")
+			for ask: Dictionary in spec.questions:
+				await press(str(ask.options[ask.answer]))
+	note(await until(func() -> bool: return journal.mine.found.has(puzzle), 3.0), "solved %s %s" % [puzzle, _clock()])
+	await shot("solved_" + puzzle)
+
+
+func _use_spot(id: String) -> bool:
+	var site := str(load("res://game/quests/story.gd").SPOTS[id].site)
+	if not await _reach(site, func() -> Vector3: return journal.spots[id].global_position, 2.3):
+		note(false, "could not get to %s %s" % [id, _clock()])
+		return false
+	var to: Vector3 = journal.spots[id].global_position
+	look(atan2(-(to.x - me.global_position.x), -(to.z - me.global_position.z)))
+	journal.spots[id].request_interact.rpc_id(1)
+	await wait(0.6)
+	return true
+
+
+func _speak_to(who: String) -> bool:
+	if load("res://game/quests/story.gd").SPOTS.has(who):
+		return await _use_spot(who)
+	var npc: Node3D = null
+	for each: Node3D in get_nodes_in_group("town_npc"):
+		if str(each.npc_id) == who:
+			npc = each
+	if npc == null:
+		note(false, "%s is nowhere" % who)
+		return false
+	if not await _reach(Galaxy.site_at(npc.global_position), func() -> Vector3: return npc.global_position, 2.2):
+		note(false, "could not get to %s %s" % [who, _clock()])
+		return false
+	_talk(who)
+	var open := await until(func() -> bool: return me._dialogue.visible, 4.0)
+	note(open, who + " answers")
+	await wait(0.4)
+	return open
+
+
+## Gets to a place on a site, by ship when needed. Dying costs a try and starts again from wherever that leaves the player.
+func _reach(site: String, goal: Callable, near: float) -> bool:
+	for tries in 4:
+		if not await _go_site(site):
+			return false
+		var arrived := false
+		if site != "industria":
+			arrived = await _find_way(goal.call(), near)
+		for leg in (40 if site == "industria" else 0):
+			var next: Dictionary = journal.along_road(site, me.global_position, goal.call())
+			if next.is_empty():
+				arrived = await _road(goal.call(), near, true)
+				break
+			if not await _road(next.at, 3.0, true):
+				break
+		if arrived:
+			return true
+		if not me.is_alive():
+			deaths += 1
+			print("at died near %s on %s %s" % [me.global_position, site, _clock()])
+			await shot("death_%d" % deaths)
+			if not await until(func() -> bool: return me.is_alive(), 25.0):
+				return false
+			await wait(1.0)
+			print("at woke at ", me.global_position)
+	return false
+
+
+func _go_site(site: String) -> bool:
+	if me.global_position.y < 1000.0 and Galaxy.site_at(me.global_position) == site:
+		return true
+	if me.global_position.y < 1000.0:
+		var here := Galaxy.site_at(me.global_position)
+		if str(ship().site) != here:
+			note(false, "the ship is at '%s' and the player at '%s'" % [ship().site, here])
+			return false
+		var pad: Vector3 = current_scene.pad_position(here, int(ship().pad))
+		var way: float = current_scene._hatch_side(here)
+		for i in 40:
+			var next: Dictionary = journal.along_road(here, me.global_position, pad)
+			if next.is_empty():
+				break
+			await _road(next.at, 3.0, true)
+		if here == "industria":
+			await _road(pad + Vector3(0, 0, 17 * way), 2.0, true)
+		else:
+			await _find_way(pad + Vector3(0, 0, 17 * way), 2.0)
+		await _road(pad + Vector3(0, 0, 4.6 * way), 0.7, true)
+		use("Hatch")
+		if not await until(func() -> bool: return me.global_position.y > 1000.0, 5.0):
+			note(false, "the hatch did not let the player in, at %s, pad %s" % [me.global_position, pad])
+			await shot("hatch")
+			return false
+		await wait(0.6)
+	if str(ship().site) != site or ship().mode != "docked":
+		if int(ship().pilot) != root.multiplayer.get_unique_id():
+			use("PilotSeat")
+			if not await until(func() -> bool: return int(ship().pilot) == root.multiplayer.get_unique_id(), 2.0):
+				var middle: Vector3 = fleet.origin(ship())
+				await _walk([middle + Vector3(0, 0, me.global_position.z - middle.z), middle + Vector3(0, 0, -10.6)])
+				use("PilotSeat")
+				await wait(0.8)
+		if ship().mode == "docked":
+			fleet.request_flight.rpc_id(1, "launch", "")
+			await until(func() -> bool: return ship().mode == "flying", 10.0)
+		var system := str(Galaxy.SITES[site].system)
+		if str(ship().system) != system:
+			fleet.request_flight.rpc_id(1, "jump", system)
+			if not await until(func() -> bool: return ship().mode == "flying" and str(ship().system) == system, 20.0):
+				note(false, "could not jump to %s from %s %s" % [system, ship().system, _clock()])
+				return false
+			await wait(0.6)
+		var body := str(Galaxy.SITES[site].body)
+		fleet.request_flight.rpc_id(1, "course", body)
+		if not await until(func() -> bool: return fleet.landable(ship()) == body, 100.0):
+			note(false, "could not fly to %s, mode %s hull %s %s" % [site, ship().mode, ship().hp, _clock()])
+			return false
+		fleet.request_flight.rpc_id(1, "land", "")
+		await until(func() -> bool: return ship().mode == "docked", 12.0)
+		fleet.request_leave_seat.rpc_id(1)
+		await wait(0.6)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await _walk([fleet.origin(ship()) + fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Airlock")
+	var out_there := await until(func() -> bool: return me.global_position.y < 1000.0, 8.0)
+	note(out_there and str(ship().site) == site, "stepped out on %s %s" % [site, _clock()])
+	await wait(1.0)
+	await shot("on_" + site)
+	return out_there and str(ship().site) == site
+
+
+## A way round walls and rocks to a place on the same site: points to walk to, or nothing when no way was found.
+func _plan(goal: Vector3) -> Array:
+	const CELL := 1.5
+	var site := Galaxy.site_at(me.global_position)
+	var from := Vector2(me.global_position.x, me.global_position.z)
+	var to := Vector2(goal.x, goal.z)
+	var low := from.min(to) - Vector2.ONE * 30.0
+	var size := Vector2i(((from.max(to) + Vector2.ONE * 30.0 - low) / CELL).ceil())
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(Vector2i.ZERO, size)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	var floors := {}
+	var space := me.get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	body.shape = CapsuleShape3D.new()
+	body.shape.radius = 0.55
+	body.shape.height = 1.4
+	body.collision_mask = 1
+	var through: Array[RID] = [me.get_rid()]
+	for open: PhysicsBody3D in me.get_collision_exceptions():
+		through.append(open.get_rid())
+	body.exclude = through
+	for x in size.x:
+		for y in size.y:
+			var at := low + Vector2(x, y) * CELL
+			var ground: float = current_scene.ground_height(site, at.x, at.y)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(ground, goal.y) + 1.8, at.y), Vector3(at.x, ground - 2.0, at.y), 1, through)
+			var hit := space.intersect_ray(ray)
+			var floor_at: float = hit.position.y if not hit.is_empty() else ground
+			body.transform.origin = Vector3(at.x, floor_at + 1.3, at.y)
+			floors[Vector2i(x, y)] = floor_at
+			if not space.intersect_shape(body, 1).is_empty():
+				grid.set_point_solid(Vector2i(x, y))
+	# Edges that are too high to step up or fall down are walls too. A ramp climbs less than this in one cell.
+	for cell: Vector2i in floors:
+		for side in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
+			if floors.has(cell + side) and absf(float(floors[cell]) - float(floors[cell + side])) > 1.25:
+				grid.set_point_solid(cell if float(floors[cell]) > float(floors[cell + side]) else cell + side)
+	var start := Vector2i(((from - low) / CELL).round())
+	var end := Vector2i(((to - low) / CELL).round())
+	grid.set_point_solid(start, false)
+	grid.set_point_solid(end, false)
+	var cells := grid.get_id_path(start, end, true)
+	var out := []
+	for i in range(3, cells.size(), 3):
+		var at := low + Vector2(cells[i]) * CELL
+		out.append(Vector3(at.x, goal.y, at.y))
+	return out
+
+
+var _crumbs: Array = [] # where we walked
+
+
+func _find_way(goal: Vector3, near: float) -> bool:
+	# Down from a deck by the way we came up.
+	var floor_at := func(at: Vector3) -> float:
+		var land := current_scene.get_node_or_null("Terrain3D")
+		return land.data.get_height(at) if land != null else 0.0
+	while me.global_position.y < 1000.0 and me.global_position.y - floor_at.call(me.global_position) > 2.0 and goal.y < me.global_position.y - 2.0 and not _crumbs.is_empty():
+		await _road(_crumbs.pop_back(), 0.9, true, 5.0)
+	for tries in 3:
+		if not me.is_alive():
+			return false
+		var on_track := true
+		for point: Vector3 in _plan(goal):
+			if Vector2(me.global_position.x - goal.x, me.global_position.z - goal.z).length() < near:
+				break
+			if not await _road(point, 1.3, true, 9.0):
+				on_track = false
+				break
+		if on_track and await _road(goal, near, true, 9.0):
+			return true
+	return false

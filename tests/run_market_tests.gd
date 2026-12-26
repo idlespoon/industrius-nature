@@ -29,6 +29,9 @@ func _run() -> void:
 		sale[id] = float(Crafting.VALUES[id])
 	for id: String in Market.SUPPLIES:
 		sale[id] = maxf(float(sale.get(id, 0.0)), Market.supply_sell_price(id))
+	for id: String in Market.AMMO:
+		cost[id] = float(Market.AMMO[id][1]) / float(Market.AMMO[id][0])
+		_check(not sale.has(id), "nobody buys %s back" % id)
 	for id: String in cost:
 		_check(float(sale.get(id, 0.0)) <= float(cost[id]), "%s: bought for %d, sold for %d" % [id, cost[id], sale.get(id, 0)])
 	var time := {}

@@ -145,6 +145,12 @@ func _join(who: String) -> void:
 	await until(func() -> bool: return current_scene != null and current_scene.get("_host") != null, 20.0)
 	await wait(1.0)
 	await shot("menu")
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == "Credits":
+			button.pressed.emit()
+			await wait(0.4)
+			await shot("credits")
+			current_scene._credits.visible = false
 	var menu := current_scene
 	menu._name.text = who
 	menu._port.text = port
@@ -369,7 +375,7 @@ func part_visit() -> void:
 	note(str(host.site) == str(mine().site) and host.mode == "docked", "the other ship is parked on the same field")
 	var hatch := find_prop("Hull_%d/Hatch" % int(host.slot)) as Node3D
 	var start := me.global_position
-	await walk_to(hatch.global_position + Vector3(0, 0, 9), 25.0, 1.5)
+	await walk_to(hatch.global_position + Vector3(0, 0, 9), 60.0, 1.5)
 	note(await walk_to(hatch.global_position + Vector3(0, 0, 2.2), 12.0, 0.8), "walked %.0f m to its hatch" % start.distance_to(me.global_position))
 	var away := hatch.global_position - me.global_position
 	look(atan2(-away.x, -away.z), 0.0)
@@ -727,6 +733,93 @@ func use_spot(words: String, at: Vector2, stand: Vector2) -> bool:
 	return worked
 
 
+## Bram's next job: back aboard, up to Cinder, down again, and the song of the pylons.
+func part_cinder() -> void:
+	await talk_to("surveyor")
+	if quest_state("cinder_song") != "active":
+		await choose("Job: ")
+		await choose("I will do it")
+	note(quest_state("cinder_song") == "active", "took The Song on Cinder")
+	await leave_talk()
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var out_front := hatch.global_position + hatch.global_basis.z.normalized() * 2.2
+	await go(hatch.global_position + hatch.global_basis.z.normalized() * 9.0, 2.0, 90.0)
+	await go(out_front, 0.8, 20.0)
+	var away := hatch.global_position - me.global_position
+	look(atan2(-away.x, -away.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return me.global_position.y > 1500.0, 5.0), "went back aboard")
+	await wait(1.0)
+	var origin: Vector3 = fleet.origin(mine())
+	await go(origin, 1.0)
+	note(await go(origin + Vector3(0, 0, -10.0), 0.7), "walked to the cockpit")
+	look(0.0, -0.1)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
+	await wait(0.6)
+	await press("jump")
+	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	await wait(1.0)
+	await part_land()
+	await shot("cinder")
+	note(str(mine().site) == "cinder", "stands on Cinder")
+	note(await talk_to("oriel"), "Oriel answers")
+	await shot("oriel")
+	await leave_talk()
+	await part_pylons()
+
+
+## The song of the pylons. Their platform has one ramp, on the side of the camp.
+func part_pylons() -> void:
+	var middle := Vector3.ZERO
+	for spot: Node3D in get_nodes_in_group("quest_spot"):
+		if str(spot.spot_id) == "cin_shard":
+			middle = spot.global_position
+	await go(middle + Vector3(0, 0, 32), 2.5, 120.0)
+	note(await go(middle + Vector3(0, 0, 9), 1.5, 30.0), "walked up the ramp to the pylons, at %s, middle %s" % [me.global_position, middle])
+	await shot("pylons")
+	note(await at_spot("cin_log"), "read the maintenance post")
+	await shot("cinder_log")
+	await leave_talk()
+	for id: String in ["cin_violet", "cin_white", "cin_cyan", "cin_amber"]:
+		say("played %s, journal moved: %s" % [id, await at_spot(id)])
+		await leave_talk()
+	await shot("song")
+	note(await at_spot("cin_shard"), "took the singing shard")
+	await leave_talk()
+	await go(middle + Vector3(0, 0, 9), 1.5, 40.0)
+	await go(middle + Vector3(0, 0, 32), 2.5, 40.0)
+	note(await talk_to("oriel"), "back at Oriel")
+	await choose("Finish: ")
+	note(quest_state("cinder_song") == "done", "finished The Song on Cinder, level %d, %d credits" % [me.level, me.credits])
+	await shot("song_done")
+	await leave_talk()
+	say("journal %s" % [journal().mine.get("active", {}).get("cinder_song")])
+
+
+## Walks to a quest object by its name in the story and uses it.
+func at_spot(id: String) -> bool:
+	for spot: Node3D in get_nodes_in_group("quest_spot"):
+		if str(spot.spot_id) != id:
+			continue
+		await fend_off()
+		await go(spot.global_position, 2.2, 80.0)
+		say("%s is at %s, stopped at %s" % [id, spot.global_position, me.global_position])
+		var way := spot.global_position - me.global_position
+		look(atan2(-way.x, -way.z), -0.1)
+		await wait(0.5)
+		var before := str(journal().mine)
+		if me._focus != spot:
+			say("wanted %s, focus is %s, %.1f m away" % [id, me._focus, way.length()])
+			await shot("no_" + id)
+		await press("interact")
+		return await until(func() -> bool: return str(journal().mine) != before, 5.0)
+	say("no spot called " + id)
+	return false
+
+
 ## Only checks the start: joining and the class.
 func part_nothing() -> void:
 	await shot("start")
@@ -773,3 +866,8 @@ func pick_class() -> void:
 	if me._menu.open:
 		await press("ui_cancel")
 		await wait(0.3)
+
+
+## Leaves room for someone who wants to board.
+func part_aside() -> void:
+	await go(me.global_position + Vector3(-9, 0, 4), 1.5, 15.0)

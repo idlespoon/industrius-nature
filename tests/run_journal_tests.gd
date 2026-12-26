@@ -41,6 +41,12 @@ func _run() -> void:
 	_test_way_to_the_core()
 	_test_gear()
 	_test_anomaly_waits()
+	_test_roads()
+	_test_levels()
+	_test_core_can_be_finished()
+	_test_ammo_market()
+	_test_bells()
+	await _test_many_drops()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -460,13 +466,13 @@ func _test_side_stories() -> void:
 
 
 func _test_secrets() -> void:
-	for id: String in Story.spots_of("echo") + Story.spots_of("cache"):
+	for id: String in Story.spots_of("echo") + Story.spots_of("cache") + Story.spots_of("room"):
 		_player.global_position = _journal.spots[id].global_position + Vector3(12, 1, 0)
 		_journal._scan_at.clear()
 		var echoes: Array = _journal.scan(_player)
 		_check(_state().found.has(id) or echoes.any(func(e: Dictionary) -> bool: return (e.at as Vector3).distance_to(_journal.spots[id].global_position) < 0.1), "the scanner finds " + id)
 		_speak(id)
-	_check(_state().done.has("echoes") and _state().done.has("buried_past"), "finding everything completes both mysteries")
+	_check(_state().done.has("echoes") and _state().done.has("buried_past") and _state().done.has("rooms_below"), "finding everything completes the three mysteries")
 	_journal._scan_at.clear()
 	_player.global_position = Galaxy.SITES.cinder.at + Vector3(0, 2, 0)
 	_journal.scan(_player)
@@ -632,11 +638,21 @@ func _test_camps() -> void:
 	await physics_frame
 	await physics_frame
 	var fallen_through := []
+	var calm_ones := 0
 	for camp: Node3D in camps:
 		if camp.members.is_empty():
 			continue
 		camp.fill()
 		_check(camp._alive.size() == camp.members.size(), "%s fills" % camp.name)
+		if camp.members[0].ends_with(":calm"):
+			calm_ones += 1
+			var keeper: Node3D = camp._alive.values()[0]
+			_player.global_position = keeper.global_position + Vector3(8, 1, 0)
+			keeper._update_ai(0.1)
+			_check(keeper._target == null, "%s leaves people alone" % camp.name)
+			keeper._last_source = int(_player.owner_peer_id)
+			keeper._update_ai(0.1)
+			_check(keeper._target == _player, "%s fights back" % camp.name)
 		for enemy: Node3D in camp._alive.values():
 			var ray := PhysicsRayQueryParameters3D.create(enemy.global_position + Vector3.UP * 2.0, enemy.global_position + Vector3.DOWN * 4.0, 1)
 			if root.world_3d.direct_space_state.intersect_ray(ray).is_empty():
@@ -644,6 +660,7 @@ func _test_camps() -> void:
 		for enemy: Node in camp._alive.values():
 			enemy.queue_free()
 		camp._alive.clear()
+	_check(calm_ones == 1, "the vault keeper on Rustfall is calm: %d" % calm_ones)
 	_check(fallen_through.is_empty(), "ground under every enemy: %s" % ", ".join(fallen_through))
 
 
@@ -662,3 +679,175 @@ func _test_anomaly_waits() -> void:
 	anomalies.step(0.1)
 	_check(int(anomalies.here.cinder.slot) == anomalies.slot_of("cinder"), "and moves on when they leave")
 	anomalies.now_override = -1.0
+
+
+## The marker leads round the hill by road, and points straight at what is close or on a world without a road.
+func _test_roads() -> void:
+	var goal := Vector3(0, 0, -143)
+	var at := Vector3(5, 0, 74)
+	var longest := 0.0
+	var steps := 0
+	while steps < 60:
+		var next: Dictionary = _journal.along_road("industria", at, goal)
+		if next.is_empty():
+			break
+		if steps == 0:
+			longest = float(next.left)
+		longest = maxf(longest, at.distance_to(next.at))
+		_check(at.distance_to(next.at) < 30.0, "the next bend is near, %s from %s" % [next.at, at])
+		at = at.move_toward(next.at, 6.0)
+		steps += 1
+	_check(steps > 20 and steps < 60 and at.distance_to(goal) < 32.0, "the road ends at the station: %d steps, %s" % [steps, at])
+	_check(longest > 217.0 and longest < 320.0, "the way by road is longer than the straight one: %d m" % int(longest))
+	_check(not _journal.along_road("industria", goal, Vector3(5, 0, 90)).is_empty(), "the road leads back as well")
+	_check(_journal.along_road("industria", Vector3(0, 0, 97), Vector3(7, 0, 74)).is_empty(), "people in the outpost are marked directly")
+	_check(_journal.along_road("cinder", Vector3(1500, 0, 90), Vector3(1500, 0, -90)).is_empty(), "no road, no detour")
+
+
+## Somebody who does the main story, its side quests and two contracts on each world is strong enough for the next one.
+func _test_levels() -> void:
+	var data: Node = root.get_node("GameData")
+	var level_at := func(xp: int) -> int:
+		var level := 1
+		while level < 20 and xp >= data.xp_to_reach(level + 1):
+			level += 1
+		return level
+	var steps := [
+		[["wake_up", "honest_work", "dead_station", "first_kit", "iris_ledger", "cold_eyes"], "ind_board", 3, "cinder"],
+		[["cinder_song", "brothers_marker", "moon_metal"], "cin_board", 5, "rustfall"],
+		[["meridian_price", "station_dues", "red_ledger", "dead_reckoning", "bone_yard"], "rus_board", 7, "frosthollow"],
+		[["ice_remembers", "small_warmth", "sea_legs", "cove_cleaning"], "fro_board", 10, "glowmire"],
+	]
+	var xp := 0
+	for step: Array in steps:
+		for qid: String in step[0]:
+			xp += int(Story.QUESTS[qid].reward.xp)
+		var level: int = level_at.call(xp)
+		for i in 2:
+			xp += int(Contracts.offers(step[1], level)[i].reward.xp)
+		xp += 80 # landing there for the first time
+		print("level %d with %d xp on arrival at %s" % [level_at.call(xp), xp, step[3]])
+		_check(level_at.call(xp) >= int(step[2]), "strong enough for %s: level %d of %d" % [step[3], level_at.call(xp), step[2]])
+	for qid: String in Story.QUESTS:
+		_check(int(Story.QUESTS[qid].get("level", 0)) <= 11, qid + " asks for a level that can be reached")
+	_check(_journal._level_hint(7, 4).contains("Suggested level 7") and _journal._level_hint(7, 7).is_empty(), "offers warn only those who are too weak")
+
+
+## Everything the resonance core needs, down to the ground it comes from: can it be had when the story asks for it?
+func _test_core_can_be_finished() -> void:
+	var known: Node = root.get_node("RecipeRegistry")
+	var makes := {}
+	for id: String in known.all_ids():
+		var recipe: Dictionary = known.get_recipe(id)
+		if not makes.has(str(recipe.outputs[0].def_id)):
+			makes[str(recipe.outputs[0].def_id)] = recipe
+	var need := {"resonance_core": 1}
+	var raw := {}
+	var stations := {}
+	var prints := {}
+	var seconds := 0.0
+	var spare := {}
+	while not need.is_empty():
+		var item: String = need.keys()[0]
+		var count: int = need[item]
+		need.erase(item)
+		var used := mini(count, int(spare.get(item, 0)))
+		spare[item] = int(spare.get(item, 0)) - used
+		count -= used
+		if count <= 0:
+			continue
+		if not makes.has(item):
+			raw[item] = int(raw.get(item, 0)) + count
+			continue
+		var recipe: Dictionary = makes[item]
+		var runs := ceili(float(count) / int(recipe.outputs[0].qty))
+		spare[item] = int(spare.get(item, 0)) + runs * int(recipe.outputs[0].qty) - count
+		seconds += runs * float(recipe.duration_sec)
+		stations[str(recipe.station_type)] = int(stations.get(str(recipe.station_type), 0)) + runs
+		if not str(Crafting.recipe_row(str(recipe.id)).get("blueprint", "")).is_empty():
+			prints[str(Crafting.recipe_row(str(recipe.id)).blueprint)] = true
+		for part: Dictionary in recipe.inputs:
+			need[str(part.def_id)] = int(need.get(str(part.def_id), 0)) + int(part.qty) * runs
+	print("the core needs %s, %d s of crafting at %s, blueprints %s" % [raw, int(seconds), stations, prints.keys()])
+	# Taught by a main quest that is over by then.
+	for id: String in prints:
+		var taught := false
+		for qid in ["dead_station", "cinder_song", "meridian_price", "red_ledger", "ice_remembers"]:
+			taught = taught or id in (Story.QUESTS[qid].reward.get("blueprints", []) as Array)
+		_check(taught, "the main story teaches %s before the core" % id)
+	var nodes := get_nodes_in_group("resource_node")
+	var where := {}
+	for node: Node in nodes:
+		var gives := str(root.get_node("GameData").get_resource(str(node.resource_id)).yield_def_id)
+		if not where.has(gives):
+			where[gives] = {}
+		var site := Galaxy.site_at((node as Node3D).global_position)
+		where[gives][site] = int(where[gives].get(site, 0)) + 1
+	for item: String in raw:
+		print("  %s x%d: %s" % [item, raw[item], where.get(item, {})])
+		_check(where.has(item), "%s grows somewhere" % item)
+	for type: String in stations:
+		var spots := []
+		for node: Node in get_nodes_in_group("interactable"):
+			if str(node.get("station_type")) == type:
+				spots.append("%s %s" % [Galaxy.site_at((node as Node3D).global_position), (node as Node3D).global_position.snapped(Vector3.ONE)])
+		print("  %s: %s" % [type, spots])
+		_check(not spots.is_empty() or type == "inventory", "there is a %s to use" % type)
+
+
+## A gun that runs dry can be filled again at any market.
+func _test_ammo_market() -> void:
+	var economy: Node = root.get_node("Economy")
+	var fleet: Node = root.get_node("Fleet")
+	var peer := int(_player.owner_peer_id)
+	var purse: int = economy.credits_of(peer)
+	economy.set_credits(peer, 30)
+	var before: int = _player.inventory.count_def("energy_cell")
+	var said: String = fleet._market_order(_player, {"cargo": {}, "hull_id": "wayfarer", "upgrades": {}}, "industria", "buy_ammo", "energy_cell", 5)
+	_check(_player.inventory.count_def("energy_cell") == before + 120 and economy.credits_of(peer) == 6, "two boxes for 30 credits: %s" % said)
+	fleet._market_order(_player, {"cargo": {}}, "industria", "sell_item", "energy_cell", 60)
+	_check(_player.inventory.count_def("energy_cell") == before + 120 and economy.credits_of(peer) == 6, "markets do not buy ammunition")
+	_player.inventory.consume_def("energy_cell", 120)
+	economy.set_credits(peer, purse)
+
+
+## A long fight leaves a lot behind, and the newest of it must still reach the players.
+func _test_many_drops() -> void:
+	var spawner: Node = get_first_node_in_group("world_item_spawner")
+	var host: Node = spawner.get_parent().get_node("WorldItems")
+	var limit: int = spawner._spawner.spawn_limit
+	_check(limit > spawner.KEEP, "the spawner shows everything that may lie around")
+	for i in spawner.KEEP + 20:
+		spawner._make_room(host)
+		spawner._spawn_local({"item": Items.catalog().make_instance("scrap_metal", 1).to_dict(), "x": 0.0, "y": -50.0, "z": 0.0})
+	await process_frame
+	await process_frame
+	_check(host.get_child_count() <= spawner.KEEP, "old drops make room: %d" % host.get_child_count())
+	for item: Node in host.get_children():
+		item.queue_free()
+	await process_frame
+
+
+## Listen, then ring the same flowers: a wrong note asks for a new phrase, three right ones solve it.
+func _test_bells() -> void:
+	var cid := str(_player.character_id)
+	for i in range(1, 8):
+		_check(_journal.spots["glo_bell_%d" % i].global_position.distance_to(_journal.spots.glo_choir.global_position) < 14.0, "flower %d stands round the stone" % i)
+	_speak("glo_choir")
+	_check(_state().active.has("seven_bells"), "touching the stone starts the mystery")
+	var run: Dictionary = _journal._progress(cid, "bells")
+	_check(run.phrase.size() == 3, "the first phrase has three notes")
+	_speak("glo_bell_%d" % int(run.phrase[0]))
+	_check(run.keys.is_empty(), "the flowers do not listen while they sing")
+	run.until = 0
+	_speak("glo_bell_%d" % (int(run.phrase[0]) % 7 + 1))
+	_check(run.phrase.is_empty(), "a wrong note ends the phrase")
+	_speak("glo_choir")
+	for long in [3, 4, 5]:
+		_check(run.phrase.size() == long, "a phrase of %d" % long)
+		run.until = 0
+		for note: int in run.phrase.duplicate():
+			_speak("glo_bell_%d" % note)
+	_check(_state().found.has("bells") and _state().done.has("seven_bells"), "three phrases solve it and finish the mystery")
+	_speak("glo_choir")
+	_check(_state().codex.has("bell_word"), "the word is in the codex")

@@ -117,8 +117,8 @@ func _build_art() -> void:
 		strut.position = bar[1] + Vector3(0, 0, -deep + 0.15)
 		strut.material_override = metal
 		_art.add_child(strut)
-	for i in range(0, rows, 2):
+	for i in rows:
 		for x: float in ([-5.0, 5.0] if cols > 3 else [0.0]):
 			var at := Vector3(x, 4.95, -(i + 0.5) * Homes.CELL)
 			make.kit("Prop_Light_Wide", at)
-			make.light(at - Vector3(0, 0.7, 0), Color(1.0, 0.92, 0.8), 1.9, 10.0)
+			make.light(at - Vector3(0, 0.7, 0), Color(1.0, 0.93, 0.84), 2.6, 11.0)

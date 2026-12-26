@@ -36,6 +36,7 @@ var spots := {} # spot id -> Node3D, on every computer
 var states := {} # server: character id -> state
 var _built_for: Node
 var _poll := 0.0
+const SONG_STEP := 0.8 # seconds between two notes of the bell flowers
 var _races := {} # character id -> {puzzle: {...}} progress that is not worth saving
 var _scan_at := {} # character id -> msec
 var _dirty := {}
@@ -660,6 +661,10 @@ func _find(player: Node, id: String) -> bool:
 				give(player, str(entry[0]), int(entry[1]))
 			event(player, "use", id)
 			_open_secret(cid, "buried_past")
+		"room":
+			player.server_add_xp(150)
+			event(player, "use", id)
+			_open_secret(cid, "rooms_below")
 		_:
 			player.server_add_xp(30)
 			event(player, "use", id)
@@ -727,6 +732,10 @@ func use_spot(player: Node, id: String) -> void:
 			_play_pylon(player, id)
 		"crystal":
 			_strike_crystal(player, id)
+		"stone":
+			_start_song(player, id)
+		"bell":
+			_ring_bell(player, id)
 		"echo":
 			_find(player, id)
 			_show(player, id, str(spec.text), [], "Echo %d of %d" % [_count_found(state, "echo"), Story.spots_of("echo").size()])
@@ -810,6 +819,58 @@ func _strike_crystal(player: Node, id: String) -> void:
 		_solve(player, "crystals")
 	else:
 		_tell(cid, "info", str(spec.title), "%d of 5 singing. %d seconds left." % [run.keys.size(), ceili((int(run.until) - now) / 1000.0)])
+
+
+## The flowers sing a phrase and wait for it to come back. Every phrase is one note longer than the last.
+func _start_song(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	if _find(player, id):
+		_open_secret(cid, "seven_bells")
+	if state_of(cid).found.has("bells"):
+		_show(player, id, str(Story.CODEX.bell_word.text), [], "The stone is warm")
+		return
+	var run := _progress(cid, "bells")
+	if Time.get_ticks_msec() < int(run.until):
+		return # still singing
+	_sing(player, run)
+
+
+func _sing(player: Node, run: Dictionary) -> void:
+	var cid := str(player.character_id)
+	var long: int = Story.PUZZLES.bells.phrases[int(run.get("round", 0))]
+	run.keys = []
+	run.phrase = []
+	for i in long:
+		var next := randi_range(1, 7)
+		while i > 0 and next == int(run.phrase[-1]):
+			next = randi_range(1, 7)
+		run.phrase.append(next)
+	run.until = Time.get_ticks_msec() + int((long * SONG_STEP + 0.8) * 1000.0)
+	_tell(cid, "info", "The flowers sing", "Listen, and watch which ones light up. %d notes." % long)
+	for i in long:
+		get_tree().create_timer(0.8 + SONG_STEP * i).timeout.connect(_glow.bind("glo_bell_%d" % run.phrase[i], 0.55))
+
+
+func _ring_bell(player: Node, id: String) -> void:
+	var cid := str(player.character_id)
+	var run := _progress(cid, "bells")
+	if Time.get_ticks_msec() < int(run.until):
+		return # it is still singing, and does not listen
+	_glow(id, 0.55)
+	if state_of(cid).found.has("bells") or (run.get("phrase", []) as Array).is_empty():
+		return
+	run.keys.append(int(str(Story.SPOTS[id].key).trim_prefix("bell_")))
+	var at: int = run.keys.size() - 1
+	if int(run.phrase[at]) != int(run.keys[at]):
+		run.phrase = []
+		_tell(cid, "info", "The flowers close", "Not what they sang. Touch the stone and they will try another phrase.")
+	elif run.keys.size() == run.phrase.size():
+		run.round = int(run.get("round", 0)) + 1
+		if int(run.round) >= Story.PUZZLES.bells.phrases.size():
+			_solve(player, "bells")
+		else:
+			_tell(cid, "info", "They heard you", "Phrase %d of %d. Listen again." % [int(run.round) + 1, Story.PUZZLES.bells.phrases.size()])
+			_sing(player, run)
 
 
 func _glow(id: String, seconds: float) -> void:
@@ -906,6 +967,13 @@ func _menu(player: Node, who: String) -> Array:
 	return out
 
 
+## Said with an offer when the enemies on the way are stronger than whoever is asking.
+func _level_hint(wanted: int, level: int) -> String:
+	if wanted <= level:
+		return ""
+	return "\n\nSuggested level %d. You are level %d. Contracts, side quests and anomalies will get you there." % [wanted, level]
+
+
 func _choice(who: String, verb: String, arg: String, label: String) -> Dictionary:
 	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
 
@@ -958,7 +1026,7 @@ func pick(player: Node, choice_id: String) -> void:
 				_show(player, who, str(topics[int(arg)][1]), [back])
 		"ask":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
-				_show(player, who, str(Story.QUESTS[arg].offer), [_choice(who, "take", arg, "I will do it"), back])
+				_show(player, who, str(Story.QUESTS[arg].offer) + _level_hint(int(Story.QUESTS[arg].get("level", 0)), player.level), [_choice(who, "take", arg, "I will do it"), back])
 		"take":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
 				_start(cid, arg)
@@ -1486,10 +1554,42 @@ func waypoints(inventory: InventoryGrid) -> Array:
 	return out
 
 
+## The next bend of the road from here to there: {at (flat), left (metres still to walk)}. Empty when straight on is fine.
+func along_road(site: String, from: Vector3, to: Vector3) -> Dictionary:
+	var road: Array = Story.ROADS.get(site, [])
+	var middle: Vector3 = Galaxy.SITES[site].at if Galaxy.SITES.has(site) else Vector3.ZERO
+	var here := Vector2(from.x - middle.x, from.z - middle.z)
+	var there := Vector2(to.x - middle.x, to.z - middle.z)
+	if road.is_empty() or here.distance_to(there) < 30.0:
+		return {}
+	var near := func(spot: Vector2) -> int:
+		var best := 0
+		for i in road.size():
+			if spot.distance_to(road[i]) < spot.distance_to(road[best]):
+				best = i
+		return best
+	var at: int = near.call(here)
+	var last: int = near.call(there)
+	if absi(last - at) < 3:
+		return {}
+	var step := signi(last - at)
+	if here.distance_to(road[at]) < 14.0:
+		at += step
+	if here.distance_to(road[at]) < 9.0:
+		at += step
+	var left := here.distance_to(road[at]) + there.distance_to(road[last])
+	for i in range(at, last, step):
+		left += (road[i] as Vector2).distance_to(road[i + step])
+	return {"at": middle + Vector3(road[at].x, 0, road[at].y), "left": left}
+
+
 func _add_waypoint(out: Array, who: String, label: String) -> void:
 	if spots.has(who) and is_instance_valid(spots[who]):
 		if not bool(Story.SPOTS[who].get("hidden", false)):
-			out.append({"site": str(Story.SPOTS[who].site), "at": spots[who].global_position + Vector3(0, 1.6, 0), "label": label})
+			var point := {"site": str(Story.SPOTS[who].site), "at": spots[who].global_position + Vector3(0, 1.6, 0), "label": label}
+			if Story.SPOTS[who].has("door"):
+				point["door"] = Story.SPOTS[who].door
+			out.append(point)
 		return
 	if who == "board":
 		var here := Galaxy.site_at(get_viewport().get_camera_3d().global_position) if get_viewport().get_camera_3d() else ""
