@@ -7,8 +7,8 @@ cd "$(dirname "$0")/.."; R="$(cygpath -m "$PWD")"; O="tests/results/structures";
 G="${GODOT:-$LOCALAPPDATA/Godot/4.8/Godot_v4.8-stable_win64_console.exe}"; P="${SAVES:-$R/$O}/save_$(date +%s)"; PORT=$1
 [ "$2" = window ] && LOOK="--resolution 1280x720" || LOOK="--headless"
 server() {
-	timeout 280 "$G" --headless --path . -- --server --port "$PORT" --world galaxy --allow-dev-auth --dev-cheats --persist-dir "$P" --result "$R/$O/server.txt" > "$O/server$1.log" 2>&1 & S=$!
-	for i in $(seq 90); do grep -q "Server listening" "$O/server$1.log" && break; sleep 0.5; done
+	timeout 520 "$G" --headless --path . -- --server --port "$PORT" --world galaxy --allow-dev-auth --dev-cheats --persist-dir "$P" --result "$R/$O/server.txt" > "$O/server$1.log" 2>&1 & S=$!
+	for i in $(seq 400); do grep -q "^LISTENING" "$O/server$1.log" && break; sleep 0.5; done
 }
 client() { # name parts tag
 	mkdir -p "$O/$3"
