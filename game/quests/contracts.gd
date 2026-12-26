@@ -42,11 +42,11 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 		return out
 	var here: Dictionary = BOARDS[board]
 	var site := str(Story.SPOTS[board].site)
-	var kinds := ["supply", "bounty", "survey", "haul", "harvest", "raiders", "asteroids"]
+	var kinds := ["supply", "bounty", "survey", "haul", "harvest", "raiders", "asteroids", "salvage"]
 	if site == "meridian":
-		kinds = ["supply", "supply", "haul", "raiders", "asteroids"]
+		kinds = ["supply", "supply", "haul", "raiders", "asteroids", "salvage"]
 	elif site == "tidewater":
-		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids"]
+		kinds = ["supply", "haul", "race", "race", "survey", "raiders", "asteroids", "salvage"]
 	elif (here.ore as Array).is_empty():
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
@@ -129,6 +129,12 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			summary = "Something keeps singing in the hills and the crews cannot sleep. Calm %d anomal%s on any world. A scanner pulse (U) points the way." % [need, "y" if need == 1 else "ies"]
 			do = {"type": "anomaly", "target": "", "need": need, "title": "Calm anomalies"}
 			pay = need * 85.0 * danger
+		"salvage":
+			var need := rng.randi_range(2, 3)
+			title = "Recovery: %d signals" % need
+			summary = "Something is blinking out in the dark again. Work %d signals in open space: wrecks, caches or calls for help." % need
+			do = {"type": "salvage", "target": "", "need": need, "title": "Work signals in open space"}
+			pay = need * 65.0
 		"raiders":
 			var need := rng.randi_range(2, 4)
 			title = "Escort: %d raiders" % need

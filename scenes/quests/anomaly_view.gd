@@ -18,17 +18,17 @@ var _slot := -1
 
 func _ready() -> void:
 	visible = false
-	_beam = _shape(CylinderMesh.new(), Color(VIOLET, 0.35), 2.2)
+	_beam = _shape(CylinderMesh.new(), Color(VIOLET, 0.35), 2.2, true)
 	_beam.mesh.top_radius = 0.12
-	_beam.mesh.bottom_radius = 0.7
+	_beam.mesh.bottom_radius = 0.35
 	_beam.mesh.height = 90.0
 	_beam.position.y = 45.0
 	for i in 3:
 		var torus := TorusMesh.new()
 		torus.outer_radius = 1.7 + i * 0.75
 		torus.inner_radius = torus.outer_radius - 0.09
-		var ring := _shape(torus, Color(VIOLET, 0.9), 2.5)
-		ring.position.y = 2.6
+		var ring := _shape(torus, Color(VIOLET, 0.9), 2.5, true)
+		ring.position.y = 7.0
 		_rings.append(ring)
 	var edge := TorusMesh.new()
 	edge.outer_radius = Journal.anomalies.HOLD_RANGE
@@ -50,10 +50,15 @@ func _ready() -> void:
 	_refresh()
 
 
-func _shape(mesh: Mesh, color: Color, power: float) -> MeshInstance3D:
+func _shape(mesh: Mesh, color: Color, power: float, fades := false) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.material_override = Art.tint(color, power)
+	# Clear up close, so that nobody loses sight of the fight inside.
+	if fades:
+		part.material_override.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		part.material_override.distance_fade_min_distance = 7.0
+		part.material_override.distance_fade_max_distance = 20.0
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
 	return part

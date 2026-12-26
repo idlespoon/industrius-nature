@@ -88,9 +88,13 @@ func _is_supported(position: Vector3, def: Dictionary, yaw_deg := 0.0) -> bool:
 			return false
 		return str(def.mount) != "wall" or absf((found.normal as Vector3).y) < 0.5
 	var foot := position - Vector3(0, size.y * 0.5, 0)
-	var query := PhysicsRayQueryParameters3D.create(foot + Vector3(0, 0.35, 0), foot - Vector3(0, 0.45, 0), 1)
-	query.hit_from_inside = true
-	return not host.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	# A ray exactly on a grid line of the terrain can slip between two of its cells, so a second one goes just beside it.
+	for aside: Vector3 in [Vector3.ZERO, Vector3(0.013, 0, 0.017)]:
+		var query := PhysicsRayQueryParameters3D.create(foot + aside + Vector3(0, 0.35, 0), foot + aside - Vector3(0, 0.45, 0), 1)
+		query.hit_from_inside = true
+		if not host.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return true
+	return false
 
 
 func snapshots() -> Array:
