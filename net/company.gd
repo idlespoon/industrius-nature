@@ -14,6 +14,7 @@ const Crafting = preload("res://game/quests/crafting.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Quality = preload("res://game/combat/quality.gd")
 const Ventures = preload("res://game/quests/ventures.gd")
+const Variety = preload("res://items/variety.gd")
 
 const GROUP_LIMIT := 5
 ## How close group members have to be to share progress, places and experience.
@@ -487,11 +488,13 @@ func _use_store(player: Node, what: String, arg: String, qty: int) -> bool:
 			for def_id: String in (Crafting.VALUES.keys() if what == "put_all" else [arg]):
 				if not Crafting.VALUES.has(def_id):
 					continue
-				var part := mini(Journal.held(player, def_id), Ventures.store_room(crew_level(id)) - int(goods.get(def_id, 0)))
+				# All varieties of a material share its room and lie side by side.
+				var part := mini(Journal.held(player, def_id), Ventures.store_room(crew_level(id)) - Variety.count(goods, def_id))
 				if what == "put":
 					part = mini(part, qty)
-				if part > 0 and Journal.spend(player, def_id, part):
-					goods[def_id] = int(goods.get(def_id, 0)) + part
+				var given: Dictionary = Journal.spend_what(player, def_id, part) if part > 0 else {}
+				if not given.is_empty():
+					Variety.add(goods, given)
 					moved += part
 					said = "%d %s" % [part, Journal.Story.item_name(def_id)]
 			if moved == 0:
@@ -572,8 +575,9 @@ func restore(saved: Variant) -> void:
 			crew.members[cid] = {"name": str(from.members[cid].get("name", cid)), "rank": clampi(int(from.members[cid].get("rank", RECRUIT)), CAPTAIN, RECRUIT)}
 			_names[cid] = str(crew.members[cid].name)
 		for def_id: String in (from.get("goods", {}) as Dictionary):
-			if Crafting.VALUES.has(def_id) and int(from.goods[def_id]) > 0:
-				crew.goods[def_id] = int(from.goods[def_id])
+			var known := Variety.safe(def_id)
+			if Crafting.VALUES.has(Variety.base(known)) and int(from.goods[def_id]) > 0:
+				crew.goods[known] = int(crew.goods.get(known, 0)) + int(from.goods[def_id])
 		for entry: Variant in from.get("gear", []):
 			if entry is Dictionary and Items.catalog().has_def(str(entry.get("def_id", ""))):
 				crew.gear.append(entry)

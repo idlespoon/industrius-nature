@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Leaving the game in the two seconds after your health ran out no longer leaves your character down for good.

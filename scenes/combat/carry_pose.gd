@@ -8,15 +8,15 @@ const Movement = preload("res://net/movement.gd")
 
 ## From the shoulder joint: right, up, ahead. "point" is where the weapon points. "still" is the share of the swing taken away.
 const WAYS := {
-	"2H": {"hand": Vector3(0.05, -0.05, 0.23), "elbow": Vector3(0.45, -1.0, 0.1), "point": Vector3(0.12, 0.6, -0.8), "still": 0.9, "idle": true},
+	"2H": {"hand": Vector3(0.13, -0.05, 0.22), "elbow": Vector3(0.45, -1.0, 0.1), "point": Vector3(0.22, 0.6, -0.8), "still": 0.9, "idle": true},
 	"Polearm": {"hand": Vector3(0.12, -0.47, 0.03), "elbow": Vector3(0.4, -0.2, -1.0), "point": Vector3(0.05, 0.3, 0.95), "still": 0.85, "idle": false},
-	"1H": {"hand": Vector3(0.14, -0.46, -0.1), "elbow": Vector3(0.4, -0.1, -1.0), "point": Vector3(0.28, -0.3, -0.9), "still": 0.75, "idle": false},
+	"1H": {"hand": Vector3(0.14, -0.46, -0.1), "elbow": Vector3(0.4, -0.1, -1.0), "point": Vector3(0.42, -0.3, -0.85), "still": 0.75, "idle": false},
 }
 const MOVING := [Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_SPRINT, Movement.LOCO_AIR]
 
 var host: Node3D
 var _visual: Node3D
-var _weight := 0.0
+var weight := 0.0 # 1 while the weapon is only carried
 var _way := {}
 var _kind := ""
 var _arm: Array[int] = []
@@ -43,10 +43,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		active = false
 		return
 	var wanted := _wanted(skeleton)
-	_weight = move_toward(_weight, wanted, delta * (4.0 if wanted > 0.0 else 9.0))
-	if _weight <= 0.001 or _way.is_empty():
+	weight = move_toward(weight, wanted, delta * (4.0 if wanted > 0.0 else 9.0))
+	if weight <= 0.001 or _way.is_empty():
 		return
-	var share := smoothstep(0.0, 1.0, _weight)
+	var share := smoothstep(0.0, 1.0, weight)
 	var before: Array[Quaternion] = []
 	for bone in _arm:
 		before.append(skeleton.get_bone_pose_rotation(bone))
@@ -75,7 +75,7 @@ func _wanted(skeleton: Skeleton3D) -> float:
 	if kind != _kind:
 		# The old weapon is gone, so the arm starts from its own swing.
 		_kind = kind
-		_weight = 0.0
+		weight = 0.0
 		_way = WAYS.get(kind, {})
 	if _way.is_empty() or skeleton.get_node_or_null("AttachRight/HeldItem") == null or not str(host.get("_action_clip")).is_empty():
 		return 0.0

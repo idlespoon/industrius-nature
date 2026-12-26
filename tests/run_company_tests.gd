@@ -245,6 +245,14 @@ func _test_store() -> void:
 	_check(not _do("p3", "take", "iron_ore", 5), "recruits do not take")
 	_check(_do("p2", "take", "iron_ore", 9999) and _journal.held(_folk.p2, "iron_ore") == 50 and _sum("iron_ore") == 50, "no more comes out than is in")
 	_check(not _do("p2", "take", "iron_ore", 1), "empty is empty")
+	# Varieties stay what they are, lie side by side and survive a save.
+	var named: Array = preload("res://items/variety.gd").all_ids().filter(func(one: String) -> bool: return one.begins_with("copper_ore~"))
+	_journal.state_of("p0")["case"] = {named[0]: 4, named[1]: 6, "copper_ore": 2}
+	_check(_do("p0", "put", "copper_ore", 12) and _company.crews[_company.crew_of("p0")].goods == {named[0]: 4, named[1]: 6, "copper_ore": 2, "wood": 7}, "the store keeps varieties apart: %s" % _company.crews[_company.crew_of("p0")].goods)
+	_company.restore(JSON.parse_string(JSON.stringify(_company.snapshot())))
+	_check(_do("p2", "take", named[1], 50) and int(_journal._case_of(_folk.p2).get(named[1], 0)) == 6 and int(_company.crews[_company.crew_of("p0")].goods[named[0]]) == 4, "and gives back the one that was asked for, also after a restart")
+	_do("p2", "take", named[0], 50)
+	_do("p2", "take", "copper_ore", 50)
 	_check(not _do("p5", "put_all") and not _do("p5", "take", "wood", 1), "strangers do not reach the store")
 	_do("p2", "put", "iron_ore", 50)
 	_journal.state_of("p2")["case"] = {"iron_ore": _journal.case_room(_journal.state_of("p2")) - 3}

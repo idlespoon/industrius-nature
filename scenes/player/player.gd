@@ -335,6 +335,7 @@ func _physics_process(delta: float) -> void:
 			_applied_stance = _stance
 			_apply_stance_shape()
 			var before := velocity
+			_mind_the_distance()
 			move_and_slide()
 			_try_step_up(before)
 			_motion.turn(delta)
@@ -399,7 +400,7 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open and held_by != "ship" and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
+				_hud.visible = not ui_open and not held_by in ["ship", "pod"] and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
 				_hud.set_hotbar_shown(_build == null or not bool(_build.get("active")))
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
@@ -414,7 +415,7 @@ func _process(_delta: float) -> void:
 			# Half a chat line behind a window is only noise.
 			_chat.visible = bool(_chat.get("open")) or not (ui_open or _panel_open() or (_dialogue != null and bool(_dialogue.visible)))
 		if _hint_layer:
-			_hint_layer.visible = not ui_open and held_by != "ship"
+			_hint_layer.visible = not ui_open and not held_by in ["ship", "pod"]
 		_set_nameplates_visible(not HudScript.covered(self))
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
@@ -1761,6 +1762,9 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
+		# Whoever left the game in the moment after a fall gets up again, or they would lie there for ever.
+		if not _health.alive or _health.current <= 0.0:
+			_health.setup(_health.max_health, _health.resistance)
 	if _kit:
 		_kit.from_dict(blob.get("gear", {}))
 	if _apply_level_ups(false):
@@ -2863,6 +2867,11 @@ func _apply_stance_shape() -> void:
 		_nameplate.position.y = 1.15 if _stance == Movement.STANCE_PRONE else (1.55 if _stance == Movement.STANCE_CROUCH else 2.15)
 
 
+## Far from the middle of the world the usual margin is less than the numbers can tell apart, and stairs would hold people.
+func _mind_the_distance() -> void:
+	safe_margin = 0.005 if maxf(absf(global_position.x), absf(global_position.z)) > 8000.0 else 0.001
+
+
 func _detect_climb() -> bool:
 	if not Movement.CLIMB_ENABLED:
 		return false
@@ -3057,6 +3066,7 @@ func _predict_local(delta: float) -> void:
 	velocity = _kit.steer(_motion.steer(result.velocity, delta), delta)
 	_yaw = float(result.yaw)
 	var before := velocity
+	_mind_the_distance()
 	move_and_slide()
 	_try_step_up(before)
 	_motion.turn(delta)
@@ -3464,7 +3474,7 @@ func _on_quest_reward_accepted() -> void:
 func _refresh_quest_tracker() -> void:
 	if _quest_tracker == null:
 		return
-	if held_by == "ship":
+	if held_by in ["ship", "pod"]:
 		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()

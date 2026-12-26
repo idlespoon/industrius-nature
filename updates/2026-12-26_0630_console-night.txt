@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: On worlds without a night of their own, time night in the console is dark but no longer black.

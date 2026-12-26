@@ -55,9 +55,11 @@ func _initialize() -> void:
 	data.pilot = 7
 	fleet.apply_pilot_input(7, Vector3(1, 1, 1), 1.0, true, true)
 	_check(data.stick == Vector3.ZERO and float(data.throttle) == 0.0 and not data.boost and not data.firing, "the server ignores the stick, throttle, boost and guns on a pad")
+	var turned: Quaternion = data.rot
+	var stood: Vector3 = data.pos
 	for _i in 60:
 		fleet.step_ship(data, 1.0 / 30.0)
-	_check(float(data.speed) == 0.0 and data.rot == Quaternion.IDENTITY, "a docked ship does not move or turn")
+	_check(float(data.speed) == 0.0 and data.rot.is_equal_approx(turned) and data.pos.distance_to(stood) < 0.6, "a ship that waits does not move or turn")
 	for order in ["land", "course", "salvage", "jump"]:
 		_check(not str(fleet._order(data, order, "cinder")).is_empty(), "%s is refused on a pad" % order)
 	data.mode = fleet.FLYING

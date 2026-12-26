@@ -7,9 +7,11 @@ extends "res://scenes/places/place.gd"
 
 const Frontier = preload("res://game/frontier.gd")
 const LandingSites = preload("res://game/landing_sites.gd")
+const PodPath = preload("res://game/pod_path.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Day = preload("res://scenes/places/day.gd")
+const Flora = preload("res://scenes/look/flora.gd")
 
 const LEFT := ["WE DUG WHERE IT HUMMED", "DO NOT COUNT THEM", "IT ONLY MOVES WHEN YOU BLINK", "SURVEY TEAM NINE WAS HERE", "THE WELL ANSWERED", "LEAVE THE LIGHT ON", "THIRTEEN WENT DOWN", "TELL THEM WE TRIED", "THE SKY IS A LID", "ASK THE STONES IN THE MORNING", "3:12, AGAIN", "NOBODY BUILT THIS"]
 const LOOT := [["steel_component", 4], ["circuit_board", 3], ["copper_coil", 3], ["repair_kit", 1], ["ammo_rifle", 40], ["lunite_ore", 5], ["cobalt_ore", 6], ["cryo_crystal", 3], ["lumen_resin", 4], ["machine_frame", 1], ["ration_pack", 3], ["flux_syringe", 2]]
@@ -147,9 +149,9 @@ func _anywhere(from: float) -> Vector2:
 	return Vector2.from_angle(rng.randf() * TAU) * sqrt(lerpf(from * from, far * far, rng.randf()))
 
 
-func _tile(way: Vector2, reach := 260.0) -> void:
+func _tile(way: Vector2, reach := 460.0) -> void:
 	var at := (way / TILE).round() * TILE
-	zone("%s %d %d" % ["Flora" if reach < 300.0 else "Rocks", int(at.x), int(at.y)], Vector3(at.x, site.height(at.x, at.y), at.y), reach)
+	zone("%s %d %d" % ["Rocks" if reach == 420.0 else "Flora", int(at.x), int(at.y)], Vector3(at.x, site.height(at.x, at.y), at.y), reach)
 
 
 func _found(label: String, at: Vector3) -> void:
@@ -183,7 +185,7 @@ func _yards() -> void:
 	var all: Array = LandingSites.of(site.site_id)
 	for i in range(1, all.size()):
 		var at: Vector3 = all[i].at
-		for pad: int in LandingSites.pads_of(i):
+		for pad: int in LandingSites.pads_of(i) if not PodPath.on else []: # with pods, ships stand on the ground
 			var high: float = site.PAD_HEIGHT
 			site.add_child(LandingPad.make("Pad_%d" % pad, LandingSites.pad_spot(site.site_id, pad) + Vector3(0, high, 0), high))
 			await site.breathe()
@@ -234,7 +236,10 @@ func _strew() -> void:
 			continue
 		_tile(way)
 		var foot := on(way.x, way.y, -0.05)
-		art(Art.NATURE + piece + ".gltf", pose(foot, turn, size))
+		if Flora.has(str(spec.wild)):
+			_plant((look.plants as Array).find(piece), foot, size * (0.75 if tree else 1.2), deg_to_rad(turn), tree)
+		else:
+			art(Art.NATURE + piece + ".gltf", pose(foot, turn, size))
 		if tree:
 			solid_round(foot, 0.35 * size, 3.0)
 		await site.breathe()
@@ -670,7 +675,7 @@ func _flora() -> void:
 		species.append({
 			"style": ["cap", "ball", "spikes", "fronds", "bulbs"][0 if bool(kind.get("caps", false)) and i < 3 else rng.randi() % 5], "tall": rng.randf_range(1.6, 5.5) * (1.9 if bool(kind.get("caps", false)) and i == 0 else 1.0),
 			"stem": paint(tone.darkened(0.35), 0.0, 0.0, 0.9), "leaf": paint(Color.from_hsv(fposmod(tone.h + rng.randf_range(-0.12, 0.12), 1.0), tone.s, tone.v), 0.0, 0.0, 0.7),
-			"lit": paint((look.glow as Color).lerp(tone, rng.randf_range(0.0, 0.5)), rng.randf_range(0.6, 2.2)), "lean": rng.randf_range(0.0, 0.35), "count": rng.randi_range(4, 8),
+			"lit": paint((look.glow as Color).lerp(tone, rng.randf_range(0.0, 0.5)), rng.randf_range(0.6, 2.2)), "lean": rng.randf_range(0.0, 0.35), "count": rng.randi_range(4, 8), "species": i,
 		})
 	if not species.is_empty():
 		var near := int(kind.plants) * 2 / 3
@@ -714,11 +719,24 @@ func _free(way: Vector2) -> bool:
 	return not _spots.any(func(one: Vector3) -> bool: return Vector2(one.x, one.z).distance_to(way) < 15.0)
 
 
+## A tree of the nature pack with low growth round its foot, or only the low growth.
+func _plant(species: int, foot: Vector3, size: float, turn: float, tree: bool) -> void:
+	job(func(data: Dictionary) -> void:
+		for one: Array in Flora.grow(str(spec.wild), species, foot, size, turn, look.plant, look.plant_two, tree):
+			var at: Transform3D = one[1]
+			if one[2] != Vector2.ZERO:
+				at.origin.y = site.height(at.origin.x, at.origin.z) - 0.05
+			_batch(data, "%s %d" % [one[3], one[0].get_instance_id()], one[0], at))
+
+
 func _grow(one: Dictionary, foot: Vector3, size: float, turn: float) -> void:
 	var tall: float = one.tall * size
 	var lean := Vector3(cos(turn), 0, sin(turn)) * float(one.lean) * tall
 	var top := foot + Vector3(0, tall, 0) + lean
-	match str(one.style):
+	var real := Flora.has(str(spec.wild)) and not (str(one.style) == "cap" and bool(kind.get("caps", false)))
+	if real:
+		_plant(int(one.species), foot, tall / 3.4, turn, tall > 2.2)
+	match "" if real else str(one.style):
 		"cap": # a mushroom
 			bar(foot, foot + Vector3(0, tall * 0.55, 0) + lean * 0.35, tall * 0.15, one.stem)
 			bar(foot + Vector3(0, tall * 0.5, 0) + lean * 0.32, top, tall * 0.11, one.stem)

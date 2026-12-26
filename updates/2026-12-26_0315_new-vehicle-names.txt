@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: The Wave Runner boat is now called the Tide Skimmer, and the Meridian Sedan the City Sedan. The ones you own are still yours.

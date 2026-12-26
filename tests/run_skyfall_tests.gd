@@ -32,7 +32,11 @@ func _run() -> void:
 	falls.set_physics_process(false)
 	falls.salvage_paid.connect(func(_peer: int, crates: int, credits: int) -> void: _paid.append([crates, credits]))
 	var grounds: Array = falls._grounds()
-	_check(grounds.size() == 8, "things fall on eight worlds (%d)" % grounds.size())
+	var worlds := {}
+	for terminal: Node3D in grounds:
+		var site: String = falls.Galaxy.site_at(terminal.global_position)
+		worlds[site] = int(worlds.get(site, 0)) + 1
+	_check(worlds.size() == 9 and int(worlds.get("saffra", 0)) == 5, "things fall on nine worlds, and at five places of the widest (%s)" % worlds)
 	for terminal: Node3D in grounds:
 		var key := str(terminal.key)
 		_check(vehicles._host.has_node("Raiders_" + key), "%s has a camp for raiders" % key)

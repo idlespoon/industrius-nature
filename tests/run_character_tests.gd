@@ -113,6 +113,8 @@ func _test_appearance_persistence() -> void:
 	_check(str(player.hair_id) == "female_long", "saved hair restores")
 	var blob: Dictionary = player.to_persist_blob()
 	_check(str(blob.get("model_id", "")) == "regular_female" and str(blob.get("hair_id", "")) == "female_long", "appearance writes back to the save blob")
+	player.apply_persist_blob({"health": {"max_health": 150.0, "current": 0.0, "alive": false}})
+	_check(player.is_alive() and is_equal_approx(player._health.current, 150.0), "whoever left the game right after a fall is alive again")
 	player.free()
 
 

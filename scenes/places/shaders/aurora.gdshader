@@ -18,7 +18,7 @@ void fragment() {
 	float x = UV.x * 60.0 + shift * 7.0;
 	float rays = wave(x + TIME * 0.35) * wave(x * 3.1 - TIME * 0.5);
 	float body = wave(UV.x * 8.0 + shift - TIME * 0.06);
-	float up = smoothstep(0.0, 0.07, UV.y) * pow(1.0 - UV.y, 1.8);
+	float up = smoothstep(0.0, 0.07, UV.y) * pow(max(1.0 - UV.y, 0.0), 1.8);
 	float ends = smoothstep(0.0, 0.15, UV.x) * smoothstep(1.0, 0.85, UV.x);
 	ALBEDO = mix(low, high, smoothstep(0.1, 0.8, UV.y)) * (0.35 + 1.6 * rays) * body * up * ends * power;
 }

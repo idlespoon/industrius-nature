@@ -15,6 +15,12 @@ static func follow(server_time: float) -> void:
 	_ahead = server_time - Time.get_unix_time_from_system()
 
 
+## The server tells its time again and again. A message that waited, for example while this computer was still
+## loading, says too little, so the one that says the most is right.
+static func hear(server_time: float) -> void:
+	_ahead = maxf(_ahead, server_time - Time.get_unix_time_from_system())
+
+
 ## Back to this computer's own time, for hosting and for tests.
 static func reset() -> void:
 	_ahead = 0.0

@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: The mountains round Industria Valley show ledges and clefts, and the ground under the grass has the colour of the grass.
+changed: The home valley and grassy worlds run faster.
+changed: Glowmire has fewer glowing cracks in its ground.

@@ -3,6 +3,7 @@ extends SceneTree
 ## Rules of ships, travel and space combat, without a network.
 
 var failed := 0
+var checks := 0
 var fleet: Node
 const Galaxy = preload("res://game/galaxy.gd")
 const Market = preload("res://game/market.gd")
@@ -21,10 +22,12 @@ class World extends Node3D:
 var part := 0
 var parts := 1
 
+## Only what fails is printed: there are thousands of checks, and every line is written to the disk by itself.
 func _check(ok: bool, what: String) -> void:
-	print(("PASS " if ok else "FAIL ") + what)
+	checks += 1
 	if not ok:
 		failed += 1
+		print("FAIL " + what)
 
 
 func _run_ship(data: Dictionary, seconds: float) -> void:
@@ -60,6 +63,7 @@ func _initialize() -> void:
 	if not words.has("rest"):
 		_autopilot()
 	fleet.stop()
+	print("%d checks" % checks)
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
 	quit(1 if failed else 0)
 
@@ -82,7 +86,7 @@ func _galaxy() -> void:
 
 func _travel() -> void:
 	var data: Dictionary = fleet.create_ship("ann", "Test One")
-	_check(data.mode == fleet.DOCKED and data.site == Galaxy.HOME_SITE, "a new ship is docked at home")
+	_check(fleet.is_at(data, Galaxy.HOME_SITE), "a new ship is at home")
 	fleet._order(data, "launch", "")
 	_run_ship(data, fleet.LAUNCH_SEC + 0.5)
 	_check(data.mode == fleet.FLYING, "it launches into orbit")
@@ -105,7 +109,7 @@ func _travel() -> void:
 	_check(fleet.landable(data) == "rustfall", "the autopilot arrives")
 	fleet._order(data, "land", "")
 	_run_ship(data, fleet.LAND_SEC + 0.5)
-	_check(data.mode == fleet.DOCKED and data.site == "rustfall", "it lands")
+	_check(fleet.is_at(data, "rustfall"), "it arrives")
 
 
 func _combat(world: World) -> void:
@@ -120,7 +124,7 @@ func _combat(world: World) -> void:
 	fleet.damage_ship(data, 30.0)
 	_check(float(data.shield) < fleet.max_shield(data) and float(data.hp) == fleet.max_hp(data), "shields take the first hits")
 	fleet.damage_ship(data, 9999.0)
-	_check(data.mode == fleet.DOCKED and float(data.hp) > 0.0, "a wrecked ship is towed to a dock")
+	_check(fleet.is_at(data, str(data.site)) and float(data.hp) > 0.0, "a wrecked ship is towed to a safe place")
 
 
 ## Raiders must be able to hit a ship that sits still, but not finish it before its pilot can react.
@@ -177,7 +181,7 @@ func _signals() -> void:
 	for i in 80:
 		signals.step(0.1)
 	_check(not signals.found.has(id) and not data.has("work") and Market.freight_used(data.cargo) > 0, "a wreck gives freight and is gone")
-	data.pos = signals.LOST[str(data.system)].at + Vector3(0, 0, 150)
+	data.pos = signals.LOST[str(data.system)].at * Galaxy.WIDE + Vector3(0, 0, 150)
 	fleet._order(data, "salvage", "")
 	for i in 100:
 		signals.step(0.1)
@@ -227,7 +231,7 @@ func _autopilot() -> void:
 				data.speed = 0.0
 				data.course = to
 				var ticks := 0
-				while not str(data.course).is_empty() and ticks < 60 * 90:
+				while not str(data.course).is_empty() and ticks < 60 * 330:
 					fleet._fly(data, 1.0 / 60.0)
 					ticks += 1
 				_check(str(data.course).is_empty(), "autopilot flies from %s to %s in %d s" % [from, to, ticks / 60])

@@ -13,7 +13,7 @@ const SHIP_ALTITUDE := 2000.0
 const SHIP_SPACING := 200.0
 const SHIP_SLOTS := 96
 ## Everything a player may stand on lies inside this box. Uncharted worlds have their places in a row at z 6000.
-const PLAY_BOUNDS := AABB(Vector3(-400, -60, -600), Vector3(19800, 2400, 7800))
+const PLAY_BOUNDS := AABB(Vector3(-400, -60, -600), Vector3(19800, 2400, 16800))
 
 const JUMP_FUEL_PER_LY := 4.0
 const MAX_FUEL := 100.0
@@ -60,6 +60,11 @@ static var SITES := {
 		"at": Vector3(11400, 0, 0), "seed": 626, "danger": "Medium",
 		"note": "Islands over a sea of clouds. The wind carries you up, and the air is thick enough to glide on. Hold jump.",
 	},
+	"saffra": {
+		"name": "Saffra", "system": "halcyon", "body": "saffra", "kind": "planet", "biome": "steppe", "wide": true, "reach": 2060.0,
+		"at": Vector3(6000, 0, 14000), "seed": 5150, "danger": "Low",
+		"note": "Four kilometres of gold grass and salt pans, and a track to every end of it. Bring something with wheels.",
+	},
 	"meridian": {
 		"name": "Meridian Station", "system": "kestrel", "body": "meridian", "kind": "station",
 		"at": Vector3(8400, 0, 0), "danger": "None",
@@ -74,6 +79,7 @@ static var SYSTEMS := {
 		"danger": "Patrolled", "pirates": 0,
 		"bodies": {
 			"industria": {"name": "Industria", "kind": "planet", "at": Vector3(0, -150, -2600), "radius": 720.0, "colors": [Color(0.16, 0.35, 0.55), Color(0.26, 0.42, 0.2), Color(0.85, 0.9, 0.95)], "clouds": 0.55, "air": Color(0.45, 0.7, 1.0), "site": "industria"},
+			"saffra": {"name": "Saffra", "kind": "planet", "at": Vector3(-2700, -420, -5200), "radius": 700.0, "colors": [Color(0.66, 0.48, 0.2), Color(0.82, 0.76, 0.62), Color(0.4, 0.28, 0.16)], "clouds": 0.2, "air": Color(0.6, 0.85, 0.8), "site": "saffra"},
 			"cinder": {"name": "Cinder", "kind": "moon", "at": Vector3(2500, 420, -4100), "radius": 260.0, "colors": [Color(0.3, 0.3, 0.32), Color(0.5, 0.49, 0.47), Color(0.2, 0.2, 0.22)], "clouds": 0.0, "air": Color(0.4, 0.4, 0.45), "site": "cinder"},
 			"halcyon_belt": {"name": "Halcyon Drift", "kind": "belt", "at": Vector3(-2600, 200, -3000), "radius": 520.0, "ore": "iron_ore", "rocks": 26},
 		},
@@ -139,12 +145,22 @@ const Frontier = preload("res://game/frontier.gd")
 
 const PADS_PER_SITE := 4
 
+## How large space is. The places of the bodies in SYSTEMS and in frontier.gd are written small and stretched once,
+## at the start. Everything reads a planet's size from body(...).radius afterwards.
+const WIDE := 20.0
+const GROWN := 4.0
+
 
 ## The uncharted worlds join the ones that were made by hand.
 static func _static_init() -> void:
 	for id: String in SITES:
 		placed[id] = SITES[id].at
 	Frontier.chart(SITES, SYSTEMS, SYSTEM_ORDER)
+	for system: String in SYSTEMS:
+		for spec: Dictionary in SYSTEMS[system].bodies.values():
+			spec.at = (spec.at as Vector3) * WIDE
+			if not str(spec.kind) in ["belt", "station"]:
+				spec.radius = float(spec.radius) * GROWN
 
 
 ## Every site that is somewhere now: site id -> its middle.
@@ -212,7 +228,18 @@ static func orbit_point(system_id: String, body_id: String, slot: int = 0) -> Ve
 	if spec.is_empty():
 		return arrival_point(system_id, slot)
 	var away := Vector3((slot % 5 - 2) * 0.12, 0.25, 1.0).normalized()
-	return (spec.at as Vector3) + away * (float(spec.radius) + 260.0)
+	return (spec.at as Vector3) + away * (float(spec.radius) + maxf(260.0, float(spec.radius) * 0.3))
+
+
+## The body whose surface is nearest, and how far it is: [id, metres].
+static func nearest_body(system_id: String, pos: Vector3) -> Array:
+	var best := ["", INF]
+	var bodies: Dictionary = SYSTEMS[system_id].bodies
+	for id: String in bodies:
+		var gap := pos.distance_to(bodies[id].at) - float(bodies[id].radius)
+		if gap < float(best[1]):
+			best = [id, gap]
+	return best
 
 
 static func ship_origin(slot: int) -> Vector3:
@@ -231,10 +258,10 @@ static func site_at(point: Vector3) -> String:
 	if point.y > SHIP_ALTITUDE - 60.0:
 		return ""
 	var best := ""
-	var best_d := 620.0
+	var best_d := 1.0
 	for id: String in placed:
 		var at: Vector3 = placed[id]
-		var d := Vector2(point.x - at.x, point.z - at.z).length()
+		var d := Vector2(point.x - at.x, point.z - at.z).length() / float(SITES[id].get("reach", 620.0))
 		if d < best_d:
 			best_d = d
 			best = id
