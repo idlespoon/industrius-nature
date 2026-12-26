@@ -580,6 +580,13 @@ func _test_paths() -> void:
 	_journal.skip(state, ["wake_up", "honest_work"])
 	_check(state.active.is_empty() and _journal.offered(state, "dead_station") and _journal.offered(state, "first_kit"), "a class mission can stand in for the first two quests")
 	_check(not _journal.offered(state, "honest_work"), "and they are not offered again")
+	# Bram has something for the way: shells for a shotgun, a gel for a blade.
+	for case: Array in [["scatter_cannon", "scatter_shell", 40], ["arc_blade_azure", "med_gel", 1]]:
+		_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+		_journal.give(_player, case[0], 1)
+		_journal._supply(_player, "dead_station")
+		_check(_player.inventory.count_def(case[1]) == case[2] and _player.inventory.count_def("energy_cell") == 0, "%s gets %s for the dead station" % [case[0], case[1]])
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
 	_check(not _journal.start_path("nobody_yet", "no_such_class") and _journal.states["nobody_yet"].active.has("wake_up"), "a class without its own world starts with A Cold Start")
 	_journal.states.erase("nobody_yet")
 
