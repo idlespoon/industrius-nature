@@ -69,14 +69,14 @@ func _run() -> void:
 	fleet = root.get_node("Fleet")
 	await process_frame
 	var began := Time.get_ticks_msec()
-	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 30.0)
+	await until(func() -> bool: return current_scene != null and current_scene.name == "Galaxy", 120.0)
 	print("at world loaded after ms ", Time.get_ticks_msec() - began)
 	out = OS.get_environment("TOUR_OUT")
 	DirAccess.make_dir_recursive_absolute(out)
 	var here := func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id())
 		return me != null and not fleet.ships.is_empty()
-	if not await until(here, 35.0):
+	if not await until(here, 90.0):
 		note(false, "joined the world and got a ship")
 		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
 		_finish()

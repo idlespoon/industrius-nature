@@ -44,10 +44,10 @@ func _run() -> void:
 				spent += float(cost.get(need.def_id, INF)) * int(need.qty)
 				secs += float(time.get(need.def_id, 0.0)) * int(need.qty)
 			for made: Dictionary in recipe.outputs:
-				var each: float = spent / (int(made.qty) * (1.0 + Crafting.extra_chance(10)))
+				var each: float = spent / (int(made.qty) * (1.0 + (Crafting.extra_chance(10) + (0.15 if str(recipe.station_type) == "furnace" else 0.0))))
 				if each < float(cost.get(made.def_id, INF)):
 					cost[made.def_id] = each
-					time[made.def_id] = secs * Crafting.speed(10) / (int(made.qty) * (1.0 + Crafting.extra_chance(10)))
+					time[made.def_id] = secs * Crafting.speed(10) * (0.75 if str(recipe.station_type) == "furnace" else 1.0) / (int(made.qty) * (1.0 + (Crafting.extra_chance(10) + (0.15 if str(recipe.station_type) == "furnace" else 0.0))))
 	var rows := []
 	for id: String in time:
 		if sale.has(id):
