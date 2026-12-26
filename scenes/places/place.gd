@@ -685,10 +685,12 @@ func terrace(x: float, z: float, radius: float, material: Material, lift := 0.3)
 
 
 ## Ground that random rocks and plants keep out of.
-func clear(x: float, z: float, radius: float) -> void:
+func clear(x: float, z: float, radius: float, lawn := false) -> void: # grass may grow on a lawn, between what stands there
 	var mark := Marker3D.new()
 	mark.position = Vector3(x, 0, z)
 	mark.set_meta("radius", radius)
+	if lawn:
+		mark.set_meta("lawn", true)
 	mark.add_to_group("keep_clear")
 	add_child(mark)
 
