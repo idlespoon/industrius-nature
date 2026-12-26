@@ -114,7 +114,9 @@ func _process(delta: float) -> void:
 		for i in Abilities.KEYS.size():
 			if Input.is_action_just_pressed("power_%d" % (i + 1)):
 				kit.request_power.rpc_id(1, i, player._client_aim_point())
-	_zoom_view(delta, weapon, aiming and not bool(weapon.get("guard", false)))
+	# A vehicle has its own camera distance and hides its driver itself.
+	if player.riding == null:
+		_zoom_view(delta, weapon, aiming and not bool(weapon.get("guard", false)))
 
 
 func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:

@@ -51,6 +51,8 @@ func show_for(vehicle: Node3D) -> void:
 	_vehicle = vehicle
 	_title.text = str(vehicle.def.label).to_upper()
 	_keys.text = Catalog.keys(vehicle.kind) if vehicle.driver() == multiplayer.get_unique_id() else "E get out"
+	if vehicle.def.has("gun") and vehicle.driver() == multiplayer.get_unique_id():
+		_keys.text += "   Left mouse fire"
 	_hull.max_value = float(vehicle.def.hull)
 	# The controls fade once they have been read.
 	var tween := create_tween()
