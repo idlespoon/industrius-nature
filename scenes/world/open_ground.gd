@@ -28,7 +28,12 @@ static func clear_spots(site: String) -> Array[Vector3]:
 ## The points of the track on a site, in the world. world is the galaxy, which knows how high the ground is.
 static func stops(world: Node, site: String) -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	for at: Vector2 in TRACKS.get(site, []):
+	var points: Array = TRACKS.get(site, [])
+	if Galaxy.SITES.has(site) and Galaxy.SITES[site].get("wide", false):
+		points = []
+		for road: Array in load("res://game/wide_worlds.gd").WORLDS[site].tracks:
+			points.append_array(road)
+	for at: Vector2 in points:
 		var base: Vector3 = Galaxy.SITES[site].at
 		out.append(Vector3(base.x + at.x, world.ground_height(site, base.x + at.x, base.z + at.y) + 1.0, base.z + at.y))
 	return out

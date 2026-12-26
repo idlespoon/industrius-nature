@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Type settlement in the console to list settlements, found your own with everybody hired, or let days of pay and sales pass.

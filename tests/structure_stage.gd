@@ -43,6 +43,22 @@ func _initialize() -> void:
 	if show.is_empty():
 		show = PackedStringArray(catalog.WORKS)
 	for type in show:
+		if type == "signs": # the desks beside the landing pads
+			var Art: GDScript = load("res://game/art.gd")
+			var words := [["TRADE", Color(1.0, 0.8, 0.4)], ["HOMES", Color(0.5, 0.9, 1.0)], ["LAND OFFICE", Color(0.4, 0.9, 0.5)]]
+			for i in 3:
+				var desk := Node3D.new()
+				desk.position = Vector3((i - 1) * 3.5, -0.3, 0)
+				world.add_child(desk)
+				Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Transform3D.IDENTITY)
+				load("res://scenes/space/sign_post.gd").add(desk, words[i][0], Vector3(-0.95, 0, 0), words[i][1])
+			await _view("signs", Vector3(2.0, 1.6, 6.5), Vector3(0, 1.3, 0), 60)
+			sun.light_energy = 0.04
+			air.environment.background_energy_multiplier = 0.06
+			await _view("signs_night", Vector3(-3.0, 1.6, -5.5), Vector3(0, 1.3, 0), 10)
+			sun.light_energy = 1.3
+			air.environment.background_energy_multiplier = 1.0
+			continue
 		var thing: Node3D = load("res://scenes/structures/%s.gd" % ("works_exterior" if catalog.WORKS.has(type) else ("town_exterior" if type == "settlement" else "structure_exterior"))).new()
 		thing.setup(900, type, 0, 0.0)
 		world.add_child(thing)

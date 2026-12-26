@@ -557,6 +557,7 @@ func _home_world() -> void:
 			look.set_shader_parameter(spec[0], spec[1])
 		look.set_shader_parameter("star_dir", Vector3(0.75, 0.3, 0.6))
 		look.set_shader_parameter("clouds", 0.55)
+		look.set_shader_parameter("wet", 1.0)
 		globe.material_override = look
 		data.node.add_child(globe))
 

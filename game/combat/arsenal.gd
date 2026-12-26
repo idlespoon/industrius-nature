@@ -103,7 +103,7 @@ const SETS := {
 	"lifeline": {"name": "Lifeline", "text": "Field medic suit that slowly heals you.", "resist": 0.18, "shield": 50.0, "speed": 0.04, "flux": 20.0, "regen": 1.6, "weight": 6.0, "base": Color(0.16, 0.19, 0.2), "plate": Color(0.88, 0.9, 0.88), "glow": GREEN, "thick": 0.017, "helmet": "visor", "tier": 2},
 	"luminar": {"name": "Luminar", "text": "Channels flux for users of resonance.", "resist": 0.16, "shield": 45.0, "speed": 0.05, "flux": 50.0, "weight": 5.0, "base": Color(0.32, 0.27, 0.2), "plate": Color(0.86, 0.8, 0.66), "glow": Color(0.3, 0.65, 1.0), "thick": 0.014, "helmet": "hood", "tier": 3},
 	"umbral": {"name": "Umbral", "text": "Dark plate that feeds on flux.", "resist": 0.26, "shield": 45.0, "speed": 0.02, "flux": 40.0, "weight": 8.0, "base": Color(0.03, 0.03, 0.035), "plate": Color(0.09, 0.085, 0.09), "glow": RED, "thick": 0.022, "helmet": "bucket", "tier": 3},
-	"voidwalker": {"name": "Voidwalker", "text": "Sealed vacuum suit with a clear dome.", "resist": 0.2, "shield": 80.0, "speed": -0.02, "flux": 20.0, "weight": 9.0, "base": Color(0.7, 0.72, 0.74), "plate": Color(0.93, 0.5, 0.14), "glow": WHITE, "thick": 0.026, "helmet": "dome", "tier": 2},
+	"voidwalker": {"name": "Voidwalker", "text": "Sealed vacuum suit with a clear dome.", "resist": 0.2, "shield": 80.0, "speed": -0.02, "flux": 20.0, "weight": 9.0, "base": Color(0.7, 0.72, 0.74), "plate": Color(0.68, 0.36, 0.13), "glow": WHITE, "thick": 0.026, "helmet": "dome", "tier": 2},
 }
 const SLOT_SHARE := {"head": 0.2, "chest": 0.4, "arms": 0.15, "legs": 0.25}
 const SLOT_SIZE := {"head": [2, 2], "chest": [3, 3], "arms": [2, 2], "legs": [2, 3]}

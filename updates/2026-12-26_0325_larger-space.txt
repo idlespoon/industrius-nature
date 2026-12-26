@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: Planets are four times as wide, and star systems twenty times as large
+added: A cruise drive takes over between the planets. It lets go near a planet or a raider
+added: The helm shows how long the autopilot still needs
+added: Signals wait along the ways between planets, and raiders can pull a cruising ship out in dangerous systems

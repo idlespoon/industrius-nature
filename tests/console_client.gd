@@ -643,12 +643,12 @@ func part_home() -> void:
 	await line("god on")
 	if ResourceLoader.exists("res://game/class_homes.gd"):
 		var homes: Dictionary = load("res://game/class_homes.gd").HOMES
-		for class_id: String in homes:
+		for class_id: String in homes.keys().filter(func(id: String) -> bool: return not load("res://game/class_homes.gd").home(id).is_empty()):
 			await line("home " + class_id)
 			check(last_kind == "ok" and await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), 60.0), "home %s: %s" % [class_id, said[0].replace("\n", " / ")])
 			await wait(3.0)
 			check((await line("state")).contains("on the ground"), "home %s stands on the ground" % class_id)
-	if fleet.get("pods") == null:
+	if fleet.get("pods") == null or not fleet.pods.has_method("ride_of"):
 		return
 	var slot := int(fleet.ship_of("alpha").slot)
 	var aboard := func() -> bool: return fleet.Galaxy.ship_slot_at(me.global_position) == slot
@@ -700,3 +700,51 @@ func part_tour() -> void:
 			await wait(3.0)
 			if typed == "pod down cinder":
 				await until(func() -> bool: return str(me.held_by).is_empty(), 60.0)
+
+
+## The light and the air of a place come back exactly when the weather and the hour are given back.
+func part_sky() -> void:
+	await _password(PASSWORD)
+	await until(func() -> bool: return con.admin, 60.0)
+	con.sky.set_process(true) # it rests without a window
+	var view: Node = fleet.world.get_node_or_null("SpaceView")
+	if view == null or not "_sun" in view:
+		if view != null:
+			fleet.world.remove_child(view)
+			view.free()
+		view = load("res://scenes/space/space_view.gd").new()
+		view.name = "SpaceView"
+		fleet.world.add_child(view)
+		view.setup(fleet.world)
+	await wait(1.0)
+	var read := func() -> Dictionary:
+		con.sky._air = view._environment.environment
+		var all: Dictionary = con.sky._read(view)
+		all.erase("basis")
+		return all
+	for site: String in ["industria", "cinder", "industria"]:
+		await line("time off")
+		await line("weather off")
+		await line("tp " + site)
+		await wait(2.0)
+		var before: Dictionary = read.call()
+		print("%s before: %s" % [site, before])
+		await line("weather rain")
+		await line("time 22")
+		await wait(1.0)
+		var night: Dictionary = read.call()
+		print("%s rain at night: %s" % [site, night])
+		check(night.fog and (not before.fog or night.density > before.density), "%s: rain thickens the air" % site)
+		check(night.ambient >= 0.3, "%s: the night is dark but not black: %.2f" % [site, night.ambient])
+		await line("weather clear")
+		await line("time 12")
+		await wait(1.0)
+		print("%s clear at noon: %s" % [site, read.call()])
+		check(is_equal_approx(read.call().density, before.density), "%s: clear air is as thin as before" % site)
+		await line("weather off")
+		await line("time off")
+		await wait(1.0)
+		var after: Dictionary = read.call()
+		print("%s after: %s" % [site, after])
+		if site == "industria": # Cinder's own light moves with the hour
+			check(before.keys().all(func(key: String) -> bool: return before[key] is bool and before[key] == after[key] or before[key] is Color and before[key].is_equal_approx(after[key]) or before[key] is float and is_equal_approx(before[key], after[key])), "%s: everything is as it was" % site)

@@ -1,0 +1,3 @@
+build: 0.2.0a
+changed: Grass grows on the open ground round the landing pads of Glowmire.
+changed: The pines of Industria Valley are lighter, and branches close to the camera thin out sooner.

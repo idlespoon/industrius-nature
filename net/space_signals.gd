@@ -14,8 +14,8 @@ const LOSE_REACH := 340.0
 const MAX_SPEED := 90.0
 const PER_SYSTEM := 3
 const RESPAWN_SEC := 300.0
-const SIGNAL_RANGE := 2600.0
-const NAME_RANGE := 900.0
+const SIGNAL_RANGE := 9000.0
+const NAME_RANGE := 2500.0
 
 const KINDS := {
 	"wreck": {"title": "Drifting wreck", "verb": "Salvage the wreck", "sec": 6.0, "models": ["Spitfire", "Striker", "Dispatcher"], "size": 62.0},
@@ -84,7 +84,7 @@ func fill(system: String) -> void:
 	_filled[system] = true
 	_wait[system] = []
 	if LOST.has(system):
-		found["lost_" + system] = {"system": system, "kind": "lost", "pos": LOST[system].at, "model": "Imperial", "turn": Quaternion(Vector3(0.4, 0.8, 0.3).normalized(), 1.1)}
+		found["lost_" + system] = {"system": system, "kind": "lost", "pos": LOST[system].at * Galaxy.WIDE, "model": "Imperial", "turn": Quaternion(Vector3(0.4, 0.8, 0.3).normalized(), 1.1)}
 	for i in PER_SYSTEM:
 		add(system, ["wreck", "cache", "distress"][i % 3])
 
@@ -105,11 +105,14 @@ func add(system: String, kind: String, at := Vector3.INF) -> String:
 func _open_spot(system: String) -> Vector3:
 	var at := Vector3.ZERO
 	for _try in 40:
-		at = Vector3(_rng.randf_range(-3200, 3200), _rng.randf_range(-700, 900), _rng.randf_range(-5200, -500))
+		var ends: Array = Galaxy.SYSTEMS[system].bodies.keys().map(func(id: String) -> Vector3: return Galaxy.orbit_point(system, id))
+		ends.append(Galaxy.arrival_point(system, 0))
+		at = ends[_rng.randi() % ends.size()].lerp(ends[_rng.randi() % ends.size()], _rng.randf_range(0.1, 0.9))
+		at += Vector3(_rng.randf_range(-1600, 1600), _rng.randf_range(-700, 900), _rng.randf_range(-1600, 1600))
 		var clear := true
 		var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
 		for id: String in bodies:
-			if at.distance_to(bodies[id].at) < float(bodies[id].radius) + 420.0:
+			if at.distance_to(bodies[id].at) < float(bodies[id].radius) * 1.4 + 420.0:
 				clear = false
 		for id: String in found:
 			if str(found[id].system) == system and at.distance_to(found[id].pos) < 700.0:

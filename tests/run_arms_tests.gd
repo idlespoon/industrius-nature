@@ -643,6 +643,31 @@ func _test_flyers() -> void:
 	_check(body.low.y - body.radius > 0.05 and body.high.y + body.radius < 2.3, "a watcher fits under a low roof")
 	roof.queue_free()
 	await _clear()
+	# A wall with a door 1.8 m wide and 2.4 m high between it and the player.
+	var wall := StaticBody3D.new()
+	for box: Array in [[Vector3(-5.9, 2.5, 0), Vector3(10, 5, 0.3)], [Vector3(5.9, 2.5, 0), Vector3(10, 5, 0.3)], [Vector3(0, 3.7, 0), Vector3(1.8, 2.6, 0.3)]]:
+		var part := CollisionShape3D.new()
+		part.shape = BoxShape3D.new()
+		part.shape.size = box[1]
+		part.position = box[0]
+		wall.add_child(part)
+	wall.position = Vector3(0, 0, 14.5)
+	_world.add_child(wall)
+	await _ticks(2)
+	for kind: String in ["watcher", "stinger"]:
+		var comer := _foe(Vector3(0, 0.0, 18.5), kind, false)
+		comer._target = _player
+		var through := false
+		for i in 600:
+			await _ticks(1)
+			_player._health.heal_full()
+			if is_instance_valid(comer) and comer.global_position.z < 13.6:
+				through = true
+				break
+		_check(through, "a %s flies through a door (%.1f)" % [kind, comer.global_position.z])
+		await _clear()
+	wall.queue_free()
+	await _clear()
 
 
 func _check(condition: bool, message: String, quiet: bool = false) -> void:

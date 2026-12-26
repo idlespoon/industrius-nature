@@ -45,7 +45,7 @@ func _check(cond: bool, label: String) -> void:
 
 func _test_version() -> void:
 	_check(BuildInfo.VERSION == "0.2.0a", "build version is 0.2.0a")
-	_check(BuildInfo.PROTOCOL == 40, "protocol is 40")
+	_check(BuildInfo.PROTOCOL == 41, "protocol is 41")
 	_check(FileAccess.file_exists("res://scenes/development/movement_stability.tscn"), "movement course exists")
 	_check(FileAccess.file_exists("res://scenes/world/industrial_frontier.tscn"), "frontier world preserved")
 	_check(FileAccess.file_exists("res://scenes/world/test_range.tscn"), "test_range preserved")
@@ -137,7 +137,7 @@ func _test_inventory_scaling() -> void:
 	_check(int(panel.COLUMN_CELL) < 36, "column cells are smaller than the previous 36 px lock")
 	panel.free()
 	var shipping := load("res://scenes/interact/shipping_container.tscn").instantiate() as Node
-	_check(int(shipping.get("grid_width")) == 15 and int(shipping.get("grid_height")) == 56, "shipping capacity stays 15x56")
+	_check(int(shipping.get("grid_width")) == 15 and int(shipping.get("grid_height")) == 80, "shipping capacity is 15x80, room for one of everything")
 	shipping.free()
 
 
