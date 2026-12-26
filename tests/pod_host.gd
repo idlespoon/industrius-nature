@@ -19,6 +19,10 @@ func _initialize() -> void:
 		if words[0] == "to":
 			for player: Node3D in get_nodes_in_group("player"):
 				fleet.move_player(player, Vector3(float(words[1]), float(words[2]), float(words[3])), float(words[4]))
+		elif words[0] == "town": # a settlement of alpha near where they stand
+			var land: Node = fleet.structures
+			var found: Dictionary = land.find_spot("settlement", get_nodes_in_group("player")[0].global_position)
+			print("FOUNDED ", land.raise("alpha", "Alpha", "settlement", found, 0) if not found.is_empty() else -1)
 		elif words[0] == "crowd":
 			for i in 16:
 				var one: Dictionary = fleet.create_ship("crowd%d" % i, "Crowd %d" % i, ["wayfarer", "corsair", "leviathan", "drover"][i % 4])

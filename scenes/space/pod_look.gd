@@ -385,7 +385,7 @@ static func _desk(station: Node3D, x: float, white: Material, steel: Material, o
 	words.modulate = Color(0.7, 0.97, 1.0)
 	face.add_child(words)
 	var sub := words.duplicate() as Label3D
-	sub.text = str(station.title).to_upper() + "  >  ORBIT"
+	sub.text = str(station.title).to_upper() + "  >  ORBIT" if not str(station.title).is_empty() else "TO YOUR SHIP"
 	sub.font_size = 34
 	sub.position.z = 0.1
 	sub.modulate = Color(1.0, 0.72, 0.38)

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Pods and ships in orbit in the whole galaxy, without a network: crowds at a terminal, open country, old saves.
-## PARTS picks some of: paths, orbit, trip, crowd, places, saves, open. The clock is pushed ahead, so rides take no time.
+## PARTS picks some of: paths, orbit, trip, crowd, places, saves, open, sites, town. The clock is pushed ahead, so rides take no time.
 
 const Galaxy = preload("res://game/galaxy.gd")
 const Path = preload("res://game/pod_path.gd")
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	await ticks(30)
 	pods = fleet.pods
 	var parts := OS.get_environment("PARTS")
-	for part: String in (parts if not parts.is_empty() else "paths,orbit,trip,crowd,places,saves,open").split(","):
+	for part: String in (parts if not parts.is_empty() else "paths,orbit,trip,crowd,places,saves,open,sites,town").split(","):
 		print("-- " + part)
 		await call("_" + part)
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
@@ -320,6 +320,92 @@ func _built(site: String) -> bool:
 
 
 ## Ships and pods in open country.
+## A landing site picked on the map is where the ship comes down, and the pod when the ship stays in orbit.
+func _sites() -> void:
+	var Sites: GDScript = load("res://game/landing_sites.gd")
+	var wilds: Array = Galaxy.SITES.keys().filter(func(id: String) -> bool: return Galaxy.is_wild(id))
+	var picked := OS.get_environment("WILDS")
+	for site: String in (Array(picked.split(",")) if not picked.is_empty() else [wilds[3], wilds[wilds.size() / 3]]):
+		fleet.ships.clear()
+		ok(fleet.wilds.open(site) and await _built(site), "%s opens" % site)
+		await ticks(3)
+		var middle: Vector3 = Galaxy.SITES[site].at
+		var all: Array = Sites.of(site)
+		var body: String = str(Galaxy.SITES[site].body)
+		var system: String = str(Galaxy.SITES[site].system)
+		var far := []
+		for i in all.size():
+			for k in 3: # more ships than there used to be pads
+				var data: Dictionary = fleet.create_ship("pick%d_%d" % [i, k], "Pick", ["wayfarer", "leviathan", "drover"][k], "cinder")
+				data.merge({"mode": "flying", "site": "", "system": system, "pos": Galaxy.orbit_point(system, body, i)}, true)
+				var said: String = fleet._order(data, "land", str(i))
+				if data.mode != "landing":
+					ok(false, "%s site %d: ship %d comes down: %s %s" % [site, i, k, data.mode, said])
+					continue
+				if Sites.nearest(site, data.spot) != i:
+					ok(false, "%s site %d: ship %d lands nearer to site %d" % [site, i, k, Sites.nearest(site, data.spot)])
+				far.append(roundi(Vector2(data.spot.x - all[i].at.x, data.spot.z - all[i].at.z).length()))
+				await physics_frame
+		ok(far.size() == all.size() * 3 and far.max() < 85, "%s: three ships land at each of %d sites, %s m from its middle" % [site, all.size(), far])
+		for data: Dictionary in fleet.ships.values():
+			pods.hold(data, site, true)
+		var gone := []
+		for i in all.size():
+			var data: Dictionary = fleet.ship_of("pick%d_0" % i)
+			data.near = all[i].at
+			var rider := somebody("pick%d_0" % i, fleet.origin(data) + Vector3(0, 0.2, 2))
+			await ticks(3)
+			fleet.use_console(int(data.slot), "airlock", rider.owner_peer_id)
+			await pass_time(18.0)
+			await ticks(20)
+			gone.append(roundi(Vector2(rider.global_position.x - middle.x - all[i].at.x, rider.global_position.z - middle.z - all[i].at.z).length()))
+			ok(rider.is_on_floor() and Sites.nearest(site, rider.global_position - middle) == i, "%s site %d: the pod brings its rider there" % [site, i])
+			rider.free()
+		ok(gone.max() < 60, "%s: pods land %s m from the middle of their sites" % [site, gone])
+		fleet.ships.clear()
+		pods.stands.clear()
+
+
+## A settlement of players has a beacon: up from it, and down to it again.
+func _town() -> void:
+	var land: Node = fleet.structures
+	var wilds: Array = Galaxy.SITES.keys().filter(func(id: String) -> bool: return Galaxy.is_wild(id))
+	for site: String in ["industria", wilds[3]]:
+		if Galaxy.is_wild(site):
+			ok(fleet.wilds.open(site) and await _built(site), "%s opens" % site)
+			await ticks(3)
+		var near: Vector3 = world.pad_position(site, 0)
+		var found: Dictionary = land.find_spot("settlement", near)
+		ok(not found.is_empty(), "%s: there is room for a settlement" % site)
+		if found.is_empty():
+			continue
+		var index: int = land.raise("founder_" + site, "Founder", "settlement", found, 0)
+		await ticks(4)
+		var beacon: Node3D = pods.station("town:%d" % index) if pods.station("town:%d" % index) != null else land.outside_of(index).get_node_or_null("PodBeacon")
+		ok(beacon != null and beacon.is_in_group("pod_station"), "%s: the settlement has a beacon" % site)
+		if beacon == null:
+			continue
+		var data: Dictionary = fleet.create_ship("founder_" + site, "Founder", "wayfarer", site)
+		pods.hold(data, site, true)
+		var one := somebody("founder_" + site, beacon.global_transform * Vector3(0, 0.6, 2.4))
+		await ticks(30)
+		ok(one.is_on_floor(), "%s: people can stand in front of it" % site)
+		fleet.use_console(-1, "pod", one.owner_peer_id)
+		ok(pods.rides.size() == 1 and str(pods.rides.values()[0].station) == str(beacon.key), "%s: it calls a pod to where they stand" % site)
+		await pass_time(18.0)
+		ok(Galaxy.ship_slot_at(one.global_position) == int(data.slot), "%s: they are aboard" % site)
+		if Galaxy.is_wild(site):
+			data.near = land.at(land.structures[index]) - Galaxy.SITES[site].at
+			fleet.use_console(int(data.slot), "airlock", one.owner_peer_id)
+			await pass_time(18.0)
+			await ticks(20)
+			ok(one.is_on_floor() and one.global_position.distance_to(beacon.global_position) < 8.0, "%s: and the way down ends at the settlement" % site)
+		one.free()
+		land.structures.erase(index)
+		land.refresh()
+		fleet.ships.clear()
+
+
 func _open() -> void:
 	var wilds: Array = Galaxy.SITES.keys().filter(func(id: String) -> bool: return Galaxy.is_wild(id))
 	var picked := OS.get_environment("WILDS")

@@ -32,6 +32,37 @@ func aboard(data: Dictionary) -> bool:
 	return me() != null and Galaxy.ship_slot_at(me().global_position) == int(data.slot)
 
 
+## The settlement of the player: its beacon is there for the client too, and again after a restart.
+func _town(mine: Dictionary, again: bool) -> void:
+	var land: Node = fleet.structures
+	var index := -1
+	for one: int in land.structures:
+		if str(land.structures[one].type) == "settlement":
+			index = one
+	if again:
+		note(index >= 0, "the settlement is still there")
+	elif index < 0:
+		var found: Dictionary = land.find_spot("settlement", me().global_position)
+		index = land.raise("alpha", "Alpha", "settlement", found, 0) if not found.is_empty() else -1
+		note(index >= 0, "a settlement is founded at %s" % mine.site)
+	if index < 0:
+		return
+	await create_timer(2.0).timeout
+	var beacon: Node3D = land.outside_of(index).get_node_or_null("PodBeacon")
+	note(beacon != null, "it has a pod beacon")
+	if beacon == null:
+		return
+	fleet.move_player(me(), beacon.global_transform * Vector3(0, 0.4, 2.4), 0.0)
+	await create_timer(3.0).timeout
+	note(me().is_on_floor() and me().global_position.distance_to(beacon.global_position) < 5.0, "the client stands in front of it")
+	fleet.use_console(-1, "pod", me().owner_peer_id)
+	note(await until(aboard.bind(mine), 25.0), "and rides from it to the ship")
+	await create_timer(1.0).timeout
+	fleet.use_console(int(mine.slot), "airlock", me().owner_peer_id)
+	note(await until(func() -> bool: return me().held_by == "" and Galaxy.site_at(me().global_position) == str(mine.site), 30.0), "and back down")
+	await create_timer(1.0).timeout
+
+
 func _initialize() -> void:
 	change_scene_to_file("res://scenes/boot/boot.tscn")
 	await create_timer(1.0).timeout
@@ -68,6 +99,7 @@ func _initialize() -> void:
 		note(await until(func() -> bool: return me().held_by == "" and me().global_position.distance_to(station.global_position) < 10.0, 30.0), "it ends beside the station at %s" % mine.site)
 		await create_timer(2.0).timeout
 		note(me().is_on_floor() and me().global_position.distance_to(station.global_position) < 10.0, "standing on the deck")
+	await _town(mine, again)
 	note(root.get_node("Persist").save_all(true) == OK, "saved")
 	await create_timer(3.0).timeout
 	print("TEST DONE, %d failed" % failed)

@@ -1252,6 +1252,8 @@ func part_pods() -> void:
 		await wait(0.4)
 		await shot("pod_%s_out" % site)
 		await _pod_views(station, site)
+		if OS.get_environment("TOWN") == site:
+			await _town_beacon(site)
 		if OS.get_environment("CROWD") == site:
 			_wish("crowd")
 			await wait(2.0)
@@ -1272,6 +1274,32 @@ func part_pods() -> void:
 		note(fleet.ship_at(me.global_position).size() > 0, "back aboard from " + site)
 		await wait(0.6)
 		await shot("pod_%s_aboard" % site)
+
+
+## The pod beacon behind the mast of a settlement, from all sides.
+func _town_beacon(site: String) -> void:
+	_wish("town")
+	var land: Node = fleet.structures
+	var mark := func() -> Node3D:
+		for index: int in land.structures:
+			if str(land.structures[index].type) == "settlement" and str(land.structures[index].site) == site and land.outside_of(index) != null:
+				return land.outside_of(index)
+		return null
+	note(await until(func() -> bool: return mark.call() != null, 10.0), "a settlement at " + site)
+	if mark.call() == null:
+		return
+	await wait(1.0)
+	var beacon: Node3D = (mark.call() as Node3D).get_node_or_null("PodBeacon")
+	note(beacon != null, "its beacon is there for the client")
+	if beacon == null:
+		return
+	await _put(beacon.global_transform * Vector3(0.0, 0.4, 2.6), beacon.global_rotation.y)
+	await wait(1.0)
+	await shot("pod_%s_town_arrived" % site)
+	await _from(beacon, Vector3(6.0, 2.6, 9.0), Vector3(0, 1.6, 0), "pod_%s_town_side" % site)
+	await _from(beacon, Vector3(0, 2.4, 15.0), Vector3(0, 1.8, 0), "pod_%s_town_front" % site)
+	await _from(beacon, Vector3(-12, 7.0, 18), Vector3(0, 1.0, 3.0), "pod_%s_town_wide" % site)
+	await _from(beacon, Vector3(3, 3.0, -9), Vector3(0, 1.6, 0), "pod_%s_town_back" % site)
 
 
 func _put(at: Vector3, yaw: float) -> void:
