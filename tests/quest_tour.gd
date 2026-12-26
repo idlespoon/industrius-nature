@@ -500,6 +500,12 @@ func _do_quest(qid: String) -> bool:
 				if not await _go_site("industria") or not await _reach("industria", func() -> Vector3: return Vector3(-20.0, 0, 83), 2.5):
 					note(false, "could not get to the workshop %s" % _clock())
 					return false
+				for station: Node3D in get_nodes_in_group("production_station"):
+					if not station.output_inventory.items.is_empty() and station.global_position.distance_to(me.global_position) < 12.0:
+						await _road(station.global_position, 2.4, true, 20.0)
+						for uid: String in station.output_inventory.items.keys():
+							station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "")
+						await wait(1.0)
 				if not await _make(str(do.target), int(do.need)):
 					return false
 				await wait(1.0)
@@ -574,6 +580,16 @@ func _solve(puzzle: String) -> void:
 
 func _use_spot(id: String) -> bool:
 	var site := str(load("res://game/quests/story.gd").SPOTS[id].site)
+	if DOORS.has(id):
+		if not await _through(DOORS[id][0]):
+			return false
+		var there: bool = await _road(journal.spots[id].global_position, 2.6, true, 90.0)
+		note(there, "reached %s from the door, at %s %s" % [id, me.global_position, _clock()])
+		journal.spots[id].request_interact.rpc_id(1)
+		await wait(1.0)
+		await shot("below_" + id)
+		_shut()
+		return await _through(DOORS[id][1])
 	if not await _reach(site, func() -> Vector3: return journal.spots[id].global_position, 2.3):
 		note(false, "could not get to %s %s" % [id, _clock()])
 		return false
@@ -754,7 +770,7 @@ func _find_way(goal: Vector3, near: float) -> bool:
 	var floor_at := func(at: Vector3) -> float:
 		var land := current_scene.get_node_or_null("Terrain3D")
 		return land.data.get_height(at) if land != null else 0.0
-	while me.global_position.y < 1000.0 and me.global_position.y - floor_at.call(me.global_position) > 2.0 and goal.y < me.global_position.y - 2.0 and not _crumbs.is_empty():
+	while me.global_position.y < 1000.0 and me.global_position.y - floor_at.call(me.global_position) > 2.0 and me.global_position.distance_to(goal) > 20.0 and not _crumbs.is_empty():
 		await _road(_crumbs.pop_back(), 0.9, true, 5.0)
 	for tries in 3:
 		if not me.is_alive():
@@ -834,3 +850,67 @@ func _make(item: String, count: int, depth := 0) -> bool:
 		runs -= batch
 	print("at made %s, run %d %s" % [item, _craft_runs, _clock()])
 	return true
+
+
+# --- the places under the ground and the bell flowers, from a save made after red_ledger and ice_remembers ---
+
+const DOORS := {"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
+
+
+func _through(label: String) -> bool:
+	var door: Node3D = null
+	for node: Node3D in get_nodes_in_group("interactable"):
+		if str(node.name) == label:
+			door = node
+	if door == null:
+		note(false, "there is no %s" % label)
+		return false
+	var under := me.global_position.y < -20.0
+	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 2.4)
+	var was := me.global_position
+	door.request_interact.rpc_id(1)
+	var through := await until(func() -> bool: return me.global_position.distance_to(was) > 15.0, 3.0)
+	note(through, "%s takes the player through, stood %.1f m away (%s) %s" % [label, was.distance_to(door.global_position), there, _clock()])
+	await wait(0.8)
+	return through
+
+
+func part_below() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	for qid: String in ["turned_back", "one_turn"]:
+		if not journal.mine.done.has(qid):
+			await _do_quest(qid)
+	await _bells()
+
+
+func _bells() -> void:
+	var stone: Node3D = journal.spots.glo_choir
+	if not await _reach("glowmire", func() -> Vector3: return stone.global_position, 2.0):
+		note(false, "could not reach the singing stone %s" % _clock())
+		return
+	await shot("bells")
+	stone.request_interact.rpc_id(1)
+	for long in [3, 4, 5]:
+		var heard: Array[String] = []
+		var lit := {}
+		var stop := Time.get_ticks_msec() + 9000
+		while heard.size() < long and Time.get_ticks_msec() < stop:
+			for i in range(1, 8):
+				var id := "glo_bell_%d" % i
+				var on: bool = float(journal.spots[id]._lit) > 0.05
+				if on and not lit.get(id, false):
+					heard.append(id)
+				lit[id] = on
+			await process_frame
+		if long == 3:
+			await shot("bell_lit")
+		await wait(0.9)
+		print("at heard ", heard)
+		for id in heard:
+			await _road(journal.spots[id].global_position, 2.4, true, 9.0)
+			journal.spots[id].request_interact.rpc_id(1)
+			await wait(0.4)
+	note(await until(func() -> bool: return journal.mine.done.has("seven_bells"), 3.0), "sang back all three phrases %s" % _clock())
+	await shot("bells_done")

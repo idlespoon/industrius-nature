@@ -19,8 +19,11 @@ func _initialize() -> void:
 				var bag: Object = root.get_node("ItemCatalog")
 				for uid: String in node.inventory.items.keys():
 					var id := str(node.inventory.items[uid].item.def_id)
-					if id.begins_with("armor_") or id in ["pulse_pistol", "scatter_shell"]:
+					if id.begins_with("armor_") or id in ["pulse_pistol", "scatter_shell", "arc_blade_azure", "primitive_axe", "primitive_pickaxe", "ration_pack", "frag_grenade"]:
 						node.inventory.remove(uid)
+				if node.inventory.count_def("alloy_plate") > 0:
+					node._push_inventory()
+					continue # a save from halfway
 				for id: String in RAW:
 					var left: Object = node.inventory.add_or_stack(bag.make_instance(id, int(RAW[id])))
 					print("core materials: %s x%d%s" % [id, RAW[id], "" if left == null else ", NO ROOM for %d" % left.quantity])
