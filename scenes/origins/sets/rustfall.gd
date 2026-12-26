@@ -73,6 +73,7 @@ static func _wings(g: RefCounted) -> void:
 	# The nose of the ninth one, which he sleeps in, over the back of the yard.
 	place.art("kenney/craft_cargoB", place.pose(g.spot(0.0, 14.6, -0.9), g.facing(205), 2.6, Vector3(14, 0, 9)), Color(0.8, 0.72, 0.62))
 	place.solid(g.spot(0.0, 14.6, 1.2), Vector3(6.4, 4.0, 5.4), g.facing(25))
+	g.box(0, 9.86, 4.35, Vector3(7.2, 1.0, 0.1), place.weathered(Color(0.3, 0.2, 0.14), Color(0.2, 0.13, 0.09), 0.1, 0.8, 0.8), 0.0, false)
 	place.sign_text("LOST AND FOUND", g.spot(0, 9.7, 4.35), g.facing(), 0.72, Color(1.0, 0.8, 0.45), true, 7.0)
 	place.bar(g.spot(-3.8, 9.9, 3.9), g.spot(3.8, 9.9, 3.9), 0.12, steel)
 	for x in [-3.8, 3.8]:
@@ -140,5 +141,5 @@ static func _wrecks(g: RefCounted) -> void:
 		place.tube(foot - Vector3(0, 0.6, 0), hill[2] * 1.9, 1.25, earth, 0.5, true, 18)
 		place.tube(foot + Vector3(0, 0.62, 0), hill[2] * 0.8, 0.05, hole, 1.0, false, 18)
 		for i in 7:
-			var way: Vector2 = Vector2.from_angle(rng.randf() * TAU) * hill[2] * rng.randf_range(1.3, 2.0)
-			place.prop(["Prop_Mug", "Pickup_Jar", "Prop_Clamp"][i % 3], place.on(hill[0] + way.x, hill[1] + way.y, 0.05), rng.randf() * 360.0, 1.0)
+			var way: Vector2 = Vector2.from_angle(rng.randf() * TAU) * (hill[2] * 1.9 + rng.randf_range(0.3, 1.1))
+			place.prop(["Prop_Mug", "Pickup_Jar", "Prop_Clamp"][i % 3], place.on(hill[0] + way.x, hill[1] + way.y), rng.randf() * 360.0, 1.0)
