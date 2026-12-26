@@ -7,8 +7,8 @@ W="${VEHICLE_WORLD:-res://scenes/world/tidewater/tidewater.tscn}"
 mkdir -p "$R/shots"
 rm -f "$R/ride_$1$VEHICLE_TAG.json"
 export VEHICLE_KIND="$1" VEHICLE_ROLE=drive VEHICLE_REPORT="$R/ride_$1$VEHICLE_TAG.json"
-timeout 190 "$G" --headless --path . -s res://tests/vehicle_server.gd -- --server --port "$2" --world "$W" --persist-dir "$R/save_ride_$1${VEHICLE_TAG}_$$" > "$R/ride_$1${VEHICLE_TAG}_server.log" 2>&1 &
+timeout 270 "$G" --headless --path . -s res://tests/vehicle_server.gd -- --server --port "$2" --world "$W" --persist-dir "$R/save_ride_$1${VEHICLE_TAG}_$$" > "$R/ride_$1${VEHICLE_TAG}_server.log" 2>&1 &
 sleep 7
-VEHICLE_SHOTS="$R/shots" timeout 175 "$G" --path . --resolution 1280x720 -s res://tests/vehicle_client.gd -- --client --port "$2" --world "$W" --character "cam_$1" --dev-token "dev-$1" --stay > "$R/ride_$1${VEHICLE_TAG}_client.log" 2>&1
+VEHICLE_SHOTS="$R/shots" timeout 255 "$G" --path . --resolution 1280x720 -s res://tests/vehicle_client.gd -- --client --port "$2" --world "$W" --character "cam_$1" --dev-token "dev-$1" --stay > "$R/ride_$1${VEHICLE_TAG}_client.log" 2>&1
 kill %1 2>/dev/null
 wait

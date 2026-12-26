@@ -29,6 +29,8 @@ func _run() -> void:
 			found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 		craft = found[0] if not found.is_empty() and me and found[0].global_position.distance_to(me.global_position) < 12.0 else null
 		# The game opens a second connection after a slow start, which replaces the player.
+		if _i % 40 == 0:
+			print("PROBE %d ms: scene %s, me %s at %s, nearest %s" % [Time.get_ticks_msec(), current_scene.name if current_scene else "-", me.name if me else "-", me.global_position if me else Vector3.ZERO, found[0].global_position if not found.is_empty() else "none"])
 		steady = steady + 1 if me and craft else 0
 		if steady > 80:
 			break
