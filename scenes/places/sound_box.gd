@@ -38,7 +38,7 @@ static func loops(label: String) -> bool:
 static func work(label: String) -> PackedByteArray:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(label)
-	var seconds: float = {"wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0, "engine": 14.0, "hiss": 8.0, "launch": 3.0}.get(label, 1.1)
+	var seconds: float = {"wind": 9.0, "gale": 7.0, "night": 8.0, "station": 6.0, "suit": 8.0, "engine": 14.0, "hiss": 8.0, "launch": 3.0, "rumble": 13.0}.get(label, 1.1)
 	var count := int(seconds * RATE)
 	var fade := RATE if loops(label) else 0 # the end runs into the beginning
 	var out := PackedFloat32Array()
@@ -80,6 +80,11 @@ static func work(label: String) -> PackedByteArray:
 				var u := t / seconds
 				slow += (0.02 + 0.05 * sin(PI * u)) * (hiss - slow)
 				v = (slow * 2.2 + 0.22 * sin(TAU * (74.0 * t - 1.1 * t * t)) + 0.1 * sin(TAU * (148.0 * t - 2.2 * t * t))) * pow(sin(PI * u), 1.6)
+			"rumble": # something very big, moving under your feet
+				var u := t / seconds
+				slow += 0.012 * (hiss - slow)
+				low += 0.05 * (hiss - low)
+				v = (slow * 6.0 + low * 0.7 + 0.22 * sin(TAU * 34.0 * t + 2.0 * sin(t * 3.0)) + 0.16 * sin(TAU * (90.0 + 25.0 * sin(t * 1.3)) * t * 0.5) * maxf(0.0, sin(PI * u * 2.0 - 0.6))) * pow(sin(PI * u), 0.6)
 			"hiss":
 				var u := t / seconds
 				slow += 0.3 * (hiss - slow)

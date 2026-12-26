@@ -15,6 +15,7 @@ const ROUTES := {
 		["up the ramp into the Dawn", 0.0, Vector2(0, -74), [Vector2(-0.4, -78), Vector2(-3.2, -98), Vector2(-9, -98.8), Vector2(-20, -97.4), Vector2(-31, -97)]],
 		["through the hold", 0.0, Vector2(-0.4, -78), [Vector2(-3, -97), Vector2(4, -105.5), Vector2(9, -103), Vector2(20, -103.6), Vector2(30.5, -104.8)]],
 		["west gate to the vault", 0.0, Vector2(-13, -42), [Vector2(-30, -41), Vector2(-36, -29)]],
+		["up to Worm Ridge", 0.0, Vector2(46, 18), [Vector2(46, 44), Vector2(47, 62), Vector2(57, 76), Vector2(60, 84)], 1.5],
 		["to the buried ship", 0.0, Vector2(-4, 50), [Vector2(-8, 66), Vector2(-20, 80), Vector2(-22, 83)], 1.5]],
 	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
 		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)], 2.0],
