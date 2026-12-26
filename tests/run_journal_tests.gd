@@ -206,6 +206,9 @@ func _test_places() -> void:
 			if space.intersect_shape(room, 1).is_empty():
 				free += 1
 		_check(free >= 3, "%s can be reached (%d of 8 sides free) at %s" % [id, free, at])
+	for who: String in Story.NPCS:
+		var same := get_nodes_in_group("town_npc").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion() and n.display_name == Story.NPCS[who].name)
+		_check(same.size() == 1 and Galaxy.site_at(same[0].global_position) == str(Story.NPCS[who].site), "%s is there once" % who)
 	for site: String in Story.DEPOSITS:
 		var count := get_nodes_in_group("resource_node").filter(func(n: Node) -> bool: return Story.DEPOSITS[site].has(str(n.resource_id))).size()
 		_check(count >= 6, "%s has %d rare deposits" % [site, count])
@@ -267,6 +270,17 @@ func _solve(puzzle: String) -> void:
 			_press("Heron")
 			_press("Anvil")
 			_press("Thorn")
+		"minute":
+			_speak("noc_signal")
+			_press("Set the lamps")
+			_press("Noon Park")
+			_press("The market court")
+			_press("The Stacks")
+			_check(not _state().found.has("minute"), "the wrong order keeps the line closed")
+			_press("Try again")
+			_press("Noon Park")
+			_press("The Stacks")
+			_press("The market court")
 		"crystals":
 			for i in 5:
 				_speak("fro_cry_%d" % (i + 1))
@@ -332,7 +346,7 @@ func _play(qid: String, option := "") -> void:
 					_journal.event(_player, "build", "", int(do.need))
 				"kill":
 					_player.global_position = Galaxy.SITES[do.site].at + Vector3(0, 2, 0)
-					_journal.event(_player, "kill", "watcher", int(do.need), {"rank": "boss"})
+					_journal.event(_player, "kill", "watcher" if str(do.target).is_empty() or str(do.target).begins_with("rank:") else str(do.target), int(do.need), {"rank": "boss"})
 				"anomaly":
 					_calm_anomalies(int(do.need))
 				"rift", "vault":

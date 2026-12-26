@@ -486,6 +486,8 @@ func _do_quest(qid: String) -> bool:
 			note(false, "%s could not be taken %s" % [qid, _clock()])
 			return false
 		_shut()
+		if WAYS.has(str(def.giver)):
+			await _come_out(str(def.giver))
 	note(true, "%s is under way %s" % [qid, _clock()])
 	for turn in 14:
 		var stage: Dictionary = journal.current_stage(journal.mine, qid)
@@ -532,6 +534,8 @@ func _do_quest(qid: String) -> bool:
 	note(await until(func() -> bool: return journal.mine.done.has(qid), 4.0), "%s is done %s" % [qid, _clock()])
 	await shot("done_" + qid)
 	_shut()
+	if WAYS.has(str(def.finish)):
+		await _come_out(str(def.finish))
 	return journal.mine.done.has(qid)
 
 
@@ -556,6 +560,17 @@ func _do_job(do: Dictionary) -> void:
 		"talk":
 			await _speak_to(target)
 			_shut()
+			if WAYS.has(target):
+				await _come_out(target)
+		"kill":
+			var have := func() -> int: return int(journal.mine.active[_quest].have[_do]) if journal.mine.active.has(_quest) and int(journal.mine.active[_quest].stage) == _stage else int(do.need)
+			for lair: Vector2 in {"nocturne": [Vector2(-86, -41)] if target == "syndicate_trooper" else [Vector2(76, 80)]}.get(str(do.site), []):
+				var base: Vector3 = Galaxy.SITES[do.site].at
+				for tries in 3:
+					if have.call() < int(do.need):
+						await _reach(str(do.site), func() -> Vector3: return Vector3(base.x + lair.x, current_scene.ground_height(str(do.site), base.x + lair.x, base.z + lair.y), base.z + lair.y), 24.0)
+						await _hunt(func() -> bool: return have.call() >= int(do.need), 60.0)
+			await shot("fight_" + _quest)
 		"use":
 			await _use_spot(target)
 			_shut()
@@ -603,6 +618,14 @@ func _solve(puzzle: String) -> void:
 			await press("Turn the rings")
 			for mark: String in spec.answer:
 				await press(mark)
+		"minute":
+			await _use_spot("noc_signal", false)
+			await press("Set the lamps")
+			for mark: String in spec.answer:
+				await press(mark)
+			await shot("signal_box")
+			_shut()
+			await _come_out("noc_signal")
 		"choir":
 			await _use_spot("glo_relay")
 			await press("Put your hand on the relay")
@@ -612,8 +635,18 @@ func _solve(puzzle: String) -> void:
 	await shot("solved_" + puzzle)
 
 
-func _use_spot(id: String) -> bool:
+func _use_spot(id: String, leave := true) -> bool:
 	var site := str(load("res://game/quests/story.gd").SPOTS[id].site)
+	if WAYS.has(id):
+		if not await _go_inside(id, func() -> Vector3: return journal.spots[id].global_position):
+			return false
+		journal.spots[id].request_interact.rpc_id(1)
+		await wait(1.0)
+		await shot("at_" + id)
+		if leave:
+			_shut()
+			await _come_out(id)
+		return true
 	if DOORS.has(id):
 		if not await _through(DOORS[id][0]):
 			return false
@@ -647,6 +680,15 @@ func _speak_to(who: String) -> bool:
 	if npc == null:
 		note(false, "%s is nowhere" % who)
 		return false
+	if WAYS.has(who):
+		if not await _go_site(Galaxy.site_at(npc.global_position)) or not await _go_inside(who, func() -> Vector3: return npc.global_position):
+			return false
+		_talk(who)
+		var said := await until(func() -> bool: return me._dialogue.visible, 4.0)
+		note(said, who + " answers")
+		await wait(0.4)
+		await shot("with_" + who)
+		return said
 	if not await _reach(Galaxy.site_at(npc.global_position), func() -> Vector3: return npc.global_position, 2.2):
 		note(false, "could not get to %s %s" % [who, _clock()])
 		return false
@@ -887,6 +929,35 @@ const DOORS := {"cin_room": ["StationThreeHatch", "StationThreeLadder"], "rus_ro
 	"rus_twelfth": ["TwelfthHatch", "TwelfthOut"], "fro_bore": ["BoreLift", "BoreLiftUp"]}
 
 
+## Places in Nocturne that are up a lift or under the street: the way in, and the way out again.
+const WAYS := {"noc_log": [["LineStairs"], ["LineStairsUp"]], "noc_signal": [["LineStairs"], ["LineStairsUp"]], "noc_call": [["LineStairs", "TunnelOn"], ["TunnelBack", "LineStairsUp"]],
+	"osk": [["FireLadder"], ["RoofLadder"]], "bastian": [["LongLift"], ["LongLiftDown"]]}
+
+
+func _go_inside(id: String, at: Callable) -> bool:
+	for label: String in WAYS[id][0]:
+		if not await _through(label):
+			return false
+	var there: bool = await _road(at.call(), 2.3, true, 40.0)
+	note(there, "reached %s, at %s %s" % [id, me.global_position, _clock()])
+	return there
+
+
+func _come_out(id: String) -> void:
+	for label: String in WAYS[id][1]:
+		await _through(label)
+
+
+func part_quests() -> void:
+	await _ready_up()
+	_began = Time.get_ticks_msec()
+	await until(func() -> bool: return not journal.mine.is_empty(), 8.0)
+	await wait(1.5)
+	for qid: String in OS.get_environment("QUESTS").split(","):
+		if not journal.mine.done.has(qid):
+			await _do_quest(qid)
+
+
 func _through(label: String) -> bool:
 	var door: Node3D = null
 	for node: Node3D in get_nodes_in_group("interactable"):
@@ -895,7 +966,7 @@ func _through(label: String) -> bool:
 	if door == null:
 		note(false, "there is no %s" % label)
 		return false
-	var under := me.global_position.y < -20.0
+	var under := me.global_position.y < -20.0 or Galaxy.site_at(me.global_position) == "nocturne" and me.global_position.y > 20.0 and me.global_position.y < 1000.0
 	var there: bool = await _road(door.global_position, 2.2, true, 30.0) if under else await _reach(Galaxy.site_at(door.global_position), func() -> Vector3: return door.global_position, 3.2 if label == "OldWell" else 2.4)
 	var was := me.global_position
 	door.request_interact.rpc_id(1)

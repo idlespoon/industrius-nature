@@ -29,10 +29,11 @@ const GEAR := {
 	"cold_eyes": [["shock_baton", 1]], "bone_yard": [["scatter_cannon", 2]], "turned_back": [["armor_nomad_legs", 3]], "one_turn": [["rime_rifle", 3]], "small_warmth": [["armor_lifeline_chest", 2]],
 	"garden_of_light": [["armor_luminar_chest", 2]], "cartographer": [["rail_lance", 3]], "cove_cleaning": [["plasma_smg", 2]],
 	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]], "rooms_below": [["armor_shade_chest", 4]],
+	"somebody_listening": [["armor_luminar_legs", 3]], "do_not_sell": [["arc_revolver", 2]],
 }
 const GEAR_AMMO := {
 	"honest_work": {"energy_cell": 80}, "cinder_song": {"energy_cell": 120}, "red_ledger": {"energy_cell": 60}, "ice_remembers": {"scatter_shell": 30},
-	"bone_yard": {"scatter_shell": 30}, "cartographer": {"rail_slug": 20}, "cove_cleaning": {"energy_cell": 150},
+	"bone_yard": {"scatter_shell": 30}, "do_not_sell": {"energy_cell": 60}, "cartographer": {"rail_slug": 20}, "cove_cleaning": {"energy_cell": 150},
 }
 const REP_NAMES := ["Stranger", "Known", "Trusted", "Allied", "Honored"]
 ## What each rank brings with every faction, and what Honored brings with one of them.
@@ -62,6 +63,19 @@ const NPCS := {
 		"greet": "Welcome to Tidewater. The harbour is free, the boats are fast, and nobody has ever once obeyed the speed limit."},
 	"perrin": {"name": "Perrin Hale", "role": "Salvage diver", "faction": "wayfinders", "site": "tidewater", "anchor": "vendor", "at": Vector2(7, 68), "yaw": 180, "look": "M_Adventurer",
 		"greet": "Mind the wet deck. Everything here is a wet deck.", "shop": "wayfinders"},
+	"ines": {"name": "Ines Calloway", "role": "Mender of clocks", "faction": "wayfinders", "site": "nocturne", "anchor": "giver", "at": Vector2(-5, -13), "yaw": 180, "look": "F_Adventurer",
+		"greet": "You have a watch? Do not look so worried, I only want to see it move. Everybody's moves, for the first hour."},
+	"corin": {"name": "Corin Ash", "role": "Sells what fell off", "faction": "freehold", "site": "nocturne", "anchor": "vendor", "at": Vector2(-7, -57.6), "yaw": 270, "look": "M_Suit",
+		"greet": "Everything here fell off something. I do not ask what, and I give a discount if you do not either.", "shop": "freehold"},
+	# "instead" takes the place of a resident of the city, who then has work to give.
+	"wei": {"name": "Grandmother Wei", "role": "The Last Table", "faction": "freehold", "site": "nocturne", "instead": "Grandmother Wei", "anchor": "own", "at": Vector2(35, -77.7), "yaw": 180, "look": "F_Worker",
+		"greet": "You found the back way in. Good. People who find the back way in are allowed to stay until they are warm."},
+	"osk": {"name": "Osk", "role": "Listens to the day side", "faction": "wayfinders", "site": "nocturne", "instead": "Osk", "anchor": "noc_roof", "door": Vector2(-8, -62.6), "at": Vector2(37, -54), "yaw": 20, "look": "M_Worker",
+		"greet": "Shh. There. Did you get it? No. Nobody gets it the first time."},
+	"idris": {"name": "Idris Vell", "role": "Memory broker", "faction": "freehold", "site": "nocturne", "instead": "Idris Vell", "anchor": "own", "at": Vector2(6.6, -69), "yaw": 90, "look": "M_Suit",
+		"greet": "I buy the first time you saw the sea, the smell of a house, the name of a dog. I pay well. You will not miss it. That is rather the point."},
+	"bastian": {"name": "Bastian Roe", "role": "Got off halfway", "faction": "wayfinders", "site": "nocturne", "instead": "Bastian Roe", "anchor": "noc_halfway", "door": Vector2(0, -95), "at": Vector2(7.6, -102.6), "yaw": 60, "look": "M_Adventurer",
+		"greet": "I bought a ticket to the top. The doors opened here, and I thought: well, look at that. That was six years ago."},
 }
 
 ## Talk about the world. Shown under quests in every conversation.
@@ -82,6 +96,12 @@ const TOPICS := {
 	"naila": [["Who built the harbour?", "Whoever was here before us left the piers. We added the lights and the arguments."], ["How do the races work?", "Drive through the first ring in the right craft and the clock starts. Gold, silver or bronze by time. Every run pays something, and a better medal pays more."]],
 	"perrin": [["What is down there?", "Freighters, mostly. They were coming in to land on the night of the Quiet and the sea was closer than the port. And lights, some nights. I do not dive on those nights."], ["How do I dive?", "Take the Deep Diver from the pier. Ctrl goes down, Space comes up. Hold close to anything interesting and the grabber does the rest."]],
 	"tamsin": [["Is the relay here really awake?", "It never slept. It has been sitting in the dark, being polite."]],
+	"ines": [["Why does nobody fix the clocks?", "I have fixed all of them. That is what frightens me. I carry one up the lift and it runs. I carry it home and it stops, at 3:12, like a dog that knows its house."], ["Who are you mending them for?", "For the first person in this city who is late for something. I will be so happy."]],
+	"corin": [["What sells well here?", "Machine parts, water that did not come from the sky, and anything yellow. Lamps, scarves, a lemon once. You would not believe what I got for the lemon."]],
+	"wei": [["Was there a winter here?", "The first one lasted eleven years, because nobody had agreed yet on what a winter was."], ["Tell me about your husband.", "He drove the 3:12. If you see his train, tell him the soup is on."]],
+	"osk": [["Who is humming?", "The day city stopped answering at 3:12. All but one channel. It is a woman. Same tune, forty years. She has never once coughed."], ["What about the whale?", "It is not an advertisement. It was, once. The company is gone. The whale kept going round. I think that is allowed."]],
+	"idris": [["Who sells you memories?", "Somebody once sold me an entire summer. He comes by every week to ask if I have anything warm."]],
+	"bastian": [["What can you see from here?", "Where the streets were meant to go on. All the way to the edge of the light."], ["Is the lift safe?", "Count the cars. One of them has no lamps, and it only ever goes up."]],
 }
 
 const CODEX := {
@@ -142,6 +162,17 @@ const CODEX := {
 	"glow_heart": {"title": "The bright grove", "group": "Places", "text": "The trees here pulse at the pace of a sleeping heart. When you stand among them they slow down to match yours."},
 	"meridian_window": {"title": "The window on the deck", "group": "Places", "text": "Traders touch the glass before a long run. Forty years of fingerprints, and nobody has ever cleaned it."},
 	"smuggler": {"title": "A smuggler's tally", "group": "People", "text": "Scratched inside a locker: 'Eleven runs, no losses. The trick is the voice in the static. It says left, I go left.' The date is nine years after the Quiet."},
+	"noc_park": {"title": "The clock in Noon Park", "group": "The stopped minute", "text": "A park clock with a brass rim, kept polished by somebody. The hands stand at 3:12 and 4 seconds. The grass around it leans very slightly, all one way, toward the west."},
+	"noc_court": {"title": "The clock behind the market", "group": "The stopped minute", "text": "A kitchen clock, nailed up outside so that the whole court can share it. It says 3:12 and 13 seconds. Somebody has pencilled next to it: 'still'."},
+	"noc_stacks": {"title": "The clock in the Stacks", "group": "The stopped minute", "text": "A ship's clock, bolted to a cargo box. 3:12 and 11 seconds. The children here use it as a goal."},
+	"noc_drowned": {"title": "The clock above the water", "group": "The stopped minute", "text": "It hangs over the last dry step of the street. 3:12 and 18 seconds. In the whole city no clock stopped later than this one. The water came the same night."},
+	"noc_fuse": {"title": "A fuse as long as your arm", "group": "The stopped minute", "text": "Glass, copper, and a paper label: LINE ZERO, SIGNALS. DO NOT REPLACE WHILE TRAINS ARE EXPECTED. The label has been crossed out, and then, in other ink, put back."},
+	"noc_log": {"title": "The driver's log", "group": "The stopped minute", "text": "'3:12 to Noon, on time. Three aboard. Light ahead is stronger than it should be. Signal gone dark. I have told the passengers it is a short stop. Going forward on foot to ask. Soup at four, so this had better be quick. H. Wei.' There is no entry after that."},
+	"noc_signal": {"title": "What the signal box counted", "group": "The stopped minute", "text": "A strip of paper from the signal box. Something passed under the city at 3:12, from the east, quicker than any train. Every clock it touched stopped. At the bottom the box has printed the same line, once a minute, for forty years: 'LINE IS CLEAR. LINE IS CLEAR. IS ANYBODY COMING?'"},
+	"noc_call": {"title": "The day city answers", "group": "The stopped minute", "text": "The humming stops. A woman says: 'Oh. Good. I thought I was talking to myself. We tried to turn the world a little, only a little. Then the relays went quiet with the engine running, and it had nobody to ask. So it did the kind thing. It held on to us. All of us, in one minute. It is still 3:12 here. The kettle is about to boil. There is a train driver asking when he can go home. Should it let go? It would like to be told. It has been waiting to be told.'"},
+	"noc_memory": {"title": "Do not sell", "group": "The stopped minute", "text": "A cube of cloudy glass in a lender's envelope. Through it, very small: a man in a good suit, standing at a station, waving at a train until it is out of sight, and then for a while longer. The note is in Idris Vell's own hand. DO NOT SELL. ESPECIALLY NOT TO ME."},
+	"noc_halfway": {"title": "Halfway Stop", "group": "Places", "text": "Two hundred and thirty metres over the city, where the lift was meant to change cars. A bench, a kiosk that has never opened, and the best view on the dark side: all the streets, and past them, a thin line of gold that is somebody else's afternoon."},
+	"noc_minute": {"title": "One second", "group": "The stopped minute", "text": "Everybody was out in the rain to see it. The big hand over the market shook, and moved, and the sound went down the street like a dropped spoon. It was one second. It has not done it again. People have started leaving their windows open, in case."},
 }
 
 ## Things in the world. kind: terminal (read), shard, pylon, crystal, lock, relay, cache, echo, landmark, board, marker.
@@ -254,6 +285,22 @@ const SPOTS := {
 	"mer_echo_1": {"site": "meridian", "kind": "echo", "at": Vector2(-58, 44), "title": "Echo mark", "hidden": true, "text": "Two rival captains shake hands on a deal and both walk away sure they won."},
 	"mer_echo_2": {"site": "meridian", "kind": "echo", "at": Vector2(59, 0), "title": "Echo mark", "hidden": true, "text": "A child asks where the voices went. 'On holiday,' says her father, and after a while, 'a long one.'"},
 	"mer_echo_3": {"site": "meridian", "kind": "echo", "at": Vector2(12.6, -18.4), "title": "Echo mark", "hidden": true, "text": "A broker rehearses an apology to nobody. She gets better at it, then deletes it."},
+	# Nocturne City. "point" is an exact place, for what is under the ground or on a roof.
+	"noc_board": {"site": "nocturne", "kind": "board", "at": Vector2(5.6, -9.8), "yaw": 180, "title": "Contract board"},
+	"noc_clock_park": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "noc_park", "at": Vector2(77, 23), "title": "Clock in Noon Park", "codex": "noc_park"},
+	"noc_clock_court": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "noc_court", "at": Vector2(30.5, -68), "title": "Clock behind the market", "codex": "noc_court"},
+	"noc_clock_stacks": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "noc_stacks", "at": Vector2(4.6, 78.2), "title": "Clock in the Stacks", "codex": "noc_stacks"},
+	"noc_clock_drowned": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "noc_drowned", "at": Vector2(-60, -38), "title": "Clock above the water", "codex": "noc_drowned"},
+	"noc_fuse": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "own", "at": Vector2(72, 85), "title": "Signal fuse", "codex": "noc_fuse"},
+	"noc_log": {"site": "nocturne", "kind": "terminal", "anchor": "own", "point": Vector3(85.4, -45.86, -53.0), "yaw": 180, "at": Vector2(85.4, -53), "door": Vector2(58.5, -46.5), "title": "Driver's log", "codex": "noc_log"},
+	"noc_signal": {"site": "nocturne", "kind": "lock", "anchor": "noc_line", "at": Vector2(87.5, -58.6), "door": Vector2(58.5, -46.5), "title": "Signal box", "puzzle": "minute", "codex": "noc_signal"},
+	"noc_call": {"site": "nocturne", "kind": "terminal", "anchor": "noc_dawn", "at": Vector2(115.4, 47.4), "door": Vector2(58.5, -46.5), "title": "Channel to the day city", "codex": "noc_call", "needs": "minute", "locked": "Only humming. Whoever is on the other end cannot hear you yet. The line is still closed at the signal box."},
+	"noc_memory": {"site": "nocturne", "kind": "terminal", "look": "marker", "anchor": "own", "point": Vector3(-82, 0.16, -44.5), "at": Vector2(-82, -44.5), "title": "The lender's envelope", "codex": "noc_memory"},
+	"noc_stop": {"site": "nocturne", "kind": "landmark", "anchor": "noc_halfway", "at": Vector2(-7.6, -102), "door": Vector2(0, -95), "title": "Halfway Stop", "codex": "noc_halfway"},
+	"noc_echo_1": {"site": "nocturne", "kind": "echo", "anchor": "noc_roof", "at": Vector2(37, -54), "title": "Echo mark", "hidden": true, "text": "Two people on a roof wait for a sunrise on the wrong side of the world. 'Any minute now,' says one, and they both laugh until they cannot breathe."},
+	"noc_echo_2": {"site": "nocturne", "kind": "echo", "anchor": "noc_nest", "at": Vector2(18, 86), "title": "Echo mark", "hidden": true, "text": "A child counts the ships that land. At forty-one she stops, because the forty-second is the one she was waiting for."},
+	"noc_echo_3": {"site": "nocturne", "kind": "echo", "anchor": "noc_halfway", "at": Vector2(-7.6, -102), "title": "Echo mark", "hidden": true, "text": "The lift stops where it should not. A voice says, 'Sorry, I only wanted to look.' It is not one of the passengers."},
+	"noc_cache": {"site": "nocturne", "kind": "cache", "anchor": "noc_club", "at": Vector2(-25.6, -14.6), "title": "Locker behind the booth", "hidden": true, "loot": [["power_cell", 1], ["cobalt_ingot", 3], ["med_gel", 2]]},
 }
 
 ## Camps of enemies: only used where scenes/enemies/encounter.gd exists.
@@ -286,12 +333,15 @@ const PUZZLES := {
 	"crystals": {"type": "race", "count": 5, "seconds": 70.0, "solved": "Five notes hang in the air at once. The ice cracks open."},
 	"lamps": {"type": "depth", "solved": "Three lights in the deep. On the sea floor something that was shut for a long time opens."},
 	"bells": {"type": "echo", "phrases": [3, 4, 5], "solved": "Seven flowers ring at once, and for a moment the chord is a word."},
-	"vault": {"type": "rings", "symbols": ["Anvil", "Heron", "Crown", "Thorn", "Wave"], "answer": ["Heron", "Anvil", "Thorn"], "solved": "The third ring turns by itself. Behind the field lie a ledger bound in red and a shard of glass."},
+	"vault": {"type": "rings", "spot": "rus_lock", "part": "ring", "start": "Turn the rings", "about": "Three rings, five marks on each: anvil, heron, crown, thorn and wave. A faint field hums behind them.", "wrong": "The rings spin back with a snap and a spark. Not that.", "symbols": ["Anvil", "Heron", "Crown", "Thorn", "Wave"], "answer": ["Heron", "Anvil", "Thorn"], "solved": "The third ring turns by itself. Behind the field lie a ledger bound in red and a shard of glass."},
 	"choir": {"type": "questions", "solved": "'Thank you,' says the relay, in no voice you could describe. 'You read all of it. Take what I kept.'",
 		"questions": [
 			{"ask": "The relay speaks without sound. 'Who turned the others off?'", "options": ["The Freeholds, for profit", "An accident nobody caused", "The people who ran them, all at once"], "answer": 2},
 			{"ask": "'Did they do it without asking me?'", "options": ["Yes, nobody told you", "You asked them to, and you were afraid", "You turned yourself off"], "answer": 1},
 			{"ask": "'And what am I?'", "options": ["A machine that answers", "A weapon", "A harmony of many voices", "A ghost"], "answer": 2}]},
+	"minute": {"type": "rings", "spot": "noc_signal", "part": "lamp", "start": "Set the lamps", "symbols": ["The market court", "The Drowned Blocks", "Noon Park", "The Stacks", "The Long Lift"], "answer": ["Noon Park", "The Stacks", "The market court"],
+		"about": "Three dark lamps over three brass plates. The strip of paper in the slot asks: WHERE DID IT PASS? FIRST. SECOND. THIRD.", "wrong": "The lamps burn red, all three, and something in the box bites your fingers. That is not how the minute went.",
+		"solved": "Green, green, green. Far down the tunnel, one after another, the signals change for the first time in forty years."},
 }
 
 const QUESTS := {
@@ -505,6 +555,57 @@ const QUESTS := {
 		"stages": [{"text": "Anomalies appear on Cinder, Rustfall, Frosthollow and Glowmire. A survey pulse (U) points at them. Company is likely.", "do": [{"type": "anomaly", "target": "", "need": 3, "title": "Calm anomalies"}]}],
 		"done": "Hold it to your ear. Go on. That is somebody's Tuesday, forty years ago. Keep them coming.",
 		"reward": {"xp": 650, "credits": 320, "items": [["choir_fragment", 4]], "rep": {"wayfinders": 120}}},
+	"stopped_clocks": {"title": "Every Clock in Town", "kind": "side", "level": 6, "giver": "ines", "finish": "ines", "after": [],
+		"summary": "All the clocks of Nocturne stopped in the same minute. Ines Calloway has a feeling it was not the same second.",
+		"offer": "3:12. Everybody will tell you 3:12, the whole city, all at once. But I mend clocks, and nothing in this world ever happens all at once. I have been reading the short hands. Nobody reads the short hands. Go and look at four of them for me, and write down the seconds.",
+		"stages": [{"text": "Four public clocks: in Noon Park to the east, in the court behind the market, in the Stacks to the south, and where the street goes under water in the west. Your codex (J) keeps what you read.", "do": [
+			{"type": "use", "target": "noc_clock_park", "need": 1, "title": "Read the clock in Noon Park"}, {"type": "use", "target": "noc_clock_court", "need": 1, "title": "Read the clock behind the market"},
+			{"type": "use", "target": "noc_clock_stacks", "need": 1, "title": "Read the clock in the Stacks"}, {"type": "use", "target": "noc_clock_drowned", "need": 1, "title": "Read the clock above the water"}]}],
+		"done": "Four, eleven, thirteen, eighteen. It did not happen. It arrived. Something walked through this city in fourteen seconds, from the east, and put its hand on every clock. And there is only one thing east of here that goes under all of these streets.",
+		"reward": {"xp": 700, "credits": 320, "rep": {"wayfinders": 70}}},
+	"last_train": {"title": "The 3:12 to Noon", "kind": "side", "level": 6, "giver": "ines", "finish": "ines", "after": ["stopped_clocks"],
+		"summary": "Under the city stands a train that has been waiting for a signal since the clocks stopped.",
+		"offer": "Line Zero. It ran under the whole city and out to the edge of the light. One train never came back, the 3:12. The stairs on Cable Row are boarded up, badly. The signal box down there still draws power, I can see it on my meter. But its fuse was pulled years ago, and the Yard Dogs collect everything that was ever pulled. They are machines. They will not mind if you are rude.",
+		"stages": [
+			{"text": "Breaker's Yard is in the southeast. The drones there think everything in it is theirs.", "do": [{"type": "kill", "target": "", "site": "nocturne", "need": 3, "title": "Clear out the Yard Dogs"}, {"type": "use", "target": "noc_fuse", "need": 1, "title": "Find the signal fuse in Breaker's Yard"}]},
+			{"text": "Go down the boarded stairs on Cable Row, east of the market. The driver kept a log in his cab.", "do": [{"type": "use", "target": "noc_log", "need": 1, "title": "Read the driver's log"}]},
+			{"text": "The signal box asks where the minute passed first, second and third. You have read the clocks. The codex (J) has the seconds.", "do": [{"type": "solve", "target": "minute", "need": 1, "title": "Set the signal box", "spot": "noc_signal"}]}],
+		"done": "Green? All of them? I could feel it up here. My hands stopped shaking, I did not even know that they were. If the line is clear, then somebody can finally walk down it and ask what it wants.",
+		"reward": {"xp": 1000, "credits": 420, "items": [["circuit_board", 4], ["fuel_cell", 2]], "rep": {"wayfinders": 90}}},
+	"somebody_listening": {"title": "Somebody Might Be Listening", "kind": "side", "level": 7, "giver": "ines", "finish": "ines", "after": ["last_train"],
+		"summary": "A woman on the day side has been humming into a radio for forty years. Now the line to her is open.",
+		"offer": "There is an old man on the roofs, Osk, who listens to the day side. He says that somebody there is humming. I used to think he was lonely. Go and ask him how to answer. Then follow the line to the end, past the train. I am told there is a window.",
+		"stages": [
+			{"text": "Osk lives on the roof over the market court. There is a service lift by the paper flowers, and a fire ladder behind the court.", "do": [{"type": "talk", "target": "osk", "need": 1, "title": "Ask Osk about the humming", "say": "You want to answer her? Nobody ever wanted to answer. They only wanted to know if she was real. Channel three, twelve. Do not shout. Say who you are and then be quiet, that is the hard part. If she stops humming, it means that she heard you."}]},
+			{"text": "Walk past the front of the train and on toward the light. The channel is in the room at the end of the line.", "do": [{"type": "use", "target": "noc_call", "need": 1, "title": "Call the day city on 3:12"}]}],
+		"done": "All of them. In one minute, with the kettle on. And it wants to be told. Forty years, and it has been standing there holding the door, waiting for somebody to say that it may let go. I mend clocks. I cannot decide this. You talked to her. You tell it.",
+		"options": [
+			{"id": "let_go", "label": "Let go, but gently", "text": "Gently. Yes. One second, and then wait, and see if everybody is all right. Then another. It might take longer than we have. I do not mind. I have waited my whole life to hear one tick. Come outside, quickly!", "reward": {"codex": ["noc_minute"], "rep": {"wayfinders": 150}}},
+			{"id": "hold_on", "label": "Hold on until they can be fetched", "text": "Then we fetch them. By hand, one by one, along the line, with blankets. It will take trains, and money, and people who can walk in a minute that is standing still. The Freeholds will complain. I will send them the lemon.", "reward": {"rep": {"freehold": 110, "compact": 60}, "credits": 300}}],
+		"reward": {"xp": 1500, "credits": 480, "items": [["echo_prism", 1], ["choir_fragment", 4]]}},
+	"soup_is_on": {"title": "The Soup Is On", "kind": "side", "level": 6, "giver": "wei", "finish": "wei", "after": ["last_train"],
+		"summary": "Grandmother Wei's husband drove the 3:12. She has kept his supper warm for forty years.",
+		"offer": "You have been down there. Your boots have the dust. Then you know that he is not on the train. I know it too, I went to look, the first year. But he forgot his lunch that day, and he will be hungry. Bring me something to cook with. I have the pot. I have always had the pot.",
+		"stages": [
+			{"text": "Ration packs can be bought, found or made.", "do": [{"type": "bring", "target": "ration_pack", "need": 3, "to": "wei", "title": "Bring ration packs to Grandmother Wei"}]},
+			{"text": "The room at the end of Line Zero is the closest anybody can get to him.", "do": [{"type": "use", "target": "noc_call", "need": 1, "title": "Take the soup to the end of the line, and tell him"}]}],
+		"done": "He said what? 'Tell her I am only a few minutes late.' Ha! That man. Forty years, and he is only a few minutes late. Sit down. You are eating. This is not a question.",
+		"reward": {"xp": 900, "credits": 260, "items": [["med_gel", 3], ["ration_pack", 2]], "rep": {"freehold": 90}}},
+	"do_not_sell": {"title": "Do Not Sell", "kind": "side", "level": 7, "giver": "idris", "finish": "idris", "after": [],
+		"summary": "The one memory that Idris Vell would never sell has been taken by the people he owes money.",
+		"offer": "I have been robbed, legally, which is worse. The Repossessors took a cube from my safe. There was a note on it, in my own hand: do not sell. I do not know what is in it. You understand the difficulty. I need it back, and I cannot tell you why. They sit on a raft in the Drowned Blocks, among other people's doors.",
+		"stages": [{"text": "The Drowned Blocks begin where the street goes under water, west of the market.", "do": [{"type": "kill", "target": "syndicate_trooper", "site": "nocturne", "need": 2, "title": "Defeat the Repossessors' troopers"}, {"type": "use", "target": "noc_memory", "need": 1, "title": "Find the lender's envelope"}]}],
+		"done": "You looked. Of course you looked, it is glass. No, do not say it yet. I wrote that note for a reason, and I was cleverer then. Or sadder. You tell me. Should I know?",
+		"options": [
+			{"id": "tell", "label": "Tell him what is in it", "text": "A train. I was waving at a train. The 3:12? Then somebody I knew was on it, and I sold her name to stop missing her, and kept the waving. Thank you. That is horrible. Please go away. Please come back tomorrow.", "reward": {"rep": {"wayfinders": 110}, "items": [["choir_fragment", 3]]}},
+			{"id": "keep", "label": "Tell him the note was right", "text": "Good. Yes. I trust him, whoever he was. Back in the safe, then, and a better lock. For the lock I shall need to sell something. You do not happen to remember a nice beach?", "reward": {"rep": {"freehold": 110}, "credits": 260}}],
+		"reward": {"xp": 1000, "credits": 380}},
+	"halfway_down": {"title": "Halfway Down", "kind": "side", "level": 8, "giver": "bastian", "finish": "bastian", "after": [],
+		"summary": "Bastian Roe stopped halfway up the Long Lift six years ago. He has a sister who went to live in a jungle and never wrote.",
+		"offer": "Roe, yes. You have met another one? Glowmire! In a hut? That is my sister. We had an argument about who of us would amount to nothing, and then we both went off to win it. I have written her a letter. It is six years long, so I cut it. It says: 'I found a good view. You?' Would you?",
+		"stages": [{"text": "Tamsin Roe lives in Lanternroot on Glowmire, in another system, behind a lot of jungle.", "do": [{"type": "talk", "target": "tamsin", "need": 1, "title": "Give the letter to Tamsin Roe on Glowmire", "say": "Bastian. He always wrote small when he was sorry. Tell him that I found a good listener. Tell him the view is mostly leaves. And tell him there is a spare hammock, but do not say it as if I had asked him. He will know."}]}],
+		"done": "A spare hammock. She did not ask, then. No, no, I heard how you said it. Well. I suppose that a person can go down as well. I might take the next car. Or the one after. It is a very good view.",
+		"reward": {"xp": 1100, "credits": 420, "rep": {"wayfinders": 120}, "items": [["lumen_gel", 2]]}},
 	"far_side": {"title": "The Far Side of Quiet", "kind": "side", "level": 5, "giver": "quill", "finish": "quill", "after": ["loose_threads"],
 		"summary": "Where an anomaly has been calmed, a door is left standing. Quill wants to know who built the rooms behind it.",
 		"offer": "You have noticed the door. Everybody notices the door, and then everybody finds something urgent to do elsewhere. When the singing stops, a way in stays open until the next one starts. Behind it are rooms. My surveyors drew them, and no two drawings agree. Take friends if you have any. Up to five fit.",
@@ -574,7 +675,7 @@ const QUESTS := {
 	# ----- found, not given -----
 	"echoes": {"title": "Can You Hear Me?", "kind": "secret", "finish": "",
 		"summary": "Small cubes of light are hidden on every world, each holding one remembered moment. Someone wanted them found.",
-		"stages": [{"text": "There are three on every world, and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 21, "title": "Find echo marks"}]}],
+		"stages": [{"text": "There are three on every world, and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 24, "title": "Find echo marks"}]}],
 		"done": "The last echo joins the others, and all of them play at once.",
 		"reward": {"xp": 3000, "credits": 2000, "codex": ["echo_all"], "items": [["resonance_core", 1]], "rep": {"wayfinders": 300}}},
 	"rooms_below": {"title": "The Next Shift", "kind": "secret", "finish": "",

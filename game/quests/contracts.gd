@@ -20,6 +20,7 @@ const BOARDS := {
 	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens"], "ore": ["cryo_crystal", "iron_ore"]},
 	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel"], "ore": ["lumen_resin", "copper_ore"]},
 	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board"], "ore": []},
+	"noc_board": {"faction": "freehold", "danger": 1.8, "goods": ["circuit_board", "power_cell", "fuel_cell", "machine_frame"], "ore": []},
 }
 const EXTRA_VALUE := {"concrete": 5}
 
@@ -53,6 +54,8 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
 		kinds.append_array(["anomaly", "race"])
+	elif site == "nocturne":
+		kinds.append("anomaly")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.

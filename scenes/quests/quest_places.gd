@@ -128,6 +128,8 @@ func _add_spot(id: String) -> void:
 	elif str(spec.kind) == "echo":
 		names.append("secret_" + id.right(1))
 	_put(node, site, names, spec.at, float(spec.get("y", 2.0)))
+	if spec.has("point"):
+		node.position = spec.point
 	node.position.y += float(spec.get("lift", 0.0))
 	_hosts[site].add_child(node)
 	Journal.spots[id] = node
@@ -144,7 +146,20 @@ func _add_npc(id: String) -> void:
 	npc.look = PEOPLE % str(spec.look)
 	npc.rotation_degrees.y = float(spec.get("yaw", 0.0))
 	_put(npc, site, [id, str(spec.anchor)], spec.at)
+	if spec.has("instead"):
+		_take_over(npc, site, str(spec.instead))
 	_hosts[site].add_child(npc)
+
+
+## Stands where a resident of a place stood, and sends the resident home.
+func _take_over(npc: Node3D, site: String, who: String) -> void:
+	for other in get_tree().get_nodes_in_group("town_npc"):
+		if other is Node3D and world.is_ancestor_of(other) and str(other.get("display_name")) == who and Galaxy.site_at(other.global_position) == site:
+			npc.transform = (_hosts[site] as Node3D).transform.affine_inverse() * (other as Node3D).global_transform.orthonormalized()
+			npc.look = other.look
+			npc.pose_name = other.pose_name
+			other.queue_free()
+			return
 
 
 func _add_deposits(site: String) -> void:

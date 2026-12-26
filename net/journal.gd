@@ -1101,8 +1101,8 @@ func talk(player: Node, who: String, greeting := "", extra: Array = []) -> void:
 		line = "Work posted at %s. New jobs go up every half hour. You can carry %d at a time.\nFinished contracts: %d" % [str(Galaxy.SITES[str(Story.SPOTS[who].site)].name), MAX_CONTRACTS, int(state.contract_count)]
 	elif who == "glo_relay":
 		line = "It is dark, and taller than it looked from the hill. The air around it feels like a held breath."
-	elif who == "rus_lock":
-		line = "Three rings, five marks on each: anvil, heron, crown, thorn and wave. A faint field hums behind them."
+	elif not _rings_of(who).is_empty():
+		line = str(Story.PUZZLES[_rings_of(who)].about)
 	_show(player, who, line, _menu(player, who) + extra)
 
 
@@ -1138,8 +1138,9 @@ func _menu(player: Node, who: String) -> Array:
 			out.append(_choice(who, "sell_gear", "", "I have spare weapons and armor to sell"))
 	if Crafting.FRAGMENT_TRADERS.has(who):
 		out.append(_choice(who, "swap", "", "Trade Choir Fragments"))
-	if who == "rus_lock" and not state.found.has("vault"):
-		out.append(_choice(who, "ring", "", "Turn the rings"))
+	var rings := _rings_of(who)
+	if not rings.is_empty() and not state.found.has(rings):
+		out.append(_choice(who, "ring", "", str(Story.PUZZLES[rings].start)))
 	if who == "glo_relay" and not state.found.has("choir"):
 		out.append(_choice(who, "quiz", "0:", "Put your hand on the relay"))
 	var topics: Array = Story.TOPICS.get(who, [])
@@ -1501,25 +1502,31 @@ func _swap(player: Node, who: String, id: String, back: Dictionary) -> void:
 	_show(player, who, line, out + [back])
 
 
+## The puzzle with three settings that belongs to this spot, or nothing.
+static func _rings_of(who: String) -> String:
+	var puzzle := str(Story.SPOTS.get(who, {}).get("puzzle", ""))
+	return puzzle if str(Story.PUZZLES.get(puzzle, {}).get("type", "")) == "rings" else ""
+
+
 func _turn_rings(player: Node, who: String, arg: String, back: Dictionary) -> void:
-	var puzzle: Dictionary = Story.PUZZLES.vault
-	var cid := str(player.character_id)
-	if who != "rus_lock" or state_of(cid).found.has("vault"):
+	var name_of := _rings_of(who)
+	if name_of.is_empty() or state_of(str(player.character_id)).found.has(name_of):
 		return
+	var puzzle: Dictionary = Story.PUZZLES[name_of]
 	var picked := arg.split(",", false)
 	if picked.size() >= 3:
 		if Array(picked) == puzzle.answer:
-			_solve(player, "vault")
-			_find(player, "rus_lock")
-			_show(player, who, str(puzzle.solved) + "\n\n" + str(Story.CODEX.rust_ledger.text))
+			_solve(player, name_of)
+			_find(player, who)
+			_show(player, who, str(puzzle.solved) + "\n\n" + str(Story.CODEX[str(Story.SPOTS[who].codex)].text))
 		else:
 			player.server_receive_damage(12.0, 0)
-			_show(player, who, "The rings spin back with a snap and a spark. Not that.", [_choice(who, "ring", "", "Try again"), back])
+			_show(player, who, str(puzzle.wrong), [_choice(who, "ring", "", "Try again"), back])
 		return
 	var out := []
 	for symbol: String in puzzle.symbols:
 		out.append(_choice(who, "ring", ",".join(picked + PackedStringArray([symbol])), symbol))
-	_show(player, who, "Set the %s ring.%s" % [["first", "second", "third"][picked.size()], "" if picked.is_empty() else "  So far: %s" % ", ".join(picked)], out + [back])
+	_show(player, who, "Set the %s %s.%s" % [["first", "second", "third"][picked.size()], str(puzzle.part), "" if picked.is_empty() else "  So far: %s" % ", ".join(picked)], out + [back])
 
 
 func _ask_quiz(player: Node, who: String, arg: String, back: Dictionary) -> void:
@@ -2022,7 +2029,10 @@ func _add_waypoint(out: Array, who: String, label: String) -> void:
 		return
 	for npc: Node3D in get_tree().get_nodes_in_group("town_npc"):
 		if str(npc.get("npc_id")) == who:
-			out.append({"site": Galaxy.site_at(npc.global_position), "at": npc.global_position + Vector3(0, 2.3, 0), "label": label})
+			var mark := {"site": Galaxy.site_at(npc.global_position), "at": npc.global_position + Vector3(0, 2.3, 0), "label": label}
+			if Story.NPCS.get(who, {}).has("door"):
+				mark["door"] = Story.NPCS[who].door
+			out.append(mark)
 			return
 
 

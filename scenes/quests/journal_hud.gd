@@ -160,9 +160,12 @@ func _follow_roads(player: Node3D) -> void:
 	for point: Dictionary in _points:
 		if str(point.site) != site or not point.has("at"):
 			continue
-		if point.has("door") and player.global_position.y > float(point.at.y) + 12.0:
+		if point.has("door") and absf(player.global_position.y - float(point.at.y)) > 12.0:
 			var middle: Vector3 = Galaxy.SITES[site].at
 			var door := Vector3(middle.x + point.door.x, player.global_position.y + 1.6, middle.z + point.door.y)
+			if str(Galaxy.SITES[site].get("biome", "")) == "city":
+				point.at = Vector3(door.x, middle.y + 1.8, door.z) # below the roofs, streets are flat
+				continue
 			var ray := PhysicsRayQueryParameters3D.create(door + Vector3.UP * 40.0, door + Vector3.DOWN * 60.0, 1)
 			var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
 			point.at = hit.position + Vector3(0, 1.8, 0) if not hit.is_empty() else door
