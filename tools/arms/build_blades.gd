@@ -61,7 +61,60 @@ func _initialize() -> void:
 	var tip := _box(Vector3(0.0065, 0.035, 0.021), Vector3(0, 0.905, -0.003), _metal(Color(0.3, 0.33, 0.36), 0.2))
 	tip.rotation.x = 0.6
 	_save("mono_katana")
+	_older_tools()
 	quit()
+
+
+## Sturdy field tools with a lit cutting edge, for the axes, pickaxes and other gear from before.
+func _older_tools() -> void:
+	var dark := _metal(Color(0.12, 0.13, 0.15))
+	var steel := _metal(Color(0.5, 0.53, 0.57), 0.35)
+	var paint := _metal(Color(0.85, 0.52, 0.1), 0.5)
+	var rubber := _metal(Color(0.05, 0.05, 0.06), 0.9)
+	_begin("field_axe")
+	_rod(0.016, 0.66, Vector3(0, 0.2, 0), dark)
+	_rod(0.021, 0.17, Vector3.ZERO, rubber)
+	_box(Vector3(0.04, 0.13, 0.11), Vector3(0, 0.47, 0.015), paint)
+	_box(Vector3(0.046, 0.05, 0.05), Vector3(0, 0.47, -0.065), steel)
+	_crescent(Vector3(0, 0.47, 0.06), 0.13, 0.1, steel)
+	_crescent(Vector3(0, 0.47, 0.085), 0.135, 0.095, _emit(Arsenal.CYAN, 2.4))
+	_save("field_axe")
+	_begin("field_pick")
+	_rod(0.016, 0.7, Vector3(0, 0.22, 0), dark)
+	_rod(0.021, 0.17, Vector3.ZERO, rubber)
+	_box(Vector3(0.05, 0.09, 0.12), Vector3(0, 0.53, 0), paint)
+	for side: float in [-1.0, 1.0]:
+		var arm := _box(Vector3(0.03, 0.045, 0.17), Vector3(0, 0.515, side * 0.13), steel)
+		arm.rotation.x = side * 0.22
+		var spike := _rod(0.012, 0.11, Vector3(0, 0.478, side * 0.25), _emit(Arsenal.CYAN, 2.4))
+		(spike.mesh as CylinderMesh).top_radius = 0.002 if side > 0.0 else 0.012
+		(spike.mesh as CylinderMesh).bottom_radius = 0.012 if side > 0.0 else 0.002
+		spike.rotation.x = PI * 0.5 + side * 0.32
+	_save("field_pick")
+	_begin("power_wrench")
+	_rod(0.017, 0.34, Vector3(0, 0.07, 0), dark)
+	_rod(0.022, 0.16, Vector3.ZERO, rubber)
+	_box(Vector3(0.036, 0.06, 0.06), Vector3(0, 0.26, 0), paint)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(0.03, 0.1, 0.022), Vector3(0, 0.33, side * 0.036), steel)
+	_ring(0.022, Vector3(0, 0.21, 0), Arsenal.CYAN)
+	_save("power_wrench")
+	_begin("scrap_blade")
+	_rod(0.016, 0.18, Vector3.ZERO, rubber)
+	_box(Vector3(0.03, 0.03, 0.12), Vector3(0, 0.1, 0), paint)
+	_box(Vector3(0.012, 0.56, 0.05), Vector3(0, 0.39, 0), steel)
+	_box(Vector3(0.006, 0.54, 0.008), Vector3(0, 0.39, 0.028), _emit(Arsenal.CYAN, 2.0))
+	_save("scrap_blade")
+	_begin("spike_bat")
+	_rod(0.017, 0.24, Vector3.ZERO, rubber)
+	var club := _rod(0.034, 0.5, Vector3(0, 0.36, 0), dark)
+	(club.mesh as CylinderMesh).bottom_radius = 0.02
+	for i in 10:
+		var way := i * 2.4
+		var spike := _rod(0.005, 0.1, Vector3(cos(way) * 0.03, 0.34 + i * 0.025, sin(way) * 0.03), _emit(Arsenal.ORANGE, 2.0))
+		spike.rotation = Vector3(sin(way) * PI * 0.5, 0, -cos(way) * PI * 0.5)
+	_ring(0.03, Vector3(0, 0.27, 0), Arsenal.ORANGE)
+	_save("spike_bat")
 
 
 func _begin(id: String) -> void:
