@@ -17,6 +17,7 @@ const DROP := 230.0
 const LOOK_AHEAD := 2.0 ## Seconds of travel that must be ready.
 const LOOSE_REACH := 300.0 ## Rocks and plants are drawn this far.
 const SEEN_FROM := 5000.0
+const STAY_MSEC := 180000 ## So long the drawn ground stays after the last look at it.
 const AT_ONCE := 4 ## Pieces on worker threads at the same time.
 
 var _plan := {} ## What this world has and where, from game/wide_worlds.gd.
@@ -38,6 +39,8 @@ var _tasks: Array[int] = []
 var _tick := 0
 var _drawn := DisplayServer.get_name() != "headless"
 var _meadow: RefCounted
+var _rough: Array[Vector3i] = []
+var _seen_msec := 0
 var _undressed: Array = [] # rocks and plants whose models are still to be made
 ## How long a missing tile held up the game, in milliseconds. For tests.
 var waits: Array[float] = []
@@ -581,9 +584,27 @@ func _eye() -> Vector3:
 	return camera.global_position if camera else Vector3.INF
 
 
+static func _sees(eye: Vector3) -> bool:
+	return eye.is_finite() and Vector2(eye.x, eye.z).length() < SEEN_FROM and eye.y < SEEN_FROM
+
+
+func _widest() -> Array[Vector3i]:
+	if _rough.is_empty():
+		var half := ceili(size * 0.5 / (TILE * (1 << (LEVELS - 1))))
+		for x in range(-half, half):
+			for z in range(-half, half):
+				_rough.append(Vector3i(LEVELS - 1, x, z))
+	return _rough
+
+
 func _look_around() -> void:
 	var eye := _eye() - global_position
+	# Inside a house, a ship or a map the ground stays as it was, so that it is there when they come out again.
+	if not _sees(eye) and Time.get_ticks_msec() - _seen_msec < STAY_MSEC and _seen_msec > 0:
+		return
 	_need.clear()
+	if _sees(eye):
+		_seen_msec = Time.get_ticks_msec()
 	if eye.is_finite() and Vector2(eye.x, eye.z).length() < SEEN_FROM and eye.y < SEEN_FROM:
 		var widest := TILE * (1 << (LEVELS - 1))
 		var half := ceili(size * 0.5 / widest)
@@ -591,6 +612,9 @@ func _look_around() -> void:
 			for z in range(-half, half):
 				_choose(Vector3i(LEVELS - 1, x, z), eye)
 	var missing := _need.keys().filter(func(key: Vector3i) -> bool: return not _pieces.has(key) and not _baking.has(key))
+	for key in _widest():
+		if not _pieces.has(key) and not _baking.has(key) and not missing.has(key):
+			missing.append(key)
 	missing.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return _gap(a, eye) < _gap(b, eye))
 	for key: Vector3i in missing:
 		if _tasks.size() >= AT_ONCE + 2:
@@ -655,7 +679,8 @@ func _hang(key: Vector3i, mesh: ArrayMesh) -> void:
 
 ## Old squares go when everything that takes their place is there. New ones wait until then, so there is never a hole.
 func _settle() -> void:
-	var old: Array = _pieces.keys().filter(func(key: Vector3i) -> bool: return not _need.has(key))
+	var rough := _widest()
+	var old: Array = _pieces.keys().filter(func(key: Vector3i) -> bool: return not _need.has(key) and not rough.has(key))
 	var staying := []
 	for key: Vector3i in old:
 		var ready := true
@@ -671,6 +696,14 @@ func _settle() -> void:
 	for key: Vector3i in _need:
 		if _pieces.has(key) and not _pieces[key].visible:
 			_pieces[key].visible = not staying.any(func(other: Vector3i) -> bool: return _overlap(key, other))
+	# The widest squares never go. They fill in where nothing better is there yet, as for somebody who just arrived.
+	for key in rough:
+		if _pieces.has(key) and not _need.has(key):
+			var gap := _need.keys().any(func(other: Vector3i) -> bool: return not _pieces.has(other) and _overlap(key, other))
+			_pieces[key].visible = gap and not staying.any(func(other: Vector3i) -> bool: return _overlap(key, other))
+			_pieces[key].position.y = -5.0 # under the better ones beside the gap
+		elif _pieces.has(key):
+			_pieces[key].position.y = 0.0
 
 
 ## A player comes here. The ground is already on its way.

@@ -186,7 +186,7 @@ func _picture() -> void:
 			var near: Vector3i = _site._need.keys().reduce(func(a: Vector3i, b: Vector3i) -> Vector3i: return a if _site._gap(a, _base * 0.0 + at) <= _site._gap(b, at) else b) if not _site._need.is_empty() else Vector3i.ZERO
 			if close < 0 and _site._pieces.has(near) and _site._pieces[near].visible:
 				close = Time.get_ticks_msec() - began
-			if _site._need.size() > 0 and _site._need.keys().all(func(k: Vector3i) -> bool: return _site._pieces.has(k)) and _site._pieces.size() == _site._need.size():
+			if _site._need.size() > 0 and _site._need.keys().all(func(k: Vector3i) -> bool: return _site._pieces.has(k)) and _site._pieces.keys().all(func(k: Vector3i) -> bool: return _site._need.has(k) or _site._widest().has(k)):
 				break
 		await _frames(12)
 		var area := 0.0
@@ -197,6 +197,22 @@ func _picture() -> void:
 		worst = absf(area - 4096.0 * 4096.0)
 		_check(worst < 1.0, "from %s the whole world shows in %d squares (%d triangles), the nearest after %.1f s, all after %.1f s" % [at, corners, corners * 2304, close / 1000.0, (Time.get_ticks_msec() - began) / 1000.0])
 		print("       at most %.1f ms in one step" % _site.busiest)
+	# Somebody steps into a house and out again, then lands somewhere else at once.
+	_site.look_from = Vector3(0, 90000, 0)
+	await _wait(120)
+	_site.look_from = _base + Vector3(300, 30, 300)
+	var bare := 0
+	for i in 120:
+		await physics_frame
+		if i == 60:
+			_site.look_from = _base + Vector3(-1500, 30, -900)
+		var at: Vector3 = _site.look_from - _base
+		var shown := false
+		for key: Vector3i in _site._pieces:
+			var wide := 128.0 * (1 << key.x)
+			shown = shown or (_site._pieces[key].visible and Rect2(key.y * wide, key.z * wide, wide, wide).has_point(Vector2(at.x, at.z)))
+		bare += int(not shown)
+	_check(bare == 0, "the drawn ground is there at once after a house or a jump (%d steps without)" % bare)
 	_site._drawn = false
 	_site.look_from = Vector3.INF
 
