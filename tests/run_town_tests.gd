@@ -130,6 +130,14 @@ func _play(site: String) -> void:
 	ok(not found.is_empty(), "%s has room for a settlement" % site)
 	if found.is_empty():
 		return
+	for type: String in ["cabin", "hall", "settlement", "factory"]:
+		var from := Time.get_ticks_usec()
+		land.find_spot(type, hut.position)
+		var search := Time.get_ticks_usec() - from
+		from = Time.get_ticks_usec()
+		for i in 20:
+			land.survey(type, found.position, int(found.yaw))
+		print("COST %s %s: looking for a place %.1f ms, one check %.2f ms" % [site, type, search / 1000.0, (Time.get_ticks_usec() - from) / 20000.0])
 	_open_floor(site, "settlement", hut.position, 0.6)
 	for type: String in ["well", "mine", "generator", "factory"]:
 		_open_floor(site, type, hut.position, 1.6)
