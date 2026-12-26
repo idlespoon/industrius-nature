@@ -42,6 +42,7 @@ func _run() -> void:
 	_test_gear()
 	_test_anomaly_waits()
 	_test_roads()
+	_test_levels()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -669,3 +670,32 @@ func _test_roads() -> void:
 	_check(not _journal.along_road("industria", goal, Vector3(5, 0, 90)).is_empty(), "the road leads back as well")
 	_check(_journal.along_road("industria", Vector3(0, 0, 97), Vector3(7, 0, 74)).is_empty(), "people in the outpost are marked directly")
 	_check(_journal.along_road("cinder", Vector3(1500, 0, 90), Vector3(1500, 0, -90)).is_empty(), "no road, no detour")
+
+
+## Somebody who does the main story, its side quests and two contracts on each world is strong enough for the next one.
+func _test_levels() -> void:
+	var data: Node = root.get_node("GameData")
+	var level_at := func(xp: int) -> int:
+		var level := 1
+		while level < 20 and xp >= data.xp_to_reach(level + 1):
+			level += 1
+		return level
+	var steps := [
+		[["wake_up", "honest_work", "dead_station", "first_kit", "iris_ledger", "cold_eyes"], "ind_board", 3, "cinder"],
+		[["cinder_song", "brothers_marker", "moon_metal"], "cin_board", 5, "rustfall"],
+		[["meridian_price", "station_dues", "red_ledger", "dead_reckoning", "bone_yard"], "rus_board", 7, "frosthollow"],
+		[["ice_remembers", "small_warmth", "sea_legs", "cove_cleaning"], "fro_board", 10, "glowmire"],
+	]
+	var xp := 0
+	for step: Array in steps:
+		for qid: String in step[0]:
+			xp += int(Story.QUESTS[qid].reward.xp)
+		var level: int = level_at.call(xp)
+		for i in 2:
+			xp += int(Contracts.offers(step[1], level)[i].reward.xp)
+		xp += 80 # landing there for the first time
+		print("level %d with %d xp on arrival at %s" % [level_at.call(xp), xp, step[3]])
+		_check(level_at.call(xp) >= int(step[2]), "strong enough for %s: level %d of %d" % [step[3], level_at.call(xp), step[2]])
+	for qid: String in Story.QUESTS:
+		_check(int(Story.QUESTS[qid].get("level", 0)) <= 11, qid + " asks for a level that can be reached")
+	_check(_journal._level_hint(7, 4).contains("Suggested level 7") and _journal._level_hint(7, 7).is_empty(), "offers warn only those who are too weak")

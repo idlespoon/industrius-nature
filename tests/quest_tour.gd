@@ -358,8 +358,8 @@ func part_station() -> void:
 
 
 ## Walks to a place, shoots what comes close, and goes round what is in the way.
-func _road(goal: Vector3, near := 2.0, quiet := false) -> bool:
-	var stop := Time.get_ticks_msec() + 60000
+func _road(goal: Vector3, near := 2.0, quiet := false, patience := 60.0) -> bool:
+	var stop := Time.get_ticks_msec() + int(patience * 1000.0)
 	var last := me.global_position
 	var stuck := 0
 	var side := 1.0
@@ -385,6 +385,7 @@ func _road(goal: Vector3, near := 2.0, quiet := false) -> bool:
 				var left: float = foes[0].health.current
 				tried[foes[0]] = [0 if left < float(seen[1]) else int(seen[0]) + 1, left]
 			last = me.global_position + Vector3.UP * 9.0
+			stop += 400 # fighting is not dawdling
 			continue
 		var away := goal - me.global_position
 		away.y = 0
@@ -405,6 +406,9 @@ func _road(goal: Vector3, near := 2.0, quiet := false) -> bool:
 			side = -side
 			stuck = 0
 	Input.action_release("move_forward")
+	if quiet:
+		print("at stuck %s on the way to %s" % [me.global_position, goal])
+		return false
 	note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
 	return false
 
@@ -571,7 +575,9 @@ func _reach(site: String, goal: Callable, near: float) -> bool:
 		if not await _go_site(site):
 			return false
 		var arrived := false
-		for leg in 40:
+		if site != "industria":
+			arrived = await _find_way(goal.call(), near)
+		for leg in (40 if site == "industria" else 0):
 			var next: Dictionary = journal.along_road(site, me.global_position, goal.call())
 			if next.is_empty():
 				arrived = await _road(goal.call(), near, true)
@@ -606,7 +612,10 @@ func _go_site(site: String) -> bool:
 			if next.is_empty():
 				break
 			await _road(next.at, 3.0, true)
-		await _road(pad + Vector3(0, 0, 17 * way), 2.0, true)
+		if here == "industria":
+			await _road(pad + Vector3(0, 0, 17 * way), 2.0, true)
+		else:
+			await _find_way(pad + Vector3(0, 0, 17 * way), 2.0)
 		await _road(pad + Vector3(0, 0, 4.6 * way), 0.7, true)
 		use("Hatch")
 		if not await until(func() -> bool: return me.global_position.y > 1000.0, 5.0):
@@ -649,3 +658,67 @@ func _go_site(site: String) -> bool:
 	await wait(1.0)
 	await shot("on_" + site)
 	return out_there and str(ship().site) == site
+
+
+## A way round walls and rocks to a place on the same site: points to walk to, or nothing when no way was found.
+func _plan(goal: Vector3) -> Array:
+	const CELL := 1.5
+	var site := Galaxy.site_at(me.global_position)
+	var from := Vector2(me.global_position.x, me.global_position.z)
+	var to := Vector2(goal.x, goal.z)
+	var low := from.min(to) - Vector2.ONE * 30.0
+	var size := Vector2i(((from.max(to) + Vector2.ONE * 30.0 - low) / CELL).ceil())
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(Vector2i.ZERO, size)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	var floors := {}
+	var space := me.get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	body.shape = CapsuleShape3D.new()
+	body.shape.radius = 0.55
+	body.shape.height = 1.4
+	body.collision_mask = 1
+	body.exclude = [me.get_rid()]
+	for x in size.x:
+		for y in size.y:
+			var at := low + Vector2(x, y) * CELL
+			var ground: float = current_scene.ground_height(site, at.x, at.y)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(ground, goal.y) + 1.8, at.y), Vector3(at.x, ground - 2.0, at.y), 1, [me.get_rid()])
+			var hit := space.intersect_ray(ray)
+			var floor_at: float = hit.position.y if not hit.is_empty() else ground
+			body.transform.origin = Vector3(at.x, floor_at + 1.3, at.y)
+			floors[Vector2i(x, y)] = floor_at
+			if not space.intersect_shape(body, 1).is_empty():
+				grid.set_point_solid(Vector2i(x, y))
+	# Edges that are too high to step up or fall down are walls too. A ramp climbs less than this in one cell.
+	for cell: Vector2i in floors:
+		for side in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
+			if floors.has(cell + side) and absf(float(floors[cell]) - float(floors[cell + side])) > 1.25:
+				grid.set_point_solid(cell if float(floors[cell]) > float(floors[cell + side]) else cell + side)
+	var start := Vector2i(((from - low) / CELL).round())
+	var end := Vector2i(((to - low) / CELL).round())
+	grid.set_point_solid(start, false)
+	grid.set_point_solid(end, false)
+	var cells := grid.get_id_path(start, end, true)
+	var out := []
+	for i in range(3, cells.size(), 3):
+		var at := low + Vector2(cells[i]) * CELL
+		out.append(Vector3(at.x, goal.y, at.y))
+	return out
+
+
+func _find_way(goal: Vector3, near: float) -> bool:
+	for tries in 3:
+		if not me.is_alive():
+			return false
+		var on_track := true
+		for point: Vector3 in _plan(goal):
+			if Vector2(me.global_position.x - goal.x, me.global_position.z - goal.z).length() < near:
+				break
+			if not await _road(point, 1.3, true, 9.0):
+				on_track = false
+				break
+		if on_track and await _road(goal, near, true, 9.0):
+			return true
+	return false

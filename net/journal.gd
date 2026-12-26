@@ -906,6 +906,13 @@ func _menu(player: Node, who: String) -> Array:
 	return out
 
 
+## Said with an offer when the enemies on the way are stronger than whoever is asking.
+func _level_hint(wanted: int, level: int) -> String:
+	if wanted <= level:
+		return ""
+	return "\n\nSuggested level %d. You are level %d. Contracts, side quests and anomalies will get you there." % [wanted, level]
+
+
 func _choice(who: String, verb: String, arg: String, label: String) -> Dictionary:
 	return {"id": "jn|%s|%s|%s" % [who, verb, arg], "label": label}
 
@@ -958,7 +965,7 @@ func pick(player: Node, choice_id: String) -> void:
 				_show(player, who, str(topics[int(arg)][1]), [back])
 		"ask":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
-				_show(player, who, str(Story.QUESTS[arg].offer), [_choice(who, "take", arg, "I will do it"), back])
+				_show(player, who, str(Story.QUESTS[arg].offer) + _level_hint(int(Story.QUESTS[arg].get("level", 0)), player.level), [_choice(who, "take", arg, "I will do it"), back])
 		"take":
 			if Story.QUESTS.has(arg) and str(Story.QUESTS[arg].get("giver", "")) == who and offered(state, arg):
 				_start(cid, arg)
