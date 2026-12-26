@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_secrets()
 	_test_board()
 	_test_races()
+	_test_counters()
 	_test_fragments()
 	_test_trade()
 	_test_crafting()
@@ -468,6 +469,60 @@ func _test_races() -> void:
 
 func _today() -> int:
 	return load("res://game/quests/pursuits.gd").day()
+
+
+## Everybody whose label promises food or goods hands them over.
+func _test_counters() -> void:
+	var Counters: GDScript = load("res://game/quests/counters.gd")
+	var economy: Node = root.get_node("Economy")
+	var kit: Node = _player.get_node("Kit")
+	for who: String in Counters.COUNTERS:
+		var npc: Node = _journal.counters._npc(who)
+		_check(npc != null, "%s is in the world" % who)
+		if npc == null:
+			continue
+		var spec: Dictionary = Counters.COUNTERS[who]
+		_empty_bag()
+		_player.global_position = npc.global_position + Vector3(0, 0, 1.5)
+		economy.add_credits(4, 500 - economy.credits_of(4))
+		npc._open_for(4)
+		_check(str(_journal.last_shown.name) == str(npc.display_name) and str(_journal.last_shown.role) == str(npc.role), "%s has a name on the page: %s" % [who, _journal.last_shown.name])
+		_check(_press("Go on") == (npc._lines().size() > 1), who + " tells the rest too")
+		_check(_press(str(spec.ask)), who + " can be asked")
+		for id: String in spec.get("menu", []):
+			var dish: Dictionary = Counters.DISHES[id]
+			var before: int = economy.credits_of(4)
+			_player._health.current = 1.0
+			_check(_press(str(dish.name)), "%s serves %s" % [who, dish.name])
+			_check(economy.credits_of(4) == before - int(dish.price) and _player._health.current > _player._health.max_health * 0.15, "%s is paid and helps" % dish.name)
+			for key: String in dish.bonus:
+				_check(is_equal_approx(float(_journal.counters.bonus_for(_player).get(key, 0.0)), float(dish.bonus[key])) and float(kit._bonus.get(key, 0.0)) >= float(dish.bonus[key]), "%s gives %s" % [dish.name, key])
+		for row: Array in spec.get("goods", []):
+			var before: int = economy.credits_of(4)
+			_check(_press(str(Story.item_name(row[0]))) and _player.inventory.count_def(row[0]) == 1 and economy.credits_of(4) == before - int(row[1]), "%s sells %s" % [who, row[0]])
+		if bool(spec.get("buys", false)):
+			_player.inventory.add_or_stack(Items.catalog().make_instance("iron_ore", 5))
+			var before: int = economy.credits_of(4)
+			_check(_press("I have materials") and _press(str(Story.item_name("iron_ore"))) and economy.credits_of(4) == before + 10 and _player.inventory.count_def("iron_ore") == 0, who + " buys ore")
+	_check(_journal.counters.meal_in(_state()) != "", "a meal is still felt")
+	var blob: Dictionary = JSON.parse_string(JSON.stringify(_state()))
+	_journal.load_blob("eater", blob)
+	_check(_journal.counters.meal_in(_journal.state_of("eater")) == _journal.counters.meal_in(_state()), "and it is kept in the save")
+	_journal.states.erase("eater")
+	_state().meal.until = 5
+	_journal.counters.step()
+	_check(_journal.counters.bonus_for(_player).is_empty() and _state().meal.id != "", "a meal wears off")
+	economy.add_credits(4, 1 - economy.credits_of(4))
+	var yara: Node = _journal.counters._npc("meridian_yarafinch")
+	_player.global_position = yara.global_position + Vector3(0, 0, 1.5)
+	yara._open_for(4)
+	_press("What is hot")
+	_press("House Noodles")
+	_check(economy.credits_of(4) == 1 and _journal.counters.meal_in(_state()).is_empty(), "nobody eats for nothing")
+	_player.global_position += Vector3(0, 0, 30)
+	economy.add_credits(4, 100)
+	_press("House Noodles")
+	_check(economy.credits_of(4) == 101, "or from across the hall")
 
 
 func _empty_bag() -> void:
