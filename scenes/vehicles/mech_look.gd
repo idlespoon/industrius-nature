@@ -22,6 +22,8 @@ func build(vehicle: Node3D) -> void:
 	_anim = empty_seat(_model)
 	var found := _model.find_children("*", "Skeleton3D", true, false)
 	_bones = null if found.is_empty() else found[0]
+	if _bones != null:
+		_bones.skeleton_updated.connect(_carry_driver) # after the clip has moved the cockpit, not before
 	var body: Vector3 = vehicle.def.body
 	for side: float in [-1.0, 1.0]:
 		var jet := _jet(Vector3(side * body.x * 0.24, body.y * 0.55, body.z * 0.3), Color(1.0, 0.62, 0.25), 0.3)
@@ -54,7 +56,7 @@ static func empty_seat(model: Node) -> AnimationPlayer:
 
 ## The driver goes up and down with the cockpit. Only the picture moves, never the player.
 func _carry_driver() -> void:
-	if _bones == null or _vehicle.driver() == 0:
+	if _vehicle == null or _vehicle.driver() == 0:
 		return
 	var driver := Vehicles.player_of(_vehicle.driver())
 	var chest := _bones.find_bone("Chest")
@@ -84,7 +86,6 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _vehicle == null:
 		return
-	_carry_driver()
 	_fired = maxf(0.0, _fired - delta)
 	var pace: float = _vehicle.speed()
 	var world := get_tree().current_scene
