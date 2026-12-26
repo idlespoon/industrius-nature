@@ -26,14 +26,26 @@ func _ready() -> void:
 	plate.position.y = 2.2
 
 
+var _wanted := {}
+var _asked := false
+
+
 ## Models load when somebody first comes near, like the rest of the place.
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if DisplayServer.get_name() == "headless" or camera == null:
 		return
 	if camera.global_position.distance_to(global_position) < 90.0:
-		set_process(false)
-		show_model()
+		if _wanted.is_empty() and not _asked:
+			_asked = true
+			_wanted[look] = false
+		load("res://scenes/places/place.gd")._fetch(_wanted)
+		if _wanted.is_empty():
+			set_process(false)
+			var began := Time.get_ticks_msec()
+			show_model()
+			if Time.get_ticks_msec() - began > 250:
+				print("slow ms ", Time.get_ticks_msec() - began, " for person ", name)
 
 
 func show_model() -> void:

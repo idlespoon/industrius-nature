@@ -49,6 +49,12 @@ static var _templates := {}
 static var _paints := {}
 
 
+## How far outside a zone its models start loading.
+const AHEAD := 80.0
+static var _kept := {} # path -> model that has been loaded
+static var _paths := {} # piece -> path
+
+
 func _ready() -> void:
 	site = get_parent() as Node3D
 	headless = DisplayServer.get_name() == "headless"
@@ -58,6 +64,10 @@ func _ready() -> void:
 	_solids.collision_mask = 0
 	add_child(_solids)
 	zone("Ground", Vector3.ZERO, 420.0)
+	for x in [-14.0, 0.0, 14.0]:
+		clear(x, 53.0, 8.0) # the rover, bike and jet that wait here
+	for z in [14.0, 25.0, 36.0]:
+		clear(-63.0, z, 7.0)
 	_build()
 	set_process(not headless)
 
@@ -77,10 +87,16 @@ func zone(label: String, at: Vector3, reach: float) -> void:
 	node.name = "Zone" + label
 	node.visible = false
 	add_child(node)
-	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "batches": {}, "ready": false}
+	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false}
 
 
 func _process(delta: float) -> void:
+	var start := Time.get_ticks_msec()
+	_tend(delta)
+	_slow("everything", "", start)
+
+
+func _tend(delta: float) -> void:
 	_look -= delta
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -91,24 +107,66 @@ func _process(delta: float) -> void:
 		var data: Dictionary = _zones[label]
 		var near: bool = is_visible_in_tree() and eye.distance_to(data.at) < data.reach
 		data.node.visible = near
-		if near and not data.ready:
+		if not data.needs.is_empty() and is_visible_in_tree() and eye.distance_to(data.at) < data.reach + AHEAD:
+			_fetch(data.needs)
+		if near and not data.ready and data.needs.is_empty():
 			while not data.jobs.is_empty() and Time.get_ticks_msec() < stop:
+				var began := Time.get_ticks_msec()
 				(data.jobs.pop_front() as Callable).call()
+				_slow("a job", label, began)
 			if data.jobs.is_empty():
+				var began := Time.get_ticks_msec()
 				_flush(data)
+				_slow("drawing", label, began)
 				data.ready = true
+
+
+## Models come off the disk in the background, so that arriving somewhere does not stop the game.
+## needs holds paths: false until asked for. Loaded ones are kept, and leave the list.
+static func _fetch(needs: Dictionary) -> void:
+	for path: String in needs.keys():
+		if _kept.has(path): # another zone got there first
+			needs.erase(path)
+			continue
+		if not needs[path]:
+			needs[path] = true
+			if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
+				needs.erase(path)
+			continue
+		var state := ResourceLoader.load_threaded_get_status(path)
+		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		if state == ResourceLoader.THREAD_LOAD_LOADED:
+			_kept[path] = ResourceLoader.load_threaded_get(path)
+		needs.erase(path)
+
+
+func _slow(what: String, label: String, began: int) -> void:
+	if Time.get_ticks_msec() - began > 250:
+		print("slow ms ", Time.get_ticks_msec() - began, " for ", what, " in ", name, " ", label)
+
+
+func _need(piece: String) -> void:
+	if headless:
+		return
+	if not _paths.has(piece):
+		_paths[piece] = path_of(piece)
+	_zones[_zone].needs[_paths[piece]] = false
 
 
 ## Makes everything at once. Tests and pictures use it.
 func finish_art() -> void:
 	for label: String in _zones:
 		var data: Dictionary = _zones[label]
+		var began := Time.get_ticks_msec()
 		for job: Callable in data.jobs:
 			job.call()
 		data.jobs.clear()
 		if not data.ready:
 			_flush(data)
 			data.ready = true
+		if Time.get_ticks_msec() - began > 400:
+			print("slow art ms ", Time.get_ticks_msec() - began, " in ", label)
 
 
 func _flush(data: Dictionary) -> void:
@@ -200,6 +258,7 @@ static func _painted(material: Material, tone: Color, glow: float) -> Material:
 
 ## Draws a model that never moves.
 func art(piece: String, at: Transform3D, tone := Color.WHITE, glow := 0.0, shadow := true) -> void:
+	_need(piece)
 	job(func(data: Dictionary) -> void:
 		var parts := _template(piece, tone, glow)
 		for i in parts.size():
@@ -235,6 +294,7 @@ func on(x: float, z: float, up := 0.0) -> Vector3:
 
 ## A model of its own, for things that move. ready_call gets the node once it exists.
 func actor(piece: String, at: Transform3D, ready_call := Callable()) -> void:
+	_need(piece)
 	job(func(data: Dictionary) -> void:
 		var node := Art.place(data.node, path_of(piece), at)
 		if ready_call.is_valid():
@@ -338,6 +398,8 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 			mesh = SphereMesh.new()
 			mesh.radius = 1.0
 			mesh.height = 2.0
+			mesh.radial_segments = 20
+			mesh.rings = 10
 		elif label.begins_with("ring"):
 			mesh = TorusMesh.new()
 			mesh.outer_radius = 1.0
@@ -881,3 +943,158 @@ func crystals(foot: Vector3, count: int, tall: float, color: Color, glow: float,
 			_shape(data, "tube0.00_6", _paints[key], point))
 	if lit:
 		light(foot + Vector3(0, tall * 0.5, 0), Color(color, 1.0), 1.4 * maxf(glow, 0.4), tall * 2.2 + 3.0)
+
+
+# --- weathered things --------------------------------------------------------------------------
+
+## A surface with stains and wear: adobe, rusty hull plates, old concrete. worn shows through where the noise is high.
+static func weathered(color: Color, worn: Color, metal := 0.0, rough := 0.85, size := 0.12) -> StandardMaterial3D:
+	var key := "worn %s %s %.2f %.2f %.2f" % [color.to_html(), worn.to_html(), metal, rough, size]
+	if not _paints.has(key):
+		var made := StandardMaterial3D.new()
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.02
+		noise.fractal_octaves = 6
+		noise.fractal_gain = 0.68
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.36, 0.66, 1.0])
+		ramp.colors = PackedColorArray([color.darkened(0.12), color, color.lerp(worn, 0.62), worn.lerp(color, 0.25)])
+		var texture := NoiseTexture2D.new()
+		texture.width = 512
+		texture.height = 512
+		texture.seamless = true
+		texture.generate_mipmaps = true
+		texture.noise = noise
+		texture.color_ramp = ramp
+		made.albedo_texture = texture
+		made.uv1_triplanar = true
+		made.uv1_world_triplanar = true
+		made.uv1_scale = Vector3.ONE * size
+		made.metallic = metal
+		made.roughness = rough
+		made.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_paints[key] = made
+	return _paints[key]
+
+
+## A curved skin of plates along +X of frame, such as a ship's hull or a skull. stations: [x, half height, half
+## width, lift of the middle]. from and to are angles in degrees, 0 at +Z and 90 straight up. lost is how much of
+## it is missing; keep(x, angle) can also leave a plate out by returning false.
+func skin(frame: Transform3D, stations: Array, from: float, to: float, sides: int, material: Material, lost := 0.0, seed_value := 1, keep := Callable(), blocks := true, breath := 0.0) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var at := func(station: Array, angle: float, out: float) -> Vector3:
+		return frame * Vector3(station[0], station[3] + sin(angle) * (station[1] + out), cos(angle) * (station[2] + out))
+	for i in stations.size() - 1:
+		for j in sides:
+			var a := deg_to_rad(lerpf(from, to, float(j) / sides))
+			var b := deg_to_rad(lerpf(from, to, float(j + 1) / sides))
+			var out := rng.randf_range(-0.05, 0.05)
+			if rng.randf() < lost or (keep.is_valid() and not keep.call((stations[i][0] + stations[i + 1][0]) * 0.5, rad_to_deg((a + b) * 0.5))):
+				continue
+			for layer in [out, out - 0.16]:
+				var p: Array = [at.call(stations[i], a, layer), at.call(stations[i + 1], a, layer), at.call(stations[i + 1], b, layer), at.call(stations[i], b, layer)]
+				var normal: Vector3 = (p[2] - p[0]).cross(p[1] - p[3]).normalized()
+				if normal.dot(frame.basis * Vector3(0, sin((a + b) * 0.5), cos((a + b) * 0.5))) < 0.0:
+					normal = -normal
+				if layer != out:
+					normal = -normal
+				for k in ([0, 1, 2, 0, 2, 3] if layer == out else [0, 2, 1, 0, 3, 2]):
+					tool.set_normal(normal)
+					tool.add_vertex(p[k])
+	var mesh := tool.commit()
+	if blocks:
+		var shape := CollisionShape3D.new()
+		shape.shape = mesh.create_trimesh_shape()
+		(shape.shape as ConcavePolygonShape3D).backface_collision = true
+		_solids.add_child(shape)
+	job(func(data: Dictionary) -> void:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.material_override = material
+		data.node.add_child(node)
+		if breath > 0.0: # swells and settles, like something asleep
+			var swell := func(t: float) -> void: node.transform = frame * Transform3D(Basis.from_scale(Vector3(1.0 + t * 0.3, 1.0 + t, 1.0 + t * 0.6)), Vector3.ZERO) * frame.affine_inverse()
+			var tween := node.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+			tween.tween_method(swell, 0.0, breath, 3.2)
+			tween.tween_method(swell, breath, 0.0, 4.4)
+			tween.tween_interval(0.8))
+
+
+## A curved beam: part of an ellipse in the plane of frame's Z and Y.
+func arc(frame: Transform3D, tall: float, wide: float, from: float, to: float, thick: float, material: Material, taper := 1.0, steps := 10) -> void:
+	for i in steps:
+		var a := deg_to_rad(lerpf(from, to, float(i) / steps))
+		var b := deg_to_rad(lerpf(from, to, float(i + 1) / steps))
+		bar(frame * Vector3(0, sin(a) * tall, cos(a) * wide), frame * Vector3(0, sin(b) * tall, cos(b) * wide), thick * lerpf(1.0, taper, float(i) / steps), material)
+
+
+## A thick-walled desert house. Nobody is home, but there is light in the windows.
+func house(x: float, z: float, size: Vector3, yaw: float, wall: Material, dome := false, glow := Color(1.0, 0.7, 0.35)) -> void:
+	var foot := on(x, z)
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	var dark := paint(Color(0.07, 0.06, 0.055))
+	block(foot + Vector3(0, size.y * 0.5 - 0.5, 0), size + Vector3(0, 1, 0), wall, yaw)
+	block(foot + Vector3(0, 0.1, 0), Vector3(size.x + 0.7, 1.0, size.z + 0.7), wall, yaw)
+	for side in [-1.0, 1.0]:
+		block(foot + turn * Vector3(side * (size.x * 0.5 - 0.15), size.y + 0.25, 0), Vector3(0.4, 0.55, size.z + 0.1), wall, yaw, false)
+		block(foot + turn * Vector3(0, size.y + 0.25, side * (size.z * 0.5 - 0.15)), Vector3(size.x + 0.1, 0.55, 0.4), wall, yaw, false)
+	if dome:
+		ball(foot + Vector3(0, size.y - 0.3, 0), minf(size.x, size.z) * 0.4, wall)
+	var front := size.z * 0.5
+	block(foot + turn * Vector3(-size.x * 0.18, 1.35, front + 0.08), Vector3(1.9, 2.5, 0.34), wall, yaw, false)
+	block(foot + turn * Vector3(-size.x * 0.18, 1.25, front + 0.2), Vector3(1.3, 2.15, 0.14), paint(Color(0.12, 0.2, 0.22), 0.0, 0.4, 0.5), yaw, false)
+	block(foot + turn * Vector3(-size.x * 0.18, 2.45, front + 0.27), Vector3(0.9, 0.08, 0.08), paint(glow, 3.0), yaw, false)
+	for spot in [Vector3(size.x * 0.27, size.y * 0.56, front), Vector3(-size.x * 0.25, size.y * 0.6, -front)]:
+		block(foot + turn * (spot + Vector3(0, 0, signf(spot.z) * 0.02)), Vector3(1.2, 0.8, 0.12), dark, yaw, false)
+		block(foot + turn * (spot + Vector3(0, 0, signf(spot.z) * 0.06)), Vector3(0.95, 0.55, 0.1), paint(glow, 1.6), yaw, false)
+		block(foot + turn * (spot + Vector3(0, 0, signf(spot.z) * 0.13)), Vector3(0.07, 0.6, 0.06), dark, yaw, false)
+	for i in 4:
+		var beam := turn * Vector3((i - 1.5) * size.x * 0.23, size.y - 0.35, 0)
+		bar(foot + beam + turn * Vector3(0, 0, front - 0.1), foot + beam + turn * Vector3(0, 0, front + 0.55), 0.17, paint(Color(0.2, 0.12, 0.08)))
+	clear(x, z, maxf(size.x, size.z) * 0.5 + 2.0)
+
+
+## A market stall that opens towards yaw's +Z, under striped cloth.
+func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: Array) -> void:
+	var foot := on(x, z)
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	var wood := paint(Color(0.26, 0.16, 0.1), 0.0, 0.0, 0.9)
+	for sx in [-1.7, 1.7]:
+		bar(foot + turn * Vector3(sx, 0, 1.2), foot + turn * Vector3(sx, 2.5, 1.2), 0.1, wood)
+		bar(foot + turn * Vector3(sx, 0, -1.2), foot + turn * Vector3(sx, 3.1, -1.2), 0.1, wood)
+	for i in 6:
+		block(foot + turn * Vector3((i - 2.5) * 0.66, 2.78, 0.15), Vector3(0.66, 0.05, 3.2), paint(cloth if i % 2 else second), yaw, false, Vector3(12.0, 0, 0))
+		block(foot + turn * Vector3((i - 2.5) * 0.66, 2.3, 1.72), Vector3(0.62, 0.36, 0.04), paint(cloth if i % 2 else second), yaw, false)
+	block(foot + turn * Vector3(0, 0.5, 0.7), Vector3(3.3, 1.0, 0.8), wood, yaw)
+	block(foot + turn * Vector3(0, 1.03, 0.7), Vector3(3.5, 0.08, 1.0), paint(cloth.darkened(0.35)), yaw, false)
+	for i in goods.size():
+		art(str(goods[i][0]), pose(foot + turn * Vector3(-1.35 + 2.7 * i / maxf(goods.size() - 1, 1), 1.07 + float(goods[i][2]), 0.7), yaw + i * 47.0, float(goods[i][1])))
+	light(foot + turn * Vector3(0, 2.2, 0.6), Color(1.0, 0.72, 0.4), 1.0, 5.0)
+
+
+## Three blades that turn on a pole.
+func turbine(x: float, z: float, tall: float, reach: float, yaw: float, seconds: float) -> void:
+	var foot := on(x, z)
+	var pale := paint(Color(0.72, 0.66, 0.58), 0.0, 0.2, 0.6)
+	tube(foot - Vector3(0, 0.6, 0), 1.1, 1.2, paint(Color(0.3, 0.26, 0.23)), 0.8)
+	tube(foot, 0.42, tall, pale, 0.5)
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	block(foot + Vector3(0, tall + 0.2, 0), Vector3(0.9, 0.9, 2.4), pale, yaw, false)
+	job(func(data: Dictionary) -> void:
+		var hub := Node3D.new()
+		hub.transform = Transform3D(turn, foot + Vector3(0, tall + 0.2, 0) + turn * Vector3(0, 0, 1.5))
+		data.node.add_child(hub)
+		var spin := Node3D.new()
+		hub.add_child(spin)
+		for i in 3:
+			var blade := MeshInstance3D.new()
+			blade.mesh = BoxMesh.new()
+			blade.mesh.size = Vector3(0.55, reach, 0.12)
+			blade.position = Vector3(0, reach * 0.5, 0).rotated(Vector3.BACK, TAU * i / 3.0)
+			blade.rotation = Vector3(0, 0, TAU * i / 3.0)
+			blade.material_override = pale
+			spin.add_child(blade)
+		spin.create_tween().set_loops().tween_property(spin, "rotation:z", TAU, seconds).as_relative())

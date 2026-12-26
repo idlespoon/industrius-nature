@@ -1,0 +1,338 @@
+extends "res://scenes/places/place.gd"
+
+## Meridian Station: ribs and towers over the hangar deck, the Freeholders' Row along its back wall,
+## The Loose Berth, a bar in the cabin of a freighter that never undocked, and what is kept under it.
+
+const CYAN := Color(0.3, 0.9, 1.0)
+const AMBER := Color(1.0, 0.68, 0.28)
+const VIOLET := Color(0.72, 0.42, 1.0)
+const ROSE := Color(1.0, 0.35, 0.5)
+const BERTH := Vector3(-38, -46, -20)
+const STASH := Vector3(30, -46, -16)
+
+var hull: Material
+var pale: Material
+var steel: Material
+var dark: Material
+
+
+func _build() -> void:
+	hull = weathered(Color(0.32, 0.35, 0.42), Color(0.2, 0.21, 0.25), 0.5, 0.55, 0.12)
+	pale = weathered(Color(0.6, 0.62, 0.66), Color(0.42, 0.38, 0.36), 0.4, 0.5, 0.1)
+	steel = paint(Color(0.2, 0.21, 0.25), 0.0, 0.5, 0.45)
+	dark = paint(Color(0.05, 0.055, 0.07), 0.0, 0.4, 0.5)
+	_station()
+	_row()
+	_dock()
+	_berth()
+	_stash()
+
+
+# --- the station around the deck ---------------------------------------------------------------
+
+func _station() -> void:
+	zone("Station", Vector3(0, 10, 10), 400.0)
+	# Ribs over the deck, between the pads.
+	for x in [-62.0, -30.0, 30.0, 62.0]:
+		var frame := Transform3D(Basis.IDENTITY, Vector3(x, 1.0, 22.0))
+		arc(frame, 21.0, 27.5, 0, 180, 1.3, hull, 1.0, 18)
+		arc(frame, 19.9, 26.4, 8, 172, 0.16, paint(CYAN if absf(x) < 40.0 else AMBER, 3.0), 1.0, 18)
+		for z in [-5.6, 49.6]:
+			block(Vector3(x, 1.0, z), Vector3(3.0, 9.0, 2.2), steel, 0, false)
+			block(Vector3(x, 5.7, z), Vector3(3.5, 0.5, 2.7), pale, 0, false)
+	bar(Vector3(-62, 22.0, 22), Vector3(62, 22.0, 22), 1.0, hull)
+	for x in [-46.0, -15.0, 15.0, 46.0]:
+		block(Vector3(x, 21.2, 22), Vector3(8.0, 0.5, 1.2), dark, 0, false)
+		block(Vector3(x, 20.9, 22), Vector3(7.4, 0.12, 0.8), paint(Color(0.85, 0.93, 1.0), 3.5), 0, false)
+		light(Vector3(x, 18.0, 22), Color(0.8, 0.9, 1.0), 4.0, 26.0)
+	# Towers behind the concourse, thousands of windows and nobody in half of them.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for spec in [[0.0, -58.0, 9.0, 74.0], [-30.0, -50.0, 6.5, 46.0], [31.0, -54.0, 7.0, 56.0], [-62.0, -40.0, 5.0, 32.0], [64.0, -42.0, 5.5, 36.0], [-92.0, -8.0, 7.0, 42.0], [94.0, 0.0, 6.0, 30.0]]:
+		var foot := Vector3(spec[0], -30, spec[1])
+		var r: float = spec[2]
+		var tall: float = spec[3]
+		tube(foot, r, tall * 0.62 + 30.0, hull, 0.92, false, 12)
+		tube(foot + Vector3(0, tall * 0.62 + 30.0, 0), r * 0.7, tall * 0.28, pale, 0.85, false, 12)
+		tube(foot + Vector3(0, tall * 0.9 + 30.0, 0), r * 0.16, tall * 0.3, steel, 0.2, false, 8)
+		ball(foot + Vector3(0, tall * 1.2 + 30.0, 0), 0.5, paint(ROSE, 5.0))
+		for level in int(tall / 7.0):
+			var y := 2.0 + level * 4.6
+			if y > tall * 0.58:
+				break
+			ring(foot + Vector3(0, 30.0 + y + 2.2, 0), r * 1.02, 0.25, steel)
+			for i in 16:
+				if rng.randf() < 0.45:
+					continue
+				var way := TAU * i / 16.0
+				block(Vector3(spec[0] + cos(way) * r * 0.97, y, spec[1] + sin(way) * r * 0.97), Vector3(r * 0.24, 1.0, 0.3), paint([Color(1.0, 0.82, 0.5), Color(0.65, 0.88, 1.0), AMBER][rng.randi() % 3], 2.0), 90.0 - rad_to_deg(way), false)
+	# The great wheel turns once in four minutes.
+	job(func(data: Dictionary) -> void:
+		var wheel := Node3D.new()
+		wheel.position = Vector3(0, 30, -58)
+		wheel.rotation_degrees = Vector3(9, 0, 5)
+		var hub := Node3D.new()
+		wheel.add_child(hub)
+		for spec in [[38.0, 34.6, hull], [38.5, 37.9, paint(CYAN, 2.2)]]:
+			var hoop := MeshInstance3D.new()
+			hoop.mesh = TorusMesh.new()
+			hoop.mesh.outer_radius = spec[0]
+			hoop.mesh.inner_radius = spec[1]
+			hoop.mesh.rings = 72
+			hoop.mesh.ring_segments = 10
+			hoop.material_override = spec[2]
+			hub.add_child(hoop)
+		for i in 6:
+			var way := TAU * i / 6.0
+			var spoke := MeshInstance3D.new()
+			spoke.mesh = BoxMesh.new()
+			spoke.mesh.size = Vector3(28.0, 1.0, 1.4)
+			spoke.material_override = steel
+			spoke.position = Vector3(cos(way), 0, sin(way)) * 21.5
+			spoke.rotation.y = -way
+			hub.add_child(spoke)
+			var pod := MeshInstance3D.new()
+			pod.mesh = BoxMesh.new()
+			pod.mesh.size = Vector3(5.5, 5.0, 11.0)
+			pod.material_override = pale
+			pod.position = Vector3(cos(way), 0, sin(way)) * 36.4
+			pod.rotation.y = -way
+			hub.add_child(pod)
+		data.node.add_child(wheel)
+		hub.create_tween().set_loops().tween_property(hub, "rotation:y", TAU, 240.0).from(0.0))
+	# Traffic that has somewhere to be.
+	var lanes := [["Zenith", Vector3(-160, 34, 90), Vector3(170, 26, 70), 34.0, 1.2], ["Bob", Vector3(180, 12, 110), Vector3(-170, 18, 120), 60.0, 2.2], ["Striker", Vector3(150, 48, -20), Vector3(-160, 40, 20), 19.0, 0.9], ["Dispatcher", Vector3(-190, 8, 150), Vector3(190, 30, 160), 80.0, 2.6]]
+	for lane: Array in lanes:
+		actor(lane[0], Transform3D(Basis.IDENTITY, lane[1]), func(node: Node3D) -> void:
+			var along: Vector3 = lane[2] - lane[1]
+			node.basis = Basis.looking_at(-along.normalized()).scaled(Vector3.ONE * lane[4])
+			var tween := node.create_tween().set_loops()
+			tween.tween_property(node, "position", lane[2], lane[3]).from(lane[1]))
+
+
+# --- along the back wall -----------------------------------------------------------------------
+
+func _row() -> void:
+	zone("Row", Vector3(34, 2, 0), 110.0)
+	sign_text("FREEHOLDERS' ROW", Vector3(36, 6.1, -3.2), 0, 0.95, CYAN)
+	block(Vector3(36, 6.1, -3.5), Vector3(15.0, 1.7, 0.3), dark, 0, false)
+	stall(22.0, 0.4, 0, Color(0.16, 0.5, 0.55), Color(0.85, 0.82, 0.72), [["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.4, 0.24]])
+	stall(28.6, 0.4, 0, Color(0.62, 0.22, 0.28), Color(0.9, 0.75, 0.45), [["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Grenade", 1.6, 0.0], ["Prop_Mine", 0.45, 0.0], ["Prop_Ammo_Closed", 0.8, 0.0]])
+	stall(35.2, 0.4, 0, Color(0.42, 0.28, 0.6), Color(0.8, 0.78, 0.85), [["Plant_1", 0.25, 0.0], ["Pickup_Jar", 0.5, 0.3], ["Plant_2", 0.25, 0.0], ["Bush_3", 0.2, 0.0]])
+	stall(48.6, 0.4, 0, Color(0.75, 0.48, 0.16), Color(0.25, 0.25, 0.3), [["Prop_HealthPack_Tube", 1.4, 0.1], ["Prop_Screen", 0.7, 0.0], ["Prop_Fan_Small", 0.35, 0.0], ["Prop_Clamp", 0.8, 0.0]])
+	for i in 9:
+		var x := 18.0 + i * 4.4
+		cable(Vector3(x, 5.2, -3.2), Vector3(x + 4.4, 5.2, -3.2 + (2.6 if i % 2 else 0.0)), 0.7, 0.04)
+		ball(Vector3(x + 2.2, 4.4, -2.4), 0.16, paint([AMBER, CYAN, ROSE][i % 3], 4.0))
+	light(Vector3(25, 3.6, 1.0), AMBER, 2.4, 9.0)
+	light(Vector3(34, 3.6, 1.0), VIOLET, 2.4, 9.0)
+	light(Vector3(49, 3.6, 1.0), CYAN, 2.4, 9.0)
+	# A stack of crates nobody has claimed for six years, and the vent behind it.
+	prop("Prop_Crate_Large", Vector3(40.6, 0, -1.0), 0, 1.2)
+	prop("Prop_Crate_Tarp_Large", Vector3(40.4, 0, 1.6), 90, 1.1)
+	prop("Prop_Crate", Vector3(43.0, 0, 2.3), 12)
+	block(Vector3(43.3, 1.1, -3.35), Vector3(1.7, 2.0, 0.24), dark, 0, false)
+	for i in 5:
+		block(Vector3(43.3, 0.4 + i * 0.36, -3.2), Vector3(1.6, 0.07, 0.16), pale, 0, false, Vector3(30, 0, 0))
+	block(Vector3(42.35, 1.1, -3.1), Vector3(0.08, 2.0, 0.5), pale, 0, false)
+	light(Vector3(43.3, 0.6, -2.6), ROSE, 0.9, 3.0)
+	passage("LooseVent", Vector3(43.3, 1.1, -3.1), "Slip behind the loose vent", STASH + Vector3(2.0, 0.15, 9.4), 0.0, Vector3(1.6, 2.0, 0.6))
+	person("Yara Finch", "F_Casual", Vector3(22.0, 0, -1.2), 180, "Noodles", {"lines": [
+		"Noodles. Hot. Do not ask what they are made of; ask what they were made of last week, and be grateful.",
+		"The station has two rules. Pay your berth, and do not ask Sable Vance how she knows your name.",
+		"Six years those crates have been there. I dust them. You would be surprised who thanks me."]}, "Idle_Neutral")
+	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Living things", {"lines": [
+		"Seeds from Glowmire. Keep them in the dark or they will start singing. Not loudly. Just enough.",
+		"That one is not for sale. That one is my business partner."]}, "Idle")
+
+
+func _dock() -> void:
+	zone("Dock", Vector3(-40, 3, 4), 130.0)
+	sign_text("BERTHS 1 - 4", Vector3(-54, 5.9, -3.2), 0, 0.8, AMBER)
+	# A freighter in pieces, and the crew who have run out of excuses.
+	art("Insurgent", pose(Vector3(-55.5, 2.3, 4.6), 78, 1.0, Vector3(0, 0, 6)), Color(0.75, 0.7, 0.66))
+	solid(Vector3(-55.5, 1.9, 4.6), Vector3(8.0, 3.2, 6.0), 78)
+	for spot in [[-59.6, 2.0], [-51.6, 7.2]]:
+		tube(Vector3(spot[0], 0, spot[1]), 0.22, 1.5, steel, 0.8, true, 8)
+	for i in 3:
+		prop(["Prop_Barrel_Large", "Prop_Crate3", "Prop_Barrel_Small"][i], Vector3(-49.4 + i * 1.5, 0, -1.6), i * 40.0)
+	light(Vector3(-54, 4.0, 8.0), AMBER, 2.6, 11.0)
+	motes(Vector3(-54, 2.2, 7.2), Vector3(1.4, 0.8, 1.0), 26, Color(1.0, 0.8, 0.4, 1.0), 0.05, -1.4, 0.5, 6.0, 0.9)
+	person("Ambrose Tull", "M_Worker", Vector3(-47.0, 0, 3.4), 110, "Dock chief", {"lines": [
+		"She came in with one engine and left it on the floor. I am told she is nearly finished. I have been told that since spring.",
+		"Every pilot asks what is out past the last beacon. More beacons, I tell them. Broken ones.",
+		"Forty years ago this board listed two hundred arrivals a day. Then one night it listed none. I kept the printout."]}, "Idle")
+	# The mouth of the Loose Berth: an airlock that was never meant to stay shut this long.
+	var door := Vector3(-28, 0, -3.3)
+	ring(door + Vector3(0, 1.9, 0.1), 2.5, 0.55, pale, Vector3(90, 0, 0))
+	ring(door + Vector3(0, 1.9, 0.3), 2.1, 0.1, paint(ROSE, 5.0), Vector3(90, 0, 0))
+	block(door + Vector3(0, 1.5, -0.15), Vector3(2.8, 3.0, 0.3), dark, 0, false)
+	for side in [-1.0, 1.0]:
+		block(door + Vector3(side * 0.72, 1.45, 0.06), Vector3(1.36, 2.8, 0.12), pale, 0, false)
+		block(door + Vector3(side * 0.72, 1.9, 0.14), Vector3(0.7, 0.5, 0.05), paint(ROSE, 1.2), 0, false)
+	sign_text("THE LOOSE BERTH", door + Vector3(0, 5.2, 0.2), 0, 0.85, ROSE)
+	block(door + Vector3(0, 5.2, -0.1), Vector3(9.0, 1.3, 0.2), dark, 0, false)
+	light(door + Vector3(0, 3.0, 2.2), ROSE, 2.4, 9.0)
+	passage("LooseBerthDoor", door + Vector3(0, 1.4, 0.3), "Enter The Loose Berth", BERTH + Vector3(10, 0.15, 12.6), 0.0)
+	hum("spaceEngineSmall_002", door + Vector3(0, 2, 0), -16.0, 14.0, 0.5)
+	anchor("giver", Vector3(-22.0, 0, 0.6), 180)
+	anchor("board", Vector3(-17.0, 0, -1.2), 180)
+	anchor("vendor", Vector3(17.6, 0, 1.4), 180)
+
+
+# --- The Loose Berth ---------------------------------------------------------------------------
+
+func _berth() -> void:
+	zone("Berth", BERTH + Vector3(10, 2, 8), 38.0)
+	var view := ["WallWindow_Straight"]
+	var rib := ["WallAstra_Straight", "TopCables_Straight"]
+	var band := ["WallWideBand_Straight", "TopPlates_Straight"]
+	var pipe := ["WallPipe_Straight", "TopCables_Straight"]
+	room(BERTH, Vector2i(5, 4), ["Platform_DarkPlates", "Platform_Metal2"], "Platform_DarkPlates", {
+		"N": [view, view, view, view, view], "S": [pipe, band, "door", band, pipe], "W": [rib, band, rib, pipe], "E": [rib, band, pipe, rib]},
+		Color(0.85, 0.8, 0.95), Color(0.55, 0.42, 0.65), 0.6)
+	var middle := BERTH + Vector3(10, 0, 7.4)
+	# Airlock behind the door.
+	block(BERTH + Vector3(10, 2.0, 16.9), Vector3(4.2, 4.4, 0.4), dark)
+	block(BERTH + Vector3(10, 1.4, 16.66), Vector3(2.4, 2.7, 0.08), paint(ROSE, 0.7), 0, false)
+	passage("BackToDeck", BERTH + Vector3(10, 1.4, 16.4), "Back to the hangar deck", Vector3(-28, 0.15, -0.8), 180.0, Vector3(3.0, 2.8, 0.8))
+	# A round bar with a planet turning over it.
+	for i in 14:
+		var way := TAU * i / 14.0
+		if i in [10, 11]:
+			continue # the way in, on the window side
+		var at := middle + Vector3(cos(way), 0, sin(way)) * 2.7
+		var yaw := 90.0 - rad_to_deg(way)
+		block(at + Vector3(0, 0.55, 0), Vector3(1.32, 1.1, 0.6), hull, yaw)
+		block(at + Vector3(0, 1.14, 0), Vector3(1.45, 0.09, 0.95), dark, yaw, false)
+		block(at + Vector3(cos(way), 0, sin(way)) * 0.32 + Vector3(0, 0.25, 0), Vector3(1.3, 0.06, 0.06), paint(ROSE, 4.0), yaw, false)
+		if i % 3 == 0:
+			art("Prop_Mug", pose(at + Vector3(0, 1.19, 0), i * 70.0))
+		if i % 2 == 1:
+			var seat := middle + Vector3(cos(way), 0, sin(way)) * 3.85
+			tube(seat, 0.08, 0.72, steel, 1.0, false, 8)
+			tube(seat + Vector3(0, 0.72, 0), 0.27, 0.1, paint(Color(0.5, 0.12, 0.2)), 1.0, false, 12)
+	tube(middle, 0.55, 2.2, steel, 1.0, true, 12)
+	for level in 3:
+		tube(middle + Vector3(0, 0.75 + level * 0.55, 0), 0.95, 0.05, paint(VIOLET, 1.4), 1.0, false, 16)
+		for i in 9:
+			var way := TAU * i / 9.0 + level * 0.3
+			art(["Prop_HealthPack_Tube", "Pickup_Jar", "Prop_Syringe"][(i + level) % 3], pose(middle + Vector3(cos(way) * 0.78, 0.8 + level * 0.55 + (0.17 if (i + level) % 3 == 1 else 0.06), sin(way) * 0.78), i * 40.0, [1.2, 0.3, 1.2][(i + level) % 3]))
+	actor("Planet_8", pose(middle + Vector3(0, 3.3, 0), 0, 0.34), func(node: Node3D) -> void: sway(node, 16.0, 0.06, 4.0))
+	light(middle + Vector3(0, 3.0, 0), VIOLET, 2.4, 9.0)
+	light(BERTH + Vector3(4, 2.8, 3.0), CYAN, 1.7, 8.0)
+	light(BERTH + Vector3(16, 2.8, 3.0), ROSE, 1.7, 8.0)
+	light(BERTH + Vector3(10, 3.2, 14.0), AMBER, 1.6, 7.0)
+	# Window tables.
+	for x in [2.6, 7.0, 13.2, 17.4]:
+		var at := BERTH + Vector3(x, 0, 2.3)
+		tube(at, 0.1, 0.8, steel, 1.0, false, 8)
+		tube(at + Vector3(0, 0.8, 0), 0.7, 0.07, dark, 1.0, false, 16)
+		solid_round(at, 0.6, 0.9)
+		ball(at + Vector3(0, 1.0, 0), 0.09, paint(AMBER, 5.0))
+		art("Prop_Mug", pose(at + Vector3(0.3, 0.87, 0.1), x * 60.0))
+		for side in [-1.0, 1.0]:
+			art("Prop_Chair", pose(at + Vector3(side * 1.25, 0, 0), side * 90.0))
+	# Two booths and the wall of ships that did not come back.
+	for z in [6.4, 10.4]:
+		block(BERTH + Vector3(1.0, 0.3, z), Vector3(1.3, 0.6, 3.0), paint(Color(0.3, 0.1, 0.2)))
+		block(BERTH + Vector3(0.55, 0.95, z), Vector3(0.35, 0.9, 3.0), paint(Color(0.38, 0.12, 0.24)), 0, false)
+		block(BERTH + Vector3(2.6, 0.78, z), Vector3(1.0, 0.08, 2.0), dark)
+		tube(BERTH + Vector3(2.6, 0, z), 0.1, 0.78, steel, 1.0, false, 8)
+		art("Prop_Mug", pose(BERTH + Vector3(2.5, 0.83, z + 0.4), z * 33.0))
+	for i in 6:
+		art(["Striker", "Omen", "Zenith", "Spitfire", "Imperial", "Challenger"][i], pose(BERTH + Vector3(18.9, 1.7 + (i % 2) * 1.2, 5.2 + i * 1.3), 0, 0.12, Vector3(0, 0, 80)))
+	light(BERTH + Vector3(16.8, 3.4, 8.4), AMBER, 2.6, 7.0)
+	sign_text("STILL OUT", BERTH + Vector3(19.55, 4.0, 8.4), -90, 0.4, AMBER)
+	_shell(BERTH, Vector3(20, 5, 16), "N")
+	# Outside the glass: a deep night of its own.
+	var night := StandardMaterial3D.new()
+	night.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	night.disable_fog = true
+	night.albedo_color = Color(0.012, 0.012, 0.035)
+	block(BERTH + Vector3(10, 0, -190), Vector3(900, 500, 1), night, 0, false)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 150:
+		ball(BERTH + Vector3(rng.randf_range(-190, 210), rng.randf_range(-50, 100), -185), rng.randf_range(0.14, 0.42), paint([Color.WHITE, Color(0.7, 0.85, 1.0), Color(1.0, 0.85, 0.7)][i % 3], 3.0))
+	light(BERTH + Vector3(-4, 24, -92), Color(1.0, 0.85, 0.7), 14.0, 90.0)
+	actor("Planet_7", pose(BERTH + Vector3(34, 12, -120), 0, 20.0, Vector3(0, 0, 18)), func(node: Node3D) -> void: sway(node, 1.2, 0.0, 9.0))
+	actor("Planet_9", pose(BERTH + Vector3(-52, 30, -130), 0, 5.0), func(node: Node3D) -> void: sway(node, 2.0, 0.0, 9.0))
+	actor("Pancake", Transform3D(Basis.IDENTITY, BERTH + Vector3(-70, 6, -45)), func(node: Node3D) -> void:
+		node.basis = Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * 1.4)
+		var tween := node.create_tween().set_loops()
+		tween.tween_property(node, "position:x", BERTH.x + 90.0, 26.0).from(BERTH.x - 70.0)
+		tween.tween_interval(6.0))
+	anchor("terminal_1", BERTH + Vector3(17.6, 0, 13.6), 200)
+	anchor("landmark_1", BERTH + Vector3(10, 0, 3.0), 0)
+	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Keeps the bar", {"lines": [
+		"This was a freighter once. Docked for one night, forty years ago. The captain said wait for the all clear. So.",
+		"House rule. If your ship is on the wall, your drink is free. Do not hope for a free drink.",
+		"There is a hatch behind the pipes. I do not know about it, and it sticks, so push."]}, "Idle")
+	person("Captain Ines Corvo", "F_Adventurer", BERTH + Vector3(14.6, 0, 3.7), 30, "Between ships", {"lines": [
+		"I flew a relay line. Every hour, the beacon says your name back to you. It is very comforting. You stop noticing it.",
+		"Then one night it does not. And you sit there, in all that dark, waiting to be called something."]}, "Idle_Neutral")
+	person("Bexley", "M_Casual_Hoodie", BERTH + Vector3(4.6, 0, 11.8), 120, "Regular", {"lines": [
+		"Sector gossip, cheap. Rustfall has a warm wreck. Frosthollow has a field that hums in five parts. Glowmire has a hill you should not wake.",
+		"And Cinder has a hole. Everyone forgets the hole. The hole does not mind."]}, "Idle")
+	# The hatch nobody knows about.
+	var hatch := BERTH + Vector3(1.2, 0, 15.2)
+	block(hatch + Vector3(0, 0.05, 0), Vector3(1.7, 0.1, 1.4), pale, 0, false)
+	block(hatch + Vector3(0, 0.11, 0), Vector3(1.4, 0.04, 1.1), dark, 0, false)
+	bar(hatch + Vector3(-0.3, 0.16, 0.3), hatch + Vector3(0.3, 0.16, 0.3), 0.06, steel)
+	passage("StickyHatch", hatch + Vector3(0, 0.5, 0), "Push the sticky hatch", STASH + Vector3(13.6, 0.15, 2.8), 180.0, Vector3(1.6, 1.0, 1.4))
+
+
+# --- what is kept under it ---------------------------------------------------------------------
+
+func _stash() -> void:
+	zone("Stash", STASH + Vector3(8, 2, 6), 36.0)
+	var pipe := ["WallPipe_Straight", "TopCables_Straight"]
+	var worn := ["WallBand_Straight_Broken", "TopSimple_Straight"]
+	var band := ["WallBand_Straight", "TopSimple_Straight"]
+	room(STASH, Vector2i(4, 3), ["Platform_Metal", "Platform_DarkPlates"], "Platform_DarkPlates", {
+		"N": [pipe, band, worn, pipe], "S": [worn, pipe, band, pipe], "W": [pipe, worn, pipe], "E": [band, pipe, worn]},
+		Color(0.8, 0.82, 0.78), Color(0.45, 0.4, 0.32), 0.5)
+	_shell(STASH, Vector3(16, 5, 12), "")
+	block(STASH + Vector3(2.0, 1.2, 11.7), Vector3(1.8, 2.2, 0.2), dark, 0, false)
+	block(STASH + Vector3(2.0, 1.2, 11.56), Vector3(1.4, 1.8, 0.06), paint(ROSE, 0.6), 0, false)
+	passage("VentOut", STASH + Vector3(2.0, 1.2, 11.5), "Crawl back to Freeholders' Row", Vector3(45.4, 0.15, -0.6), 180.0, Vector3(1.8, 2.2, 0.7))
+	for side in [-0.35, 0.35]:
+		bar(STASH + Vector3(13.6 + side, 0, 0.55), STASH + Vector3(13.6 + side, 4.9, 0.55), 0.08, pale)
+	for i in 11:
+		bar(STASH + Vector3(13.25, 0.35 + i * 0.42, 0.55), STASH + Vector3(13.95, 0.35 + i * 0.42, 0.55), 0.06, pale)
+	passage("LadderToBerth", STASH + Vector3(13.6, 1.4, 0.7), "Climb to The Loose Berth", BERTH + Vector3(3.6, 0.15, 14.6), -90.0, Vector3(1.2, 2.6, 0.7))
+	light(STASH + Vector3(4, 3.6, 7), AMBER, 4.5, 12.0)
+	light(STASH + Vector3(9, 3.6, 5.5), Color(1.0, 0.85, 0.65), 3.0, 11.0)
+	light(STASH + Vector3(13, 3.6, 3), CYAN, 2.6, 7.0)
+	for spec in [["Prop_Crate_Large", 6.6, 1.7, 0.0], ["Prop_Crate_Tarp_Large", 9.4, 1.8, 90.0], ["Prop_Crate", 6.6, 4.2, 20.0], ["Prop_Crate_Tarp", 1.6, 1.8, 0.0], ["Prop_GunRack", 0.9, 5.4, 90.0], ["Prop_Barrel2_Closed", 4.0, 1.4, 0.0], ["Prop_Shelves_WideTall", 6.8, 11.3, 180.0], ["Prop_Shelves_WideTall", 8.8, 11.3, 180.0], ["Prop_Ammo", 1.4, 7.6, 70.0]]:
+		prop(spec[0], STASH + Vector3(spec[1], 0, spec[2]), spec[3])
+	# Someone is asleep in a pod that is not on any manifest.
+	var pod := STASH + Vector3(14.2, 0, 7.6)
+	tube(pod, 1.05, 0.5, steel, 0.9, true, 16)
+	tube(pod + Vector3(0, 0.5, 0), 0.85, 2.3, paint(Color(0.3, 0.95, 0.85, 0.25), 0.5, 0.1, 0.05), 1.0, true, 20)
+	tube(pod + Vector3(0, 2.8, 0), 1.05, 0.4, steel, 0.8, false, 16)
+	actor("Alien_Oculichrysalis", pose(pod + Vector3(0, 0.75, 0), -90, 0.55), func(node: Node3D) -> void: sway(node, 5.0, 0.08, 3.4))
+	light(pod + Vector3(-1.2, 1.7, 0), Color(0.3, 1.0, 0.85), 2.0, 6.0)
+	sign_text("DO NOT WAKE. PAID IN FULL.", pod + Vector3(-1.1, 3.05, 0), -90, 0.2, Color(0.6, 1.0, 0.9))
+	hum("forceField_001", pod + Vector3(0, 1.5, 0), -10.0, 12.0, 0.5)
+	# A desk, a lamp and forty years of other people's letters.
+	prop("Prop_Desk_L", STASH + Vector3(10.6, 0, 10.4), 180)
+	ball(STASH + Vector3(10.2, 1.3, 10.3), 0.12, paint(AMBER, 5.0))
+	for i in 8:
+		block(STASH + Vector3(12.4 + (i % 4) * 0.5, 0.12 + (i / 4) * 0.22, 11.0), Vector3(0.42, 0.2, 0.55), paint([Color(0.82, 0.76, 0.62), Color(0.7, 0.62, 0.5), Color(0.6, 0.66, 0.7)][i % 3]), i * 7.0, false)
+	anchor("terminal_2", STASH + Vector3(8.0, 0, 7.6), 160)
+	anchor("vault", STASH + Vector3(4.2, 0, 4.4), 45)
+	cache("UnclaimedCrate", STASH + Vector3(3.0, 0, 2.4), 200, "Open the unclaimed crate", [["ammo_rifle", 40], ["circuit_board", 5], ["steel_component", 6], ["repair_kit", 2], ["copper_coil", 4]])
+	person("Nobody", "M_Casual_2", STASH + Vector3(10.6, 0, 8.4), 20, "Is not here", {"lines": [
+		"You are not here. I am not here. Isn't this nice.",
+		"Letters. From before the Quiet, all sent, none delivered. I am getting through them. Eleven thousand to go.",
+		"The one in the pod? Paid for the passage in full, one way. Never said which way."]}, "Idle")
+
+
+## A dark skin round a room, so that no sky shows between its wall pieces. open: the side with windows.
+func _shell(from: Vector3, size: Vector3, open: String) -> void:
+	var mid := from + size * 0.5
+	for spec in [["N", Vector3(0, 0, -size.z * 0.5 - 0.9), Vector3(size.x + 2, 8, 0.2)], ["S", Vector3(0, 0, size.z * 0.5 + 1.3), Vector3(size.x + 2, 8, 0.2)], ["W", Vector3(-size.x * 0.5 - 0.9, 0, 0), Vector3(0.2, 8, size.z + 2.6)], ["E", Vector3(size.x * 0.5 + 0.9, 0, 0), Vector3(0.2, 8, size.z + 2.6)], ["up", Vector3(0, 3.6, 0), Vector3(size.x + 2, 0.2, size.z + 2.6)]]:
+		if spec[0] != open:
+			block(mid + spec[1], spec[2], dark, 0, false)

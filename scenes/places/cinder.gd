@@ -11,6 +11,10 @@ const MINE := Vector3(-10, -46, -30)
 const RING := Vector2(0, -96)
 const LIFT := Vector2(-42, -40)
 const WRECK := Vector2(98, -112)
+const STATION := Vector3(60, -46, 24)
+const STAR := Vector2(4, 86)
+const FIRST := Vector2(-74, 62)
+const FIRST_FACE := 135.0
 
 var steel: Material
 var dark: Material
@@ -35,6 +39,12 @@ func _build() -> void:
 	_mine()
 	_ring_of_pylons()
 	_wreck()
+	_home_world()
+	_array()
+	_station_three()
+	_split_star()
+	_first_lander()
+	_open_ground()
 
 
 func _camp() -> void:
@@ -520,3 +530,405 @@ func _wreck() -> void:
 	cache("SurveyLocker", on(WRECK.x - 1.0, WRECK.y + 5.6), 200, "Open the pilot's locker", [["hunting_rifle", 1], ["ammo_rifle", 20], ["repair_kit", 1], ["copper_wire", 10]])
 	anchor("secret_2", on(WRECK.x + 3.0, WRECK.y + 6.5), 0)
 	clear(WRECK.x, WRECK.y, 12)
+
+
+## The world everyone here came from, hanging over the Ring. It is lit from the side the sun is on.
+func _home_world() -> void:
+	zone("HomeWorld", Vector3.ZERO, 420.0)
+	job(func(data: Dictionary) -> void:
+		var globe := MeshInstance3D.new()
+		globe.mesh = SphereMesh.new()
+		globe.mesh.radius = 125.0
+		globe.mesh.height = 250.0
+		globe.mesh.radial_segments = 96
+		globe.mesh.rings = 48
+		globe.position = Vector3(-380, 330, -640)
+		globe.rotation_degrees = Vector3(12, 40, 23)
+		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var look := ShaderMaterial.new()
+		look.shader = load("res://scenes/space/shaders/planet.gdshader")
+		for spec in [["low", Color(0.16, 0.35, 0.55)], ["mid", Color(0.26, 0.42, 0.2)], ["high", Color(0.85, 0.9, 0.95)], ["air", Color(0.45, 0.7, 1.0)], ["star_color", Color(1.0, 0.95, 0.86)]]:
+			look.set_shader_parameter(spec[0], spec[1])
+		look.set_shader_parameter("star_dir", Vector3(0.75, 0.3, 0.6))
+		look.set_shader_parameter("clouds", 0.55)
+		globe.material_override = look
+		data.node.add_child(globe))
+
+
+## Three dishes that stopped listening to the sky a long time ago. The last one has fallen.
+func _array() -> void:
+	zone("Array", Vector3(80, 8, 0), 300.0)
+	var shell := weathered(Color(0.74, 0.73, 0.7), Color(0.38, 0.33, 0.29), 0.2, 0.7, 0.1)
+	_dish(Vector2(78, -36), 132.0, 38.0, 9.5, shell)
+	_dish(Vector2(82, -2), 118.0, 46.0, 9.5, shell)
+	track([Vector2(48, 11), Vector2(62, 8), Vector2(70, -8), Vector2(68, -36)], 5.0, Color(0.23, 0.225, 0.22, 0.85))
+	clear_way([Vector2(50, 10), Vector2(62, 8), Vector2(70, -8), Vector2(68, -36)], 7.0)
+	for spot in [Vector2(56, 5.5), Vector2(64, 11), Vector2(64.5, -20), Vector2(63.5, -36)]:
+		lamp(spot.x, spot.y, COOL)
+	board("LISTENING ARRAY", 58.0, 17.5, -90.0, AMBER, 5.4)
+	# The hut, with the desk outside because the air is the same on both sides now.
+	var hut := on(64, 1)
+	prop("House_Cylinder", hut, 90, 1.2, HULL)
+	light(hut + Vector3(3.6, 2.6, -1.0), WARM, 2.0, 9.0)
+	cable(hut + Vector3(0, 4.0, 0), on(82, -2, 6.5), 1.6)
+	cable(on(82, -2, 6.5), on(78, -36, 6.5), 3.0)
+	for spot in [["Prop_Desk_Medium", 69.5, 4.6, 200.0], ["Prop_Computer", 67.2, 5.4, 160.0], ["Prop_Crate_Tarp", 71.8, 6.0, 30.0], ["Prop_Barrel1", 60.4, 4.6, 0.0]]:
+		stand(spot[0], spot[1], spot[2], spot[3])
+	anchor("terminal_2", on(69.6, 2.6), 0)
+	anchor("landmark_2", on(73.5, -10.0), 90)
+	person("Wen Ashby", "F_SciFi", on(68.2, -3.2), -60, "Listens", {"lines": [
+		"Three dishes. Two work. All three were pointed at the same patch of sky for eleven years, and it never said a word.",
+		"I read the old logs. They were not logging the sky. The numbers only make sense if you turn the page upside down.",
+		"Station three? It fell. They wrote 'storm damage'. On a moon with no weather."]}, "Idle_Neutral")
+	hum("computerNoise_002", hut + Vector3(3, 1.5, 0), -14.0, 14.0, 0.7)
+	_fallen_dish(shell)
+
+
+## A radio dish on its mount. turn is the way it faces, up its height above the horizon, both in degrees.
+func _dish(at: Vector2, turn: float, up: float, radius: float, shell: Material) -> void:
+	var foot := on(at.x, at.y)
+	_dish_mount(foot)
+	clear(at.x, at.y, 8.0)
+	job(func(data: Dictionary) -> void:
+		var head := Node3D.new()
+		head.position = foot + Vector3(0, 9.4, 0)
+		head.rotation_degrees.y = turn
+		data.node.add_child(head)
+		var tip := Node3D.new()
+		tip.rotation_degrees.x = up
+		head.add_child(tip)
+		_bowl(tip, radius, shell)
+		var sweep := head.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		sweep.tween_property(head, "rotation_degrees:y", turn + 26.0, 38.0)
+		sweep.tween_interval(6.0)
+		sweep.tween_property(head, "rotation_degrees:y", turn - 26.0, 38.0)
+		sweep.tween_interval(6.0))
+	hum("engineCircular_001", foot + Vector3(0, 7, 0), -14.0, 30.0, 0.4)
+
+
+func _dish_mount(foot: Vector3) -> void:
+	tube(foot - Vector3(0, 1.5, 0), 3.4, 2.2, paint(Color(0.3, 0.3, 0.31), 0.0, 0.1, 0.9), 0.94, true, 8)
+	tube(foot + Vector3(0, 0.7, 0), 2.1, 6.6, steel, 0.66, true, 12)
+	ring(foot + Vector3(0, 4.2, 0), 1.85, 0.12, amber)
+	tube(foot + Vector3(0, 7.3, 0), 1.9, 0.7, yellow, 1.0, false, 16)
+	tube(foot + Vector3(0, 8.0, 0), 1.0, 1.4, dark, 0.8, false, 12)
+
+
+## The bowl looks along -Z of its parent: front skin, ribs behind, and the arms that hold the receiver.
+func _bowl(parent: Node3D, radius: float, shell: Material) -> void:
+	var deep_by := radius * 0.34
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var around := 36
+	var at := func(r: float, i: int) -> Vector3:
+		var way := TAU * i / around
+		return Vector3(cos(way) * r, sin(way) * r, -deep_by * pow(r / radius, 2.0))
+	for ring_index in 5:
+		var a := radius * ring_index / 5.0
+		var b := radius * (ring_index + 1) / 5.0
+		for i in around:
+			for p: Vector3 in [at.call(a, i), at.call(b, i), at.call(b, i + 1), at.call(a, i), at.call(b, i + 1), at.call(a, i + 1)]:
+				tool.set_normal(Vector3(-p.x, -p.y, -radius * radius / (2.0 * deep_by)).normalized())
+				tool.add_vertex(p)
+	_piece(parent, tool.commit(), shell, Transform3D.IDENTITY)
+	var hoop := TorusMesh.new()
+	hoop.outer_radius = radius + 0.14
+	hoop.inner_radius = radius - 0.1
+	_piece(parent, hoop, steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -deep_by)))
+	for i in 12:
+		var way := TAU * i / 12.0
+		var out := Vector3(cos(way), sin(way), 0)
+		_rod(parent, out * 0.8 + Vector3(0, 0, 1.3), out * radius * 0.97 + Vector3(0, 0, -deep_by + 0.2), 0.16, steel)
+		if i % 3 == 0:
+			_rod(parent, out * radius * 0.8 + Vector3(0, 0, -deep_by * 0.64), Vector3(0, 0, -radius * 0.92), 0.13, dark)
+	var hub := CylinderMesh.new()
+	hub.top_radius = 1.0
+	hub.bottom_radius = 1.5
+	hub.height = 1.5
+	_piece(parent, hub, yellow, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.8)))
+	var horn := CylinderMesh.new()
+	horn.top_radius = 0.35
+	horn.bottom_radius = 0.6
+	horn.height = 1.1
+	_piece(parent, horn, steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -radius * 0.92)))
+	var eye := SphereMesh.new()
+	eye.radius = 0.3
+	eye.height = 0.6
+	_piece(parent, eye, paint(Color(1.0, 0.3, 0.12), 6.0), Transform3D(Basis.IDENTITY, Vector3(0, 0, -radius * 0.92 - 0.6)))
+
+
+func _piece(parent: Node3D, mesh: Mesh, material: Material, at: Transform3D) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.transform = at
+	parent.add_child(node)
+
+
+func _rod(parent: Node3D, from: Vector3, to: Vector3, thick: float, material: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(thick, thick, from.distance_to(to))
+	var way := (to - from).normalized()
+	_piece(parent, mesh, material, Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.95 else Vector3.RIGHT), (from + to) * 0.5))
+
+
+## Station three. Its bowl lies on its edge beside the mount, and something under it still has power.
+func _fallen_dish(shell: Material) -> void:
+	var foot := on(76, 32)
+	_dish_mount(foot)
+	clear(78, 34, 15.0)
+	var rest := on(84, 39, 3.6)
+	job(func(data: Dictionary) -> void:
+		var tip := Node3D.new()
+		tip.position = rest
+		tip.rotation_degrees = Vector3(24, 100, 9)
+		data.node.add_child(tip)
+		_bowl(tip, 9.5, shell))
+	solid(rest, Vector3(15.0, 8.0, 1.6), 100, Vector3(24, 0, 9))
+	for spot in [[73, 40, 20.0], [70.5, 37, 75.0], [80, 25.5, 130.0], [88, 30, 210.0]]:
+		art("Prop_WallBand_BrokenPlate", pose(on(spot[0], spot[1], 0.1), spot[2], 0.7, Vector3(8, 0, 12)), Color(0.8, 0.76, 0.7))
+	# The hatch is on the side away from the hut.
+	var hatch := on(76, 36.9)
+	block(hatch + Vector3(0, 0.1, 0), Vector3(2.4, 0.5, 2.4), steel)
+	block(hatch + Vector3(0, 0.38, 0), Vector3(1.6, 0.06, 1.6), dark, 0, false)
+	block(hatch + Vector3(0, 1.1, -1.0), Vector3(1.6, 1.6, 0.12), yellow, 0, true, Vector3(-14, 0, 0))
+	light(hatch + Vector3(0, 0.9, 0.2), Color(0.45, 1.0, 0.65), 1.6, 5.0)
+	passage("StationThreeHatch", hatch + Vector3(0, 0.9, 0), "Climb down the open hatch", STATION + Vector3(2.0, 0.15, 2.4), -90.0, Vector3(1.8, 1.4, 1.8))
+	sign_text("STATION 3   CLOSED: STORM DAMAGE", foot + Vector3(-2.25, 2.4, 0), -90, 0.24, Color(0.9, 0.85, 0.75), false)
+
+
+## What station three was really listening to.
+func _station_three() -> void:
+	zone("StationThree", STATION + Vector3(8, 2, 6), 40.0)
+	var green := Color(0.35, 1.0, 0.6)
+	var screen := paint(green, 2.2)
+	var pipe := ["WallPipe_Straight", "TopCables_Straight"]
+	var band := ["WallBand_Straight", "TopCables_Straight"]
+	var plain := ["WallAstra_Straight_Flat", "TopSimple_Straight"]
+	room(STATION, Vector2i(4, 3), ["Platform_DarkPlates", "Platform_Metal"], "Platform_DarkPlates", {
+		"N": [pipe, band, band, pipe], "S": [plain, pipe, pipe, plain], "W": [band, plain, pipe], "E": [plain, plain, plain]},
+		Color(0.72, 0.76, 0.76), Color(0.3, 0.42, 0.38), 0.45)
+	var middle := STATION + Vector3(8, 2.5, 6)
+	for spec in [[Vector3(0, 0, -6.9), Vector3(18, 8, 0.2)], [Vector3(0, 0, 7.3), Vector3(18, 8, 0.2)], [Vector3(-8.9, 0, 0), Vector3(0.2, 8, 14.6)], [Vector3(8.9, 0, 0), Vector3(0.2, 8, 14.6)], [Vector3(0, 3.6, 0), Vector3(18, 0.2, 14.6)]]:
+		block(middle + spec[0], spec[1], dark, 0, false)
+	# Ladder up.
+	for side in [-0.35, 0.35]:
+		bar(STATION + Vector3(2.0 + side, 0, 0.55), STATION + Vector3(2.0 + side, 4.9, 0.55), 0.08, _pale())
+	for i in 11:
+		bar(STATION + Vector3(1.65, 0.35 + i * 0.42, 0.55), STATION + Vector3(2.35, 0.35 + i * 0.42, 0.55), 0.06, _pale())
+	passage("StationThreeLadder", STATION + Vector3(2.0, 1.4, 0.7), "Climb back to the array", on(76, 40.2, 0.4), 180.0, Vector3(1.2, 2.6, 0.7))
+	# The long trace on the east wall. It has the same shape every time.
+	var wall := STATION + Vector3(15.72, 2.5, 6)
+	block(wall, Vector3(0.12, 2.5, 9.0), dark, 0, false)
+	job(func(data: Dictionary) -> void:
+		var bars: Array[MeshInstance3D] = []
+		for i in 44:
+			var node := MeshInstance3D.new()
+			node.mesh = BoxMesh.new()
+			node.mesh.size = Vector3(0.04, 1.0, 0.1)
+			node.material_override = screen
+			node.position = wall + Vector3(-0.1, 0, -4.2 + i * 0.195)
+			data.node.add_child(node)
+			bars.append(node)
+		var beat := func(t: float) -> void:
+			for i in bars.size():
+				var near := exp(-pow((i - t) * 0.16, 2.0))
+				bars[i].scale.y = 0.05 + near * (1.1 + 0.8 * sin(i * 1.7)) + 0.25 * absf(sin(i * 0.9)) * exp(-pow((i - t + 14.0) * 0.2, 2.0))
+		var run: Tween = data.node.create_tween().set_loops()
+		run.tween_method(beat, -14.0, 62.0, 5.5)
+		run.tween_interval(1.2))
+	sign_text("SOURCE BEARING  180 DOWN     DEPTH  RISING", wall + Vector3(-0.1, 1.6, 0), -90, 0.36, green)
+	sign_text("IT KNOWS THE COUNT", wall + Vector3(-0.1, -1.55, 0), -90, 0.3, Color(1.0, 0.45, 0.3))
+	light(wall + Vector3(-2.2, 0, 0), green, 3.2, 9.0)
+	light(STATION + Vector3(4, 3.8, 6), COOL, 2.4, 10.0)
+	light(STATION + Vector3(8, 3.8, 9.6), WARM, 1.8, 7.0)
+	# The pit in the floor: the dish above was only ever the other end of this.
+	var pit := STATION + Vector3(8.6, 0, 5.6)
+	tube(pit, 1.75, 0.55, steel, 0.92, true, 20)
+	tube(pit + Vector3(0, 0.55, 0), 1.35, 0.02, paint(Color(0.01, 0.012, 0.02), 0.0, 0.2, 0.1), 1.0, false, 24)
+	ring(pit + Vector3(0, 0.58, 0), 1.45, 0.06, amber)
+	ring(pit + Vector3(0, 0.6, 0), 0.8, 0.05, amber)
+	bar(pit + Vector3(0, 0.6, 0), pit + Vector3(0, 4.95, 0), 0.12, dark)
+	for i in 3:
+		var way := TAU * i / 3.0 + 0.4
+		cable(pit + Vector3(cos(way) * 1.5, 0.6, sin(way) * 1.5), pit + Vector3(cos(way) * 0.2, 4.6, sin(way) * 0.2), 0.3)
+	light(pit + Vector3(0, 1.3, 0), AMBER, 2.4, 6.0)
+	motes(pit + Vector3(0, 2.4, 0), Vector3(1.8, 3.4, 1.8), 40, Color(1.0, 0.7, 0.35, 0.8), 0.05, 0.35, 0.1, 2.5, 6.0)
+	hum("forceField_002", pit + Vector3(0, 1, 0), -8.0, 18.0, 0.35)
+	for spec in [["Prop_Desk_L", 13.4, 10.6, 180.0], ["Prop_Desk_Medium", 13.2, 1.6, 0.0], ["Prop_Computer", 11.2, 1.0, 0.0], ["Prop_Computer", 5.6, 0.9, 0.0], ["Prop_Shelves_WideTall", 4.6, 11.3, 180.0], ["Prop_Shelves_WideTall", 6.8, 11.3, 180.0], ["Prop_Locker", 0.7, 9.2, 90.0], ["Prop_Locker", 0.7, 10.3, 90.0], ["Prop_Crate_Tarp", 1.4, 6.4, 90.0]]:
+		prop(spec[0], STATION + Vector3(spec[1], 0, spec[2]), spec[3])
+	art("Prop_Chair", pose(STATION + Vector3(11.8, 0, 9.2), 60))
+	art("Prop_Mug", pose(STATION + Vector3(13.4, 0.92, 1.6), 40))
+	anchor("vault", STATION + Vector3(4.6, 0, 8.4), 45)
+	anchor("secret_3", STATION + Vector3(12.4, 0, 6.2), 90)
+	cache("StationThreeLocker", STATION + Vector3(10.0, 0, 11.0), 180, "Open the last shift's locker", [["circuit_board", 4], ["copper_coil", 3], ["steel_component", 4], ["repair_kit", 2], ["ammo_ball", 30]])
+
+
+func _pale() -> Material:
+	return paint(HULL, 0.0, 0.2, 0.6)
+
+
+## A star that fell and broke in two. The way between the halves is wide enough to walk.
+func _split_star() -> void:
+	zone("SplitStar", Vector3(STAR.x, 4, STAR.y), 320.0)
+	var stone := rock({"rock": Color(0.2, 0.17, 0.17), "dark": Color(0.07, 0.06, 0.07), "dust": Color(0.27, 0.24, 0.23), "vein_color": Color(1.0, 0.42, 0.1), "vein": 1.6, "rough": 0.7})
+	var ground := on(STAR.x, STAR.y)
+	_half_star(ground + Vector3(-2.3, 2.6, 0), 8.6, -1.0, stone)
+	_half_star(ground + Vector3(2.3, 2.2, 0.8), 8.0, 1.0, stone)
+	clear(STAR.x, STAR.y, 19.0)
+	clear_way([Vector2(STAR.x, STAR.y - 26), Vector2(STAR.x, STAR.y + 18)], 6.0)
+	# The inside is lined with what the miners are really paid for.
+	for i in 12:
+		var side := -1.0 if i % 2 else 1.0
+		var along := -5.4 + i * 0.98
+		var spot := on(STAR.x + side * 2.35, STAR.y + along)
+		crystals(spot, 4, 1.0 + (i * 7 % 4) * 0.45, Color(1.0, 0.5, 0.15) if i % 3 else Color(1.0, 0.8, 0.45), 1.6, 60 + i, i % 4 == 0)
+	light(ground + Vector3(0, 3.0, -1.0), AMBER, 5.0, 15.0)
+	light(ground + Vector3(0, 6.5, 2.0), Color(1.0, 0.45, 0.15), 4.0, 14.0)
+	motes(ground + Vector3(0, 4, 0), Vector3(4, 8, 13), 80, Color(1.0, 0.65, 0.3, 0.9), 0.08, 0.4, 0.2, 2.5, 7.0)
+	hum("forceField_000", ground + Vector3(0, 2, 0), -8.0, 30.0, 0.5)
+	# The assayers light their claim from the side people arrive on.
+	for side in [-1.0, 1.0]:
+		var mast := on(STAR.x + side * 11.5, STAR.y - 17.0)
+		tube(mast, 0.1, 5.0, steel, 0.8, true, 8)
+		block(mast + Vector3(0, 5.0, 0.1), Vector3(1.5, 0.7, 0.3), paint(WARM, 5.0), side * -18.0, false, Vector3(20, 0, 0))
+		light(mast + Vector3(-side * 1.5, 4.8, 3.0), WARM, 9.0, 24.0)
+	# Pieces thrown out when it landed, thinner the further they flew.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 26:
+		var way := rng.randf() * TAU
+		var out := rng.randf_range(12.0, 34.0)
+		var spot := Vector2(STAR.x, STAR.y) + Vector2.from_angle(way) * out
+		if absf(spot.x - STAR.x) < 4.5 or spot.y < 53.0 or spot.distance_to(Vector2(28, 116)) < 6.0:
+			continue
+		if i % 3 == 0:
+			crystals(on(spot.x, spot.y), 3, rng.randf_range(0.7, 1.9), Color(1.0, 0.5, 0.15), 1.4, 90 + i, i % 6 == 0)
+		else:
+			var size := rng.randf_range(0.5, 1.7) * (1.4 - out / 40.0)
+			art("Rock_%d" % (i % 3 + 1), pose(on(spot.x, spot.y, -0.1), rng.randf() * 360.0, size), Color(0.24, 0.2, 0.2))
+	resource("iron_deposit", on(STAR.x - 11.5, STAR.y - 6.0, -0.05), 30)
+	resource("iron_deposit", on(STAR.x + 12.0, STAR.y - 4.0, -0.05), 160)
+	resource("copper_deposit", on(STAR.x + 11.0, STAR.y + 7.0, -0.05), 80)
+	track([Vector2(-6, 47), Vector2(-4, 58), Vector2(STAR.x, STAR.y - 16)], 4.0, Color(0.23, 0.225, 0.22, 0.8))
+	for spot in [Vector2(-8.4, 52), Vector2(STAR.x + 3.6, STAR.y - 21)]:
+		lamp(spot.x, spot.y, AMBER, 3.0)
+	board("THE SPLIT STAR", -13.0, 54.5, 180.0, AMBER, 5.0)
+	stand("Prop_Crate_Tarp", STAR.x - 7.4, STAR.y - 14.0, 20)
+	stand("Prop_Barrel1", STAR.x - 9.0, STAR.y - 13.0, 0)
+	person("Petra Lind", "F_Worker", on(STAR.x - 4.6, STAR.y - 13.4), 150, "Assayer", {"lines": [
+		"Walk through, everybody does. It is warm in the middle. Nobody has a good reason for that.",
+		"It came down the same night the relays stopped. The Compact calls that a coincidence. The Compact calls a lot of things that.",
+		"Look at the two faces when you are in there. They do not match. There was a third piece."]}, "Idle_Neutral")
+
+
+## Half of a lumpy ball, cut flat on the side that faces the gap.
+func _half_star(middle: Vector3, radius: float, side: float, material: Material) -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = 11 if side > 0.0 else 12
+	noise.frequency = 0.085
+	noise.fractal_octaves = 4
+	var points: Array[Vector3] = []
+	var around := 34
+	var rows := 20
+	for j in rows + 1:
+		for i in around + 1:
+			var way := TAU * (i % around) / around
+			var fall := PI * j / rows
+			var out := Vector3(sin(fall) * cos(way), cos(fall), sin(fall) * sin(way))
+			var lump := noise.get_noise_3dv(out * radius * 1.4) * radius * 0.42
+			var p := Vector3(out.x * 0.95, out.y, out.z * 1.08) * (radius + lump)
+			if p.x * side < 0.0:
+				p.x = side * (noise.get_noise_2d(p.z * 2.2, p.y * 2.2) * 0.9)
+			points.append(p)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in rows:
+		for i in around:
+			var a := j * (around + 1) + i
+			var b := a + around + 1
+			for corner: int in [a, a + 1, b, a + 1, b + 1, b]:
+				tool.set_smooth_group(-1)
+				tool.add_vertex(points[corner])
+	tool.generate_normals()
+	var mesh := tool.commit()
+	var shape := CollisionShape3D.new()
+	shape.shape = mesh.create_trimesh_shape()
+	(shape.shape as ConcavePolygonShape3D).backface_collision = true
+	shape.position = middle
+	_solids.add_child(shape)
+	job(func(data: Dictionary) -> void: _piece(data.node, mesh, material, Transform3D(Basis.IDENTITY, middle)))
+
+
+## The first ship that ever landed here, still standing where it came down.
+func _first_lander() -> void:
+	zone("FirstLander", Vector3(FIRST.x, 8, FIRST.y), 300.0)
+	var pale := weathered(Color(0.8, 0.78, 0.73), Color(0.45, 0.38, 0.32), 0.1, 0.75, 0.14)
+	var orange := weathered(Color(0.72, 0.3, 0.1), Color(0.3, 0.17, 0.11), 0.1, 0.8, 0.14)
+	var ground := on(FIRST.x, FIRST.y)
+	clear(FIRST.x, FIRST.y, 13.0)
+	var hull := ground + Vector3(0, 3.6, 0)
+	tube(hull - Vector3(0, 1.7, 0), 1.9, 1.7, dark, 0.5, false, 20)
+	tube(hull, 2.6, 3.0, orange, 1.0, true, 24)
+	tube(hull + Vector3(0, 3.0, 0), 2.5, 6.0, pale, 0.94, false, 24)
+	ring(hull + Vector3(0, 3.0, 0), 2.7, 0.08, steel)
+	ring(hull + Vector3(0, 6.2, 0), 2.52, 0.06, orange)
+	tube(hull + Vector3(0, 9.0, 0), 2.35, 3.4, orange, 0.36, false, 24)
+	tube(hull + Vector3(0, 12.4, 0), 0.85, 1.4, pale, 0.0, false, 20)
+	bar(hull + Vector3(0, 13.6, 0), hull + Vector3(0, 16.0, 0), 0.07, steel)
+	for i in 4:
+		var way := TAU * i / 4.0 + PI * 0.25
+		var out := Vector3(cos(way), 0, sin(way))
+		var pad := on(FIRST.x + out.x * 6.4, FIRST.y + out.z * 6.4)
+		bar(hull + out * 2.4 + Vector3(0, 2.4, 0), pad + Vector3(0, 0.3, 0), 0.34, steel)
+		bar(hull + out * 2.4 + Vector3(0, 0.2, 0), pad + Vector3(0, 0.3, 0) - out * 1.6 + Vector3(0, 1.15, 0), 0.2, steel)
+		tube(pad - Vector3(0, 0.2, 0), 1.0, 0.45, orange, 0.8, true, 14)
+	# Hatch and ladder, on the side that looks at the camp.
+	var front := Basis(Vector3.UP, deg_to_rad(FIRST_FACE)) * Vector3(0, 0, 1)
+	var across := Basis(Vector3.UP, deg_to_rad(FIRST_FACE)) * Vector3(1, 0, 0)
+	block(hull + front * 2.42 + Vector3(0, 4.3, 0), Vector3(1.4, 2.1, 0.24), dark, FIRST_FACE, false)
+	ball(hull + front * 2.45 + Vector3(0, 7.3, 0), 0.42, paint(Color(1.0, 0.8, 0.5), 2.0))
+	for side in [-0.4, 0.4]:
+		bar(hull + front * 2.75 + across * side + Vector3(0, 3.2, 0), on(FIRST.x + front.x * 3.6, FIRST.y + front.z * 3.6) + across * side, 0.08, steel)
+	for i in 9:
+		var low := on(FIRST.x + front.x * 3.6, FIRST.y + front.z * 3.6)
+		var step := low.lerp(hull + front * 2.75 + Vector3(0, 3.2, 0), (i + 0.6) / 9.6)
+		bar(step - across * 0.4, step + across * 0.4, 0.06, steel)
+	sign_text("FIRST FOOT", hull + front * 2.72 + Vector3(0, 1.5, 0), FIRST_FACE, 0.75, Color(0.95, 0.92, 0.85), false)
+	light(hull + front * 5.0 + Vector3(0, 1.5, 0), WARM, 2.6, 12.0)
+	light(hull + Vector3(0, 16.2, 0), Color(1.0, 0.2, 0.1), 1.6, 9.0)
+	ball(hull + Vector3(0, 16.1, 0), 0.15, paint(Color(1.0, 0.15, 0.08), 6.0))
+	# A flag that has never moved, the fence round the first footprint, and what they unpacked.
+	var flag := on(FIRST.x + front.x * 9.0 + across.x * 3.4, FIRST.y + front.z * 9.0 + across.z * 3.4)
+	bar(flag, flag + Vector3(0, 3.4, 0), 0.06, _pale())
+	block(flag + Vector3(0, 2.9, 0) + across * 0.85, Vector3(1.6, 0.95, 0.03), orange, FIRST_FACE, false)
+	var print_at := on(FIRST.x + front.x * 8.6 - across.x * 1.4, FIRST.y + front.z * 8.6 - across.z * 1.4)
+	for i in 8:
+		var way := TAU * i / 8.0
+		var post := on(print_at.x + cos(way) * 1.5, print_at.z + sin(way) * 1.5)
+		var next := on(print_at.x + cos(way + TAU / 8.0) * 1.5, print_at.z + sin(way + TAU / 8.0) * 1.5)
+		tube(post, 0.05, 0.75, steel, 1.0, false, 8)
+		cable(post + Vector3(0, 0.7, 0), next + Vector3(0, 0.7, 0), 0.12, 0.04, AMBER)
+	block(print_at + Vector3(0, 0.02, 0), Vector3(0.32, 0.03, 0.75), dark, FIRST_FACE + 8, false)
+	stand("Rover_1", FIRST.x + 9.5, FIRST.y - 7.5, 130, 0.9, Color(0.75, 0.62, 0.5))
+	for spec in [["Prop_Crate_Large", -7.0, 7.4, 30.0], ["Prop_Crate", -8.6, 4.6, 70.0], ["Prop_Barrel1", 7.0, 6.4, 0.0], ["Prop_SatelliteDish", -9.5, -3.0, 60.0]]:
+		stand(spec[0], FIRST.x + spec[1], FIRST.y + spec[2], spec[3])
+	cache("FirstFootBox", on(FIRST.x - 5.6, FIRST.y + 9.4), 200, "Open the box marked 'whoever comes next'", [["ration_pack", 3], ["repair_kit", 1], ["copper_wire", 12], ["fastener", 10]])
+	track([Vector2(-48, 11), Vector2(-54, 26), Vector2(FIRST.x + front.x * 14.0, FIRST.y + front.z * 14.0)], 4.0, Color(0.23, 0.225, 0.22, 0.75))
+
+
+## Fields of stones and small lights that make the open ground worth crossing.
+func _open_ground() -> void:
+	zone("OpenGround", Vector3(0, 0, 0), 260.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2207
+	for heap in [Vector2(98, 34), Vector2(60, -62), Vector2(48, 70), Vector2(-38, 72), Vector2(-96, 22), Vector2(-88, -88), Vector2(38, -112), Vector2(-28, 104), Vector2(104, -46), Vector2(-104, -20)]:
+		for i in 11:
+			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 12.0)
+			var size := rng.randf_range(0.35, 1.5) * (1.7 if i == 0 else 1.0)
+			art("Rock_%d" % (i % 3 + 1), pose(on(spot.x, spot.y, -0.12 * size), rng.randf() * 360.0, size), Color(0.42, 0.4, 0.4).darkened(rng.randf() * 0.35))
+			if i == 0:
+				solid(on(spot.x, spot.y, size * 0.4), Vector3.ONE * size * 1.2)
+		if rng.randf() < 0.6:
+			var spot: Vector2 = heap + Vector2.from_angle(rng.randf() * TAU) * 4.0
+			crystals(on(spot.x, spot.y), 5, rng.randf_range(1.2, 2.4), [Color(1.0, 0.55, 0.2), Color(0.35, 0.85, 1.0)][rng.randi() % 2], 1.1, rng.randi())
