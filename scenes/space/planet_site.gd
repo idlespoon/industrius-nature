@@ -248,7 +248,9 @@ func _ready() -> void:
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
 				if mark.has_meta("lawn"):
 					lawns.append(_clear[-1])
-	_clear.append_array(preload("res://scenes/world/open_ground.gd").clear_spots(site_id))
+	var open: Array[Vector3] = preload("res://scenes/world/open_ground.gd").clear_spots(site_id)
+	_clear.append_array(open)
+	lawns.append_array(open) # grass does not stop a vehicle
 	await _place_props()
 	built = true
 	if _shown:

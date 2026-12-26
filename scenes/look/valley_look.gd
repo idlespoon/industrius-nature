@@ -9,7 +9,7 @@ const Meadow = preload("res://scenes/look/meadow.gd")
 const Ground = preload("res://scenes/look/ground.gd")
 const Vista = preload("res://scenes/look/vista.gd")
 
-const FIR := {"leaf": Color(0.07, 0.16, 0.085), "leaf_two": Color(0.13, 0.24, 0.10), "bark": Color(0.75, 0.66, 0.6)}
+const FIR := {"leaf": Color(0.11, 0.21, 0.10), "leaf_two": Color(0.20, 0.32, 0.12), "bark": Color(0.75, 0.66, 0.6)}
 const LEAF := {"leaf": Color(0.13, 0.25, 0.045), "leaf_two": Color(0.27, 0.36, 0.075), "bark": Color(0.9, 0.85, 0.8)}
 const AMBER := {"leaf": Color(0.42, 0.17, 0.035), "leaf_two": Color(0.62, 0.31, 0.05), "bark": Color(0.8, 0.7, 0.66)}
 

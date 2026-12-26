@@ -52,7 +52,7 @@ void fragment() {
 	vec2 dy = dFdy(UV * size);
 	float level = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = clamp(leaf.a * (1.0 + level * 0.28), 0.0, 1.0);
-	ALPHA *= smoothstep(1.2, 3.6, near + leaf.g * 0.6); // a branch between the eye and the player thins out
+	ALPHA *= smoothstep(3.0, 6.5, near + leaf.g * 0.6); // a branch between the eye and the player thins out
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * size;
