@@ -356,21 +356,7 @@ func _build_hud() -> void:
 	words.add_child(_costs)
 	_finish_line = _line(words, 12, UiTheme.MUTED)
 	_problem = _line(words, 13, UiTheme.OK)
-	var keys := HBoxContainer.new()
-	keys.add_theme_constant_override("separation", 5)
-	column.add_child(keys)
-	for pair: Array in [["{attack}", "place"], ["Wheel", "piece"], ["{inventory_drop} {interact}", "kind"], ["{reload}", "turn"], ["{pickup_object}", "finish"], ["{build}", "leave"]]:
-		var cap := _line(keys, 11, UiTheme.CYAN)
-		cap.text = pair[0]
-		var plate := UiTheme.button_style()
-		plate.set_border_width_all(1)
-		plate.set_content_margin_all(2)
-		plate.content_margin_left = 6
-		plate.content_margin_right = 6
-		cap.add_theme_stylebox_override("normal", plate)
-		var word := _line(keys, 12, UiTheme.TEXT)
-		word.text = pair[1]
-		word.custom_minimum_size.x = word.get_minimum_size().x + 8.0
+	UiTheme.key_row(column, [["{attack}", "place"], ["Wheel", "piece"], ["{inventory_drop} + {interact}", "kind"], ["{reload}", "turn"], ["{pickup_object}", "finish"], ["{build}", "leave"]])
 	_layer.visible = false
 	add_child(_layer)
 

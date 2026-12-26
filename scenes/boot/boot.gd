@@ -41,8 +41,6 @@ var _open_page := ""
 var _scene: Control
 var _settings: CanvasLayer
 var _continue: Label
-## Empty space that a low window does without.
-var _gaps: Array[Control] = []
 var _backdrop: ColorRect
 var _fresh: Button
 var _loading: ProgressBar
@@ -197,7 +195,7 @@ func _build_ui(show_form: bool) -> void:
 	tagline.text = "Your homestead in the void."
 	UiTheme.apply_label(tagline, 14, UiTheme.CYAN)
 	_nav.add_child(tagline)
-	_gaps.append(_space(_nav, 18.0))
+	_space(_nav, 10.0)
 	if show_form:
 		_build_nav()
 	_status = Label.new()
@@ -229,7 +227,7 @@ func _build_nav() -> void:
 	_continue = Label.new()
 	UiTheme.apply_label(_continue, 12, UiTheme.MUTED)
 	_nav.add_child(_continue)
-	_gaps.append(_space(_nav, 10.0))
+	_space(_nav, 4.0)
 	for caption: String in ["Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits"]:
 		_tabs[caption] = _button(_nav, caption, _on_tab.bind(caption))
 		UiTheme.apply_plain(_tabs[caption])
@@ -375,7 +373,7 @@ func _fill_updates(box: VBoxContainer) -> void:
 				dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 				UiTheme.apply_label(dot, 14, KIND_COLORS[kind])
 				row.add_child(dot)
-				_text(row, line)
+				_text(row, line.left(1).to_upper() + line.substr(1))
 		box.add_child(HSeparator.new())
 
 
@@ -439,8 +437,8 @@ func _appearance_panel(side: VBoxContainer) -> void:
 	var catalog := load("res://game/character_catalog.gd")
 	var preview_script := load("res://scenes/player/character_preview.gd")
 	_preview = preview_script.new()
-	_preview.custom_minimum_size.y = 250
 	side.add_child(_preview)
+	_preview.custom_minimum_size.y = 280
 	_preview.pause(true)
 	var look := _row(side)
 	_model = _choice(look, "Body")
@@ -514,8 +512,6 @@ func _fit() -> void:
 	_nav_scroll.position = Vector2(left, edge)
 	_nav_scroll.size = Vector2(NAV_WIDTH + 12.0, view.y - edge * 2.0)
 	_nav.custom_minimum_size.y = view.y - edge * 2.0
-	for gap in _gaps:
-		gap.visible = view.y > 600.0
 	if _page != null:
 		var start := left + NAV_WIDTH + 28.0
 		_page.position = Vector2(start, edge)

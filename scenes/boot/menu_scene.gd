@@ -22,7 +22,6 @@ var _space: Node3D
 var _ship: Node3D
 var _fires: Array[Node3D] = []
 var _small: Array[Node3D] = []
-var _rocks: Array[Node3D] = []
 var _camera: Camera3D
 var _sky: ColorRect
 var _time := 0.0
@@ -72,10 +71,6 @@ func _ready() -> void:
 		for i in TRAFFIC.size():
 			_small.append(_craft(TRAFFIC[i], 2.0))
 			_fire(_small[i], Vector3(0, 0.25, 0.9), 0.22, Color(1.0, 0.62, 0.3))
-	for i in 4:
-		var path := Art.NATURE + "Rock_Large_%d.gltf" % (i % 3 + 1)
-		if ResourceLoader.exists(path):
-			_rocks.append(Art.place_sized(_space, path, 0.7 + i % 3 * 0.5))
 	resized.connect(_shape)
 	_shape()
 	_move()
@@ -153,6 +148,3 @@ func _move() -> void:
 		var turned := 1.0 if i % 2 else -1.0
 		_small[i].position = Vector3(way * turned, 11.0 - i * 5.0 + way * 0.04, -34.0 - i * 9.0)
 		_small[i].rotation = Vector3(0, -PI * 0.5 * turned, 0.1 * turned)
-	for i in _rocks.size():
-		_rocks[i].position = Vector3(3.0 + i * 6.5 + sin(_time * 0.03 + i) * 1.5, 9.0 - (i * 37 % 7) * 1.1, -16.0 - i * 6.0)
-		_rocks[i].rotation = Vector3(_time * 0.05 + i, _time * 0.04 * (1 + i % 2), i)

@@ -1,4 +1,4 @@
 build: 0.2.0a
-added: nine skin tones for your character, from porcelain to ebony, and two from further out: ashen and cobalt
+added: Nine skin tones for your character: seven from porcelain to ebony, and two from further out, ashen and cobalt
 fixed: the old choice between dark and light skin changed only the underwear
 changed: prices at trade terminals stand in columns, and the terminal, shipyard and residences look like the other windows

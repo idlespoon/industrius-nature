@@ -37,6 +37,7 @@ func _run() -> void:
 	await wait(9.0)
 	tell("menu, next nine seconds")
 	var began := Time.get_ticks_msec()
+	keep_frames = true
 	await _join("Nova")
 	tell("joining")
 	print("STEP playing, class chosen, %.1f s after PLAY" % ((Time.get_ticks_msec() - began) / 1000.0))
@@ -44,6 +45,9 @@ func _run() -> void:
 		quit(1)
 		return
 	await step("standing aboard", func() -> void: await wait(3.0))
+	if OS.has_environment("FLIGHT"):
+		await flight()
+		return
 	for turn: String in ["first", "second"]:
 		for key: String in ["inventory", "quests", "craft_menu", "class_menu", "skills", "build", "trade", "ui_cancel"]:
 			await step("%s %s" % [turn, key], func() -> void: await press(key))
@@ -65,6 +69,34 @@ func _run() -> void:
 	await step("first talk", func() -> void: await talk_to("surveyor"))
 	await leave_talk()
 	await step("flight to Meridian Station", func() -> void: await travel("kestrel", "meridian"), 6.0)
+	await shot("station")
+	print("DONE stalls failed=%d" % failed)
+	quit()
+
+
+## Only the way to Meridian Station, one step at a time.
+func flight() -> void:
+	var origin: Vector3 = fleet.origin(mine())
+	await go(origin, 1.0)
+	await go(origin + Vector3(0, 0, -10.0), 0.7)
+	look(0.0, -0.1)
+	await wait(0.4)
+	await step("taking the helm", func() -> void: await press("interact"))
+	await step("launch", func() -> void:
+		await press("jump")
+		await until(func() -> bool: return mine().mode == "flying", 25.0))
+	await step("jump to Kestrel", func() -> void:
+		fleet.request_flight.rpc_id(1, "jump", "kestrel")
+		await until(func() -> bool: return str(mine().system) == "kestrel" and mine().mode == "flying", 25.0))
+	await step("autopilot to Meridian", func() -> void:
+		fleet.request_flight.rpc_id(1, "course", "meridian")
+		await until(func() -> bool: return fleet.landable(mine()) == "meridian", 90.0))
+	await step("landing", func() -> void:
+		await tap(KEY_L)
+		await until(func() -> bool: return mine().mode == "docked", 40.0), 3.0)
+	await press("interact")
+	await wait(1.0)
+	await step("stepping out", func() -> void: await part_outside(), 4.0)
 	await shot("station")
 	print("DONE stalls failed=%d" % failed)
 	quit()

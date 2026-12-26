@@ -47,7 +47,7 @@ func _run() -> void:
 		words.append(label.text)
 	var builds := 0
 	for word in words:
-		builds += 1 if word.begins_with("Build ") else 0
+		builds += 1 if word.begins_with("Build ") and word.substr(6, 1).is_valid_int() else 0
 	var history: Array = load("res://game/updates.gd").history()
 	_check(builds == history.size() and words[1] == "Build %s" % history[0].build, "What's new shows %d builds and days, newest first" % builds)
 	menu._show_page("")

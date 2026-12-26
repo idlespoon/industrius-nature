@@ -5,7 +5,7 @@ const DEFAULT_PORT := 7777
 const DEFAULT_ADDRESS := "127.0.0.1"
 const SETTINGS_PATH := "user://industrius_client.cfg"
 const CONNECT_TIMEOUT_SEC := 10.0
-const HOST_START_TIMEOUT_SEC := 60.0
+const HOST_START_TIMEOUT_SEC := 120.0
 ## A server started from the menu closes this long after its last player leaves, or if nobody joins.
 ## Longer than it takes to load the world: somebody who comes back at once connects only after that.
 const EMPTY_GRACE_SEC := 90.0

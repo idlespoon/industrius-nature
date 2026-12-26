@@ -249,13 +249,51 @@ static func notification_style() -> StyleBoxFlat:
 	return style
 
 
+## A slim bar. The clear left border keeps it away from what it scrolls.
 static func scrollbar_style(grabbed: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.30, 0.36, 1) if grabbed else Color(0.05, 0.10, 0.13, 1)
-	style.border_color = CYAN if grabbed else BORDER
-	style.set_border_width_all(1)
-	style.set_content_margin_all(3)
+	style.bg_color = Color(CYAN, 0.75) if grabbed else Color(0.11, 0.20, 0.25, 0.9)
+	style.border_color = Color(0, 0, 0, 0)
+	style.border_width_left = 7
+	style.content_margin_left = 7
+	style.content_margin_right = 3
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	return style
+
+
+## A row of keys with what they do: [["{interact}", "open"], ["Wheel", "piece"]]. The one way to show a key.
+static func key_row(parent: Node, pairs: Array, gap := 5) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", gap)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+	for pair: Array in pairs:
+		for key: String in (pair[0] as String).split(" + "):
+			key_cap(row, key)
+		var word := Label.new()
+		word.text = pair[1]
+		apply_label(word, 12)
+		row.add_child(word)
+		word.custom_minimum_size.x = word.get_minimum_size().x + 8.0
+	return row
+
+
+static func key_cap(parent: Node, key: String, size := 11) -> Label:
+	var cap := Label.new()
+	cap.text = key
+	apply_label(cap, size, CYAN)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size.x = size * 1.7
+	var plate := button_style()
+	plate.set_border_width_all(1)
+	plate.set_corner_radius_all(3)
+	plate.set_content_margin_all(1)
+	plate.content_margin_left = 5
+	plate.content_margin_right = 5
+	cap.add_theme_stylebox_override("normal", plate)
+	parent.add_child(cap)
+	return cap
 
 
 static func _slider_style(color: Color) -> StyleBoxFlat:

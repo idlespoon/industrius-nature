@@ -13,6 +13,7 @@ var fleet: Node
 var me: Node3D
 var view: Node
 var frames: Array[float] = []
+var keep_frames := false # the stall meter wants those of joining as well
 var _last_frame := 0
 var shots := {}
 
@@ -182,7 +183,8 @@ func _join(who: String) -> void:
 	await wait(2.5)
 	await pick_class()
 	view = current_scene.get_node_or_null("SpaceView")
-	frames.clear()
+	if not keep_frames:
+		frames.clear()
 
 
 func part_aboard() -> void:
@@ -898,17 +900,7 @@ func part_aside() -> void:
 
 ## Back through the hatch, to the helm, up, over to another place and down again.
 func travel(system: String, goal: String) -> bool:
-	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
-	var ahead := hatch.global_basis.z.normalized()
-	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
-	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
-	var way := hatch.global_position - me.global_position
-	look(atan2(-way.x, -way.z), 0.0)
-	await wait(0.4)
-	await press("interact")
-	if not await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
-		note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
-		await shot("no_hatch")
+	if me.global_position.y < 1500.0 and not await board():
 		return false
 	await wait(1.0)
 	var origin: Vector3 = fleet.origin(mine())
@@ -1467,3 +1459,19 @@ func part_hop() -> void:
 	note(await travel("kestrel", "meridian"), "arrived at Meridian Station, at %s" % me.global_position)
 	speed("Meridian")
 	await shot("meridian")
+
+
+func board() -> bool:
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var ahead := hatch.global_basis.z.normalized()
+	await go(hatch.global_position + ahead * 9.0, 2.5, 120.0)
+	await go(hatch.global_position + ahead * 2.2, 0.8, 20.0)
+	var way := hatch.global_position - me.global_position
+	look(atan2(-way.x, -way.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	if await until(func() -> bool: return me.global_position.y > 1500.0, 5.0):
+		return true
+	note(false, "went back aboard, stopped at %s, hatch %s, focus %s" % [me.global_position, hatch.global_position, me._focus])
+	await shot("no_hatch")
+	return false
