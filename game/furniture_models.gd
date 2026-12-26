@@ -21,6 +21,9 @@ static func show_piece(parent: Node3D, def: Dictionary) -> Node3D:
 	holder.name = "AssetModel"
 	holder.set_meta("piece", str(def.id))
 	parent.add_child(holder)
+	if def.has("structure"):
+		load("res://scenes/structures/structure_exterior.gd").make_art(holder, str(def.structure))
+		return holder
 	var model := str(def.model)
 	if model.begins_with("make:"):
 		_make(holder, model.trim_prefix("make:"), def)
