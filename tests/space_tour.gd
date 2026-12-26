@@ -425,6 +425,22 @@ func part_home() -> void:
 	note(await until(func() -> bool: return me.global_position.y < 100.0, 4.0), "back outside at %s" % me.global_position)
 
 
+## Counts the enemies this client sees in every camp it is taken to. Needs SERVER=camp_server and CAMP_SITE.
+func part_camps() -> void:
+	var seen := {}
+	var ends := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < ends:
+		await wait(0.5)
+		for camp: Node3D in get_nodes_in_group("encounter"):
+			var here := camp.get_children().filter(func(n: Node) -> bool: return n is CharacterBody3D and n.visible).size()
+			if here > 0 and here > int(seen.get(str(camp.get_path()), 0)):
+				seen[str(camp.get_path())] = here
+				await shot("camp_%s" % camp.name)
+	for path: String in seen:
+		print("at camp ", path, " client saw ", seen[path])
+	note(not seen.is_empty(), "camp enemies reach this client: %d camps" % seen.size())
+
+
 ## Hangs a print in a fresh ship, then builds a small base outside.
 func part_base() -> void:
 	me.request_dev_cheat.rpc_id(1)
