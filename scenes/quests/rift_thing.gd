@@ -59,6 +59,12 @@ func _process(delta: float) -> void:
 		global_position = Journal.anomalies.here[site].at
 		if get_child_count() == 1 and DisplayServer.get_name() != "headless":
 			add_child(load("res://scenes/quests/rift_rooms.gd").portal(Color(0.72, 0.45, 1.0), "RIFT"))
+		var depth := int(Journal.anomalies.here[site].get("depth", 0))
+		var level := int(Journal.anomalies.SITES[site].level) + depth
+		prompt_text = "Enter the rift: enemies of level %d" % level
+		for sign: Label3D in find_children("*", "Label3D", true, false):
+			sign.text = "RIFT%s\nEnemies of level %d" % [", DEPTH %d" % depth if depth > 0 else "", level]
+			sign.position.y = 3.4
 	if open != ready_to_use:
 		ready_to_use = open
 

@@ -196,8 +196,9 @@ func _ride(delta: float) -> void:
 	var wait := bool(ride.get("waiting", false))
 	var into := _since if up else Path.DOWN_SEC - _since
 	var push := smoothstep(0.0, 0.25, into) * (1.0 - smoothstep(0.6, 3.0, into)) * (1.0 if up else 0.55) if not wait else 0.0
-	var rush := smoothstep(2.0, 4.0, into) * (1.0 - smoothstep(6.6, 8.2, into)) if not wait else 0.0
-	var heat := 0.0 if up or wait else smoothstep(4.6, 7.4, _since) * (1.0 - smoothstep(8.2, 10.4, _since))
+	var airless := str(Galaxy.SITES[str(ride.site)].kind) == "station" or str(Galaxy.SITES[str(ride.site)].get("biome", "")) == "moon" or str(Galaxy.SITES[str(ride.site)].get("wild", "")) == "husk"
+	var rush := smoothstep(2.0, 4.0, into) * (1.0 - smoothstep(6.6, 8.2, into)) if not wait and not airless else 0.0
+	var heat := 0.0 if up or wait or airless else smoothstep(4.6, 7.4, _since) * (1.0 - smoothstep(8.2, 10.4, _since))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-7.0 * delta))
 	if up and into >= 0.0 and not _said.has("kick") or not up and not wait and into <= 0.12 and not _said.has("kick"):
 		_said["kick"] = true

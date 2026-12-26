@@ -11,6 +11,9 @@ const Hud = preload("res://scenes/ui/hud.gd")
 const NUMBER_FROM := 8.0
 const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9), "danger": Color(1.0, 0.42, 0.32)}
 
+## While a large title stands on the screen, messages wait. In milliseconds of Time.get_ticks_msec().
+static var title_until := 0
+
 var _marks: Control
 var _banner: PanelContainer
 var _head: Label
@@ -116,7 +119,7 @@ func _beep(name: String) -> void:
 func _process(delta: float) -> void:
 	var player := _player()
 	# News waits behind a window. During a conversation it is shown, because that is where quests end.
-	var waiting := Hud.covered(player, false)
+	var waiting := Hud.covered(player, false) or Time.get_ticks_msec() < title_until
 	_banner.modulate.a = move_toward(_banner.modulate.a, 0.0 if waiting else 1.0, delta * 6.0)
 	var shut := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE or Hud.covered(player)
 	_marks.modulate.a = move_toward(_marks.modulate.a, 0.0 if shut else 1.0, delta * 6.0)
