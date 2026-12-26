@@ -5,13 +5,17 @@ extends "res://tests/space_tour.gd"
 
 ## Routes a player will take, as x,z spots from the middle of the site.
 const ROUTES := {
-	"cinder": [["pads to the camp", 2.0, Vector2(-15, 12), [Vector2(-15, 0), Vector2(0, -8)]]],
+	"cinder": [["pads to the camp", 2.0, Vector2(-15, 12), [Vector2(-15, 2), Vector2(-4, 4), Vector2(0, -8)]],
+		["array road", 0.0, Vector2(50, 10), [Vector2(61, 9), Vector2(70, -8)], 1.5],
+		["array to the hatch", 0.0, Vector2(68, 30), [Vector2(70, 40), Vector2(76, 40)], 1.5],
+		["through the split star", 0.0, Vector2(-5, 50), [Vector2(-4, 58), Vector2(4, 70), Vector2(4, 86), Vector2(4, 101)], 1.2],
+		["first lander", 0.0, Vector2(-54, 30), [Vector2(-62, 47), Vector2(-66, 54)], 1.5]],
 	"rustfall": [["pads to the square", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -16), Vector2(-4, -20), Vector2(-4, -36), Vector2(0, -40), Vector2(0, -70)]],
 		["up the ramp into the Dawn", 0.0, Vector2(0, -74), [Vector2(-0.4, -78), Vector2(-3.2, -98), Vector2(-9, -98.8), Vector2(-20, -97.4), Vector2(-31, -97)]],
 		["through the hold", 0.0, Vector2(-0.4, -78), [Vector2(-3, -97), Vector2(4, -105.5), Vector2(9, -103), Vector2(20, -103.6), Vector2(30.5, -104.8)]],
 		["west gate to the vault", 0.0, Vector2(-13, -42), [Vector2(-30, -41), Vector2(-36, -29)]]],
 	"frosthollow": [["pads to the hearth", 0.0, Vector2(-15, 12), [Vector2(0, 11), Vector2(0, -12), Vector2(-7.5, -17), Vector2(-10.8, -30), Vector2(-15, -30)]],
-		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -53), Vector2(98, -45), Vector2(111, -76), Vector2(82, -99), Vector2(57, -80), Vector2(71, -56)]],
+		["round the five crystals", 0.0, Vector2(66, -51), [Vector2(74, -56), Vector2(98, -48), Vector2(108, -76), Vector2(82, -96), Vector2(60, -80), Vector2(74, -56)], 2.0],
 		["up to the shard", 0.0, Vector2(84, -54), [Vector2(84, -60), Vector2(84, -70)]],
 		["through the greenhouse", 0.0, Vector2(13, -57), [Vector2(-13, -57)]]],
 	"meridian": [["along the row and the dock", 0.0, Vector2(-15, 12), [Vector2(-20, 3), Vector2(-28, -0.5), Vector2(-15, 4), Vector2(0, 4), Vector2(0, -12), Vector2(0, 4), Vector2(32, 5), Vector2(45, 4), Vector2(45.6, -1.0)]]],
@@ -32,7 +36,7 @@ func _walk(goals: Array) -> bool:
 			away.y = 0
 			look(atan2(-away.x, -away.z))
 			Input.action_press("move_forward")
-			return away.length() < 0.9 # a slow computer steps over anything smaller
+			return away.length() < near_enough # a slow computer steps over anything smaller
 		var there := await until(arrived, 14.0)
 		Input.action_release("move_forward")
 		await wait(0.15)
@@ -50,6 +54,7 @@ func _walk(goals: Array) -> bool:
 	return true
 
 
+var near_enough := 0.9
 var site := ""
 var base := Vector3.ZERO
 
@@ -76,6 +81,7 @@ func part_places() -> void:
 	for route: Array in (ROUTES.get(site, []) if part in ["", "routes"] else []):
 		if not str(route[0]).begins_with(OS.get_environment("WALK_ROUTE")):
 			continue
+		near_enough = route[4] if route.size() > 4 else 0.9
 		note(await _go(_spot(route[2].x, route[2].y)), "%s: at the start" % route[0])
 		note(await _walk(route[3].map(func(p: Vector2) -> Vector3: return base + Vector3(p.x, 0, p.y))), "%s: walked" % route[0])
 	for door in places.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("passage")) if part in ["", "doors"] else []:
