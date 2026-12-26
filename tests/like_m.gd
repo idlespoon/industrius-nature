@@ -227,27 +227,205 @@ func type(line: String, seconds := 40.0) -> String:
 	return answer
 
 
+func land() -> Node:
+	return fleet.structures
+
+
+func own(type: String) -> int:
+	for index: int in land().structures:
+		if land().structures[index].type == type and land().structures[index].owner == me.character_id:
+			return index
+	return -1
+
+
+func bag(id: String) -> int:
+	return me.inventory.count_def(id)
+
+
+func words() -> String:
+	return " | ".join(view.land.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text.replace("\n", " ")))
+
+
+func click(text: String, row := "") -> bool:
+	for button: Button in view.land.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and not button.disabled and button.text == text and (row.is_empty() or button.get_parent().find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.begins_with(row))):
+			button.pressed.emit()
+			await wait(0.8)
+			return true
+	return false
+
+
+## Puts a machine at the nearest spot that takes it, with the deed in the bag.
+func place(type: String, middle: Vector3) -> void:
+	for ring in range(0 if type == "pumpjack" else 3, 26):
+		for i in maxi(1, ring * 6):
+			var at := middle + Vector3(cos(i * TAU / maxi(1, ring * 6)), 0, sin(i * TAU / maxi(1, ring * 6))) * ring * 2.0
+			var hit := me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 60, at - Vector3.UP * 60, 1))
+			for yaw: int in [0, 90, 180, 270]:
+				if hit.is_empty() or not str(land().survey(type, hit.position, yaw).problem).is_empty():
+					continue
+				root.get_node("Construction").request_place.rpc_id(1, "structure_" + type, hit.position.x, hit.position.y, hit.position.z, float(yaw), "m-" + type, 0)
+				note(await until(func() -> bool: return own(type) >= 0, 5.0), "placed the %s, %d m off: %s" % [type, ring * 2, land().works.says(type, hit.position)])
+				return
+	note(false, "room for the " + type)
+
+
+func use_machine(type: String) -> void:
+	var door: Vector3 = land().door_point(land().structures[own(type)])
+	var out: Vector3 = door - land().at(land().structures[own(type)])
+	await go(door + Vector3(out.x, 0, out.z).normalized() * 0.8, 0.8, 30.0)
+	var way := door - out.normalized() - me.global_position
+	look(atan2(-way.x, -way.z), -0.1)
+	await wait(0.5)
+	await shot("machine_" + type)
+	await press("interact")
+	note(await until(func() -> bool: return view.land.visible and not words().is_empty(), 3.0), "E opens the panel of the %s" % type)
+
+
 func part_scan() -> void:
 	await login()
 	await type("tp industria")
 	await wait(3.0)
 	await type("prospect crude oil")
 	await wait(3.0)
-	await shot("scan_before")
-	await tap(KEY_U)
-	await wait(1.2)
-	await shot("scan_list")
-	var hud: Node = root.find_child("ScannerHud", true, false)
-	if hud == null:
-		root.get_node("Journal").prospecting.request_scan.rpc_id(1, "crude_oil")
-	else:
-		await tap(KEY_1)
-	await wait(2.5)
-	await shot("scan_seen")
-	await press("scan", 7.5)
+	var scanner: Node = get_first_node_in_group("scanner_hud")
+	var samples := []
+	root.get_node("Journal").prospecting.sampled.connect(func(one: Dictionary) -> void: samples.append(one))
+	await press("scan")
 	await wait(1.0)
+	note(scanner._list.visible, "U opens the list the first time")
+	await shot("scan_list")
+	for button: Button in scanner._rows.get_children():
+		if button.text.strip_edges().begins_with("Crude Oil"):
+			button.pressed.emit()
+	await wait(3.0)
+	note(not scanner.result.is_empty(), "choosing crude oil scans, best %s" % scanner.result.get("best"))
+	await shot("scan_seen")
+	look(2.0, -0.5)
+	await wait(2.0)
+	scanner.result = {}
+	await press("scan")
+	note(await until(func() -> bool: return not scanner.result.is_empty(), 4.0), "a tap on U scans again")
+	await wait(0.8)
+	await shot("scan_ground")
+	var had := bag("crude_oil")
+	await press("scan", 0.8)
+	await wait(2.5)
+	await shot("scan_drill")
+	note(await until(func() -> bool: return samples.any(func(one: Dictionary) -> bool: return one.has("got")), 8.0), "holding U drills: %s" % [samples])
+	await wait(0.8)
 	await shot("scan_sample")
-	note(root.get_node("Journal").mine.get("assays", []).size() > 0, "a sample names its variety: %s" % [root.get_node("Journal").mine.get("assays", [])])
+	note(bag("crude_oil") > had, "the sample is in the bag, %d crude oil" % bag("crude_oil"))
+	var spot := me.global_position
+	for kind: String in ["pumpjack", "generator", "refinery"]:
+		await place(kind, spot)
+		await wait(1.0)
+	await use_machine("generator")
+	print("GEN ", words().left(500))
+	print("BUTTONS ", view.land.find_children("*", "Button", true, false).filter(func(one: Button) -> bool: return one.is_visible_in_tree()).map(func(one: Button) -> String: return one.text))
+	land().request_order.rpc_id(1, own("generator"), "fuel", "refined_fuel", 20)
+	await wait(1.0)
+	await shot("generator")
+	view.land.close()
+	await use_machine("refinery")
+	note(await click("Always", "Refined Fuel"), "the refinery makes fuel without an end")
+	await shot("refinery")
+	view.land.close()
+	await wait(45.0)
+	await use_machine("pumpjack")
+	print("PUMP ", words().left(500))
+	await shot("pumpjack")
+	view.land.close()
+	await use_machine("refinery")
+	print("REFINERY ", words().left(600))
+	await shot("refinery_later")
+	view.land.close()
+
+
+## In front of a terminal, and E.
+func at_terminal(path: String) -> bool:
+	var desk := find_prop(path) as Node3D
+	if desk == null:
+		note(false, "a terminal called " + path)
+		return false
+	var space := me.get_world_3d().direct_space_state
+	for i in 8:
+		var side := Vector3(sin(i * TAU / 8), 0, cos(i * TAU / 8)) * 2.4
+		await type("tp %.2f %.2f %.2f" % [desk.global_position.x + side.x, desk.global_position.y + 0.2, desk.global_position.z + side.z])
+		await wait(0.8)
+		var way := desk.global_position - me.global_position
+		look(atan2(-way.x, -way.z), -0.05)
+		await wait(0.5)
+		await press("interact")
+		if await until(func() -> bool: return view.services.visible, 1.5):
+			note(true, "E opens %s" % path)
+			return true
+		view.land.close()
+	note(false, "E opens %s, focus %s" % [path, me._focus])
+	return false
+
+
+func tab(id: String) -> void:
+	view.services.tab = id
+	view.services._refresh()
+	await wait(0.4)
+	await shot("trade_" + id)
+
+
+## Presses a button in the first row that has an open one, and tells what came of it.
+func buy(button: String, what: String) -> void:
+	var credits := int(view.services.state.credits)
+	for one: Button in view.services.find_children("*", "Button", true, false):
+		if one.is_visible_in_tree() and not one.disabled and one.text.begins_with(button):
+			var row := " ".join(one.get_parent().find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)).left(40)
+			one.pressed.emit()
+			await wait(1.2)
+			note(int(view.services.state.credits) != credits, "%s: %s, %s, credits %d to %d, says '%s'" % [what, row, button, credits, int(view.services.state.credits), view.services.state.said])
+			return
+	note(false, "%s: no open button '%s'" % [what, button])
+
+
+func part_trade() -> void:
+	await login()
+	await type("tp industria")
+	await wait(2.0)
+	await type("ship industria")
+	await wait(2.0)
+	await type("tp industria")
+	await type("credits 60000")
+	await wait(1.5)
+	if await at_terminal("/Terminal_industria"):
+		await buy("+1", "goods")
+		await buy("-1", "goods back")
+		await tab("supplies")
+		await buy("+1", "supplies")
+		await buy("-1", "supplies back")
+		await tab("crew")
+		await buy("Hire for", "crew")
+		view.services.close()
+	await type("ship meridian")
+	await wait(2.0)
+	await type("tp meridian")
+	await wait(4.0)
+	if await at_terminal("/Shipyard"):
+		await buy("Level", "upgrade")
+		await tab("paint")
+		await buy("Apply for", "paint")
+		await tab("hulls")
+		await buy("Buy for", "hull")
+		view.services.close()
+	var fuel := float(mine().fuel)
+	await type("ship meridian")
+	if find_prop("/Fuel") != null:
+		var desk := find_prop("/Fuel") as Node3D
+		await type("tp %.2f %.2f %.2f" % [desk.global_position.x, desk.global_position.y + 0.2, desk.global_position.z + 2.4])
+		await wait(0.8)
+		look(0.0, -0.05)
+		await wait(0.5)
+		await press("interact")
+		await wait(1.5)
+		note(float(mine().fuel) > fuel, "refuelled from %.0f to %.0f" % [fuel, mine().fuel])
+		await shot("trade_fuel")
 
 
 ## Every line of the route, one picture each.

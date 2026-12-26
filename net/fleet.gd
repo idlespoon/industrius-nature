@@ -627,7 +627,7 @@ func trade(peer_id: int, kind: String, id: String, qty: int) -> String:
 		return ""
 	var data := ship_of(str(player.character_id))
 	var site := Galaxy.site_at(player.global_position)
-	if data.is_empty() or str(data.mode) != DOCKED or site.is_empty() or str(data.site) != site:
+	if site.is_empty() or not is_at(data, site): # at settled places the ship waits in orbit
 		tell(peer_id, "Your ship must be docked here.")
 		return "not docked"
 	var yard := kind in ["hull", "upgrade", "paint", "trim"]
