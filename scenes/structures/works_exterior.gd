@@ -550,7 +550,7 @@ static func stained(color: Color, metal := 0.35, rough := 0.7) -> StandardMateri
 			noise.frequency = 0.012
 			noise.fractal_octaves = 5
 			var ramp := Gradient.new()
-			ramp.set_color(0, Color(0.55, 0.52, 0.5))
+			ramp.set_color(0, Color(0.76, 0.74, 0.72))
 			ramp.set_color(1, Color.WHITE)
 			ramp.set_offset(1, 0.62)
 			_stains = NoiseTexture2D.new()

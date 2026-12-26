@@ -59,6 +59,12 @@ func _initialize() -> void:
 		await _view(type + "_front", Vector3(size * 0.9, 1.7, half.y + size * 1.7 + 3.0), Vector3(0, 2.2, 0))
 		await _view(type + "_side", Vector3(-half.x - size * 1.4 - 3.0, 4.5, size * 0.8), Vector3(0, 1.8, 0))
 		await _view(type + "_close", Vector3(-1.8, 1.7, half.y + 2.4), Vector3(0.4, 1.4, 0))
+		# The same place at night.
+		sun.light_energy = 0.04
+		air.environment.background_energy_multiplier = 0.06
+		await _view(type + "_night", Vector3(size * 0.9, 1.7, half.y + size * 1.0 + 2.0), Vector3(0, 2.2, 0))
+		sun.light_energy = 1.3
+		air.environment.background_energy_multiplier = 1.0
 		for i in int(OS.get_environment("FRAMES")):
 			await _view("%s_t%d" % [type, i], Vector3(size * 0.6, 2.2, half.y + size + 2.0), Vector3(0, 2.4, 0), 6)
 		thing.queue_free()

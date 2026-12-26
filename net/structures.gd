@@ -17,6 +17,7 @@ const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const BareGround = preload("res://scenes/structures/bare_ground.gd")
 const TownExterior = preload("res://scenes/structures/town_exterior.gd")
 const Interior = preload("res://scenes/structures/structure_interior.gd")
 
@@ -607,12 +608,14 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var high := -INF
 	var front := 0.0
 	var ahead := -INF
-	for ix in 5:
-		for iz in 6:
+	# A square or a machine has an open floor, so no hump may be missed.
+	var last := 8 if bare(type) else 4
+	for ix in last + 1:
+		for iz in last + 2:
 			# The last row is the ground in front of the door.
-			var corner := Vector3((ix * 0.5 - 1.0) * half.x, 0, (iz * 0.5 - 1.0) * half.y if iz < 5 else half.y + 1.4)
-			if iz == 5:
-				corner.x = (ix - 2) * 0.8
+			var corner := Vector3((ix * 2.0 / last - 1.0) * half.x, 0, (iz * 2.0 / last - 1.0) * half.y if iz <= last else half.y + 1.4)
+			if iz > last:
+				corner.x = (ix * 4.0 / last - 2.0) * 0.8
 			var point := spot + turn * corner
 			var query := PhysicsRayQueryParameters3D.create(point + Vector3(0.013, 24.0, 0.017), point + Vector3(0.013, -24.0, 0.017), 1, skip)
 			var hit := space.intersect_ray(query)
@@ -626,23 +629,24 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 				out.problem = "The ground is too wet here."
 				return out
 			var height: float = hit.position.y
-			if iz == 5:
-				front = height if ix == 2 else front
+			if iz > last:
+				front = height if ix * 2 == last else front
 				ahead = maxf(ahead, height)
 				continue
 			low = minf(low, height)
 			high = maxf(high, height)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
-	var deck := clampf(high - BURIED, front, front + STAIRS_UP) + 0.05
-	if high - deck > BURIED or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
+	var buried := -0.08 if bare(type) else BURIED
+	var deck := clampf(high - buried, front, front + STAIRS_UP) + 0.05
+	if high - deck > buried or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
 		return out
 	# Stairs lead up where the floor is high or the ground at the door too steep to stand on.
 	var steady := _door_walkable(site, type, spot, turn) and _way_in(space, skip, spot + turn * Vector3(0, 0, half.y + 1.4), turn, front)
 	if not steady or deck - front > 0.5:
 		out.steps = _find_stairs(space, skip, site, type, Vector3(spot.x, deck, spot.z), turn, yaw)
-		if float(out.steps) <= 0.0 and (not steady or deck - front > STEP_UP + 0.05):
+		if float(out.steps) <= 0.0 and (not steady or deck - front > (0.55 if towns.is_town(type) else STEP_UP + 0.05)): # people walk about on a square
 			out.problem = "The ground at the door is too steep, and stairs do not fit either. Turn it with R or move a little."
 			return out
 	out.position = Vector3(spot.x, deck, spot.z)
@@ -1037,6 +1041,7 @@ func _watch() -> void:
 		var me: Node3D = fleet.player_of(multiplayer.get_unique_id())
 		if me != null:
 			towns.notice(me)
+			BareGround.update(self, me.global_position)
 	var now := {}
 	for index: int in structures:
 		if _wild(str(structures[index].site)) and standing(structures[index]):
