@@ -812,7 +812,8 @@ func _watch_from_site(jitter: Vector3) -> void:
 	var long := float(ShipHull.LENGTHS.get(_own_hull_id, 13.0)) / SHIP_SIZE
 	var yaw := Basis(Vector3.UP, world.pad_pose(str(ship().site), int(ship().pad)).basis.get_euler().y)
 	var middle: Vector3 = hull.global_transform * Vector3(0, 3.0, -2.0)
-	var from := middle + yaw * (Vector3(0, 9.0, 34.0) * long)
+	# The camera swings along with the nose, so the ship stays in the middle of the picture.
+	var from := middle + yaw * Basis(Vector3.RIGHT, hull.rotation.x * 0.5) * (Vector3(0, 9.0, 34.0) * long)
 	var ray := PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 2.0, from, 1)
 	ray.exclude = hull.find_children("*", "CollisionObject3D", true, false).map(func(body: CollisionObject3D) -> RID: return body.get_rid())
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)

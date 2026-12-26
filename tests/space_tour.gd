@@ -1064,6 +1064,13 @@ func part_launch() -> void:
 		var next := 0.8
 		while float(other.timer) > 0.0:
 			other.timer = float(other.timer) - root.get_process_delta_time()
+			# The server knows nothing of this ship and takes it off the list now and then.
+			if not is_same(fleet.ships.get(9), other):
+				fleet.ships[9] = other
+				fleet.ships_changed.emit()
+			if current_scene.hull(9) == null:
+				await process_frame
+				continue
 			var hull: Node3D = current_scene.hull(9)
 			var way := hull.global_position + Vector3(0, 2, 0) - me.global_position
 			look(atan2(-way.x, -way.z), clampf(atan2(way.y - 1.6, Vector2(way.x, way.z).length()), -0.5, 1.3))
@@ -1088,7 +1095,7 @@ func _sequence(order: String, label: String, outside: bool) -> void:
 		return
 	var began := Time.get_ticks_msec()
 	var next := 0.6
-	while ship().mode == mode and Time.get_ticks_msec() - began < 14000:
+	while ship().mode == mode and Time.get_ticks_msec() - began < 25000:
 		if (Time.get_ticks_msec() - began) * 0.001 > next:
 			await shot("%s_%04.1f" % [label, next])
 			next += 1.2

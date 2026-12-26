@@ -17,6 +17,16 @@ static func height(u: float) -> float:
 	return 0.6 * u * u + 2.896 * u * u * u
 
 
+## Metres per second on the way, for the helm. It ends at the speed the ship has when the helm is free.
+static func speed(mode: String, since: float) -> float:
+	var left := LAND_SEC - since if mode == "landing" else since
+	if left < SITE_SEC:
+		var u := maxf(0.0, left - SPOOL)
+		return 1.2 * u + 8.688 * u * u
+	var top := SITE_SEC - SPOOL
+	return lerpf(1.2 * top + 8.688 * top * top, 40.0, clampf((left - SITE_SEC) / (LAUNCH_SEC - SITE_SEC), 0.0, 1.0))
+
+
 ## launching or landing, and the seconds since it began. Gives:
 ## site: whether the landing site is still what there is to see
 ## lift, ahead: metres above the pad and along the ship's nose

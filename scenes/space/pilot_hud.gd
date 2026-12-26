@@ -3,6 +3,7 @@ extends Control
 ## The helm display: speed, hull, targets and messages, drawn over the view from the cockpit.
 
 const Galaxy = preload("res://game/galaxy.gd")
+const FlightPath = preload("res://game/flight_path.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
 const DIM := Color(0.45, 0.9, 1.0, 0.35)
 const WARN := Color(1.0, 0.55, 0.25)
@@ -84,10 +85,15 @@ func _draw() -> void:
 		draw_rect(Rect2(x, low - 96, 218, 118), Color(0.0, 0.03, 0.06, 0.72))
 		draw_line(Vector2(x, low - 96), Vector2(x + 218, low - 96), DIM, 1.5)
 	var throttle := float(data.throttle)
+	var speed := float(data.speed)
+	if mode in [Fleet.LAUNCHING, Fleet.LANDING]:
+		var since := (FlightPath.LAUNCH_SEC if mode == Fleet.LAUNCHING else FlightPath.LAND_SEC) - float(data.timer)
+		throttle = clampf(float(FlightPath.pose(mode, since).power) / 1.5, 0.0, 1.0)
+		speed = FlightPath.speed(mode, since)
 	_bar(Vector2(24, low - 34), 190, throttle, CYAN, "THROTTLE", "%d%%" % int(throttle * 100))
 	_bar(Vector2(24, low), 190, float(data.fuel) / Galaxy.MAX_FUEL, WARN if float(data.fuel) < 25.0 else CYAN, "JUMP FUEL", "%d" % int(data.fuel))
-	_text(Vector2(24, low - 62), "%d" % int(data.speed), CYAN, 30)
-	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if float(data.speed) > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
+	_text(Vector2(24, low - 62), "%d" % int(speed), CYAN, 30)
+	_text(Vector2(96, low - 62), "M/S" + ("   BOOST" if mode == Fleet.FLYING and speed > Fleet.top_speed(data) * 1.15 else ""), DIM, 12)
 	var hull: float = float(data.hp) / Fleet.max_hp(data)
 	var right := area.x - 214.0
 	_bar(Vector2(right, low - 34), 190, float(data.shield) / maxf(1.0, Fleet.max_shield(data)), Color(0.45, 0.7, 1.0), "SHIELD", "%d" % int(data.shield))

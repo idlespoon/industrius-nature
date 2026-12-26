@@ -77,6 +77,8 @@ func step(data: Dictionary, delta: float) -> void:
 				next = str(data.site)
 	if not data.is_empty() and veil > 0.0:
 		veil_color = _haze_color(str(data.site))
+		if next.is_empty() and veil_color.v < 0.05:
+			veil = pow(veil, 4.0)
 	site = next
 
 
@@ -332,7 +334,8 @@ func _thicken(here: bool) -> void:
 	air.fog_enabled = true
 	air.fog_light_color = veil_color / maxf(0.01, air.fog_light_energy)
 	air.fog_density = lerpf(_airs[air][0] if _airs[air][2] else 0.0, 0.06, veil * veil * veil)
-	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil)
+	# Where there is no air the stars stay until the very end.
+	air.fog_sky_affect = lerpf(_airs[air][1], 1.0, veil if _airs[air][2] else smoothstep(0.85, 1.0, veil))
 
 
 ## The camera outside stands inside the ship's own hull, so it must not see that.
