@@ -581,6 +581,10 @@ func part_look() -> void:
 	await shot("b_keys")
 
 
+func _rift_foes() -> int:
+	return get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.global_position.y > 900.0).size()
+
+
 ## Things that other work brings: far places, machines outdoors and rifts. Each is skipped where it is missing.
 func part_new() -> void:
 	await _password(PASSWORD)
@@ -608,8 +612,14 @@ func part_new() -> void:
 		check(last_kind == "ok" and await until(func() -> bool: return not journal.rifts.mine.is_empty() and me.global_position.y > 900.0, 15.0), "a rift opens")
 		await wait(2.0)
 		check((await line("state")).contains("on the ground"), "and has a floor")
+		# Leaving while its enemies are alive once cut the connection.
+		await until(func() -> bool: return _rift_foes() > 0, 30.0)
+		await wait(3.0)
+		print("enemies in the rift: ", _rift_foes())
 		await line("rift leave")
 		check(await until(func() -> bool: return me.global_position.y < 900.0), "and lets go")
+		await wait(8.0)
+		check((await line("state")).contains("on the ground"), "and the game goes on")
 		for depth in [1, 2, 3]:
 			await line("rift cinder %d" % depth)
 			check(await until(func() -> bool: return int(journal.rifts.mine.get("depth", -1)) == depth and me.global_position.y > 900.0, 15.0), "a rift at depth %d" % depth)

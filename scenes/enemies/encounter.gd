@@ -79,6 +79,15 @@ func vanish(id: int) -> void:
 		enemy.queue_free()
 
 
+## This player's game takes the camp away. Whatever is still sent about its enemies would only be errors there,
+## and a slow computer drowns in them until it loses the connection.
+func forget(peer: int) -> void:
+	_watchers.erase(peer)
+	for enemy: Variant in _alive.values():
+		if is_instance_valid(enemy):
+			enemy.known_by.erase(peer)
+
+
 ## Runs on the server when an enemy is gone for good.
 func _gone(id: int) -> void:
 	if not is_inside_tree() or multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
