@@ -43,6 +43,7 @@ func _initialize() -> void:
 	_combat(world)
 	_signals()
 	_raiders()
+	_clock()
 	_saving()
 	_building()
 	_homes()
@@ -134,6 +135,17 @@ func _raiders() -> void:
 	fleet.combat.raiders.clear()
 	seconds.sort()
 	_check(seconds[0] >= 20 and seconds[5] < 120, "two raiders wear a still ship down in %s seconds" % [seconds])
+
+
+## A friend whose computer is ten minutes slow must see the same market and contracts as the server.
+func _clock() -> void:
+	var clock := preload("res://game/clock.gd")
+	var here := Time.get_unix_time_from_system()
+	fleet._receive_clock(here + 600.0)
+	_check(absf(clock.now() - here - 600.0) < 1.0, "a client follows the server's time")
+	_check(preload("res://game/market.gd").bucket_now() == int(clock.now()) / preload("res://game/market.gd").DRIFT_SECONDS, "market prices use the shared time")
+	clock.reset()
+	_check(absf(clock.now() - Time.get_unix_time_from_system()) < 1.0, "a host uses its own time")
 
 
 func _signals() -> void:

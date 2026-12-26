@@ -89,7 +89,7 @@ func _button(parent: Node, text: String, what: Callable, enabled := true) -> But
 func open(what: String, now: Dictionary) -> void:
 	state = now
 	if action != what or not visible:
-		tab = {"market": "goods", "home": "rooms"}.get(what, "upgrades")
+		tab = {"market": "goods", "home": "rooms", "teleport": "places"}.get(what, "upgrades")
 		view.play("computerNoise_000", -16.0)
 	action = what
 	visible = true
@@ -115,12 +115,12 @@ func order(kind: String, id: String, qty := 1) -> void:
 
 
 func _refresh() -> void:
-	var data: Dictionary = state.mine if action == "home" else Fleet.ship(int(state.slot))
-	if data.is_empty() and action != "home":
+	var data: Dictionary = state.mine if action == "home" else state if action == "teleport" else Fleet.ship(int(state.slot))
+	if data.is_empty() and not action in ["home", "teleport"]:
 		close()
 		return
-	var place := str(Galaxy.SITES[str(state.site)].name)
-	_title.text = str({"market": "%s  TRADE TERMINAL", "home": "%s  RESIDENCES"}.get(action, "%s  SHIPYARD")) % place.to_upper()
+	var place := str(Galaxy.SITES[str(state.site)].name) if action != "teleport" else ""
+	_title.text = "TELEPORTER PAD" if action == "teleport" else str({"market": "%s  TRADE TERMINAL", "home": "%s  RESIDENCES"}.get(action, "%s  SHIPYARD")) % place.to_upper()
 	_money.text = "%d credits" % int(state.credits)
 	_said.text = str(state.said)
 	for child in _tabs.get_children() + _list.get_children():
@@ -128,6 +128,8 @@ func _refresh() -> void:
 	var tabs := {"goods": "Trade goods", "supplies": "Supplies", "crew": "Crew"} if action == "market" else {"upgrades": "Upgrades", "hulls": "Hulls", "paint": "Hull finish", "trim": "Interior finish"}
 	if action == "home":
 		tabs = {"rooms": "Your home", "walls": "Wall finish", "visit": "Visit"} if not data.is_empty() else {"rooms": "Your home", "visit": "Visit"}
+	if action == "teleport":
+		tabs = {"places": "Destinations"}
 	for id: String in tabs:
 		var button := _button(_tabs, tabs[id], func() -> void:
 			tab = id
@@ -262,6 +264,23 @@ func _show_rooms(home: Dictionary) -> void:
 
 func _show_walls(home: Dictionary) -> void:
 	_show_finishes(home, "trim")
+
+
+func _show_places(now: Dictionary) -> void:
+	if bool(now.mine):
+		var open := bool(now.open)
+		var row := _row("This pad: %s" % ("your group and company may come here" if open else "only you may come here"), "Friends need a pad of their own to start from, or yours.", GOLD)
+		_button(row, "Only me" if open else "Let friends in", func() -> void:
+			view.play("computerNoise_003", -18.0)
+			Fleet.teleporters.request_open.rpc_id(1, str(now.pad), not open))
+	for place: Dictionary in now.places:
+		var problem := str(place.problem)
+		var row := _row(str(place.name), str(place.note) if problem.is_empty() else problem)
+		_button(row, "Go", func() -> void:
+			close()
+			Fleet.teleporters.request_travel.rpc_id(1, str(now.pad), str(place.id)), problem.is_empty())
+	if (now.places as Array).size() < 2:
+		_text(_list, "Place a second pad in your home, or aboard your ship, to step between them.", 13, Color(0.75, 0.86, 0.92))
 
 
 func _show_visit(_home: Dictionary) -> void:

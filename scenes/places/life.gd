@@ -453,7 +453,7 @@ func _strength() -> float:
 		return 0.0
 	if OS.has_environment("LIFE_STORM"):
 		return float(OS.get_environment("LIFE_STORM"))
-	var into := fmod(Time.get_unix_time_from_system() + float(spec.get("offset", 0.0)), float(spec.every))
+	var into := fmod(preload("res://game/clock.gd").now() + float(spec.get("offset", 0.0)), float(spec.every))
 	return smoothstep(0.0, 25.0, into) * (1.0 - smoothstep(float(spec.lasts) - 25.0, float(spec.lasts), into))
 
 
@@ -583,7 +583,7 @@ func _sound(here: bool, delta: float) -> void:
 static func _into(spec: Dictionary) -> float:
 	if OS.has_environment("LIFE_PASS"): # for pictures
 		return float(OS.get_environment("LIFE_PASS")) * float(spec.get("seconds", spec.get("lasts", 1.0)))
-	return fmod(Time.get_unix_time_from_system() + float(spec.offset), float(spec.every))
+	return fmod(preload("res://game/clock.gd").now() + float(spec.offset), float(spec.every))
 
 
 func _voice(label: String, at: Vector3, volume: float, reach: float, pitch := 1.0) -> void:

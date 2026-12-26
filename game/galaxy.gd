@@ -12,8 +12,8 @@ const HOME_SITE := "industria"
 const SHIP_ALTITUDE := 2000.0
 const SHIP_SPACING := 200.0
 const SHIP_SLOTS := 96
-## Everything a player may stand on lies inside this box.
-const PLAY_BOUNDS := AABB(Vector3(-400, -60, -600), Vector3(19800, 2400, 1200))
+## Everything a player may stand on lies inside this box. Uncharted worlds have their places in a row at z 6000.
+const PLAY_BOUNDS := AABB(Vector3(-400, -60, -600), Vector3(19800, 2400, 7800))
 
 const JUMP_FUEL_PER_LY := 4.0
 const MAX_FUEL := 100.0

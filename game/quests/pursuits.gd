@@ -46,7 +46,7 @@ static var now_override := -1.0
 
 
 static func day() -> int:
-	return int((now_override if now_override >= 0.0 else Time.get_unix_time_from_system()) / DAY)
+	return int((now_override if now_override >= 0.0 else preload("res://game/clock.gd").now()) / DAY)
 
 
 static func week() -> int:

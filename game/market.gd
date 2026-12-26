@@ -97,4 +97,4 @@ static func supply_sell_price(id: String) -> int:
 
 
 static func bucket_now() -> int:
-	return int(Time.get_unix_time_from_system()) / DRIFT_SECONDS
+	return int(preload("res://game/clock.gd").now()) / DRIFT_SECONDS

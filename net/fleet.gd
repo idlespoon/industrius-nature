@@ -11,7 +11,13 @@ const Market = preload("res://game/market.gd")
 const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
 const Wilds = preload("res://net/wilds.gd")
+const Teleporters = preload("res://net/teleporters.gd")
+const Clock = preload("res://game/clock.gd")
 const Furnishings = preload("res://game/furnishings.gd")
+
+## Metres a second. Slower falls are jumps and steps; beyond the second one there was nothing to land on.
+const FALLING := 15.0
+const FALLING_FAR := 90.0
 
 signal ships_changed
 signal goods_sold(character_id: String, site: String, good: String, qty: int)
@@ -42,8 +48,10 @@ var combat: Node
 var signals: Node
 var homes: Node
 var wilds: Node
+var teleporters: Node
 var _next_name := 0
 var _sync_left := 0.0
+var _fall_check := 0.0
 var _seen := {} # request keys
 
 
@@ -64,6 +72,10 @@ func _ready() -> void:
 	wilds.name = "Wilds"
 	add_child(wilds)
 	wilds.setup(self)
+	teleporters = Teleporters.new()
+	teleporters.name = "Teleporters"
+	add_child(teleporters)
+	teleporters.setup(self)
 	set_physics_process(false)
 
 
@@ -75,6 +87,7 @@ func start(galaxy_world: Node3D) -> void:
 	signals.reset()
 	homes.reset()
 	wilds.reset()
+	teleporters.reset()
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
 		multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -281,6 +294,8 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	var player := player_of(peer_id)
 	if player == null:
 		return
+	if _remote(peer_id):
+		_receive_clock.rpc_id(peer_id, Clock.now())
 	var cid := str(player.character_id)
 	wilds.sync_peer(peer_id)
 	var mine := ship_of(cid)
@@ -735,6 +750,8 @@ func guest_problem(character_id: String, at: Vector3) -> String:
 
 
 func build_problem(def: Dictionary, at: Vector3) -> String:
+	if str(def.get("does", "")) == "teleport" and at.y < Teleporters.INDOORS:
+		return "A teleporter belongs indoors, aboard a ship or in a home."
 	var slot := Galaxy.ship_slot_at(at)
 	if slot >= 0:
 		var data := ship(slot)
@@ -954,10 +971,53 @@ func _physics_process(delta: float) -> void:
 	combat.step(delta)
 	signals.step(delta)
 	wilds.step(delta)
+	_fall_check -= delta
+	if _fall_check <= 0.0:
+		_fall_check = 0.25
+		_catch_fallen()
 	_sync_left -= delta
 	if _sync_left <= 0.0:
 		_sync_left = SYNC_SEC
 		_send_motion()
+
+
+## Nobody falls for ever. Whoever drops fast with no ground anywhere below them, or has left the world, is put
+## back beside the landing pads of the world they were on, or aboard their ship when they fell out of a room.
+func _catch_fallen() -> void:
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		if not player is CharacterBody3D or not player.is_inside_tree():
+			continue
+		var peer_id := int(player.owner_peer_id)
+		var ride: Node3D = Vehicles.vehicle_of(peer_id)
+		var body: Node3D = ride if ride != null else player
+		var at := body.global_position
+		if at.is_finite() and Galaxy.PLAY_BOUNDS.has_point(at):
+			# A pilot who dives past the edge of the map can still pull up.
+			if float(body.velocity.y) > -FALLING or (ride != null and at.y > -20.0):
+				continue
+			var skip: Array[RID] = [player.get_rid()]
+			if ride != null:
+				skip.append(ride.get_rid())
+			var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 2600.0, 1, skip)
+			if float(body.velocity.y) > -FALLING_FAR and not player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				continue
+		if ride != null:
+			Vehicles.server_leave(peer_id, true)
+			Vehicles.server_wreck(ride)
+		_bring_back(player, at)
+
+
+func _bring_back(player: Node3D, at: Vector3) -> void:
+	var peer_id := int(player.owner_peer_id)
+	print("Peer %d fell out of the world at %s and was brought back" % [peer_id, at])
+	var mine := ship_of(str(player.character_id))
+	var site := Galaxy.site_at(at) if at.is_finite() else ""
+	if (site.is_empty() or at.y > 300.0) and not mine.is_empty():
+		board(player, mine)
+	else:
+		var way: Dictionary = world.pad_exit(site if not site.is_empty() else Galaxy.HOME_SITE, 0)
+		move_player(player, way.position, float(way.yaw))
+	tell(peer_id, "You fell out of the world and were brought back.")
 
 
 func step_ship(data: Dictionary, delta: float) -> void:
@@ -1136,6 +1196,11 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 
 
 # --- telling clients ---------------------------------------------------------------------------
+
+@rpc("authority", "reliable", "call_remote")
+func _receive_clock(server_time: float) -> void:
+	Clock.follow(server_time)
+
 
 func _event(data: Dictionary, kind: String, text: String) -> void:
 	ship_event.emit(int(data.slot), kind, text)

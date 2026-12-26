@@ -35,7 +35,7 @@ func _check(cond: bool, label: String) -> void:
 
 func _test_version() -> void:
 	_check(BuildInfo.VERSION == "0.2.0a", "build version is 0.2.0a")
-	_check(BuildInfo.PROTOCOL == 34, "protocol is 34")
+	_check(BuildInfo.PROTOCOL == 35, "protocol is 35")
 
 
 func _test_world_files() -> void:

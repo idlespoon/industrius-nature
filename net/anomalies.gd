@@ -64,12 +64,12 @@ func add_camps(hosts: Dictionary) -> void:
 
 
 func slot_of(site: String) -> int:
-	var now := now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
+	var now := now_override if now_override >= 0.0 else preload("res://game/clock.gd").now()
 	return int(now / SLOT_SEC + SITES.keys().find(site) * 0.25)
 
 
 func seconds_left(site: String) -> float:
-	var now := now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
+	var now := now_override if now_override >= 0.0 else preload("res://game/clock.gd").now()
 	var turns := now / SLOT_SEC + SITES.keys().find(site) * 0.25
 	return (ceilf(turns) - turns) * SLOT_SEC
 
