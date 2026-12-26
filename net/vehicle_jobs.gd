@@ -24,6 +24,8 @@ var _count := 0
 var _tick := 0.0
 ## This player's own view.
 var shown: Array = []
+## Races near the terminal: {id, title, domain, drive, at, pars, time, medal, record, holder}. time and record are 0 when nobody finished.
+var races: Array = []
 var tracker: CanvasLayer
 
 
@@ -33,6 +35,7 @@ func clear() -> void:
 	_offers.clear()
 	_runs.clear()
 	shown = []
+	races = []
 	if is_instance_valid(tracker):
 		tracker.queue_free()
 
@@ -356,6 +359,53 @@ func _say(peer_id: int, text: String) -> void:
 
 func send_offers(key: String, peer_id: int) -> void:
 	_tell(peer_id, "show_offers", [offers(key), int(run_of(peer_id).get("job", {}).get("id", 0))])
+	var player := Vehicles.player_of(peer_id)
+	if player:
+		_tell(peer_id, "show_races", [races_near(key, str(player.get("character_id")))])
+
+
+## The races on this world, with this player's own best and the record.
+func races_near(key: String, character_id: String) -> Array:
+	var terminal: Node3D = Vehicles.terminal(key)
+	var out := []
+	if terminal == null:
+		return out
+	for course: Node3D in get_tree().get_nodes_in_group("race_course"):
+		var start: Vector3 = course.to_global(course.gates[0])
+		if start.distance_to(terminal.global_position) > 520.0:
+			continue
+		var table: Dictionary = Vehicles.records.get(course.course_id, {})
+		var mine: Dictionary = table.get(character_id, {})
+		var leader := {}
+		for entry: Dictionary in table.values():
+			if leader.is_empty() or float(entry.time) < float(leader.time):
+				leader = entry
+		out.append({"id": course.course_id, "title": course.title, "domain": course.domain, "drive": course.drive, "at": start, "pars": course.pars,
+			"time": float(mine.get("time", 0.0)), "medal": int(mine.get("medal", 0)), "record": float(leader.get("time", 0.0)), "holder": str(leader.get("name", ""))})
+	return out
+
+
+@rpc("authority", "reliable", "call_remote")
+func show_races(list: Array) -> void:
+	races = list
+	if is_instance_valid(Vehicles._panel):
+		Vehicles._panel.jobs_changed()
+
+
+## A marker at the start of a race. False while a job has the marker.
+func guide_to(race: Dictionary) -> bool:
+	if is_instance_valid(tracker) and tracker.busy():
+		return false
+	if not is_instance_valid(tracker):
+		tracker = Tracker.new()
+		add_child(tracker)
+	tracker.follow({"title": race.title, "kind": "race", "stops": [race.at]}, 0, 0.0)
+	return true
+
+
+func race_started() -> void:
+	if is_instance_valid(tracker) and not tracker.busy():
+		tracker.queue_free()
 
 
 @rpc("authority", "reliable", "call_remote")

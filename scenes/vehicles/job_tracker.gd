@@ -58,6 +58,11 @@ func _exit_tree() -> void:
 		_beacon.queue_free()
 
 
+## A job is under way, not just the way to a race.
+func busy() -> bool:
+	return not _over and not _job.is_empty() and str(_job.kind) != "race"
+
+
 ## What to do at a stop, by the kind of job.
 func _task() -> String:
 	var last: bool = _next == (_job.stops as Array).size() - 1
@@ -68,6 +73,8 @@ func _task() -> String:
 			return "Drop off" if last else "Pick up"
 		"buoys":
 			return "Service the buoy"
+		"race":
+			return "Drive through the first gate"
 	return "Take a sample"
 
 
@@ -124,4 +131,7 @@ func _process(_delta: float) -> void:
 	var left := (_ends - Time.get_ticks_msec()) / 1000.0
 	# The clock starts at the first stop.
 	var clock := "" if _next == 0 else ("   %s for the bonus" % RaceHud.clock(left) if left > 0.0 else "   Late, no bonus")
+	if str(_job.kind) == "race":
+		_line.text = "%s%s   %d m%s" % [arrow, _task(), roundi(camera.global_position.distance_to(goal)), tail]
+		return
 	_line.text = "%s%s   %d of %d   %d m%s%s" % [arrow, _task(), _next + 1, (_job.stops as Array).size(), roundi(camera.global_position.distance_to(goal)), clock, tail]

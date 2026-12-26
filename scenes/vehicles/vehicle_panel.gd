@@ -7,6 +7,8 @@ const Tuning = preload("res://game/vehicle_tuning.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
 const MechLook = preload("res://scenes/vehicles/mech_look.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const RaceHud = preload("res://scenes/world/race_hud.gd")
+const RaceCourse = preload("res://scenes/world/race_course.gd")
 
 var _terminal: Node3D
 var _mine := []
@@ -60,7 +62,7 @@ func _ready() -> void:
 	sides.add_theme_constant_override("separation", 16)
 	body.add_child(sides)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(290, 296)
+	scroll.custom_minimum_size = Vector2(290, 250)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
@@ -272,6 +274,27 @@ func jobs_changed() -> void:
 		row.add_theme_font_size_override("font_size", 13)
 		row.pressed.connect(_choose_job.bind(job))
 		_job_rows.add_child(row)
+	if not Vehicles.jobs.races.is_empty():
+		var head := Label.new()
+		head.text = "Races"
+		UiTheme.apply_label(head, 15, UiTheme.ACCENT)
+		_job_rows.add_child(head)
+	for race: Dictionary in Vehicles.jobs.races:
+		var row := Button.new()
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.custom_minimum_size.y = 30
+		row.text = "  %s   %s" % [race.title, "not finished yet" if float(race.time) <= 0.0 else "%s %s" % [RaceHud.clock(float(race.time)), RaceCourse.MEDALS[int(race.medal)]]]
+		row.add_theme_font_size_override("font_size", 13)
+		row.pressed.connect(_choose_race.bind(race))
+		_job_rows.add_child(row)
+
+
+func _choose_race(race: Dictionary) -> void:
+	_choose_job({"kind": "race", "race": race, "title": race.title, "about": "", "metres": 0, "pay": 0, "domain": race.domain, "drive": race.drive, "seats": 1, "cargo": 0})
+	var pars: Array = race.pars
+	_about.text = "Gold under %s, silver under %s, bronze under %s. Needs %s." % [RaceHud.clock(float(pars[0])), RaceHud.clock(float(pars[1])), RaceHud.clock(float(pars[2])), Vehicles.jobs.need(_job)]
+	_facts.text = "Nobody has finished it yet." if float(race.record) <= 0.0 else "Record %s by %s" % [RaceHud.clock(float(race.record)), race.holder]
+	_go.text = "Show me the start"
 
 
 func _choose_job(job: Dictionary) -> void:
@@ -356,6 +379,12 @@ func _refresh() -> void:
 
 
 func _call() -> void:
+	if str(_job.get("kind", "")) == "race":
+		if Vehicles.jobs.guide_to(_job.race):
+			close()
+		else:
+			_note.text = "Finish your job first."
+		return
 	if is_instance_valid(_terminal) and not _job.is_empty():
 		Vehicles.jobs.request_job.rpc_id(1, _terminal.key, int(_job.id))
 		_go.disabled = true

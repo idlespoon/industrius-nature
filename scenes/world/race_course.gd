@@ -168,6 +168,7 @@ func _tell(peer: int, method: String, args: Array) -> void:
 @rpc("authority", "reliable", "call_remote")
 func progress(next: int, seconds: float) -> void:
 	if not is_instance_valid(_hud) and DisplayServer.get_name() != "headless":
+		Vehicles.jobs.race_started()
 		_hud = RaceHud.new()
 		add_child(_hud)
 		# The sign would cover the clock and the result.
