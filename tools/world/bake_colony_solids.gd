@@ -31,29 +31,38 @@ func _initialize() -> void:
 		print("%s: %d parts" % [key, parts.size()])
 		if parts.is_empty():
 			push_error("Nothing solid found in %s" % key)
-		out += "\t\"%s\": [\n" % key
-		for part: Array in parts:
-			out += "\t\t[%.2f, %.2f, [%s]],\n" % [part[0], part[1], ", ".join(Array(part[2]).map(func(p: Vector2) -> String: return "%.2f, %.2f" % [p.x, p.y]))]
-		out += "\t],\n"
+		out += _written(key, parts)
 	var file := FileAccess.open("res://scenes/world/colony_solids.gd", FileAccess.WRITE)
 	file.store_string(out + "}\n")
 	file.close()
 	quit()
 
 
+func _written(key: String, parts: Array) -> String:
+	var out := "\t\"%s\": [\n" % key
+	for part: Array in parts:
+		out += "\t\t[%.2f, %.2f, [%s]],\n" % [part[0], part[1], ", ".join(Array(part[2]).map(func(p: Vector2) -> String: return "%.2f, %.2f" % [p.x, p.y]))]
+	return out + "\t],\n"
+
+
 func _parts(path: String, longest: float, turn: float) -> Array:
 	var stand := Node3D.new()
 	root.add_child(stand)
 	Models.show_prop(stand, path, longest, Vector3.ZERO, turn)
+	var parts := _cut(stand)
+	stand.free()
+	if parts.is_empty():
+		print("nothing found in ", path)
+	return parts
+
+
+func _cut(stand: Node3D) -> Array:
 	var points := PackedVector3Array()
 	for mesh: MeshInstance3D in stand.find_children("*", "MeshInstance3D", true, false):
 		var to := stand.global_transform.affine_inverse() * mesh.global_transform
 		var faces := mesh.mesh.get_faces()
 		for i in range(0, faces.size(), 3):
 			_scatter(to * faces[i], to * faces[i + 1], to * faces[i + 2], points)
-	stand.free()
-	if points.is_empty():
-		print("no points in ", path)
 	var parts := []
 	for at in LAYERS.size() - 1:
 		var low: float = LAYERS[at]
@@ -66,6 +75,8 @@ func _parts(path: String, longest: float, turn: float) -> Array:
 					cells[cell] = []
 				cells[cell].append(Vector2(point.x, point.z))
 				top = maxf(top, point.y)
+		if LAYERS[at + 1] - top < 0.25:
+			top = LAYERS[at + 1] # no gap below the next layer
 		while not cells.is_empty():
 			var near: Array = [cells.keys()[0]]
 			var island := PackedVector2Array()

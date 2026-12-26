@@ -4,6 +4,7 @@ extends RefCounted
 ## dress() is what a player sees. solidify() is what stops them, and runs on the server too.
 
 const Art = preload("res://game/art.gd")
+const Solids = preload("res://scenes/places/solids.gd")
 const Models = preload("res://game/world_models.gd")
 const ESS := "res://assets/scifi_runtime/essentials/"
 const KIT := "res://assets/scifi_runtime/kit/"
@@ -60,7 +61,7 @@ static func solidify(world: Node3D) -> void:
 			if made.is_empty():
 				continue
 			solid.disabled = true
-			_add_solids(solid.get_parent(), made, solid.position - Vector3(0, size.y * 0.5, 0))
+			Solids.add(solid.get_parent(), made, Transform3D(Basis.IDENTITY, solid.position - Vector3(0, size.y * 0.5, 0)))
 	var bodies := Node3D.new()
 	bodies.name = "SkylineSolids"
 	outpost.add_child(bodies)
@@ -73,7 +74,7 @@ static func solidify(world: Node3D) -> void:
 		body.rotation_degrees.y = SKYLINE[i][2]
 		bodies.add_child(body)
 		var made: Array = parts.get("Skyline%d" % i, [])
-		_add_solids(body, made, Vector3.ZERO)
+		Solids.add(body, made, Transform3D.IDENTITY)
 		_fell(world, body, made)
 
 
@@ -92,21 +93,6 @@ static func _fell(world: Node3D, body: Node3D, parts: Array) -> void:
 				for shape: CollisionShape3D in tree.find_children("*", "CollisionShape3D", true, false):
 					shape.disabled = true
 				break
-
-
-static func _add_solids(body: Node, parts: Array, foot: Vector3) -> void:
-	for part: Array in parts:
-		var points := PackedVector3Array()
-		var line: Array = part[2]
-		for i in range(0, line.size(), 2):
-			points.append(Vector3(line[i], part[0], line[i + 1]))
-			points.append(Vector3(line[i], part[1], line[i + 1]))
-		var form := ConvexPolygonShape3D.new()
-		form.points = points
-		var shape := CollisionShape3D.new()
-		shape.shape = form
-		shape.position = foot
-		body.add_child(shape)
 
 
 static func _skyline_spot(world: Node3D, row: Array) -> Vector3:

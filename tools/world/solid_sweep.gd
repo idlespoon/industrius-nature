@@ -3,10 +3,14 @@ extends SceneTree
 ## Compares what stands in the home valley with what stops a player. Rays go into every visible model and every
 ## collision shape from four sides at three heights. Reports models a player walks into, and walls nobody can see.
 ## godot --headless --path . -s tools/world/solid_sweep.gd [-- words of the names to look at]
+## SITE=cinder looks at a planet instead, inside REACH metres of its middle.
 
 const HEIGHTS := [0.45, 1.0, 1.6]
 const NEAR := 0.35
-const AREA := Rect2(-75, -190, 160, 330)
+
+var area := Rect2(-75, -190, 160, 330)
+var place: Node3D
+var host: Node3D
 
 var world: Node3D
 var space: PhysicsDirectSpaceState3D
@@ -23,12 +27,21 @@ func _run() -> void:
 	world = load("res://scenes/world/galaxy.tscn").instantiate()
 	root.add_child(world)
 	await process_frame
-	if DisplayServer.get_name() == "headless":
+	var site := OS.get_environment("SITE")
+	if not site.is_empty():
+		_build_place(site)
+	elif DisplayServer.get_name() == "headless":
 		load("res://scenes/world/colony.gd").dress(world)
 	for i in 8:
 		await physics_frame
 	space = world.get_world_3d().direct_space_state
-	_collect(world)
+	_collect(place if place != null else world)
+	if place != null:
+		for label: String in place._zones:
+			var data: Dictionary = place._zones[label]
+			for key: String in data.batches:
+				for at: Transform3D in data.batches[key].at:
+					_add(data.batches[key].mesh, data.node.global_transform * at, "%s %s" % [key, at.origin.snappedf(0.1)])
 	print("%d models, first has %d triangles" % [solids.size(), solids[0].tri.get_faces().size() / 3 if not solids.is_empty() else 0])
 	var words := OS.get_cmdline_user_args()
 	var open := {}
@@ -37,7 +50,7 @@ func _run() -> void:
 		if not words.is_empty() and not Array(words).any(func(w: String) -> bool: return str(one.name).contains(w)):
 			continue
 		_probe(one.box, one.name, open, one)
-	for body: CollisionObject3D in world.find_children("*", "CollisionObject3D", true, false):
+	for body: CollisionObject3D in (host if host != null else world).find_children("*", "CollisionObject3D", true, false):
 		if body is Area3D or not body.collision_layer & 1:
 			continue
 		for shape: CollisionShape3D in body.find_children("*", "CollisionShape3D", true, false):
@@ -45,11 +58,37 @@ func _run() -> void:
 				continue
 			var box: AABB = shape.global_transform * shape.shape.get_debug_mesh().get_aabb()
 			var label := _label(shape)
+			if host != null:
+				label = "%s %s" % [label.get_slice("/", 1) + "/" + label.get_slice("/", 2), (shape.global_position - host.global_position).snappedf(0.1)]
 			if words.is_empty() or Array(words).any(func(w: String) -> bool: return label.contains(w)):
 				_probe(box, label, early, {})
 	_report("WALK INTO (rays that reach the model without being stopped)", open)
 	_report("INVISIBLE WALL (rays stopped with nothing to see there)", early)
 	quit()
+
+
+## A place without a window builds only what is solid, so it is made a second time with its models, and without solids.
+func _build_place(site: String) -> void:
+	host = world.sites[site]
+	var first: Node3D
+	for child in host.get_children():
+		if child.has_method("finish_art"):
+			first = child
+	place = load(first.scene_file_path).instantiate() if not first.scene_file_path.is_empty() else first.get_script().new()
+	place.set_meta("draw", true)
+	host.add_child(place)
+	for label: String in place._zones:
+		var data: Dictionary = place._zones[label]
+		data.node.visible = true
+		data.ready = true
+		for job: Callable in data.jobs:
+			job.call()
+		data.jobs.clear()
+	place.get_node("Solids").free()
+	for body in place.find_children("*", "CollisionObject3D", true, false):
+		body.free()
+	var reach := float(OS.get_environment("REACH")) if OS.has_environment("REACH") else 75.0
+	area = Rect2(host.global_position.x - reach, host.global_position.z - reach, reach * 2.0, reach * 2.0)
 
 
 func _label(node: Node) -> String:
@@ -63,7 +102,7 @@ func _collect(at: Node) -> void:
 	if at is MeshInstance3D and at.mesh != null:
 		var box: AABB = at.global_transform * at.get_aabb()
 		var middle := Vector2(box.get_center().x, box.get_center().z)
-		if AREA.has_point(middle) and box.position.y < 60.0 and box.size.y > 0.4 and maxf(box.size.x, box.size.z) > 0.25 and box.size.length() < 90.0:
+		if area.has_point(middle) and box.position.y < 60.0 and box.size.y > 0.4 and maxf(box.size.x, box.size.z) > 0.25 and box.size.length() < 90.0:
 			if not shapes.has(at.mesh):
 				shapes[at.mesh] = at.mesh.generate_triangle_mesh()
 			if shapes[at.mesh] != null:
@@ -72,11 +111,23 @@ func _collect(at: Node) -> void:
 		_collect(child)
 
 
+func _add(mesh: Mesh, at: Transform3D, label: String) -> void:
+	var box: AABB = at * mesh.get_aabb()
+	if not area.has_point(Vector2(box.get_center().x, box.get_center().z)) or box.size.y < 0.4 or maxf(box.size.x, box.size.z) < 0.25 or box.size.length() > 90.0:
+		return
+	if not shapes.has(mesh):
+		shapes[mesh] = mesh.generate_triangle_mesh()
+	if shapes[mesh] != null:
+		solids.append({"box": box, "tri": shapes[mesh], "to": at.affine_inverse(), "name": label})
+
+
 func _probe(box: AABB, label: String, into: Dictionary, only: Dictionary) -> void:
 	var middle := box.get_center()
-	if not AREA.has_point(Vector2(middle.x, middle.z)):
+	if not area.has_point(Vector2(middle.x, middle.z)):
 		return
 	var ground := _floor(middle, box)
+	if host != null and (box.position.y < ground - 12.0 or box.position.y > _floor(middle, AABB(box.position - Vector3(0, 99, 0), box.size)) + 1.8):
+		return
 	if box.position.y > ground + 1.8 or box.end.y < ground + 0.45:
 		return
 	for along: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
@@ -112,6 +163,8 @@ func _probe(box: AABB, label: String, into: Dictionary, only: Dictionary) -> voi
 func _floor(middle: Vector3, box: AABB) -> float:
 	var terrain := world.get_node_or_null("Terrain3D")
 	var low: float = terrain.data.get_height(middle) if terrain != null else 0.0
+	if host != null:
+		low = host.global_position.y + (host.height(middle.x - host.global_position.x, middle.z - host.global_position.z) if host.has_method("height") else 0.0)
 	return maxf(low if not is_nan(low) else -99.0, minf(box.position.y, low + 6.0 if not is_nan(low) else box.position.y))
 
 

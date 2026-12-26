@@ -5,6 +5,7 @@ extends Node3D
 
 const Galaxy = preload("res://game/galaxy.gd")
 const Art = preload("res://game/art.gd")
+const Solids = preload("res://scenes/places/solids.gd")
 const RESOURCE := preload("res://scenes/world/resource_node.tscn")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 
@@ -274,6 +275,11 @@ func _place_props() -> void:
 	_art = Node3D.new()
 	_art.name = "Art"
 	add_child(_art)
+	var rocks := StaticBody3D.new()
+	rocks.name = "Rocks"
+	rocks.collision_layer = 1
+	rocks.collision_mask = 0
+	add_child(rocks)
 	for i in 70:
 		var spot := _free_spot(rng, 40.0, 150.0, 1.6)
 		var piece: String = biome.rocks[rng.randi() % biome.rocks.size()]
@@ -282,8 +288,7 @@ func _place_props() -> void:
 		var turn := rng.randf_range(0, 360)
 		if spot == Vector3.INF or (big and Vector2(spot.x, spot.z).length() < 78.0):
 			continue
-		if scale > 0.55:
-			_rock_body(spot, (3.2 if big else 1.2) * scale, (6.0 if big else 3.0) * scale)
+		Solids.add_rock(rocks, piece, Art.at(spot - Vector3(0, 0.3, 0), turn, scale))
 		if shown:
 			_waiting.append(func() -> void: _tinted(Art.place(_art, Art.NATURE + piece + ".gltf", Art.at(spot - Vector3(0, 0.3, 0), turn, scale)), biome.rock_tint))
 	if (biome.plants as Array).is_empty():
