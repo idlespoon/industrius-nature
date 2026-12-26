@@ -580,10 +580,10 @@ func part_new() -> void:
 		check(text.contains("on the ground") and me.global_position.y > -50.0, "stand at %s: %s" % [id, text.get_slice("\n", 0)])
 	await line("tp industria")
 	if ResourceLoader.exists("res://game/works.gd"):
-		for type: String in ["generator", "mine", "well"]:
+		for type: String in ["generator", "mine", "well", "factory"]:
 			await line("building new " + type)
 		await line("building finish")
-		check(last_kind == "ok" and said[0].contains("3 machines"), "machines outdoors work ahead: " + said[0])
+		check(last_kind == "ok" and said[0].contains("4 machines"), "machines outdoors work ahead: " + said[0])
 		await line("building list")
 		var land: Node = fleet.structures
 		for index: int in land.structures.keys():
