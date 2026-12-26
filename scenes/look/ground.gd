@@ -112,12 +112,34 @@ static func land_of(site: Node3D) -> Image:
 				if out < wide:
 					data[at + 2] = 0.0
 	for spot: Vector3 in site._clear:
-		bare.call(spot.x, spot.y, spot.z, 5.0)
+		if not spot in site.lawns:
+			bare.call(spot.x, spot.y, spot.z, 5.0)
+	if not (site.lawns as Array).is_empty():
+		_mow(site, data, row)
 	for pad in load("res://game/galaxy.gd").pads(site.site_id):
 		var at: Vector3 = site.pad_spot(pad)
 		bare.call(at.x, at.z, 15.5, 4.0)
 	bare.call(-63.0, 25.0, 17.0, 4.0)
 	return Image.create_from_data(row, row, false, Image.FORMAT_RGBF, data.to_byte_array())
+
+
+## Takes the grass out from under everything that stands on a lawn.
+static func _mow(site: Node3D, data: PackedFloat32Array, row: int) -> void:
+	var space := site.get_world_3d().direct_space_state
+	var ask := PhysicsRayQueryParameters3D.new()
+	ask.collision_mask = 1
+	var step: float = site.step
+	var half: float = site.size * 0.5
+	for i in row * row:
+		var at := Vector2(i % row, i / row) * step - Vector2.ONE * half
+		if not (site.lawns as Array).any(func(lawn: Vector3) -> bool: return at.distance_to(Vector2(lawn.x, lawn.y)) < lawn.z):
+			continue
+		var foot := site.to_global(Vector3(at.x, site._heights[i], at.y))
+		ask.from = foot + Vector3(0, 7.0, 0)
+		ask.to = foot + Vector3(0, 0.12, 0)
+		data[i * 3 + 2] = 0.0
+		if not space.intersect_ray(ask).is_empty():
+			data[i * 3 + 1] = 0.0
 
 
 ## The land past the edge of a landing site.

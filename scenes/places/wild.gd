@@ -734,7 +734,7 @@ func _fauna() -> void:
 	if int(kind.beasts) > 1:
 		for i in rng.randi_range(3, 5):
 			var over := _anywhere(20.0)
-			flock(Vector3(over.x, site.height(over.x, over.y) + rng.randf_range(18, 40), over.y), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(14.0, 28.0), Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
+			flock(Vector3(over.x, site.height(over.x, over.y) + rng.randf_range(18, 40), over.y), rng.randi_range(6, 18), rng.randf_range(35.0, 80.0), rng.randf_range(14.0, 28.0) * 0.055, Color.from_hsv(rng.randf(), 0.4, 0.95), "gull", rng.randf_range(6.0, 11.0), rng.randf_range(3.0, 9.0), 1.0)
 	if str(spec.wild) == "dunes":
 		var from := Vector2.from_angle(rng.randf() * TAU) * 100.0
 		var to := from.rotated(rng.randf_range(0.4, 0.6))

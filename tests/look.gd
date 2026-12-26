@@ -78,6 +78,13 @@ func _run() -> void:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s.png" % [out, id])
+		if OS.has_environment("PICK"): # what lies under a point of the picture
+			var spot := Vector2(float(OS.get_environment("PICK").get_slice(",", 0)), float(OS.get_environment("PICK").get_slice(",", 1)))
+			var start := camera.project_ray_origin(spot)
+			var way := camera.project_ray_normal(spot)
+			for node: GeometryInstance3D in world.find_children("*", "GeometryInstance3D", true, false):
+				if node.is_visible_in_tree() and (node.global_transform * node.get_aabb()).intersects_ray(start, way) != null:
+					print("pick ", id, " ", (node.global_transform * node.get_aabb()), " ", node.get_class(), " ", node.get_path())
 		if OS.get_environment("DUMP") == "1":
 			var env: Environment = view._environment.environment
 			var line := id

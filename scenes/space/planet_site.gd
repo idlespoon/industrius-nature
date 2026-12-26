@@ -86,6 +86,7 @@ var _plots: Array[Vector4] = [] # x, z, radius, height: level ground on an uncha
 var _art: Node3D
 var _waiting: Array[Callable] = [] # models that are only made once a player comes here
 var _clear: Array[Vector3] = [] # x, z, radius that hand-made places keep free of props
+var lawns: Array[Vector3] = [] # those of them where grass grows between the houses
 var built := false
 var _shown := false
 var _cover: Node3D
@@ -235,6 +236,8 @@ func _ready() -> void:
 			if mark.is_in_group("keep_clear"):
 				var at: Vector3 = to_local(mark.global_position)
 				_clear.append(Vector3(at.x, at.z, float(mark.get_meta("radius", 10.0))))
+				if mark.has_meta("lawn"):
+					lawns.append(_clear[-1])
 	_clear.append_array(preload("res://scenes/world/open_ground.gd").clear_spots(site_id))
 	await _place_props()
 	built = true

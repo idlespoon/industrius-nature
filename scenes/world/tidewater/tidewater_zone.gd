@@ -155,7 +155,7 @@ func _soil() -> ShaderMaterial:
 	for bumps in [false, true]:
 		paint.set_shader_parameter("detail_normal" if bumps else "noise_tex", load("res://scenes/space/planet_site.gd")._grain(bumps))
 	load("res://scenes/look/ground.gd").paint(paint, "ocean", {"sea": global_position.y, "patch": Color.WHITE})
-	for row: Array in [["flat_color", Color(0.24, 0.33, 0.11)], ["patch_color", Color(0.36, 0.37, 0.17)], ["steep_color", Color(0.33, 0.3, 0.27)], ["shore_color", Color(0.86, 0.78, 0.62)], ["shore_wide", 2.4]]:
+	for row: Array in [["flat_color", Color(0.24, 0.33, 0.11)], ["patch_color", Color(0.42, 0.40, 0.2)], ["steep_color", Color(0.33, 0.3, 0.27)], ["shore_color", Color(0.93, 0.82, 0.6)], ["shore_wide", 4.6]]:
 		paint.set_shader_parameter(row[0], row[1])
 	return paint
 
