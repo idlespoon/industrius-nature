@@ -275,6 +275,28 @@ static func number(world: Node, at: Vector3, amount: float, crit: bool, color: C
 	tween.tween_callback(label.queue_free)
 
 
+## A word that rises from a hit and fades.
+static func word(world: Node, at: Vector3, text: String, color: Color) -> void:
+	if not shown():
+		return
+	var label := Label3D.new()
+	label.text = text
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 34
+	label.outline_size = 10
+	label.modulate = color
+	label.position = at
+	world.get_tree().current_scene.add_child(label)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", at.y + 1.1, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.6)
+	tween.parallel().tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.6)
+	tween.tween_callback(label.queue_free)
+
+
 static func motes(world: Node, at: Vector3, color: Color, radius: float, count: int = 24) -> void:
 	for i in count:
 		var spot := at + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).limit_length(1.0) * radius

@@ -35,6 +35,17 @@ const RANKS := {
 	"boss": {"prefix": "Prime ", "hp": 8.0, "damage": 1.7, "size": 1.6, "xp": 9.0, "loot": 5},
 }
 
+## Every elite has one of these, so that no two camps fight the same.
+const TRAITS := {
+	"swift": {"prefix": "Swift ", "speed": 1.35, "cooldown": 0.72, "color": Color(1.0, 0.9, 0.25)},
+	"armored": {"prefix": "Armored ", "hp": 1.5, "speed": 0.9, "knock": 0.3, "color": Color(0.45, 0.65, 1.0)},
+	"volatile": {"prefix": "Volatile ", "color": Color(1.0, 0.4, 0.1)},
+	"leeching": {"prefix": "Leeching ", "color": Color(0.3, 1.0, 0.45)},
+	"warding": {"prefix": "Warding ", "color": Color(0.75, 0.4, 1.0)},
+}
+const WARD_M := 11.0
+const WARD_SHARE := 0.35
+
 const LOOT := {
 	"machine_small": [["energy_cell", 8, 24, 0.7], ["scavenger_parts", 1, 2, 0.8], ["copper_wire", 1, 2, 0.5], ["circuit_board", 1, 1, 0.25]],
 	"machine_medium": [["energy_cell", 15, 40, 0.8], ["circuit_board", 1, 2, 0.6], ["iron_plate", 1, 2, 0.5], ["scatter_shell", 4, 10, 0.3], ["rail_slug", 2, 5, 0.25], ["frag_grenade", 1, 2, 0.2]],
@@ -53,6 +64,10 @@ static func kind(id: String) -> Dictionary:
 
 static func rank(id: String) -> Dictionary:
 	return RANKS.get(id, RANKS.normal)
+
+
+static func trait_def(id: String) -> Dictionary:
+	return TRAITS.get(id, {})
 
 
 ## Weapons and armor dropped by an enemy. Tougher ranks drop more and better.

@@ -7,6 +7,8 @@ const Arsenal = preload("res://game/combat/arsenal.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Forms = preload("res://game/combat/forms.gd")
+const Reactions = preload("res://game/combat/reactions.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
 const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear"}
 
@@ -114,7 +116,7 @@ func _process(_delta: float) -> void:
 
 func _signature() -> Array:
 	var kit: Node = player._kit
-	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.mastery.hash(), kit.free_talent_points()]
+	return [str(player.class_id), kit.worn.hash(), kit.granted.size(), player.inventory.to_dict().hash(), player.skill_ranks.hash(), kit.power_ranks.hash(), kit.power_forms.hash(), kit.mastery.hash(), kit.free_talent_points()]
 
 
 func _build() -> void:
@@ -203,10 +205,14 @@ func _build_class() -> void:
 	if rank < Talents.MASTERY_MAX:
 		progress += "   %d / %d experience to the next rank" % [mastery - Talents.mastery_xp(rank), Talents.mastery_xp(rank + 1) - Talents.mastery_xp(rank)]
 	if active and kit.free_power_points() > 0:
-		progress += "   %d power points to spend" % kit.free_power_points()
+		progress += "   %d power point%s to spend" % [kit.free_power_points(), "" if kit.free_power_points() == 1 else "s"]
 	_text(info, progress, 12, UiTheme.ACCENT)
 	for i in Abilities.KEYS.size():
 		_power_row(info, def, i, active, rank)
+	var mixes := PackedStringArray()
+	for id: String in Reactions.KINDS:
+		mixes.append("%s: %s" % [str(Reactions.KINDS[id].name).capitalize(), Reactions.KINDS[id].text])
+	_text(info, "Reactions, from weapons and powers of anyone in the fight\n" + "\n".join(mixes), 11, UiTheme.MUTED)
 	var goods := PackedStringArray()
 	for item_id: String in def.loadout:
 		var item: ItemDef = Items.catalog().get_def(item_id)
@@ -228,7 +234,8 @@ func _build_class() -> void:
 func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int) -> void:
 	var kit: Node = player._kit
 	var trained := int(kit.power_ranks.get("%s/%s" % [_pick, Abilities.power_of(_pick, i).id], 0))
-	var power := Abilities.ranked(Abilities.power_of(_pick, i), trained)
+	var chosen_form := int(kit.power_forms.get("%s/%s" % [_pick, Abilities.power_of(_pick, i).id], 0)) if trained >= Forms.RANK else 0
+	var power := Forms.apply(Abilities.ranked(Abilities.power_of(_pick, i), trained), chosen_form)
 	var open_now := i < 3 or mastery >= Talents.ULTIMATE_AT
 	var color: Color = def.color if open_now else UiTheme.MUTED
 	var row := HBoxContainer.new()
@@ -252,6 +259,9 @@ func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int)
 		title += "   Rank %d" % trained
 	_text(words, title, 14, UiTheme.TEXT if open_now else UiTheme.MUTED)
 	_text(words, "%s  Costs %d flux, ready again in %d s." % [power.text, power.cost, roundi(power.cool)], 12, UiTheme.MUTED)
+	var forms := Forms.of(str(power.id))
+	if active and not forms.is_empty():
+		_form_row(words, i, forms, trained, def.color)
 	if active and open_now and trained < Talents.POWER_RANK_MAX:
 		var train := _button("Improve")
 		train.tooltip_text = "12% stronger and 5% quicker to recharge"
@@ -259,6 +269,32 @@ func _power_row(info: Node, def: Dictionary, i: int, active: bool, mastery: int)
 		train.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		train.pressed.connect(func() -> void: kit.request_train_power.rpc_id(1, i))
 		row.add_child(train)
+
+
+## The two forms of a power, side by side.
+func _form_row(words: Node, index: int, forms: Array, trained: int, color: Color) -> void:
+	if trained < Forms.RANK:
+		_text(words, "Improve it %s to choose between %s and %s" % ["twice" if trained == 0 else "once more", forms[0].name, forms[1].name], 11, UiTheme.MUTED)
+		return
+	var kit: Node = player._kit
+	var chosen := int(kit.power_forms.get("%s/%s" % [_pick, Abilities.power_of(_pick, index).id], 0))
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 6)
+	words.add_child(pair)
+	for choice in [1, 2]:
+		var form: Dictionary = forms[choice - 1]
+		var pick := _button("%s\n%s" % [form.name, form.text])
+		pick.name = "Form%d_%d" % [index, choice]
+		pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.custom_minimum_size.y = 44
+		pick.add_theme_font_size_override("font_size", 11)
+		if choice == chosen:
+			pick.add_theme_stylebox_override("normal", UiTheme.slot_style(true))
+			pick.add_theme_color_override("font_color", color)
+		pick.pressed.connect(func() -> void: kit.request_power_form.rpc_id(1, index, choice))
+		pair.add_child(pick)
 
 
 func _strengths(mods: Dictionary) -> String:

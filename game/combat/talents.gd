@@ -31,6 +31,7 @@ const TREES := {
 		"t_short": {"name": "Short Circuit", "text": "Powers recharge 4% faster", "max": 5, "need": 3, "per": {"cooldown": 0.04}},
 		"t_siphon": {"name": "Siphon", "text": "+6 flux for each enemy defeated", "max": 3, "need": 7, "per": {"kill_flux": 6.0}},
 		"t_leech": {"name": "Life Leech", "text": "Heal for 1.5% of the damage you deal", "max": 3, "need": 7, "per": {"lifesteal": 0.015}},
+		"t_catalyst": {"name": "Catalyst", "text": "Reactions such as Shatter and Overload are 25% stronger", "max": 3, "need": 7, "per": {"react": 0.25}},
 		"t_echo": {"name": "Echo", "text": "One power in four costs no flux", "max": 1, "need": 12, "per": {"echo": 0.25}},
 	}},
 	"explorer": {"name": "Explorer", "color": Color(1.0, 0.8, 0.3), "talents": {

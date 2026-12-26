@@ -48,6 +48,8 @@ func _run() -> void:
 	_test_growth()
 	_test_newcomer()
 	await _test_camp()
+	await _test_traits()
+	await _test_reactions()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -335,7 +337,7 @@ func _test_camp() -> void:
 	camp.name = "Camp"
 	camp.members = ["watcher", "strider:elite", "raider"] as Array[String]
 	camp.position = Vector3(0, 0, -14)
-	camp.respawn_sec = 0.5
+	camp.respawn_sec = 1.5 # longer than the fuse of a volatile elite
 	_world.add_child(camp)
 	await _ticks(75)
 	var foes := get_nodes_in_group("enemy")
@@ -352,6 +354,105 @@ func _test_camp() -> void:
 	_check(_player.xp > xp, "defeating enemies gives experience")
 	await _ticks(240)
 	_check(get_nodes_in_group("enemy").size() >= 3, "a camp comes back after its rest")
+
+
+func _test_reactions() -> void:
+	var Reactions: GDScript = load("res://game/combat/reactions.gd")
+	_check(Reactions.find({}, {"knock": 9.0, "burn": 3.0, "stun": 1.0}) == "", "nothing reacts on a clean enemy")
+	_check(Reactions.find({"slow": 1.0}, {"knock": -15.0}) == "shatter", "a heavy blow shatters a chilled enemy")
+	_check(Reactions.find({"burn": 1.0}, {"slow": 2.0, "stun": 1.0}) == "thermal", "cold on fire is a thermal shock")
+	_kit.buffs.clear()
+	var foes := []
+	for i in 2:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = "trilobite"
+		foe.position = _player.global_position + Vector3(i * 3.4, 0.1, -12)
+		_world.add_child(foe)
+		foe.set_physics_process(false)
+		foes.append(foe)
+	await _ticks(2)
+	foes[0].server_apply_status({"burn": 4.0}, 4)
+	var near: float = foes[1].health.current
+	_kit.deal(foes[0], 30.0, {"stun": 1.0})
+	await _ticks(3)
+	_check(foes[1].health.current < near and not foes[0]._status.has("burn"), "an overload hurts the enemies around it (%.0f)" % (near - foes[1].health.current))
+	foes[1].server_apply_status({"slow": 3.0}, 9)
+	_kit.deal(foes[1], 30.0, {"knock": 8.0})
+	_check(not foes[1]._status.has("slow") and foes[1].reacts_at > Time.get_ticks_msec(), "one player shatters what another chilled")
+	foes[1].server_apply_status({"slow": 3.0}, 9)
+	_kit.deal(foes[1], 1.0, {"knock": 8.0})
+	_check(foes[1]._status.has("slow"), "an enemy does not react twice at once")
+	for foe: Node in foes:
+		foe.queue_free()
+	await _ticks(2)
+	for broken in [false, true]:
+		var giant: Node3D = load("res://scenes/enemies/robot.gd").new()
+		giant.kind_id = "brood_giant"
+		giant.position = _player.global_position + Vector3(0, 0.1, -11)
+		_world.add_child(giant)
+		giant._leap_rest = 0.0
+		_player._health.current = _player._health.max_health
+		_kit.shield = 0.0
+		_kit._shield_wait = 99.0
+		await _ticks(12)
+		_check(giant._leap_left > 0.0 and not giant.rings.is_empty(), "a big melee enemy leaps at a distant player")
+		if broken:
+			giant.server_apply_status({"stun": 2.0}, 4)
+		await _ticks(75)
+		if broken:
+			_check(_player._health.current == _player._health.max_health and giant.global_position.distance_to(_player.global_position) > 8.0, "a stun breaks the leap")
+		else:
+			_check(_player._health.current < _player._health.max_health and giant.global_position.distance_to(_player.global_position) < 4.0, "the leap lands beside the player and hurts")
+		giant.queue_free()
+		await _ticks(2)
+	_player._health.current = _player._health.max_health
+	_kit._shield_wait = 0.0
+
+
+func _test_traits() -> void:
+	await _clear()
+	for node in get_nodes_in_group("encounter"):
+		node.queue_free()
+	await _ticks(5)
+	for node in get_nodes_in_group("enemy"):
+		node.queue_free()
+	await _ticks(2)
+	var Traits: Dictionary = load("res://game/combat/bestiary.gd").TRAITS
+	var camp: Node3D = load("res://scenes/enemies/encounter.gd").new()
+	camp.name = "TraitCamp"
+	camp.position = Vector3(0, 0, -20)
+	camp.wake_range = 0.0
+	_world.add_child(camp)
+	var foes := {}
+	var spot := 0
+	for id: String in ["", "swift", "armored", "volatile"]:
+		foes[id] = camp._make(100 + spot, "strider", "elite" + ("/" + id if not id.is_empty() else ""), 1, camp.position + Vector3(spot * 12.0 - 18.0, 0.2, -30))
+		camp.add_child(foes[id])
+		spot += 1
+	_check(foes.swift.move_speed > foes[""].move_speed and foes.swift.attack_cooldown < foes[""].attack_cooldown, "a swift elite moves and attacks faster")
+	_check(foes.armored.health.max_health > foes[""].health.max_health * 1.4, "an armored elite has more health")
+	_check(foes.volatile.title().begins_with("Volatile Elite") and foes[""].title().begins_with("Elite"), "the name tells the trait")
+	var alone: float = foes[""].health.current
+	foes[""].server_receive_damage(20.0, 0)
+	alone -= foes[""].health.current
+	var ward: Node3D = camp._make(110, "strider", "elite/warding", 1, foes[""].global_position + Vector3(4, 0, 0))
+	camp.add_child(ward)
+	var covered: float = foes[""].health.current
+	foes[""].server_receive_damage(20.0, 0)
+	covered -= foes[""].health.current
+	_check(is_equal_approx(covered, alone * 0.65), "a warding elite protects those near it (%.1f, then %.1f)" % [alone, covered])
+	var own: float = ward.health.current
+	ward.server_receive_damage(20.0, 0)
+	_check(is_equal_approx(own - ward.health.current, alone), "a warding elite does not protect itself")
+	ward.global_position = foes.volatile.global_position + Vector3(2, 0, 0)
+	own = ward.health.current
+	foes.volatile.server_receive_damage(99999.0, 0)
+	await _ticks(20)
+	_check(is_equal_approx(ward.health.current, own), "a volatile elite waits before it goes off")
+	await _ticks(70)
+	_check(ward.health.current < own, "a volatile elite hurts its own side when it goes off")
+	camp.queue_free()
+	await _ticks(2)
 
 
 func _ticks(count: int) -> void:
@@ -401,6 +502,27 @@ func _test_growth() -> void:
 	_kit.train_power(0)
 	_kit.train_power(0)
 	_check(not _kit.train_power(0), "power points run out")
+	_kit._shield_wait = 0.0
+	var Forms: GDScript = load("res://game/combat/forms.gd")
+	var plain_time := float(_kit.power(0).time)
+	_check(not _kit.choose_form(1, 1), "an untrained power has no forms")
+	_check(_kit.choose_form(0, 1) and is_equal_approx(_kit.power(0).time, plain_time * 1.5), "a form changes its power")
+	_kit.flux = 200.0
+	_check(_kit.choose_form(0, 2) and _kit.use_power(0) and _kit.has_buff("deadeye") and _kit.has_buff("overcharge"), "the second form adds its own effect")
+	_kit._shield_wait = 1.0
+	_check(not _kit.choose_form(0, 1), "forms stay as they are in a fight")
+	_kit._shield_wait = 0.0
+	_check(int(_kit.to_dict().power_forms["trooper/overcharge"]) == 2, "the chosen form is saved")
+	_kit.buffs.clear()
+	for id: String in Abilities.POWERS:
+		var pair: Array = Forms.of(id)
+		_check(pair.size() == 2, "%s has two forms" % id, true)
+		for choice in [1, 2]:
+			var base: Dictionary = Abilities.POWERS[id].duplicate()
+			base.id = id
+			for key: String in pair[choice - 1].get("mul", {}):
+				_check(base.has(key), "%s has %s to change" % [id, key], true)
+			_check(Forms.apply(base, choice).form == pair[choice - 1].name, "%s takes form %d" % [id, choice], true)
 
 	var item: ItemInstance = Quality.make("pulse_rifle", 3, 5)
 	_check(Quality.of(item.traits) == 3 and item.traits.bonus.size() == 3, "a prototype has three bonuses")

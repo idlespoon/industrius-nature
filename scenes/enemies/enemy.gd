@@ -38,6 +38,7 @@ var _net_t := 1.0
 var _status := {}
 var _knock := Vector3.ZERO
 var _last_source := 0
+var reacts_at := 0 # when two effects may meet on it again
 
 
 func _ready() -> void:

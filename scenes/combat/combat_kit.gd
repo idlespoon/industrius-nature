@@ -9,6 +9,8 @@ const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Forms = preload("res://game/combat/forms.gd")
+const Reactions = preload("res://game/combat/reactions.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
 const Deployable = preload("res://scenes/combat/deployable.gd")
@@ -48,6 +50,7 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
 var mastery := {}
 var power_ranks := {}
+var power_forms := {} # the form chosen for each trained power, by "class/power"
 var bonus_points := 0
 ## True on the owner's side once the server has sent the first state.
 var synced := false
@@ -117,7 +120,12 @@ func power_rank(id: String) -> int:
 
 func power(index: int) -> Dictionary:
 	var base := Abilities.power_of(str(player.class_id), index)
-	return Abilities.ranked(base, power_rank(str(base.id))) if not base.is_empty() else {}
+	return Forms.apply(Abilities.ranked(base, power_rank(str(base.id))), power_form(str(base.id))) if not base.is_empty() else {}
+
+
+## 0 is the plain power, 1 and 2 are its forms.
+func power_form(id: String) -> int:
+	return int(power_forms.get("%s/%s" % [player.class_id, id], 0)) if power_rank(id) >= Forms.RANK else 0
 
 
 func power_unlocked(index: int) -> bool:
@@ -189,7 +197,7 @@ func _refresh_speed() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -201,6 +209,7 @@ func from_dict(data: Dictionary) -> void:
 			worn[slot] = ItemInstance.from_dict(saved[slot]).to_dict() if saved[slot] is Dictionary else _new_piece(str(saved[slot]))
 	mastery = (data.get("mastery", {}) as Dictionary).duplicate()
 	power_ranks = (data.get("power_ranks", {}) as Dictionary).duplicate()
+	power_forms = (data.get("power_forms", {}) as Dictionary).duplicate()
 	bonus_points = int(data.get("bonus_points", 0))
 	granted = (data.get("granted", []) as Array).duplicate()
 	hp_bonus = float(data.get("hp_bonus", 0.0))
@@ -283,7 +292,7 @@ func _push_state(force: bool = false) -> void:
 		snappedf(shield, 0.1), max_shield, snappedf(flux, 0.1), max_flux,
 		cooldowns.map(func(left: float) -> float: return snappedf(left, 0.1)),
 		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
-		mastery.duplicate(), power_ranks.duplicate(), bonus_points,
+		mastery.duplicate(), power_ranks.duplicate(), bonus_points, power_forms.duplicate(),
 	]
 	if state == _last_state and not force:
 		return
@@ -305,6 +314,7 @@ func receive_state(state: Array) -> void:
 	mastery = state[9]
 	power_ranks = state[10]
 	bonus_points = state[11]
+	power_forms = state[12]
 	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
 		player._health.current = state[8]
 		player._refresh_hud()
@@ -715,6 +725,10 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 		total *= CRIT_DAMAGE + mod("crit")
 	if enemy.has_method("server_apply_status"):
 		total *= 1.25 if enemy.is_marked() else 1.0
+		var reaction := Reactions.find(enemy._status, opts) if not opts.has("plain") and Time.get_ticks_msec() > enemy.reacts_at else ""
+		if not reaction.is_empty():
+			opts = opts.duplicate()
+			total *= _react(enemy, reaction, total, opts)
 		enemy.server_apply_status(opts, int(player.owner_peer_id))
 	var before := float(enemy.health.current) if enemy.get("health") != null else 0.0
 	enemy.server_receive_damage(total, int(player.owner_peer_id))
@@ -733,6 +747,34 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 	entry.crit = entry.crit or crit
 	entry.dead = after <= 0.0
 	_hits[id] = entry
+
+
+## Two effects meet on one enemy. Returns how much stronger the hit gets.
+func _react(enemy: Node3D, id: String, amount: float, opts: Dictionary) -> float:
+	var kind: Dictionary = Reactions.KINDS[id]
+	var bonus := 1.0 + mod("react")
+	enemy.reacts_at = Time.get_ticks_msec() + Reactions.PAUSE_MSEC
+	for used: String in ["slow", "burn"] if str(kind.uses).is_empty() else [str(kind.uses)]:
+		enemy._status.erase(used)
+		opts.erase(used)
+	if kind.has("stun"):
+		opts["stun"] = maxf(float(opts.get("stun", 0.0)), float(kind.stun))
+	var spot := _middle(enemy)
+	fx_reaction.rpc(id, spot)
+	if kind.has("blast"):
+		var around := (amount * float(kind.blast[1]) + float(kind.blast[2]) + float(player.level)) * bonus
+		blast.call_deferred(spot, float(kind.blast[0]), around, {"plain": true, "knock": 4.0}, kind.color)
+	return 1.0 + (float(kind.mul) - 1.0) * bonus
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_reaction(id: String, at: Vector3) -> void:
+	var kind: Dictionary = Reactions.KINDS.get(id, {})
+	if kind.is_empty():
+		return
+	Fx.burst(self, at, kind.color, 1.3)
+	Fx.word(self, at + Vector3.UP * 0.9, str(kind.name), kind.color)
+	Fx.sound("impactMetal_003" if id == "shatter" else "explosionCrunch_002", at, 2.0)
 
 
 func _flush_hits() -> void:
@@ -898,11 +940,34 @@ func use_power(index: int) -> bool:
 		return false
 	if not _run_power(power):
 		return false
+	if power.has("also"):
+		_run_also(power.also)
 	if randf() >= mod("echo"):
 		flux -= float(power.cost)
 	cooldowns[index] = float(power.cool) * (1.0 - minf(0.5, mod("cooldown")))
 	_push_state(true)
 	return true
+
+
+## What the chosen form of a power adds to it.
+func _run_also(extra: Dictionary) -> void:
+	var color: Color = Abilities.class_def(str(player.class_id)).color
+	if extra.has("heal"):
+		heal(float(extra.heal) * (1.0 + mod("heal")))
+	if extra.has("shield"):
+		shield = minf(max_shield, shield + float(extra.shield))
+	if extra.has("heal") or extra.has("shield"):
+		fx_power.rpc("heal", player.global_position, Vector3.ZERO, PackedVector3Array(), color)
+	if extra.has("flux"):
+		flux = minf(max_flux, flux + float(extra.flux))
+	if extra.has("buff"):
+		add_buff(str(extra.buff[0]), float(extra.buff[1]))
+	if extra.has("blast"):
+		var at: Vector3 = player.global_position
+		var amount := (float(extra.blast[1]) + float(player.level)) * (1.0 + mod("power"))
+		for enemy in _enemies_near(player._muzzle(), float(extra.blast[0])):
+			deal(enemy, amount, {"dir": (enemy.global_position - at).normalized(), "stun": extra.blast[2], "knock": extra.blast[3]})
+		fx_power.rpc("wave", at, Vector3(float(extra.blast[0]), 0, 0), PackedVector3Array(), color)
 
 
 func _tell(text: String) -> void:
@@ -1408,6 +1473,25 @@ func train_power(index: int) -> bool:
 	if id.is_empty() or free_power_points() <= 0 or power_rank(id) >= Talents.POWER_RANK_MAX or not power_unlocked(index):
 		return false
 	power_ranks["%s/%s" % [player.class_id, id]] = power_rank(id) + 1
+	_ranks_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_power_form(index: int, choice: int) -> void:
+	if _from_owner():
+		choose_form(index, choice)
+
+
+## Forms are free to change, but not in a fight.
+func choose_form(index: int, choice: int) -> bool:
+	var id := str(Abilities.power_of(str(player.class_id), index).get("id", ""))
+	if id.is_empty() or choice < 1 or choice > Forms.of(id).size() or power_rank(id) < Forms.RANK:
+		return false
+	if _shield_wait > 0.0:
+		_tell("Get out of danger first")
+		return false
+	power_forms["%s/%s" % [player.class_id, id]] = choice
 	_ranks_changed()
 	return true
 
