@@ -42,6 +42,7 @@ func _initialize() -> void:
 	_travel()
 	_combat(world)
 	_signals()
+	_raiders()
 	_saving()
 	_building()
 	_homes()
@@ -109,6 +110,30 @@ func _combat(world: World) -> void:
 	_check(float(data.shield) < fleet.max_shield(data) and float(data.hp) == fleet.max_hp(data), "shields take the first hits")
 	fleet.damage_ship(data, 9999.0)
 	_check(data.mode == fleet.DOCKED and float(data.hp) > 0.0, "a wrecked ship is towed to a dock")
+
+
+## Raiders must be able to hit a ship that sits still, but not finish it before its pilot can react.
+func _raiders() -> void:
+	var seconds := []
+	for raid in 6:
+		fleet.combat._rng.seed = 100 + raid
+		fleet.combat.raiders.clear()
+		var data: Dictionary = fleet.ship_of("ann")
+		var kept := data.duplicate(true)
+		data.merge({"mode": "flying", "system": "kestrel", "pos": Vector3(0, 0, 2000), "speed": 20.0, "hull_id": "wayfarer", "upgrades": {}, "crew": {}, "hp": 100.0, "shield": 60.0}, true)
+		for side in [-1.0, 1.0]:
+			fleet.combat.spawn_raider("kestrel", (data.pos as Vector3) + Vector3(side * 420.0, 120.0, -320.0))
+		var time := 0.0
+		while time < 180.0 and str(data.mode) == "flying" and float(data.hp) > 12.0:
+			for id: int in fleet.combat.raiders.keys():
+				fleet.combat._step_raider(id, fleet.combat.raiders[id], 1.0 / 60.0)
+			data.shield = minf(60.0, float(data.shield) + 2.5 / 60.0)
+			time += 1.0 / 60.0
+		seconds.append(roundi(time))
+		data.merge(kept, true)
+	fleet.combat.raiders.clear()
+	seconds.sort()
+	_check(seconds[0] >= 20 and seconds[5] < 120, "two raiders wear a still ship down in %s seconds" % [seconds])
 
 
 func _signals() -> void:
@@ -243,11 +268,58 @@ func _market() -> void:
 	fleet._yard_order(7, data, "paint", "1")
 	_check(int(data.paint) == 1, "paint is applied")
 	_check(fleet._yard_order(7, data, "paint", "77").contains("Unknown"), "a made-up finish is refused")
+	# Crew: one for each job, as many as the hull has berths, and only where they live.
+	var crew = fleet.Crew
+	for id: String in crew.PEOPLE:
+		_check(Galaxy.SITES.has(crew.PEOPLE[id].site) and crew.ROLES.has(crew.PEOPLE[id].role) and ResourceLoader.exists("res://assets/scifi_runtime/worlds/people/%s.gltf" % crew.PEOPLE[id].look), "%s can be hired" % id)
+	for hull: String in Galaxy.HULLS:
+		_check(crew.BERTHS.has(hull), "%s has berths" % hull)
+	var buyer := Node3D.new()
+	buyer.set_script(load("res://tests/run_construction_tests.gd").Actor)
+	buyer.owner_peer_id = 7
+	economy.set_credits(7, 2000)
+	data.hull_id = "drover"
+	var fast: float = fleet.top_speed(data)
+	_check(fleet._market_order(buyer, data, "industria", "crew_hire", "juno", 1).contains("not here"), "crew is hired where they live")
+	_check(fleet._market_order(buyer, data, "rustfall", "crew_hire", "juno", 1).contains("aboard") and economy.credits_of(7) == 1720, "a pilot can be hired")
+	_check(fleet.top_speed(data) > fast and fleet.jump_cost(data, "kestrel") < Galaxy.jump_cost("halcyon", "kestrel"), "a pilot flies faster and saves fuel")
+	fleet._market_order(buyer, data, "glowmire", "crew_hire", "vesna", 1)
+	_check(crew.aboard(data) == (["juno"] as Array[String]), "two pilots do not share a seat")
+	fleet._market_order(buyer, data, "glowmire", "crew_move", "vesna", 1)
+	_check(crew.aboard(data) == (["vesna"] as Array[String]), "calling one pilot sends the other ashore")
+	fleet._market_order(buyer, data, "tidewater", "crew_hire", "osric", 1)
+	_check(crew.aboard(data).size() == 2 and fleet.freight_room(data) == 150, "a quartermaster finds room, %d" % fleet.freight_room(data))
+	_check(fleet._market_order(buyer, data, "industria", "crew_hire", "wren", 1).contains("berth"), "a drover has two berths")
+	data.cargo["water_ice"] = 140
+	_check(fleet._market_order(buyer, data, "tidewater", "crew_move", "osric", 1).contains("fit") and crew.aboard(data).has("osric"), "the quartermaster stays while the freight needs it")
+	data.cargo.erase("water_ice")
+	data.hull_id = "wayfarer"
+	_check(crew.aboard(data).size() == 1, "a small hull takes one of them")
+	data.hull_id = "drover"
+	for id: String in market.GOODS:
+		for bucket in 5:
+			var here: int = market.price("industria", id, bucket)
+			_check(market.sell_price(here, 0.03) < here, "%s cannot be flipped with a quartermaster" % id)
+	buyer.free()
+	# Illegal freight: seized with a fine, unless the patrol looks the other way.
+	data.cargo["ghost_cores"] = 4
+	data.cargo["rations"] = 3
+	fleet.patrol_scan(data, 0.9)
+	_check(int(data.cargo.get("ghost_cores", 0)) == 4, "a lucky ship keeps its freight")
+	data.upgrades["hidden"] = 3
+	fleet.patrol_scan(data, 0.06)
+	_check(int(data.cargo.get("ghost_cores", 0)) == 4, "a hidden hold helps")
+	data.upgrades.erase("hidden")
+	fleet.patrol_scan(data, 0.06)
+	_check(not data.cargo.has("ghost_cores") and int(data.cargo.rations) == 3, "a patrol takes only what is illegal")
+	_check(market.contraband({"ghost_cores": 4}).fine == 160, "the fine is a quarter of the worth")
+	data.cargo.erase("rations")
 	data.cargo["biogel"] = 5
 	var saved: Array = JSON.parse_string(JSON.stringify(fleet.snapshots()))
 	fleet.restore(saved)
 	data = fleet.ship_of("ann")
 	_check(data.hull_id == "drover" and int(data.cargo.get("biogel", 0)) == 5 and int(data.paint) == 1 and data.hulls.has("drover") and fleet.upgrade(data, "engine") == 1, "the ship is saved whole")
+	_check(data.crew.size() == 4 and crew.aboard(data).size() == 2, "the crew is saved")
 
 
 func _building() -> void:

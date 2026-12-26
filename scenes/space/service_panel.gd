@@ -125,7 +125,7 @@ func _refresh() -> void:
 	_said.text = str(state.said)
 	for child in _tabs.get_children() + _list.get_children():
 		child.free()
-	var tabs := {"goods": "Trade goods", "supplies": "Supplies"} if action == "market" else {"upgrades": "Upgrades", "hulls": "Hulls", "paint": "Hull finish", "trim": "Interior finish"}
+	var tabs := {"goods": "Trade goods", "supplies": "Supplies", "crew": "Crew"} if action == "market" else {"upgrades": "Upgrades", "hulls": "Hulls", "paint": "Hull finish", "trim": "Interior finish"}
 	if action == "home":
 		tabs = {"rooms": "Your home", "walls": "Wall finish", "visit": "Visit"} if not data.is_empty() else {"rooms": "Your home", "visit": "Visit"}
 	for id: String in tabs:
@@ -161,7 +161,7 @@ func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxC
 
 func _show_goods(data: Dictionary) -> void:
 	var cargo: Dictionary = data.get("cargo", {})
-	var room := Market.freight_room(str(data.hull_id), Fleet.upgrade(data, "cargo"))
+	var room: int = Fleet.freight_room(data)
 	_text(_list, "Freight bay: %d of %d. Buy low, fly it to a world that wants it, sell high." % [Market.freight_used(cargo), room], 13, Color(0.75, 0.86, 0.92))
 	for id: String in Market.GOODS:
 		var good: Dictionary = Market.GOODS[id]
@@ -169,13 +169,31 @@ func _show_goods(data: Dictionary) -> void:
 		var have := int(cargo.get(id, 0))
 		var wanted: Array = good.wants.map(func(site: String) -> String: return str(Galaxy.SITES[site].name))
 		var note := "Made here. " if str(state.site) in good.home else ("In demand here. " if str(state.site) in good.wants else "")
+		if bool(good.get("illegal", false)):
+			note = "Illegal. Patrols may seize it when you jump into patrolled space. " + note
 		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)))
 		_text(row, "Buy %d" % buy, 14, GOLD)
 		_button(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
 		_button(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
-		_text(row, "Sell %d" % Market.sell_price(buy), 14, GOLD)
+		_text(row, "Sell %d" % Market.sell_price(buy, Fleet.Crew.adds(data, "sell")), 14, GOLD)
 		_button(row, "-1", order.bind("sell_good", id, 1), have > 0)
 		_button(row, "All", order.bind("sell_good", id, have), have > 0)
+
+
+func _show_crew(data: Dictionary) -> void:
+	var Crew := Fleet.Crew
+	var crew: Dictionary = data.get("crew", {})
+	var aboard: Array[String] = Crew.aboard(data)
+	_text(_list, "%d of %d berths taken. One person for each job. Every world has its own people to hire." % [aboard.size(), Crew.berths(str(data.hull_id))], 13, Color(0.75, 0.86, 0.92))
+	for id: String in Crew.PEOPLE:
+		var who: Dictionary = Crew.PEOPLE[id]
+		if not crew.has(id) and str(who.site) != str(state.site):
+			continue
+		var row := _row("%s   %s" % [who.name, Crew.ROLES[who.role].name], str(who.note), GREEN if id in aboard else Color(0.88, 0.96, 1.0))
+		if not crew.has(id):
+			_button(row, "Hire for %d" % who.price, order.bind("crew_hire", id), int(state.credits) >= int(who.price))
+		else:
+			_button(row, "Send ashore" if id in aboard else "Call aboard", order.bind("crew_move", id))
 
 
 func _show_supplies(_data: Dictionary) -> void:

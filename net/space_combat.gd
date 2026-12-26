@@ -122,7 +122,7 @@ func fire(data: Dictionary) -> String:
 				best_d = d
 				best = "rock:%d" % i
 	var end := from + ahead * best_d
-	var amount: float = LASER_DAMAGE * float(fleet.hull_spec(data).damage) * (1.0 + 0.25 * fleet.upgrade(data, "lasers"))
+	var amount: float = LASER_DAMAGE * float(fleet.hull_spec(data).damage) * (1.0 + 0.25 * fleet.upgrade(data, "lasers") + fleet.Crew.adds(data, "damage"))
 	if best.begins_with("raider:"):
 		var id := int(best.get_slice(":", 1))
 		end = raiders[id].pos
@@ -224,12 +224,18 @@ func _step_raider(id: int, raider: Dictionary, delta: float) -> void:
 		goal = prey.pos
 		speed = 210.0 if best > 420.0 else 130.0
 		raider.away = maxf(0.0, float(raider.away) - delta)
-		if best < 130.0:
-			raider.away = 2.6
+		var off := ((raider.rot as Quaternion) * Vector3.FORWARD).angle_to((prey.pos as Vector3) - (raider.pos as Vector3))
+		# Too close, or beside the prey where it would only fly circles and never aim.
+		if best < 130.0 or (best < 300.0 and off > 0.7):
+			raider.away = 5.0
+		elif best > 460.0:
+			raider.away = 0.0
 		if float(raider.away) > 0.0:
-			# Breaks off to one side after a pass, then comes round again.
-			var side: Vector3 = (raider.rot as Quaternion) * Vector3(raider.side, 0.35, -0.6)
-			goal = (raider.pos as Vector3) + side * 400.0
+			# Flies out to one side after a pass, then comes round again.
+			var out := ((raider.pos as Vector3) - (prey.pos as Vector3)).normalized()
+			var side: Vector3 = out.cross(Vector3.UP).normalized() * float(raider.side) if absf(out.y) < 0.95 else Vector3.RIGHT
+			goal = (raider.pos as Vector3) + (out + side * 0.5 + Vector3.UP * 0.15) * 400.0
+			speed = 190.0
 	elif (raider.pos as Vector3).distance_to(goal) < 90.0:
 		raider.home = goal + Vector3(_rng.randf_range(-300, 300), _rng.randf_range(-60, 60), _rng.randf_range(-300, 300))
 	var way := goal - (raider.pos as Vector3)

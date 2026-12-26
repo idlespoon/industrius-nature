@@ -691,3 +691,113 @@ func part_loaded() -> void:
 	print("at loaded level %d, xp %d, class %s, bag %d stacks, pieces of mine %d, homes %d, place %s" % [me.level, me.xp, me.class_id, me.inventory.items.size(), pieces.size(), fleet.homes.homes.size(), me.global_position])
 	note(me.inventory.items.size() > 0 and pieces.size() > 0, "the bag and the buildings came back")
 	await shot("loaded")
+
+
+## Hires an engineer at the trade terminal and meets her aboard. Needs SERVER=rich_server.
+func part_crew() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	var deck: Vector3 = fleet.origin(ship())
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	await wait(0.5)
+	note(ship().crew.is_empty(), "nobody is hired from inside the ship")
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 100.0, 6.0), "walked out")
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	note(await until(func() -> bool: return fleet.Crew.aboard(ship()).has("wren"), 4.0), "hired the engineer: %s" % ship().crew)
+	await until(func() -> bool: return view.services.visible, 3.0)
+	view.services.tab = "crew"
+	view.services._refresh()
+	await wait(0.4)
+	await shot("crew_panel")
+	view.services.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var side: float = current_scene._hatch_side(str(ship().site))
+	await _walk([current_scene.pad_position(str(ship().site), int(ship().pad)) + Vector3(0, 0, 5 * side)])
+	use("Hull_%d/Hatch" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y > 1000.0, 6.0), "back aboard")
+	await wait(1.5)
+	var who: Node3D = current_scene.interior(int(ship().slot)).get_node_or_null("Crew_wren")
+	note(who != null, "she stands aboard")
+	if who == null:
+		return
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0.6, 0, who.position.z)])
+	look(-PI * 0.5, -0.1)
+	await wait(1.0)
+	await shot("crew_aboard")
+	who.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me._dialogue != null and me._dialogue.visible, 4.0), "she talks")
+	await wait(0.4)
+	await shot("crew_talk")
+
+
+## Answers a distress call that is a trap and fights the way out. Needs SERVER=pilot_server, in a system with a call.
+func part_trap() -> void:
+	var system := str(ship().system)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var calls: Array = fleet.signals.open_to(ship()).filter(func(id: String) -> bool: return str(fleet.signals.found[id].kind) == "distress")
+	note(not calls.is_empty(), "there is a distress call in %s" % system)
+	if calls.is_empty():
+		return
+	var at: Vector3 = fleet.signals.found[calls[0]].pos
+	note(await until(func() -> bool:
+		var far: float = at.distance_to(ship().pos)
+		_aim_at(at, far, 0.0)
+		view._throttle = 1.0 if far > 900.0 else 0.25
+		return far < 230.0, 60.0), "flew to the call")
+	view._throttle = 0.0
+	fleet.request_flight.rpc_id(1, "stop", "")
+	await until(func() -> bool: return float(ship().speed) < 60.0, 6.0)
+	var before: int = fleet.combat.raiders.size()
+	var freight: int = int(ship().cargo.get("medicine", 0))
+	view.order("salvage")
+	note(await until(func() -> bool: return fleet.combat.raiders.size() >= before + 2, 4.0), "it was a trap, raiders %d then %d" % [before, fleet.combat.raiders.size()])
+	await shot("trap")
+	var most := [fleet.combat.raiders.size()]
+	var told := [0]
+	var over := await until(func() -> bool:
+		var best := {}
+		var near := 1e9
+		for id: int in fleet.combat.raiders:
+			var raider: Dictionary = fleet.combat.raiders[id]
+			var d: float = (raider.pos as Vector3).distance_to(ship().pos)
+			if str(raider.system) == system and d < near:
+				near = d
+				best = raider
+		most[0] = maxi(most[0], fleet.combat.raiders.size())
+		if Time.get_ticks_msec() > told[0]:
+			told[0] = Time.get_ticks_msec() + 4000
+			print("at fight %d s: hull %.0f shield %.0f speed %.0f, %d raiders, nearest %.0f m with %.0f%%" % [Time.get_ticks_msec() / 1000, ship().hp, ship().shield, ship().speed, fleet.combat.raiders.size(), near, 100.0 * float(best.get("hp", 0.0))])
+		if best.is_empty():
+			return true
+		_aim_at(best.pos, near, 900.0)
+		return ship().mode != "flying", 75.0)
+	Input.action_release("attack")
+	view._throttle = 0.0
+	print("at trap end: mode %s, hull %.0f, shield %.0f, raiders left %d of %d, medicine %d" % [ship().mode, ship().hp, ship().shield, fleet.combat.raiders.size(), most[0], int(ship().cargo.get("medicine", 0)) - freight])
+	note(over, "the ambush ended, one way or the other")
+
+
+## Visits every star system and lands once in each. Needs SERVER=pilot_server, because no tank lasts that long.
+func part_circuit() -> void:
+	for system: String in ["kestrel", "vesper", "ashmere", "tidewater", "halcyon"]:
+		var began := Time.get_ticks_msec()
+		if ship().mode == "docked":
+			if int(ship().pilot) == 0:
+				use("PilotSeat")
+				await until(func() -> bool: return int(ship().pilot) != 0, 3.0)
+			fleet.request_flight.rpc_id(1, "launch", "")
+			await until(func() -> bool: return ship().mode == "flying", 8.0)
+		fleet.request_flight.rpc_id(1, "jump", system)
+		var there := await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 14.0)
+		note(there, "jumped to %s" % system)
+		if not there:
+			return
+		var goals := _bodies_with_sites(system)
+		fleet.request_flight.rpc_id(1, "course", goals[0])
+		var close := await until(func() -> bool: return fleet.landable(ship()) == goals[0], 60.0)
+		await shot("circuit_" + system)
+		fleet.request_flight.rpc_id(1, "land", "")
+		note(close and await until(func() -> bool: return ship().mode == "docked", 12.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
+		if ship().mode != "docked":
+			return
