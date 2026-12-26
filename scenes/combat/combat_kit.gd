@@ -24,6 +24,7 @@ const CompanionView = preload("res://scenes/combat/companion_view.gd")
 const Motion = preload("res://scenes/player/motion.gd")
 const Tempo = preload("res://game/combat/tempo.gd")
 const BladeFight = preload("res://scenes/combat/blade_fight.gd")
+const OwnSwing = preload("res://scenes/combat/own_swing.gd")
 const RigMotion = preload("res://scenes/combat/rig_motion.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
@@ -111,6 +112,7 @@ var _last_state := []
 var _next_shot := 0
 var _shots := {}
 var fight := BladeFight.new() # close combat: chains, heavy attacks, guard, parry
+var own_swing := OwnSwing.new()
 var _swung_msec := -10000 # the last swing of an arc blade
 var _next_lunge := 0
 
@@ -118,6 +120,7 @@ var _next_lunge := 0
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
 	fight.kit = self
+	own_swing.kit = self
 	_join_motion.call_deferred()
 	refresh_totals()
 	if Fx.shown():
@@ -557,10 +560,18 @@ func set_trigger(down: bool, aim: Vector3) -> void:
 	_trigger_lost = false
 	_trigger_age = 0.0
 	_aim = aim
+	fight.told = false
 	if down:
 		_click = CLICK_MEMORY
 	else:
 		fight.released()
+
+
+## The attack button has been down long enough for a heavy blow.
+@rpc("any_peer", "reliable", "call_remote")
+func hold_trigger() -> void:
+	if _from_owner():
+		fight.told = true
 
 
 @rpc("any_peer", "unreliable_ordered", "call_remote")
@@ -2162,6 +2173,8 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
+	if multiplayer.get_remote_sender_id() != 0 and own_swing.knows_sound():
+		return
 	var name := "blade_swing" if BladeLight.is_light(def_id) else ("swing_heavy" if float(Arsenal.weapon(def_id).get("cooldown", 0.0)) > 0.7 else "swing_light")
 	Fx.cue(name, player._muzzle(), -5.0, 35.0)
 

@@ -28,6 +28,9 @@ var _crit := false
 var _tired := false
 var _pose := ""
 var _pose_left := 0.0
+## The player's computer says when the button has been down long enough. Measured here, a slow connection could make a
+## heavy blow out of a click.
+var told := true
 var _held := false # still the same press
 var _chain_until := -100000
 var _guard_at := -100000
@@ -123,7 +126,7 @@ func tick(delta: float) -> void:
 		if _left <= 0.0:
 			_land()
 		return
-	if not heavy and _held and _age >= Tempo.HOLD_SEC and str(kit.player.equipped_uid) == _uid:
+	if not heavy and _held and told and _age >= Tempo.HOLD_SEC and str(kit.player.equipped_uid) == _uid:
 		_held = false
 		if not _tired and spend(float(Tempo.HEAVY.stamina) * Tempo.heft(_w)):
 			heavy = true

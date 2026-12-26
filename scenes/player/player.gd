@@ -3070,6 +3070,8 @@ func _play_action(clip: String) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func sync_action(clip: String) -> void:
+	if multiplayer.get_remote_sender_id() != 0 and not multiplayer.is_server() and is_local_owner() and _kit.own_swing.knows_clip(clip):
+		return # this swing is on the screen already
 	_action_clip = clip
 	if clip.is_empty():
 		_action_left = 0.0

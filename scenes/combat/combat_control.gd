@@ -3,6 +3,7 @@ extends Node
 ## The owning player's side of combat: trigger, aiming, powers, HUD and the armor and class screens.
 
 const Arsenal = preload("res://game/combat/arsenal.gd")
+const Tempo = preload("res://game/combat/tempo.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const CombatHud = preload("res://scenes/combat/combat_hud.gd")
 const LoadoutPanel = preload("res://scenes/combat/loadout_panel.gd")
@@ -14,6 +15,7 @@ var player: CharacterBody3D
 var panel: CanvasLayer
 var _hud: CanvasLayer
 var _down := false
+var _held_sec := 0.0
 var _aiming := false
 var _aim_left := 0.0
 var _zoom := 0.0
@@ -98,8 +100,14 @@ func _process(delta: float) -> void:
 	if down != _down:
 		_down = down
 		kit.set_trigger.rpc_id(1, down, player._client_aim_point())
+		_held_sec = 0.0
+		if down:
+			kit.own_swing.press(def, Arsenal.weapon(def.id))
 		_aim_left = AIM_INTERVAL
 	elif down:
+		if _held_sec < Tempo.HOLD_SEC and _held_sec + delta >= Tempo.HOLD_SEC:
+			kit.hold_trigger.rpc_id(1)
+		_held_sec += delta
 		_aim_left -= delta
 		if _aim_left <= 0.0:
 			_aim_left = AIM_INTERVAL

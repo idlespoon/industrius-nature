@@ -204,6 +204,8 @@ func committed() -> bool:
 
 @rpc("authority", "reliable", "call_remote")
 func client_commit(seconds: float, move_share: float, free_after: float) -> void:
+	if player._kit.own_swing.knows_slowdown(seconds):
+		return # it began here when the button went down
 	_begin_commit(seconds, move_share, free_after)
 
 
@@ -285,10 +287,11 @@ func wish_code() -> int:
 
 
 func take_wish(code: int) -> void:
-	if code == taken:
+	# Nothing is sent while a menu is open or something is being gathered. The last order must not count again afterwards.
+	if code == 0 or code == taken:
 		return
 	taken = code
-	if code == 0 or not can_act("dodge") or player.harvest_left > 0.0:
+	if not can_act("dodge") or player.harvest_left > 0.0:
 		return
 	var kind := (code >> 3) & 7
 	if not DODGES.has(kind) or not spend(float(DODGES[kind].cost)):

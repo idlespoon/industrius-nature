@@ -230,6 +230,17 @@ func _dodge_out() -> void:
 
 ## Each kind of weapon has its own moves, and the strike of the clip meets the blow.
 func _moves() -> void:
+	await _clear()
+	_body.act = 0
+	_body.stamina = 100.0
+	var made: int = _body._act_count
+	var order: int = 5 | (_body.STEP << 3)
+	_body.take_wish(order)
+	await _ticks(60)
+	_body.take_wish(0)
+	_body.take_wish(order)
+	_check(_body._act_count == made + 1, "closing a menu does not repeat the last dodge")
+	await _ticks(60)
 	var anim: AnimationPlayer = _player._anim
 	_check(Tempo.clip({"weight": 0.9}, 0, 0.12, "1H", anim).begins_with("Sword_Light_A"), "quick blades keep the light clips")
 	if anim.has_animation("Attack2H02"):
