@@ -1112,3 +1112,53 @@ func _sequence(order: String, label: String, outside: bool) -> void:
 		await process_frame
 	await wait(0.4)
 	await shot(label + "_end")
+
+
+## An energy blade out, lit by the first swing, and put out by itself. Needs SERVER=look_server.
+func part_blade() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_order("blade")
+	var held := func() -> bool: return str(me.get("held_def")).begins_with("arc_blade")
+	note(await until(held, 6.0), "holds the blade")
+	var pad: Vector3 = current_scene.pad_position("industria", 0)
+	await _go("blade_off", pad + Vector3(11, 0.5, 14), pad + Vector3(30, 1.2, 40))
+	var lit := func() -> bool: return int(me.combat_flags) & 512 != 0
+	note(not lit.call(), "it starts switched off")
+	Input.action_press("attack")
+	await wait(0.15)
+	Input.action_release("attack")
+	note(await until(lit, 2.0), "the first swing lights it")
+	await wait(0.7)
+	await shot("look_blade_on")
+	var from := Time.get_ticks_msec()
+	note(await until(func() -> bool: return not lit.call(), 30.0), "it goes out by itself after %d s" % ((Time.get_ticks_msec() - from) / 1000))
+	await wait(0.8)
+	await shot("look_blade_out")
+
+
+func _order(text: String) -> void:
+	var file := FileAccess.open(out + "/part.txt", FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	DirAccess.rename_absolute(out + "/part.txt", out + "/goto.txt")
+
+
+## Nocturne and the hour on the older worlds, with the frame rate at each spot. Needs SERVER=look_server.
+func part_worlds() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var spots := {
+		"nocturne": [[Vector2(-15, 12), Vector2(0, -20)], [Vector2(0, -20), Vector2(0, -60)], [Vector2(0, -56), Vector2(0, -95)], [Vector2(27, -45), Vector2(27, -66)], [Vector2(56, 14), Vector2(86, 26)], [Vector2(-60, -39), Vector2(-88, -42)], [Vector2(62, 78), Vector2(80, 84)], [Vector2(-14, 83), Vector2(0, 88)]],
+		"rustfall": [[Vector2(0, 16), Vector2(0, -20)]], "frosthollow": [[Vector2(0, 16), Vector2(0, -20)]], "glowmire": [[Vector2(0, 16), Vector2(0, -20)]], "cinder": [[Vector2(0, 16), Vector2(0, -20)]],
+	}
+	for site: String in spots:
+		var i := 0
+		for pair: Array in spots[site]:
+			var world: Node3D = current_scene.sites[site]
+			var at := Vector3(pair[0].x, world.height(pair[0].x, pair[0].y) + 0.6, pair[0].y)
+			var to := Vector3(pair[1].x, world.height(pair[1].x, pair[1].y) + 1.6, pair[1].y)
+			await _go("%s_%d" % [site, i], world.to_global(at), world.to_global(to))
+			if i == 0:
+				await wait(3.0)
+				await shot("look_%s_%d" % [site, i])
+			print("at %s %d: %d fps" % [site, i, Engine.get_frames_per_second()])
+			i += 1
