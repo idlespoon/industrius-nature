@@ -1134,10 +1134,29 @@ func part_blade() -> void:
 	note(await until(lit, 2.0), "the first swing lights it")
 	await wait(0.7)
 	await shot("look_blade_on")
+	await _front("blade_front_on")
 	var from := Time.get_ticks_msec()
 	note(await until(func() -> bool: return not lit.call(), 30.0), "it goes out by itself after %d s" % ((Time.get_ticks_msec() - from) / 1000))
 	await wait(0.8)
 	await shot("look_blade_out")
+	await _front("blade_front_out")
+
+
+## The player from the front.
+func _front(label: String) -> void:
+	var mine := root.get_camera_3d()
+	var eye := Camera3D.new()
+	eye.fov = 45.0
+	root.add_child(eye)
+	var ahead: Vector3 = -mine.global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	var chest: Vector3 = me.global_position + Vector3.UP
+	eye.look_at_from_position(chest + ahead * 2.6 + ahead.cross(Vector3.UP) * 1.2 + Vector3.UP * 0.4, chest)
+	eye.current = true
+	await wait(0.1)
+	await shot(label)
+	mine.current = true
+	eye.queue_free()
 
 
 func _order(text: String) -> void:
