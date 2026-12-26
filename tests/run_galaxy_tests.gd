@@ -51,14 +51,12 @@ func _initialize() -> void:
 	fleet.set_physics_process(false)
 	_travel()
 	if rest:
-		_combat(world)
-		_signals()
-		_raiders()
-		_clock()
-		_saving()
-		_building()
-		_homes()
-		_market()
+		for work: Callable in [_combat.bind(world), _signals, _raiders, _clock, _saving, _building, _homes, _market]:
+			if words.size() > 1 and not words.has(str(work.get_method())):
+				continue
+			var began := Time.get_ticks_msec()
+			work.call()
+			printerr("%s took %d ms" % [work.get_method(), Time.get_ticks_msec() - began]) # printed at once, also when it stops later
 	if not words.has("rest"):
 		_autopilot()
 	fleet.stop()
