@@ -244,7 +244,7 @@ func _show_hulls(data: Dictionary) -> void:
 
 
 func _show_rooms(home: Dictionary) -> void:
-	_text(_list, "Rooms high above the landing site, with a vault of their own. Furnish them in build mode (B).", 13, Color(0.75, 0.86, 0.92))
+	_text(_list, "Rooms high above the landing site, with a vault of their own. Furnish them in build mode ({build}).", 13, Color(0.75, 0.86, 0.92))
 	if not home.is_empty() and not bool(state.inside):
 		_button(_row("Go home", "Straight up from this door."), "Enter", order_home.bind("enter"))
 	var now := int(home.size) if not home.is_empty() else -1

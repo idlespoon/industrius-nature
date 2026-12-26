@@ -1,0 +1,2 @@
+build: 0.2.0a
+added: Two walking combat mechs, the Strider and the Bulwark, at the vehicle terminals. They climb, jump with jets, and land hard.

@@ -38,8 +38,8 @@ func _mates() -> Array:
 		return ids.has(int(p.owner_peer_id)) and gap > 18.0 and gap < 600.0)
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not (Journal.company.view.get("invite", {}) as Dictionary).is_empty():
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("accept_invite") and not (Journal.company.view.get("invite", {}) as Dictionary).is_empty():
 		Journal.company.request.rpc_id(1, "accept", "", 0)
 
 

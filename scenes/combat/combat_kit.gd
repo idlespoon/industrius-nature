@@ -9,9 +9,19 @@ const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
+const Forms = preload("res://game/combat/forms.gd")
+const Reactions = preload("res://game/combat/reactions.gd")
+const Relics = preload("res://game/combat/relics.gd")
+const Rigs = preload("res://game/combat/rigs.gd")
+const Companions = preload("res://game/combat/companions.gd")
+const Modules = preload("res://game/combat/modules.gd")
 const BladeLight = preload("res://scenes/combat/blade_light.gd")
 ## How long an energy blade stays lit after the last swing, guard or hit.
 const LIT_SEC := 15.0
+const Bestiary = preload("res://game/combat/bestiary.gd")
+const Companion = preload("res://scenes/combat/companion.gd")
+const CompanionView = preload("res://scenes/combat/companion_view.gd")
+const RigMotion = preload("res://scenes/combat/rig_motion.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
 const Deployable = preload("res://scenes/combat/deployable.gd")
@@ -51,8 +61,27 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
 var mastery := {}
 var power_ranks := {}
+## What this player has done, which movement gear that earned, and what is worn: {"legs": id, "thrust": id}.
+var deeds := {}
+var rigs: Array = []
+var rig_on := {}
+var motion := RigMotion.new()
 var _lit_left := 0.0
 var _lit_uid := ""
+## Suit modules: how far each is built, and which are fitted.
+var modules := {}
+var modules_on: Array = []
+## Caught creatures, and which of them is out (-1 for none).
+var companions: Array = []
+var companion_out := -1
+var _companion: CharacterBody3D
+var _companion_view: Node3D
+var _companion_rest := 0.0
+var _companion_sync := 0.0
+var _relic := {} # the special effect of the weapon in hand
+var _relic_hits := 0
+var _traits_met: Array[String] = []
+var power_forms := {} # the form chosen for each trained power, by "class/power"
 var bonus_points := 0
 ## True on the owner's side once the server has sent the first state.
 var synced := false
@@ -126,7 +155,12 @@ func power_rank(id: String) -> int:
 
 func power(index: int) -> Dictionary:
 	var base := Abilities.power_of(str(player.class_id), index)
-	return Abilities.ranked(base, power_rank(str(base.id))) if not base.is_empty() else {}
+	return Forms.apply(Abilities.ranked(base, power_rank(str(base.id))), power_form(str(base.id))) if not base.is_empty() else {}
+
+
+## 0 is the plain power, 1 and 2 are its forms.
+func power_form(id: String) -> int:
+	return int(power_forms.get("%s/%s" % [player.class_id, id], 0)) if power_rank(id) >= Forms.RANK else 0
 
 
 func power_unlocked(index: int) -> bool:
@@ -153,6 +187,10 @@ func refresh_totals() -> void:
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	_add_bonus(_bonus, {"bonus": Relics.set_bonus(Arsenal.set_pieces(worn))})
+	for id: String in modules_on:
+		for i in int(modules.get(id, 0)):
+			_add_bonus(_bonus, Modules.MODULES[id])
 	refresh_weapon()
 	max_shield = float(_totals.shield) + mod("shield")
 	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")
@@ -182,9 +220,11 @@ func _add_bonus(into: Dictionary, traits: Dictionary) -> void:
 ## Bonuses that only count while this weapon is in hand.
 func refresh_weapon() -> void:
 	_weapon_bonus = {}
+	_relic = {}
 	var item: ItemInstance = player.inventory.get_item(player.equipped_uid) if player and not str(player.equipped_uid).is_empty() else null
 	if item != null and Arsenal.WEAPONS.has(item.def_id):
 		_add_bonus(_weapon_bonus, item.traits)
+		_relic = Relics.relic(item.traits)
 		_weapon_bonus["base"] = Quality.strength(item.traits) - 1.0
 
 
@@ -202,7 +242,7 @@ func _refresh_speed() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
+	return {"worn": worn.duplicate(true), "mastery": mastery.duplicate(), "power_ranks": power_ranks.duplicate(), "power_forms": power_forms.duplicate(), "deeds": deeds.duplicate(true), "rigs": rigs.duplicate(), "rig_on": rig_on.duplicate(), "companions": companions.duplicate(true), "companion_out": companion_out, "modules": modules.duplicate(), "modules_on": modules_on.duplicate(), "bonus_points": bonus_points, "granted": granted.duplicate(), "hp_bonus": hp_bonus, "flux": flux, "shield": shield}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -214,6 +254,25 @@ func from_dict(data: Dictionary) -> void:
 			worn[slot] = ItemInstance.from_dict(saved[slot]).to_dict() if saved[slot] is Dictionary else _new_piece(str(saved[slot]))
 	mastery = (data.get("mastery", {}) as Dictionary).duplicate()
 	power_ranks = (data.get("power_ranks", {}) as Dictionary).duplicate()
+	power_forms = (data.get("power_forms", {}) as Dictionary).duplicate()
+	deeds = (data.get("deeds", {}) as Dictionary).duplicate(true)
+	rigs = (data.get("rigs", []) as Array).filter(func(id: Variant) -> bool: return Rigs.RIGS.has(str(id)))
+	modules = {}
+	modules_on = []
+	var built: Dictionary = data.get("modules", {})
+	for id: String in Modules.MODULES:
+		if int(built.get(id, 0)) > 0:
+			modules[id] = clampi(int(built[id]), 1, Modules.TOP)
+			if id in data.get("modules_on", []) and modules_on.size() < 3:
+				modules_on.append(id)
+	companions = Companions.from_save(data.get("companions", []))
+	companion_out = clampi(int(data.get("companion_out", -1)), -1, companions.size() - 1)
+	_put_companion_away()
+	rig_on = {}
+	var wore: Dictionary = data.get("rig_on", {})
+	for slot: String in wore:
+		if Rigs.SLOTS.has(slot) and wore[slot] in rigs and str(Rigs.rig(wore[slot]).slot) == slot:
+			rig_on[slot] = wore[slot]
 	bonus_points = int(data.get("bonus_points", 0))
 	granted = (data.get("granted", []) as Array).duplicate()
 	hp_bonus = float(data.get("hp_bonus", 0.0))
@@ -282,6 +341,7 @@ func _physics_process(delta: float) -> void:
 		if _lit_left <= 0.0 or not living or str(player.equipped_uid) != _lit_uid:
 			light_blade(false)
 	_boost_contacts()
+	_run_companion(delta)
 	_flush_hits()
 	_state_left -= delta
 	if _state_left <= 0.0:
@@ -300,7 +360,9 @@ func _push_state(force: bool = false) -> void:
 		snappedf(shield, 0.1), max_shield, snappedf(flux, 0.1), max_flux,
 		cooldowns.map(func(left: float) -> float: return snappedf(left, 0.1)),
 		buffs.duplicate(), worn.duplicate(true), granted.duplicate(), snappedf(player._health.current, 0.1),
-		mastery.duplicate(), power_ranks.duplicate(), bonus_points,
+		mastery.duplicate(), power_ranks.duplicate(), bonus_points, power_forms.duplicate(),
+		deeds.duplicate(true), rigs.duplicate(), rig_on.duplicate(), companions.duplicate(true), companion_out,
+		modules.duplicate(), modules_on.duplicate(),
 	]
 	if state == _last_state and not force:
 		return
@@ -322,6 +384,14 @@ func receive_state(state: Array) -> void:
 	mastery = state[9]
 	power_ranks = state[10]
 	bonus_points = state[11]
+	power_forms = state[12]
+	deeds = state[13]
+	rigs = state[14]
+	rig_on = state[15]
+	companions = state[16]
+	companion_out = state[17]
+	modules = state[18]
+	modules_on = state[19]
 	if player._health and player._health.alive and state[8] > 0.0 and not is_equal_approx(player._health.current, state[8]):
 		player._health.current = state[8]
 		player._refresh_hud()
@@ -330,7 +400,10 @@ func receive_state(state: Array) -> void:
 ## A dash or leap replaces normal movement until it runs out. Server and owner both run this.
 func steer(velocity: Vector3, delta: float) -> Vector3:
 	if _boost_left <= 0.0:
-		return velocity
+		var moved := motion.step(player, velocity, delta, rig_on)
+		if not motion.event.is_empty() or motion.gliding:
+			_show_rig(motion.event)
+		return moved
 	_boost_left -= delta
 	if player.is_on_floor() and _boost.y <= 0.0 and _boost_left < 0.1:
 		_boost_left = 0.0
@@ -339,6 +412,94 @@ func steer(velocity: Vector3, delta: float) -> Vector3:
 		_boost.x *= 0.5
 		_boost.z *= 0.5
 	return _boost
+
+
+## The wearer sees it at once. Everybody else hears of it from the server.
+func _show_rig(what: String) -> void:
+	if multiplayer.is_server():
+		if not what.is_empty():
+			for peer in multiplayer.get_peers():
+				if peer != int(player.owner_peer_id):
+					fx_rig.rpc_id(peer, what)
+		return
+	fx_rig(what)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_rig(what: String) -> void:
+	var feet: Vector3 = player.global_position + Vector3.UP * 0.15
+	var tint: Color = Abilities.class_def(str(player.class_id)).color
+	match what:
+		"":
+			# Gliding: a thin trail, a few times a second.
+			if Time.get_ticks_msec() > _trail_at:
+				_trail_at = Time.get_ticks_msec() + 90
+				Fx.sparks(self, feet, tint, 2, 0.35)
+		"burst":
+			Fx.flash(self, feet + Vector3.UP * 0.8, tint, 0.3)
+			Fx.sparks(self, feet + Vector3.UP * 0.6, tint, 9, 0.9)
+			Fx.cue("power_dash", feet, -5.0, 40.0)
+		_:
+			Fx.ring(self, feet, tint, 0.9, 0.25)
+			Fx.sparks(self, feet, tint, 6, 0.6)
+			Fx.cue("rig_jump", feet, -7.0, 30.0)
+
+
+var _trail_at := 0
+
+
+## Counts something this player did. Movement gear comes from it. camp is only given for a cleared camp.
+func note_deed(what: String, camp: String = "") -> void:
+	if not multiplayer.is_server():
+		return
+	if camp.is_empty():
+		deeds[what] = int(deeds.get(what, 0)) + 1
+	else:
+		var seen: Array = deeds.get(what, [])
+		if camp in seen:
+			return
+		seen.append(camp)
+		deeds[what] = seen
+	if what == "defeats" and is_instance_valid(_companion):
+		var one: Dictionary = companions[companion_out]
+		if Companions.win(one, int(player.level)):
+			_companion.health.setup(Companions.max_health(one))
+			_tell("%s is now level %d" % [one.name, one.level])
+	for id: String in Rigs.RIGS:
+		if not id in rigs and Rigs.earned(deeds, id):
+			unlock_rig(id)
+	player._mark_persist_dirty()
+
+
+## Also used by quests, through grant({"rigs": [id]}).
+func unlock_rig(id: String) -> void:
+	if id in rigs or Rigs.rig(id).is_empty():
+		return
+	rigs.append(id)
+	var slot := str(Rigs.rig(id).slot)
+	if not rig_on.has(slot):
+		rig_on[slot] = id
+	_tell("New movement gear: %s. %s (N, Suit)" % [Rigs.rig(id).name, Rigs.rig(id).text])
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_rig(slot: String, id: String) -> void:
+	if _from_owner():
+		wear_rig(slot, id)
+
+
+func wear_rig(slot: String, id: String) -> bool:
+	if not Rigs.SLOTS.has(slot) or (not id.is_empty() and (not id in rigs or str(Rigs.rig(id).slot) != slot)):
+		return false
+	if id.is_empty():
+		rig_on.erase(slot)
+	else:
+		rig_on[slot] = id
+	player._mark_persist_dirty()
+	_push_state(true)
+	return true
 
 
 func launch(push: Vector3) -> void:
@@ -457,6 +618,8 @@ func use(def: ItemDef, aim: Vector3) -> bool:
 			_throw(def.id, w, aim, 0.0)
 		"heal":
 			_use_supply(w)
+		"snare":
+			_throw_snare(w, aim)
 	return true
 
 
@@ -473,6 +636,149 @@ func _spend_one() -> bool:
 	player._push_stats()
 	player._mark_persist_dirty()
 	return true
+
+
+func _throw_snare(w: Dictionary, aim: Vector3) -> void:
+	var from: Vector3 = player._muzzle()
+	var dir := CombatRays.direction(from, player._yaw, aim)
+	var enemy := CombatRays.shot_target(player.get_world_3d().direct_space_state, from, dir, float(w.range), get_tree().get_nodes_in_group("enemy"))
+	if enemy == null:
+		_tell("Aim at a weakened creature or drone")
+		return
+	var why := Companions.refusal(enemy, int(player.level), companions.size())
+	if not why.is_empty():
+		_tell(why)
+		return
+	var id := str(enemy.kind_id)
+	var luck := Companions.chance(id, Companions.share(enemy), enemy.is_stunned())
+	if not _spend_one():
+		return
+	player._play_action("throw")
+	fx_line.rpc(from, _middle(enemy), w.color)
+	if randf() > luck:
+		_tell("The %s shook the snare off" % Bestiary.kind(id).name)
+		return
+	bond(enemy)
+
+
+## The wild one is gone and joins this player. It comes out at once when nobody else is out.
+func bond(enemy: Node3D) -> void:
+	var id := str(enemy.kind_id)
+	fx_power.rpc("supply", enemy.global_position, Vector3.ZERO, PackedVector3Array(), Bestiary.kind(id).color)
+	enemy.leave_with_player()
+	companions.append(Companions.make(id))
+	if companion_out < 0:
+		call_companion(companions.size() - 1)
+	_tell("%s joined you. Name it on the Companions page ({class_menu})" % Bestiary.kind(id).name)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion(index: int) -> void:
+	if _from_owner():
+		call_companion(index)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion_name(index: int, text: String) -> void:
+	if _from_owner() and index >= 0 and index < companions.size():
+		companions[index].name = Companions.clean_name(text, companions[index].kind)
+		player._mark_persist_dirty()
+		_push_state(true)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_companion_release(index: int) -> void:
+	if not _from_owner() or index < 0 or index >= companions.size():
+		return
+	release_companion(index)
+
+
+func release_companion(index: int) -> void:
+	if companion_out == index:
+		call_companion(-1)
+	elif companion_out > index:
+		companion_out -= 1
+	companions.remove_at(index)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+## Calls one, or sends the present one away with -1. A beaten one still needs its rest.
+func call_companion(index: int) -> void:
+	if index >= companions.size():
+		return
+	_put_companion_away()
+	companion_out = maxi(-1, index)
+	player._mark_persist_dirty()
+	_push_state(true)
+
+
+func companion_down() -> void:
+	_companion_rest = Companions.REST_SEC
+	_tell("%s is hurt and rests for %d seconds" % [companions[companion_out].name, int(Companions.REST_SEC)])
+	_put_companion_away.call_deferred()
+
+
+func _put_companion_away() -> void:
+	if is_instance_valid(_companion):
+		_companion.queue_free()
+	_companion = null
+
+
+## Riders, swimmers and the dead have no companion beside them. It returns by itself.
+func _run_companion(delta: float) -> void:
+	_companion_rest = maxf(0.0, _companion_rest - delta)
+	var wanted: bool = companion_out >= 0 and _companion_rest <= 0.0 and player.is_alive() and player.riding == null and int(player.locomotion) not in [8, 9]
+	if not wanted:
+		if _companion != null:
+			_put_companion_away()
+		return
+	if not is_instance_valid(_companion):
+		_companion = Companion.new()
+		_companion.name = "Companion"
+		_companion.kit = self
+		_companion.player = player
+		_companion.one = companions[companion_out]
+		_companion.top_level = true
+		add_child(_companion)
+	_companion_sync -= delta
+	if _companion_sync > 0.0 or not _companion.is_alive():
+		return
+	_companion_sync = 0.08
+	var one: Dictionary = companions[companion_out]
+	var state := [one.kind, one.name, one.level, _companion.global_position, _companion.yaw(), _companion.state, _companion.health.current / _companion.health.max_health, _companion.shown]
+	# Only players who are in the world already have this node.
+	var here := multiplayer.get_peers()
+	for node in get_tree().get_nodes_in_group("player"):
+		var peer := int(node.owner_peer_id)
+		if here.has(peer) and (node as Node3D).global_position.distance_to(_companion.global_position) < 90.0:
+			show_companion.rpc_id(peer, state)
+	_companion.shown = []
+
+
+@rpc("authority", "unreliable_ordered", "call_remote")
+func show_companion(state: Array) -> void:
+	if is_instance_valid(_companion_view) and _companion_view.kind_id != str(state[0]):
+		_companion_view.leave()
+		_companion_view = null
+	if not is_instance_valid(_companion_view) or _companion_view.is_queued_for_deletion():
+		_companion_view = CompanionView.new()
+		_companion_view.kind_id = str(state[0])
+		add_child(_companion_view)
+	_companion_view.show_state(state)
+
+
+func companion_hit(enemy: Node3D, amount: float, at: Vector3) -> void:
+	var before := float(enemy.health.current)
+	enemy.server_receive_damage(amount, int(player.owner_peer_id))
+	var after := float(enemy.health.current)
+	var id := enemy.get_instance_id()
+	var entry: Dictionary = _hits.get(id, {"at": at, "amount": 0.0, "crit": false, "dead": false})
+	entry.amount += maxf(before - after, 0.0)
+	entry.dead = after <= 0.0
+	_hits[id] = entry
 
 
 func _use_supply(w: Dictionary) -> void:
@@ -502,7 +808,7 @@ func reload() -> bool:
 		return false
 	player._attack_cd = RELOAD_SECONDS / (1.0 + _buff_sum("rate") + mod("reload"))
 	player._play_action("reload")
-	fx_sound.rpc("impactMetal_001", player._muzzle(), -4.0)
+	fx_cue.rpc("reload_" + Arsenal.handling(Arsenal.weapon(def.id)), player._muzzle(), -5.0, 30.0)
 	player._push_inventory()
 	player._push_stats()
 	return true
@@ -518,7 +824,7 @@ func _shoot(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
 			if Time.get_ticks_msec() > _dry_told and player.inventory.count_def(def.ammo_def) <= 0:
 				_dry_told = Time.get_ticks_msec() + 15000
 				_tell("Out of ammo: %s. Any market sells it, and you can make it in your bag." % Items.catalog().get_def(def.ammo_def).display_name)
-			AudioHooks.play("dry_fire", player._muzzle())
+			fx_cue.rpc("empty_" + Arsenal.handling(w), player._muzzle(), -6.0, 20.0)
 			player._push_stats()
 		return
 	_drop_cloak()
@@ -648,6 +954,7 @@ func _swing_blade(def: ItemDef, w: Dictionary) -> void:
 		return
 	struck.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
+	fx_cue.rpc(Arsenal.landing(def.id), _middle(struck[0]), -3.0, 45.0)
 	var most := struck.size() if w.has("sweep") else 2
 	for i in mini(most, struck.size()):
 		var opts := _effects(w, (struck[i].global_position - player.global_position).normalized())
@@ -705,6 +1012,7 @@ func _throw(item: String, w: Dictionary, aim: Vector3, turn: float) -> void:
 		shot.mine = true
 		shot.life = 90.0
 		shot.velocity = dir * 6.0 + Vector3.UP * 2.0
+	fx_cue.rpc("mine_arm" if w.has("mine") else "throw", from, -5.0, 30.0)
 	_launch_shot(shot)
 
 
@@ -755,8 +1063,14 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 	var total := amount
 	if crit:
 		total *= CRIT_DAMAGE + mod("crit")
+	if not _relic.is_empty() and not opts.has("plain"):
+		opts = _relic_hit(enemy, total, opts)
 	if enemy.has_method("server_apply_status"):
 		total *= 1.25 if enemy.is_marked() else 1.0
+		var reaction := Reactions.find(enemy._status, opts) if not opts.has("plain") and Time.get_ticks_msec() > enemy.reacts_at else ""
+		if not reaction.is_empty():
+			opts = opts.duplicate()
+			total *= _react(enemy, reaction, total, opts)
 		enemy.server_apply_status(opts, int(player.owner_peer_id))
 	var before := float(enemy.health.current) if enemy.get("health") != null else 0.0
 	enemy.server_receive_damage(total, int(player.owner_peer_id))
@@ -766,6 +1080,10 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 		heal((before - after) * drain)
 	if before > 0.0 and after <= 0.0:
 		flux = minf(max_flux, flux + mod("kill_flux"))
+		if _relic.get("name", "") == Relics.RELICS.hunger.name:
+			heal(player._health.max_health * 0.12)
+		elif _relic.get("name", "") == Relics.RELICS.pyre.name and not opts.has("plain"):
+			blast.call_deferred(_middle(enemy), 4.5, 30.0 + 5.0 * float(player.level), {"plain": true, "knock": 5.0}, Color(1.0, 0.5, 0.15))
 		if mod("overkill") > 0.0:
 			add_buff("overkill", 5.0)
 	var id := enemy.get_instance_id()
@@ -775,6 +1093,59 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 	entry.crit = entry.crit or crit
 	entry.dead = after <= 0.0
 	_hits[id] = entry
+
+
+## Counts hits for relic weapons and adds their effect when it is due.
+func _relic_hit(enemy: Node3D, amount: float, opts: Dictionary) -> Dictionary:
+	if not _relic.has("every"):
+		return opts
+	_relic_hits += 1
+	if _relic_hits < int(_relic.every):
+		return opts
+	_relic_hits = 0
+	opts = opts.duplicate()
+	match str(_relic.name):
+		Relics.RELICS.winter.name:
+			opts["slow"] = maxf(3.0, float(opts.get("slow", 0.0)))
+		Relics.RELICS.static.name:
+			opts["stun"] = maxf(0.8, float(opts.get("stun", 0.0)))
+		Relics.RELICS.arc.name:
+			var from := _middle(enemy)
+			var left := 2
+			for other in _enemies_near(from, 8.0):
+				if other != enemy and left > 0:
+					left -= 1
+					deal(other, amount * 0.5, {"plain": true})
+					fx_line.rpc(from, _middle(other), Color(0.6, 0.8, 1.0))
+	return opts
+
+
+## Two effects meet on one enemy. Returns how much stronger the hit gets.
+func _react(enemy: Node3D, id: String, amount: float, opts: Dictionary) -> float:
+	var kind: Dictionary = Reactions.KINDS[id]
+	var bonus := 1.0 + mod("react")
+	enemy.reacts_at = Time.get_ticks_msec() + Reactions.PAUSE_MSEC
+	for used: String in ["slow", "burn"] if str(kind.uses).is_empty() else [str(kind.uses)]:
+		enemy._status.erase(used)
+		opts.erase(used)
+	if kind.has("stun"):
+		opts["stun"] = maxf(float(opts.get("stun", 0.0)), float(kind.stun))
+	var spot := _middle(enemy)
+	fx_reaction.rpc(id, spot)
+	if kind.has("blast"):
+		var around := (amount * float(kind.blast[1]) + float(kind.blast[2]) + float(player.level)) * bonus
+		blast.call_deferred(spot, float(kind.blast[0]), around, {"plain": true, "knock": 4.0}, kind.color)
+	return 1.0 + (float(kind.mul) - 1.0) * bonus
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_reaction(id: String, at: Vector3) -> void:
+	var kind: Dictionary = Reactions.KINDS.get(id, {})
+	if kind.is_empty():
+		return
+	Fx.burst(self, at, kind.color, 1.3)
+	Fx.word(self, at + Vector3.UP * 0.9, str(kind.name), kind.color)
+	Fx.sound("impactMetal_003" if id == "shatter" else "explosionCrunch_002", at, 2.0)
 
 
 func _flush_hits() -> void:
@@ -942,11 +1313,41 @@ func use_power(index: int) -> bool:
 		return false
 	if not _run_power(power):
 		return false
+	if power.has("also"):
+		_run_also(power.also)
 	if randf() >= mod("echo"):
 		flux -= float(power.cost)
 	cooldowns[index] = float(power.cool) * (1.0 - minf(0.5, mod("cooldown")))
 	_push_state(true)
 	return true
+
+
+## Explains each elite trait the first time this player meets it.
+func learn_trait(id: String) -> void:
+	if not id in _traits_met:
+		_traits_met.append(id)
+		_tell(str(load("res://game/combat/bestiary.gd").trait_def(id).tip))
+
+
+## What the chosen form of a power adds to it.
+func _run_also(extra: Dictionary) -> void:
+	var color: Color = Abilities.class_def(str(player.class_id)).color
+	if extra.has("heal"):
+		heal(float(extra.heal) * (1.0 + mod("heal")))
+	if extra.has("shield"):
+		shield = minf(max_shield, shield + float(extra.shield))
+	if extra.has("heal") or extra.has("shield"):
+		fx_power.rpc("heal", player.global_position, Vector3.ZERO, PackedVector3Array(), color)
+	if extra.has("flux"):
+		flux = minf(max_flux, flux + float(extra.flux))
+	if extra.has("buff"):
+		add_buff(str(extra.buff[0]), float(extra.buff[1]))
+	if extra.has("blast"):
+		var at: Vector3 = player.global_position
+		var amount := (float(extra.blast[1]) + float(player.level)) * (1.0 + mod("power"))
+		for enemy in _enemies_near(player._muzzle(), float(extra.blast[0])):
+			deal(enemy, amount, {"dir": (enemy.global_position - at).normalized(), "stun": extra.blast[2], "knock": extra.blast[3]})
+		fx_power.rpc("wave", at, Vector3(float(extra.blast[0]), 0, 0), PackedVector3Array(), color)
 
 
 func _tell(text: String) -> void:
@@ -1212,7 +1613,7 @@ func spawn_deployable(id: int, kind: String, at: Vector3, time: float, color: Co
 	node.top_level = true
 	add_child(node)
 	node.global_position = at
-	Fx.sound("forceField_001" if kind == "dome" else "impactMetal_003", at)
+	Fx.cue("dome_up" if kind == "dome" else "sentry_up", at, -2.0)
 
 
 # --- Armor and class -----------------------------------------------------------------------------
@@ -1407,9 +1808,9 @@ func gain_xp(amount: int) -> int:
 	var before := mastery_rank()
 	mastery[str(player.class_id)] = int(mastery.get(str(player.class_id), 0)) + total
 	if mastery_rank() > before:
-		_tell("%s mastery %d. You can improve a power (N)" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
+		_tell("%s mastery %d. You can improve a power ({class_menu})" % [Abilities.class_def(str(player.class_id)).title, mastery_rank()])
 		if mastery_rank() == Talents.ULTIMATE_AT:
-			_tell("Ultimate unlocked: %s (%s)" % [power(3).name, Abilities.KEYS[3]])
+			_tell("Ultimate unlocked: %s ({power_4})" % power(3).name)
 		fx_power.rpc("buff", player.global_position, Vector3.ZERO, PackedVector3Array(), Color(1.0, 0.85, 0.4))
 	return total
 
@@ -1456,6 +1857,25 @@ func train_power(index: int) -> bool:
 	return true
 
 
+@rpc("any_peer", "reliable", "call_remote")
+func request_power_form(index: int, choice: int) -> void:
+	if _from_owner():
+		choose_form(index, choice)
+
+
+## Forms are free to change, but not in a fight.
+func choose_form(index: int, choice: int) -> bool:
+	var id := str(Abilities.power_of(str(player.class_id), index).get("id", ""))
+	if id.is_empty() or choice < 1 or choice > Forms.of(id).size() or power_rank(id) < Forms.RANK:
+		return false
+	if _shield_wait > 0.0:
+		_tell("Get out of danger first")
+		return false
+	power_forms["%s/%s" % [player.class_id, id]] = choice
+	_ranks_changed()
+	return true
+
+
 func _ranks_changed() -> void:
 	refresh_totals()
 	player._push_stats()
@@ -1469,6 +1889,51 @@ func _ranks_changed() -> void:
 func request_upgrade(uid: String) -> void:
 	if _from_owner():
 		upgrade(uid)
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_module(id: String) -> void:
+	if _from_owner():
+		build_module(id)
+
+
+## Builds a suit module or improves it by one rank. A new one is fitted when there is room.
+func build_module(id: String) -> bool:
+	var rank := int(modules.get(id, 0))
+	var cost := Modules.cost(id, rank)
+	if cost.is_empty():
+		return false
+	for need: String in cost:
+		if player.inventory.count_def(need) < int(cost[need]):
+			_tell("You need more %s" % Items.catalog().get_def(need).display_name)
+			return false
+	for need: String in cost:
+		player._consume_ammo(need, int(cost[need]))
+	modules[id] = rank + 1
+	if not id in modules_on and modules_on.size() < Modules.room(int(player.level)):
+		modules_on.append(id)
+	_gear_changed()
+	return true
+
+
+@rpc("any_peer", "reliable", "call_remote")
+func request_module_fit(id: String, on: bool) -> void:
+	if _from_owner():
+		fit_module(id, on)
+
+
+func fit_module(id: String, on: bool) -> bool:
+	if on == (id in modules_on) or int(modules.get(id, 0)) <= 0:
+		return false
+	if on and modules_on.size() >= Modules.room(int(player.level)):
+		_tell("Your suit has no room. Take another module out first")
+		return false
+	if on:
+		modules_on.append(id)
+	else:
+		modules_on.erase(id)
+	_gear_changed()
+	return true
 
 
 ## Finds an item in the bag or among worn armor.
@@ -1553,6 +2018,8 @@ func grant(reward: Dictionary) -> void:
 		Economy.set_credits(player.owner_peer_id, Economy.credits_of(player.owner_peer_id) + int(reward.credits))
 		player._push_credits()
 	bonus_points += maxi(0, int(reward.get("talent_points", 0)))
+	for id: String in reward.get("rigs", []):
+		unlock_rig(id)
 	if int(reward.get("mastery", 0)) > 0:
 		gain_xp(int(reward.mastery))
 	if int(reward.get("xp", 0)) > 0:
@@ -1583,7 +2050,13 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 	var w := Arsenal.weapon(def_id)
 	var from := _held_muzzle(def_id)
 	Fx.flash(self, from, w.color, 0.1 if not w.has("pellets") else 0.2)
-	Fx.sound(str(w.sound), from, -3.0 if w.has("auto") else 1.0)
+	if Fx.takes("shot_" + def_id) > 0:
+		Fx.cue("shot_" + def_id, from, -5.0 if w.has("auto") else -1.0, 90.0 if float(w.damage) < 40.0 else 140.0)
+	else:
+		Fx.sound(str(w.sound), from, -3.0 if w.has("auto") else 1.0)
+	var hits := landed.find(1)
+	if hits >= 0:
+		Fx.cue(Arsenal.landing(def_id), ends[hits], -8.0, 40.0)
 	for i in ends.size():
 		if str(w.get("style", "")) == "rail":
 			Fx.line(self, from, ends[i], w.color, 0.045, 0.55)
@@ -1599,26 +2072,48 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
-	var glows := def_id.begins_with("arc_")
-	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
+	Fx.WaterFx.swing(player)
+	var name := "blade_swing" if BladeLight.is_light(def_id) else ("swing_heavy" if float(Arsenal.weapon(def_id).get("cooldown", 0.0)) > 0.7 else "swing_light")
+	Fx.cue(name, player._muzzle(), -5.0, 35.0)
 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_line(from: Vector3, to: Vector3, color: Color) -> void:
 	Fx.bolt(self, from, to, color)
 	Fx.impact(self, to, color)
-	Fx.sound("laserSmall_002", from, -5.0)
+	Fx.cue("sentry_shot", from, -8.0, 50.0)
 
 
 @rpc("authority", "reliable", "call_remote")
 func fx_blast(at: Vector3, color: Color, radius: float) -> void:
 	Fx.burst(self, at, color, radius)
-	Fx.sound("explosionCrunch_00%d" % (randi() % 5), at, 4.0, 160.0)
+	Fx.cue("blast_ice" if color.b > 0.9 and color.r > 0.55 and color.g > 0.8 else "blast", at, 3.0, 160.0)
 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_sound(file: String, at: Vector3, loud: float) -> void:
 	Fx.sound(file, at, loud)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_cue(name: String, at: Vector3, loud: float, reach: float) -> void:
+	Fx.cue(name, at, loud, reach)
+
+
+## The server has no speakers. Whatever it wants heard goes to everybody who is near enough.
+func hear(event: String, at: Vector3) -> void:
+	AudioHooks.play(event, at)
+	if not multiplayer.is_server():
+		return
+	for node in get_tree().get_nodes_in_group("player"):
+		var peer := int(node.owner_peer_id)
+		if multiplayer.get_peers().has(peer) and (node as Node3D).global_position.distance_to(at) < 90.0:
+			fx_event.rpc_id(peer, event, at)
+
+
+@rpc("authority", "unreliable", "call_remote")
+func fx_event(event: String, at: Vector3) -> void:
+	AudioHooks.play(event, at)
 
 
 @rpc("authority", "unreliable", "call_remote")
@@ -1631,7 +2126,7 @@ func fx_shield(broken: bool) -> void:
 	tween.tween_callback(ball.queue_free)
 	if broken:
 		Fx.sparks(self, at, Color(0.35, 0.8, 1.0), 14, 1.2)
-	Fx.sound("forceField_00%d" % (randi() % 5), at, -4.0 if not broken else 2.0)
+	Fx.cue("shield_break" if broken else "shield_hit", at, 0.0 if broken else -7.0, 45.0)
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -1647,7 +2142,7 @@ func fx_blade(def_id: String, end: Vector3, time: float) -> void:
 	var hold := player.find_child("HeldItem", true, false) as Node3D
 	if hold:
 		hold.visible = false
-	Fx.sound("forceField_002", from, 0.0)
+	Fx.cue("blade_swing", from, 0.0)
 	var spin := blade.create_tween().set_loops()
 	spin.tween_method(func(turn: float) -> void: blade.global_basis = Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, PI * 0.5), 0.0, TAU, 0.18)
 	var path := blade.create_tween()
@@ -1666,65 +2161,64 @@ func fx_power(kind: String, at: Vector3, along: Vector3, spots: PackedVector3Arr
 	match kind:
 		"arc":
 			Fx.lightning(self, at, spots[0], color, 0.18)
-			Fx.sound("laserRetro_003", at, -3.0)
+			Fx.cue("power_arc", at, -4.0)
 		"lightning":
 			var last := from
 			for spot in spots:
 				Fx.lightning(self, last, spot, color)
 				last = spot
 			Fx.light(self, from, color, 6.0, 12.0, 0.35)
-			Fx.sound("laserRetro_002", at, 3.0)
-			Fx.sound("lowFrequency_explosion_000", at, -4.0)
+			Fx.cue("power_lightning", at, 2.0, 120.0)
 		"grip":
 			Fx.lightning(self, from, spots[0], color, 0.5)
 			Fx.ring(self, spots[0], color, 1.3, 2.0)
-			Fx.sound("lowFrequency_explosion_001", at, 0.0)
+			Fx.cue("power_grip", at)
 		"push", "pull":
 			Fx.cone(self, at, along.normalized(), color, along.length(), kind == "pull")
-			Fx.sound("lowFrequency_explosion_00%d" % (0 if kind == "push" else 1), at, 3.0)
+			Fx.cue("power_" + kind, at, 2.0, 80.0)
 		"wave":
 			Fx.ring(self, at + Vector3.UP * 0.15, color, along.x, 0.45)
 			Fx.ring(self, at + Vector3.UP * 0.6, color, along.x * 0.8, 0.55)
 			Fx.sparks(self, at + Vector3.UP * 0.3, color, 24, along.x * 0.7)
 			Fx.light(self, at + Vector3.UP, color, 7.0, along.x * 1.8, 0.4)
-			Fx.sound("explosionCrunch_002", at, 2.0)
+			Fx.cue("power_wave", at, 1.0, 100.0)
 		"heal":
 			Fx.motes(self, at, color, 0.7)
-			Fx.sound("forceField_003", at, -2.0)
+			Fx.cue("power_heal", at, -4.0, 40.0)
 		"heal_area":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.7)
 			Fx.motes(self, at, color, along.x * 0.8, 50)
 			for spot in spots:
 				Fx.motes(self, spot, color, 0.6, 16)
-			Fx.sound("forceField_004", at, 0.0)
+			Fx.cue("power_heal", at, -1.0)
 		"buff":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.6, 0.4)
 			Fx.motes(self, at, color, 0.6, 18)
-			Fx.sound("forceField_000", at, 0.0)
+			Fx.cue("power_buff", at, -2.0)
 		"dash":
 			for i in 5:
 				Fx.line(self, at + Vector3(0, 0.3 + i * 0.3, 0), at + Vector3(0, 0.3 + i * 0.3, 0) + along * 4.0, color, 0.02, 0.3)
 			Fx.ring(self, at + Vector3.UP * 0.1, color, 1.8, 0.35)
-			Fx.sound("thrusterFire_000", at, 0.0)
+			Fx.cue("power_dash", at, -2.0)
 		"scan":
 			Fx.ring(self, at + Vector3.UP * 0.4, color, along.x, 1.1)
-			Fx.sound("forceField_001", at, 0.0)
+			Fx.cue("power_scan", at, -4.0)
 		"guard":
 			Fx.flash(self, at, color, 0.25)
 			Fx.sparks(self, at, color, 10, 0.8)
-			Fx.sound("impactMetal_00%d" % (randi() % 5), at, 0.0)
+			Fx.cue("blade_turn", at, -2.0)
 		"mark":
 			Fx.ring(self, at + Vector3.UP * 0.1, color, along.x, 0.9)
-			Fx.sound("computerNoise_000", at, 2.0)
+			Fx.cue("power_mark", at, -3.0)
 		"beam":
 			Fx.line(self, at + Vector3.UP * 60.0, at, color, 0.5, 0.4)
-			Fx.sound("laserLarge_001", at, 6.0, 200.0)
+			Fx.cue("power_beam", at, 5.0, 200.0)
 		"cyclone":
 			for i in 4:
 				var turn := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0 + randf())
 				Fx.line(self, at + turn * 1.0, at + turn.rotated(Vector3.UP, 0.9) * along.x, color, 0.05, 0.4)
 			Fx.ring(self, at, color, along.x, 0.4)
-			Fx.sound("forceField_00%d" % (randi() % 5), at, 0.0)
+			Fx.cue("power_cyclone", at)
 		"singularity":
 			var core := Fx._place(self, Fx._unit_ball(), Fx.glow(Color(0.02, 0.0, 0.01), 1.0))
 			(core.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
@@ -1739,10 +2233,10 @@ func fx_power(kind: String, at: Vector3, along: Vector3, spots: PackedVector3Arr
 				grow.tween_interval(0.45)
 			grow.tween_callback(core.queue_free)
 			Fx.light(self, at, color, 9.0, along.x * 1.5, 3.6)
-			Fx.sound("lowFrequency_explosion_001", at, 6.0, 160.0)
+			Fx.cue("power_singularity", at, 4.0, 160.0)
 		"supply":
 			Fx.motes(self, at, color, 0.5, 14)
-			Fx.sound("forceField_003", at, -6.0)
+			Fx.cue("power_supply", at, -6.0, 30.0)
 
 
 @rpc("authority", "unreliable", "call_remote")

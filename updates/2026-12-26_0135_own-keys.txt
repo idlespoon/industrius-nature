@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Settings, Controls: change every key and mouse button, with a warning when two actions share one, and a button for the standard keys.
+added: Settings, Gameplay: a switch for camera shake and movement.
+changed: Every hint on screen shows the key you chose.

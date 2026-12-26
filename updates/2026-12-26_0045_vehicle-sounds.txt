@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Every vehicle has its own engine sound that follows speed and load, with wind, tires, skids, boost, bumps and crashes.
+added: You hear when a hull is badly damaged, when it is repaired, and when somebody gets in or out.
+fixed: Vehicles driven by other players now show spray and exhaust at the right speed.

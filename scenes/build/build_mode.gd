@@ -65,7 +65,7 @@ func rotate_piece() -> void:
 		return
 	var step := 90.0
 	if str(BuildingRegistry.get_def(current_id()).get("role", "")) in ["decor", "structure"]:
-		step = 15.0 if Input.is_key_pressed(KEY_SHIFT) else 45.0
+		step = 15.0 if Input.is_action_pressed("sprint") else 45.0
 	yaw_deg = fmod(snappedf(yaw_deg, step) + step, 360.0)
 
 
@@ -175,7 +175,7 @@ func _update_preview() -> void:
 	var cats := categories()
 	var category := cats[clampi(category_index, 0, cats.size() - 1)]
 	var look := Furnishings.finish(finish)
-	_refresh_label("%s  (%d of %d)\n%s  %d/%d\nFinish: %s, tier %d\nMaterials: %s\nPlacement: %s\n[Q/E] Category   [Wheel] Piece   [F] Finish   [R] Rotate   [LMB] Place   [Esc] Exit" % [
+	_refresh_label("%s  (%d of %d)\n%s  %d/%d\nFinish: %s, tier %d\nMaterials: %s\nPlacement: %s\n[{inventory_drop}/{interact}] Category   [Wheel] Piece   [{pickup_object}] Finish   [{reload}] Rotate   [{attack}] Place   [Esc] Exit" % [
 		str(Furnishings.LABELS.get(category, category)), clampi(category_index, 0, cats.size() - 1) + 1, cats.size(),
 		str(def.get("display_name", def_id)), piece_index + 1, _ids().size(),
 		look.name, look.tier, costs, status,
