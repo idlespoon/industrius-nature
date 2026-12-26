@@ -221,7 +221,22 @@ func _test_defence() -> void:
 	await _ticks(1)
 	_check(_kit.turn_shot(foe, 10.0) and foe.health.current < 5000.0, "a guarding arc blade sends a shot back")
 	_kit._set_guard(false)
+	_kit._swung_msec = -10000
 	_check(not _kit.turn_shot(foe, 10.0), "shots are not turned without a guard")
+	var turned := 0
+	for i in 200:
+		_kit._swung_msec = Time.get_ticks_msec()
+		turned += 1 if _kit.turn_shot(foe, 0.1) else 0
+	_check(turned > 50 and turned < 110, "a swinging arc blade turns some shots, %d of 200" % turned)
+	_kit._next_lunge = 0
+	_kit._boost_left = 0.0
+	var from := _player.global_position
+	_kit._swing_blade(Items.catalog().get_def("arc_blade_azure"), Arsenal.weapon("arc_blade_azure"))
+	_check(_kit._boost_left > 0.0 and _kit._boost.z < -4.0, "a swing that falls short lunges at the enemy")
+	await _ticks(20)
+	_check(_player.global_position.distance_to(foe.global_position) < from.distance_to(foe.global_position) - 1.5, "the lunge closes the distance, %.1f m" % from.distance_to(_player.global_position))
+	_kit._boost_left = 0.0
+	_player.global_position = from
 
 
 func _test_powers() -> void:

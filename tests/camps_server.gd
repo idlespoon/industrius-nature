@@ -4,6 +4,7 @@ extends SceneTree
 ## enemies stand on the ground, reach the player, hurt them, die and pay out experience.
 
 const Rays = preload("res://game/combat_rays.gd")
+const Catalog = preload("res://game/vehicle_catalog.gd")
 
 var _bad := 0
 var _finished := 0
@@ -40,8 +41,9 @@ func _run() -> void:
 	if OS.get_environment("GUNS") != "":
 		for camp: Node3D in camps:
 			if _wanted(camp, OS.get_environment("GUNS")):
-				await _shoot_from_vehicle(player, camp, "scout_rover")
-				await _shoot_from_vehicle(player, camp, "hauler")
+				for kind: String in Catalog.DEFS:
+					if Catalog.DEFS[kind].has("gun"):
+						await _shoot_from_vehicle(player, camp, kind)
 				break
 	_check(_finished == wanted, "every visit ran to its end, %d of %d" % [_finished, wanted])
 	print("CAMPS OK" if _bad == 0 else "CAMPS FAIL %d" % _bad)
@@ -65,6 +67,7 @@ func _shoot_from_vehicle(player: Node3D, camp: Node3D, kind: String) -> void:
 	var before := int(player.xp) + int(player.level) * 100000
 	var clock := 0.0
 	var shots := 0
+	var blind := 0.0
 	while clock < 40.0 and not camp._alive.is_empty():
 		var best: Node3D = null
 		for foe: Node3D in camp._alive.values():
@@ -72,6 +75,14 @@ func _shoot_from_vehicle(player: Node3D, camp: Node3D, kind: String) -> void:
 				continue
 			if best == null or foe.global_position.distance_to(car.global_position) < best.global_position.distance_to(car.global_position):
 				best = foe
+		if not Rays.clear_line(car.get_world_3d().direct_space_state, car.global_position + Vector3.UP * 2.6, best.combat_body().high):
+			blind += 0.05
+			if blind > 1.5:
+				# A driver would go round what is in the way.
+				blind = 0.0
+				car.global_position = best.global_position + Vector3(12.0, 3.0, 0.0).rotated(Vector3.UP, randf() * TAU)
+		var flat: Vector3 = best.global_position - car.global_position
+		car.yaw = atan2(-flat.x, -flat.z)
 		if garage.guns.server_fire(car, best.combat_body().high * 0.5 + best.combat_body().low * 0.5):
 			shots += 1
 		player._health.current = player._health.max_health
