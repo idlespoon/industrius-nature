@@ -148,7 +148,7 @@ func _test_recipe_and_queue_text() -> void:
 	station.queue = [{
 		"recipe_id": "bench_iron_plate",
 		"status": "running",
-		"duration_sec": 4.0,
+		"duration_sec": 60.0,
 		"started_unix": Time.get_unix_time_from_system() - 1.0,
 		"quantity": 1,
 		"queued": 1,
