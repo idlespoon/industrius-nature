@@ -36,7 +36,10 @@ tests/strata_duo.sh <port> [window] for the whole way with two players and a res
 
 ## Scanner: net/prospecting.gd (child of Journal), scenes/quests/scanner_hud.gd (new)
 - {scan} opens a list of what this world has. Choose one and it scans. After that {scan} scans again where you stand,
-  holding it takes a sample, and a new action (P is free outside build mode) opens the list.
+  holding it takes a sample, and {scan_choose} (Comma; P calls a vehicle) opens the list. "How it works" there is the
+  guide, open by itself for the first scans.
+- Console: "prospect crude oil" goes to the best deposit of this world with deeds for the machine, a generator and a
+  refinery and 40 fuel; "prospect rank 5" sets the skill.
 - The answer: a heat map on a small round map and as glowing dots on the ground, a beam on the best place with name,
   percent and metres, and a reading under your feet that changes as you walk. With nothing near, it says which way to go.
 - The server answers with a 25 x 25 grid. Reach 60 m + 8 m a rank, x1.35 with scanner_mk2, x1.8 with scanner_mk3.
@@ -61,6 +64,9 @@ tests/strata_duo.sh <port> [window] for the whole way with two players and a res
   refineries to about 300 (run_strata_tests prints it).
 - A generator gives 12, enough for a pump jack 3, gas extractor 2, well 2 and refinery 4. Four for each owner.
 - A scan or sample teaches again only 25 m away from the last one of the same material.
+- Sharing: work.share, set by the owner. works.helps() says who: the owner's company from rank member up, and members of
+  the settlement around the machine when the owner belongs to it too. They may take, supply and fuel, nothing else.
+- The company store keeps varieties apart; all varieties of a material share the room of that material.
 - One go and many small steps give the same result (run_works_tests). Catch-up is at most 72 hours.
 - Machine numbers 200 to 439 are shared with settlement markers. Keep edits in net/structures.gd small.
 - Lunite, cobalt and cryo deposits stay on the surface; Moon Metal, A Small Warmth and The Last Relay need them.
@@ -70,12 +76,11 @@ tests/strata_duo.sh <port> [window] for the whole way with two players and a res
 - scenes/quests/scan_gear.gd: a wrist scanner and a sample drill. prospecting._show() tells players within 90 m.
 
 ## Not done yet
-- The company store and settlement stores turn a variety into the plain material.
 - Ore picked up from the surface is always plain.
-- Companies and settlement members cannot share machines.
+- Somebody a machine is shared with cannot give it orders.
 
 ## Notes from other threads
 - Quests thread (claude/project-thread-86hxit): the old pulse is Journal.request_scan() and scan(); wild plants and
   relics are in net/homestead.gd scanned(), hollow walls in net/rifts.gd echoes(). homestead.gd is not in ee6c98eb.
 - Planets thread (claude/project-thread-yxep2z): the landing map will show three bars a site; finding deposits is the scanner's job.
-- Structures thread: companies and settlement members cannot share machines yet.
+

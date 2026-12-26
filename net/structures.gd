@@ -1121,7 +1121,7 @@ func use(player: Node3D, slot: int, action: String) -> void:
 				return
 			enter(player, index)
 		"works_panel":
-			if level(index, str(player.character_id)) == OWNER:
+			if level(index, str(player.character_id)) == OWNER or works.helps(str(player.character_id), data):
 				works.turn(Clock.now())
 				show_panel(player, "works", index)
 			else:
@@ -1445,7 +1445,7 @@ func _order_work(player: Node3D, peer_id: int, index: int, kind: String, id: Str
 	if not standing(data) or player.global_position.distance_to(at(data)) > Catalog.half(str(data.type)).length() + 6.0 or not player.is_alive():
 		fleet.tell(peer_id, "You have to stand beside it.")
 		return "not here"
-	if level(index, str(player.character_id)) < OWNER:
+	if level(index, str(player.character_id)) < OWNER and not (kind in works.SHARED and works.helps(str(player.character_id), data)):
 		fleet.tell(peer_id, "%s belongs to %s." % [data.name, data.owner_name])
 		return "not yours"
 	var said := ""

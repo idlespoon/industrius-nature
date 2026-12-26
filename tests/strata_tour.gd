@@ -64,8 +64,9 @@ func admin() -> void:
 ## Puts a machine right over a point with a deed from the bag, as a player does in build mode.
 func place_over(type: String, flat: Vector2) -> void:
 	var middle: Vector3 = Galaxy.SITES[site()].at
-	await order("test_deed", type)
-	view.land.close()
+	if bag("deed_" + type) == 0:
+		await order("test_deed", type)
+		view.land.close()
 	note(await until(func() -> bool: return bag("deed_" + type) == 1, 4.0), "a deed for a %s" % type)
 	for ring in 6:
 		for i in maxi(1, ring * 6):
@@ -195,6 +196,76 @@ func part_watch() -> void:
 	note(bag("refined_fuel") == had, "bravo cannot take from %s" % data.name)
 	note(await until(func() -> bool: return land().works.seen.has(index) and str(land().works.seen[index][0]).is_empty(), 40.0), "bravo reads that it runs: %s" % land().works.seen)
 	await shot("watch")
+
+
+## Alpha at work for somebody else to look at: scans and drills in turn at the best oil of the world.
+func part_model() -> void:
+	await with_view()
+	listen()
+	await admin()
+	await order("test_spawn", "well")
+	view.land.close()
+	await until(func() -> bool: return mine_of("well") >= 0 and me.global_position.y < 100.0, 8.0)
+	root.get_node("DevConsole").send("prospect crude oil")
+	note(await until(func() -> bool: return bag("deed_pumpjack") == 1 and bag("deed_refinery") == 1 and bag("refined_fuel") == 40, 8.0), "prospect brings the deeds and the fuel")
+	print("at ", me.global_position, " density ", Strata.density(site(), Strata.OIL, me.global_position - Galaxy.SITES[site()].at))
+	note(Strata.density(site(), Strata.OIL, me.global_position - Galaxy.SITES[site()].at) > 0.4, "and stands on the deposit")
+	root.get_node("DevConsole").send("prospect rank 4")
+	note(await until(func() -> bool: return skill() >= 130, 4.0), "prospect rank sets the skill, %d" % skill())
+	var best := Strata.deposits(site(), Strata.OIL).duplicate()
+	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.power > b.power)
+	await place_over("pumpjack", best[0].at)
+	await wait(1.0)
+	var door := land().door_point(land().structures[mine_of("pumpjack")]) as Vector3
+	var out: Vector3 = door - land().at(land().structures[mine_of("pumpjack")])
+	await _stroll(door + Vector3(out.x, 0, out.z).normalized() * 4.0, 3.0)
+	for i in 9:
+		await scan(Strata.OIL)
+		await wait(1.5)
+		journal().prospecting.request_sample.rpc_id(1, Strata.OIL)
+		await wait(6.8)
+		print("at sample ", samples[-1] if not samples.is_empty() else {})
+
+
+func _face(to: Vector3) -> void:
+	var way := to - me.global_position
+	look(atan2(-way.x, -way.z) + 0.16, -0.12)
+
+
+## Bravo beside alpha, with a window, takes pictures of what others see.
+func part_look() -> void:
+	await with_view()
+	var seen := []
+	journal().prospecting.seen.connect(func(who: Node3D, _material: String, seconds: float) -> void: seen.append([who, seconds]))
+	var jack := func() -> int:
+		for index: int in land().structures:
+			if land().structures[index].type == "pumpjack":
+				return index
+		return -1
+	note(await until(func() -> bool: return get_nodes_in_group("player").size() > 1 and jack.call() >= 0, 60.0), "alpha and the pump jack are there")
+	var other: Node3D = null
+	for one: Node3D in get_nodes_in_group("player"):
+		if one != me:
+			other = one
+	if not other:
+		note(false, "alpha is there")
+		return
+	await _to_door(jack.call())
+	note(await until(func() -> bool: return me.global_position.distance_to(other.global_position) < 8.0, 10.0), "bravo stands beside alpha, %.1f m" % me.global_position.distance_to(other.global_position))
+	await wait(3.0) # alpha has walked to its place
+	var way := (other.global_position - me.global_position) * Vector3(1, 0, 1)
+	await _stroll(other.global_position + way.normalized().rotated(Vector3.UP, PI * 0.5) * 3.2, 4.0)
+	seen.clear()
+	for i in 2:
+		note(await until(func() -> bool: return seen.any(func(one: Array) -> bool: return one[0] == other and one[1] == 0.0), 16.0), "bravo is told that alpha scans")
+		_face(other.global_position)
+		await wait(1.0)
+		await shot("other_scan_%d" % i)
+		note(await until(func() -> bool: return seen.any(func(one: Array) -> bool: return one[0] == other and one[1] > 0.0), 16.0), "and that alpha drills")
+		_face(other.global_position)
+		await wait(2.0)
+		await shot("other_drill_%d" % i)
+		seen.clear()
 
 
 ## Alpha again after the server restarted on the same save.
