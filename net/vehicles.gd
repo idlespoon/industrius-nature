@@ -10,6 +10,7 @@ signal race_finished(peer_id: int, course_id: String, medal: int, seconds: float
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
+const Workshop = preload("res://net/vehicle_workshop.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
@@ -43,6 +44,7 @@ var records := {}
 var owned := {}
 var _panel: CanvasLayer
 var guns: Node
+var workshop: Node
 
 
 func _ready() -> void:
@@ -50,6 +52,9 @@ func _ready() -> void:
 	guns = Guns.new()
 	guns.name = "Guns"
 	add_child(guns)
+	workshop = Workshop.new()
+	workshop.name = "Workshop"
+	add_child(workshop)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -219,7 +224,8 @@ func _blob_position(blob: Dictionary) -> Vector3:
 func spawn_vehicle(kind: String, at: Vector3, yaw: float = 0.0, pad_key: String = "") -> Node3D:
 	if not _serving() or not is_instance_valid(_host) or not Catalog.has_kind(kind) or all().size() >= MAX_VEHICLES:
 		return null
-	var vehicle := _make(kind, _next)
+	var tune: Dictionary = workshop.tune_of(pad_key.trim_prefix("call:"), kind) if pad_key.begins_with("call:") else {}
+	var vehicle := _make(kind, _next, tune)
 	_next += 1
 	vehicle.pad_key = pad_key
 	vehicle.home = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.6)
@@ -257,9 +263,9 @@ func swap_pad_vehicle(pad_key: String, kind: String, at: Vector3, yaw: float) ->
 	return "" if spawn_vehicle(kind, at, yaw, pad_key) else "There are too many vehicles here."
 
 
-func _make(kind: String, id: int) -> Node3D:
+func _make(kind: String, id: int, tune: Dictionary = {}) -> Node3D:
 	var vehicle := Vehicle.new()
-	vehicle.setup(kind, id)
+	vehicle.setup(kind, id, tune)
 	_host.add_child(vehicle)
 	return vehicle
 
@@ -300,7 +306,7 @@ func request_vehicles() -> void:
 func _describe(vehicle: Node3D) -> Dictionary:
 	return {
 		"id": vehicle.vehicle_id, "kind": vehicle.kind, "at": vehicle.global_position, "yaw": vehicle.yaw,
-		"seats": vehicle.seats.duplicate(), "hull": vehicle.hull, "wreck": vehicle.wreck_left,
+		"seats": vehicle.seats.duplicate(), "hull": vehicle.hull, "wreck": vehicle.wreck_left, "tune": vehicle.tune,
 	}
 
 
@@ -311,7 +317,7 @@ func add_vehicles(list: Array) -> void:
 	for item: Dictionary in list:
 		var vehicle := find(int(item.id))
 		if vehicle == null:
-			vehicle = _make(str(item.kind), int(item.id))
+			vehicle = _make(str(item.kind), int(item.id), item.tune)
 			vehicle.place(item.at, float(item.yaw))
 		_apply(vehicle, item)
 
@@ -342,6 +348,8 @@ func _apply(vehicle: Node3D, item: Dictionary) -> void:
 	var now: Array = item.seats
 	for i in vehicle.seats.size():
 		vehicle.seats[i] = int(now[i])
+	if vehicle.tune != item.tune:
+		vehicle.set_tune(item.tune)
 	var hurt := float(item.hull) < float(vehicle.hull) - 0.5
 	vehicle.hull = float(item.hull)
 	vehicle.wreck_left = float(item.wreck)
@@ -617,6 +625,7 @@ func open_terminal(key: String, peer_id: int) -> void:
 	if player == null:
 		return
 	var mine: Array = owned.get(str(player.get("character_id")), [])
+	workshop.send_tunes(peer_id)
 	_to(peer_id, "show_terminal", [key, mine, Economy.credits_of(peer_id)])
 
 

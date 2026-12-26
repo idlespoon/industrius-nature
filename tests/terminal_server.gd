@@ -17,4 +17,6 @@ func _place() -> void:
 			continue
 		player.global_position = from.global_position + from.global_basis.z * 1.8 + Vector3.UP * 0.1
 		root.get_node("Economy").set_credits(player.owner_peer_id, 1000)
+		player.inventory.add_or_stack(root.get_node("ItemCatalog").make_instance("steel_component", 3))
+		player._push_inventory()
 		_placed[player.name] = int(_placed.get(player.name, 0)) + 1

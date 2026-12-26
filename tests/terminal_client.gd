@@ -37,6 +37,11 @@ func _run() -> void:
 	await create_timer(1.5).timeout
 	print("TERMINAL reply: ", panel._note.text, " | ", panel._purse.text)
 	await _shot(key + "_bought")
+	panel._improve("paint", 6)
+	panel._improve("hull", 0)
+	await create_timer(1.5).timeout
+	print("TERMINAL workshop: ", panel._note.text, " | ", panel._purse.text, " | ", vehicles.workshop.mine)
+	await _shot(key + "_shop")
 	print("TERMINAL escape closes it: ", me.handle_cancel() and not vehicles.blocks_input())
 	await create_timer(0.5).timeout
 	var bay: Vector3 = from.bay
