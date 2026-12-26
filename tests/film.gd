@@ -161,6 +161,9 @@ func _film(shot: Array, folder: String) -> void:
 			_p.gear_look = OS.get_environment("GEAR")
 			_p.combat_flags |= 512 if OS.has_environment("HELD") else 0
 		_p._health.current = _p._health.max_health
+		if OS.has_environment("GEAR") and _p.gear_look != OS.get_environment("GEAR"):
+			_p.gear_look = OS.get_environment("GEAR")
+			load("res://scenes/player/gear_visual.gd").apply(_p, _p.gear_look)
 		_p._wish = now.get("wish", Vector2.ZERO)
 		_p._gait = now.get("gait", 1)
 		_p._sprint = _p._gait == 2
