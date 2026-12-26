@@ -485,6 +485,13 @@ func _ledge(ground: Dictionary, limit: float) -> float:
 	return most if most > 0.12 else 0.0
 
 
+## Down, or as good as down: at rest on a slope that keeps one side of the hull up.
+func landed() -> bool:
+	if grounded:
+		return true
+	return velocity.length() < 1.5 and global_position.y - float(_probe(1.2, CEILING + 60.0).height) - float(def.ride) < 2.0
+
+
 func _touches_floor() -> bool:
 	for i in get_slide_collision_count():
 		if get_slide_collision(i).get_normal().y > 0.6:

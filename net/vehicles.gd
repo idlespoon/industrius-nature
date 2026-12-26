@@ -440,7 +440,7 @@ func server_leave(peer_id: int, forced: bool = false) -> String:
 	var vehicle := vehicle_of(peer_id)
 	if vehicle == null:
 		return ""
-	if not forced and str(vehicle.def.drive) == "flyer" and not vehicle.grounded:
+	if not forced and str(vehicle.def.drive) == "flyer" and not vehicle.landed():
 		return "Land first."
 	var spot: Vector3 = vehicle.exit_point()
 	if not spot.is_finite():
