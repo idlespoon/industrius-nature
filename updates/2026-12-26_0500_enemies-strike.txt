@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: Enemies that fight up close draw back as a warning and throw their whole body into the blow
+changed: Mauls and axes have a new order of swings that ends with a leaping blow
+fixed: Heavy blows with staffs and mauls land at the moment you see them hit
+fixed: Drones and moths fly again instead of resting on the ground

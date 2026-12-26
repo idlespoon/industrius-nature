@@ -47,11 +47,46 @@ func _initialize() -> void:
 	fleet.create_ship("alpha", "Test ship")
 	await physics_frame
 	_key()
+	_time()
+	_homes()
 	_places()
 	_buildings()
+	_machines()
 	_quests()
 	print("%s run_console_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
 	quit(1 if failed else 0)
+
+
+## The game's own clock is what the console turns, so lamps and people follow as well.
+func _time() -> void:
+	var Day: GDScript = load("res://scenes/places/day.gd")
+	ok(run("time night").ok and Day.is_night(), "time night is night for the game itself")
+	ok(run("time").text.contains("00:00"), "time says how late it is")
+	ok(run("time noon").ok and Day.hour() == 12.0 and not Day.is_night(), "time noon after night is day")
+	ok(run("time 24").ok and Day.hour() == 0.0, "24 is midnight")
+	ok(run("time 6:30").ok and Day.hour() == 6.5, "half past six")
+	var off := run("time off")
+	ok(off.ok and Day.forced < 0.0 and off.text.contains(commands._clock(Day.hour())), "time off gives the clock back and tells the real hour: " + off.text)
+	for number in range(1, fleet.Galaxy.SYSTEM_ORDER.size() + 1):
+		var text: String = run("systems %d" % number).text
+		ok(not text.contains("tp  "), "systems %d only offers worlds that have a name to type" % number)
+
+
+## Every class with a world of its own can go there and begin again, however far it was.
+func _homes() -> void:
+	if not ResourceLoader.exists("res://game/class_homes.gd"):
+		ok(not run("home").ok, "home says that there are none yet")
+		return
+	var homes: Dictionary = load("res://game/class_homes.gd").HOMES
+	var state: Dictionary = root.get_node("Journal").state_of("alpha")
+	for class_id: String in homes:
+		for again in 2:
+			var said := run("home " + class_id)
+			ok(said.ok and str(me.class_id) == class_id, "home %s: %s" % [class_id, said.text])
+			ok(fleet.Galaxy.site_at(me.global_position) == str(homes[class_id].site), "home %s is on its world" % class_id)
+			var qid := str(state.tracked)
+			ok(state.active.has(qid) and int(state.active[qid].stage) == 0 and str(Story.QUESTS[qid].get("class", "")) == class_id, "home %s starts its first mission: %s" % [class_id, qid])
+			run("quest next")
 
 
 ## The key can be changed like any other.
@@ -119,6 +154,25 @@ func _buildings() -> void:
 	ok(get_nodes_in_group("building").is_empty(), "nothing of it stays behind")
 	var other: int = land.raise("bravo", "Bravo", "cabin", land.find_spot("cabin", fleet.world.pad_position("cinder", 0)), 0)
 	ok(not run("building clear %d all" % other).ok and land.structures.has(other), "nobody clears the building of somebody else")
+
+
+## A factory works through its order when time is moved on. Only where the game has machines outdoors.
+func _machines() -> void:
+	if land.get("works") == null:
+		return
+	var made := {}
+	for type: String in ["generator", "factory"]:
+		made[type] = land.raise("alpha", "Alpha", type, land.find_spot(type, fleet.world.pad_position("cinder", 0)), 0)
+		ok(made[type] >= 0, "a %s stands" % type)
+	var work: Dictionary = land.structures[made.factory].work
+	work.recipe = "bench_iron_plate"
+	work.left = 20
+	work.inputs = {"iron_ingot": 30, "water": 40}
+	var said := run("building finish %d" % made.factory)
+	ok(said.ok and int(work.store.get("iron_plate", 0)) == 15 and int(work.left) == 5, "a factory works through what it has: %s, %s" % [said.text, work])
+	for type: String in made:
+		run("building clear %d all" % made[type])
+	ok(not land.structures.has(made.factory), "and is cleared with everything in it")
 
 
 ## Every quest can be left half way, set to any step, reset and played again.

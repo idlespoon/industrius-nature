@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Struck enemies light up for an instant and rock back from the blow.
+added: Fighters are heard: a shout with a heavy blow, a short breath with some light ones, and a grunt when they are hurt.
+changed: The Pathfinder has a little more health and shield.
