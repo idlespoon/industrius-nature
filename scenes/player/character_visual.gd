@@ -7,6 +7,8 @@ const Arsenal = preload("res://game/combat/arsenal.gd")
 const AnimationRegistry = preload("res://game/animation_registry.gd")
 const Movement = preload("res://net/movement.gd")
 const FrontGrip = preload("res://scenes/player/front_grip.gd")
+const BodyMotion = preload("res://scenes/player/body_motion.gd")
+const Motion = preload("res://scenes/player/motion.gd")
 
 const BONE_RIGHT_HAND := "hand_r"
 const BONE_RIGHT_FOREARM := "lowerarm_r"
@@ -16,6 +18,7 @@ const BONE_HIP := "pelvis"
 const BONE_HEAD := "Head"
 
 const CLIP_IDLE := "Idle"
+const CLIP_TIRED := "Idle_Tired"
 const CLIP_WALK := "Walk"
 const CLIP_JOG := "Jog_Fwd"
 const CLIP_SPRINT := "Sprint"
@@ -101,6 +104,17 @@ const GRIP_RATE := 14.0
 const GAIT_SPEED := [0.0, 1.05, 6.0, 9.4]
 const GAIT_CADENCE := [0.4, 0.75, 1.07, 1.5]
 const SCAVENGER_CADENCE := [0.4, 0.75, 1.36]
+## Walking and jogging in eight directions, from straight ahead round to the right. Per direction: the clip, how far
+## one cycle of steps carries the body, and the moment in the cycle at which the left foot comes down.
+const RING := [
+	[["Walk_Fwd", 1.35, 0.08], ["Walk_Fwd_R", 1.3, 0.08], ["Walk_R", 0.62, 0.92], ["Walk_Bwd_R", 1.35, 0.92], ["Walk_Bwd", 1.35, 0.92], ["Walk_Bwd_L", 1.35, 0.92], ["Walk_L", 0.62, 0.94], ["Walk_Fwd_L", 1.3, 0.08]],
+	[["Jog_Fwd", 5.6, 0.04], ["Jog_Fwd_R", 5.6, 0.04], ["Jog_Right", 1.9, 0.92], ["Jog_Bwd_R", 4.1, 0.29], ["Jog_Bwd", 3.8, 0.29], ["Jog_Bwd_L", 4.3, 0.29], ["Jog_Left", 1.9, 0.92], ["Jog_Fwd_L", 5.6, 0.04]],
+]
+const SPRINT_STRIDE := 6.25
+const SPRINT_DOWN := 0.08
+const RING_CADENCE := [0.4, 0.75, 1.07, 1.5]
+## The legs turn this far towards the way of travel while the chest keeps facing the crosshair.
+const HIP_TURN := 0.8
 const ACTION_SLOTS := ["A", "B"]
 const LOOPED_ACTIONS := ["chop", "mine", "harvest"]
 ## These play on the arms and chest, so the legs keep walking.
@@ -139,7 +153,16 @@ static func rebuild(host: Node3D, model_id: String, skin_id: String, hair_id: St
 	_apply_tone(model, clean_model, clean_tone)
 	_attach_hair(model, clean_hair)
 	_ensure_attachments(model)
-	return _build_animations(model, role)
+	var made := _build_animations(model, role)
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton != null and role != "scavenger" and Movement.weighty and _is_shown():
+		BodyMotion.ensure(skeleton, host, visual)
+	return made
+
+
+## A server without a screen draws nobody.
+static func _is_shown() -> bool:
+	return DisplayServer.get_name() != "headless" or BodyMotion.force or OS.has_environment("HEADLESS_PLAY")
 
 
 static func rebuild_wildlife(host: Node3D) -> void:
@@ -223,17 +246,50 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 		return
 	var delta := _step_seconds(anim)
 	var motion := _planar_motion(host, tree, delta)
+	action = _drive_act(anim, tree, host, action, motion)
 	_drive_action(anim, tree, host, action, loop_action, motion.length() > 0.5)
 	_drive_grip(tree, delta)
 	_drive_locomotion(anim, tree, locomotion, motion, delta)
+	_drive_body(anim, tree, host, locomotion, action, motion)
 	_rest_soles(tree, host, locomotion, motion.length(), delta)
+
+
+## Rolls, side steps, hard landings and staggers come from the movement and not from an attack.
+static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: CharacterBody3D, action: String, _motion: Vector3) -> String:
+	var body_motion: Node = host.get_node_or_null("Motion") if host != null else null
+	if body_motion == null:
+		return action
+	var act: Array = body_motion.shown()
+	if int(act[1]) != int(tree.get_meta("act_seen", 0)):
+		tree.set_meta("act_seen", int(act[1]))
+		var clip := ""
+		match int(act[0]):
+			Motion.ROLL:
+				clip = "Roll@1.9"
+			Motion.HARD_LAND:
+				clip = "Jump_Land@1.5"
+			Motion.STAGGER:
+				clip = "Hit_Stomach@0.9"
+			Motion.STEP:
+				var visual := host.get_node("Visual") as Node3D
+				var side := (act[2] as Vector3).dot(visual.global_basis.x)
+				if absf(side) > 0.75:
+					clip = "Dodge_Right@2.4" if side > 0.0 else "Dodge_Left@2.4"
+		if not clip.is_empty() and clip_length(anim, clip) > 0.0:
+			tree.set_meta("act_clip", clip)
+			_fire_action(tree, clip, false, false)
+	if int(act[0]) == Motion.NONE:
+		if tree.has_meta("act_clip") and action.is_empty():
+			_end_action(tree)
+		tree.remove_meta("act_clip") if tree.has_meta("act_clip") else null
+	return action
 
 
 static func clip_length(anim: AnimationPlayer, action: String) -> float:
 	var clip := action_clip(action)
 	if anim == null or clip.is_empty() or not anim.has_animation(clip):
 		return 0.45
-	return anim.get_animation(clip).length
+	return anim.get_animation(clip).length / action_speed(action)
 
 
 static func action_clip(action: String) -> String:
@@ -267,7 +323,12 @@ static func action_clip(action: String) -> String:
 		_ when COMBAT_ACTIONS.has(action):
 			return COMBAT_ACTIONS[action]
 		_:
-			return ""
+			# Any clip of the library also goes by its own name, and "Sword_Heavy_A@1.3" plays it faster.
+			return action.get_slice("@", 0) if AnimationRegistry.has_clip(action.get_slice("@", 0)) else ""
+
+
+static func action_speed(action: String) -> float:
+	return clampf(action.get_slice("@", 1).to_float(), 0.2, 5.0) if "@" in action else 1.0
 
 
 static func attach_held(host: Node3D, def: ItemDef) -> void:
@@ -627,8 +688,13 @@ static func _build_tree(role: String, library: AnimationLibrary, bones: Dictiona
 		var clip: String = gaits[index] if library.has_animation(gaits[index]) else gaits[1]
 		gait.add_blend_point(_cycle_node(clip), float(index), -1, str(index))
 	var locomotion := AnimationNodeBlendTree.new()
-	locomotion.add_node("Gait", gait)
-	locomotion.add_node("Pace", AnimationNodeTimeScale.new())
+	if role != "scavenger" and library.has_animation(RING[1][0][0]):
+		# All clips are set to one moment of the cycle each frame, so feet keep step in every direction.
+		locomotion.add_node("Gait", _ring_space(library))
+		locomotion.add_node("Pace", AnimationNodeTimeSeek.new())
+	else:
+		locomotion.add_node("Gait", gait)
+		locomotion.add_node("Pace", AnimationNodeTimeScale.new())
 	locomotion.connect_node("Pace", 0, "Gait")
 	locomotion.connect_node("output", 0, "Pace")
 	machine.add_node("Locomotion", locomotion)
@@ -723,6 +789,40 @@ static func _cycle_node(clip_name: String) -> AnimationNodeAnimation:
 	node.stretch_time_scale = true
 	node.loop_mode = Animation.LOOP_LINEAR
 	return node
+
+
+## Standing in the middle, walking around it, jogging around that, and sprinting straight ahead.
+static func _ring_space(library: AnimationLibrary) -> AnimationNodeBlendSpace2D:
+	var space := AnimationNodeBlendSpace2D.new()
+	space.min_space = Vector2(-3.0, -3.0)
+	space.max_space = Vector2(3.0, 3.0)
+	space.add_blend_point(_rest_node(library), Vector2.ZERO, -1, "rest")
+	for ring in RING.size():
+		for index in 8:
+			var entry: Array = RING[ring][index]
+			var clip: String = entry[0] if library.has_animation(entry[0]) else [CLIP_WALK, CLIP_JOG][ring]
+			var node := _cycle_node(clip)
+			node.start_offset = float(entry[2]) * library.get_animation(clip).length
+			var angle := index * PI * 0.25
+			space.add_blend_point(node, Vector2(sin(angle), cos(angle)) * (ring + 1), -1, "%d_%d" % [ring, index])
+	var fast := _cycle_node(CLIP_SPRINT)
+	fast.start_offset = SPRINT_DOWN * library.get_animation(CLIP_SPRINT).length
+	space.add_blend_point(fast, Vector2(0.0, 3.0), -1, "sprint")
+	return space
+
+
+## Standing at ease, or bent over when out of breath.
+static func _rest_node(library: AnimationLibrary) -> AnimationNode:
+	if not library.has_animation(CLIP_TIRED):
+		return _cycle_node(CLIP_IDLE)
+	var rest := AnimationNodeBlendTree.new()
+	rest.add_node("Calm", _cycle_node(CLIP_IDLE))
+	rest.add_node("Tired", _cycle_node(CLIP_TIRED))
+	rest.add_node("Mix", AnimationNodeBlend2.new())
+	rest.connect_node("Mix", 0, "Calm")
+	rest.connect_node("Mix", 1, "Tired")
+	rest.connect_node("output", 0, "Mix")
+	return rest
 
 
 static func _transition() -> AnimationNodeStateMachineTransition:
@@ -830,14 +930,18 @@ static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: 
 			target = 1.0
 		elif locomotion in [Movement.LOCO_JOG, Movement.LOCO_SPRINT]:
 			target = 2.0
+	elif _has_ring(tree):
+		_set_ring(anim, tree, locomotion, motion, delta)
+		cadence = []
 	else:
 		target = _gait_for_speed(_gait_speed(locomotion, motion.length()))
-	var gait := lerpf(float(tree.get_meta("gait", target)), target, weight)
-	if absf(gait - target) < 0.005:
-		gait = target
-	tree.set_meta("gait", gait)
-	tree.set("parameters/Locomotion/Locomotion/Gait/blend_position", gait)
-	tree.set("parameters/Locomotion/Locomotion/Pace/scale", _sample(cadence, gait))
+	if not cadence.is_empty():
+		var gait := lerpf(float(tree.get_meta("gait", target)), target, weight)
+		if absf(gait - target) < 0.005:
+			gait = target
+		tree.set_meta("gait", gait)
+		tree.set("parameters/Locomotion/Locomotion/Gait/blend_position", gait)
+		tree.set("parameters/Locomotion/Locomotion/Pace/scale", _sample(cadence, gait))
 	if role == "scavenger":
 		return
 	var stance: Vector2 = tree.get_meta("stance_blend", Vector2.ZERO)
@@ -848,6 +952,121 @@ static func _set_blends(anim: AnimationPlayer, tree: AnimationTree, locomotion: 
 	for state in ["Crouch", "Crawl"]:
 		if _has_state(tree, state):
 			tree.set("parameters/Locomotion/%s/blend_position" % state, stance)
+
+
+static func _has_ring(tree: AnimationTree) -> bool:
+	if not tree.has_meta("ring"):
+		var machine := (tree.tree_root as AnimationNodeBlendTree).get_node("Locomotion") as AnimationNodeStateMachine
+		tree.set_meta("ring", (machine.get_node("Locomotion") as AnimationNodeBlendTree).get_node("Pace") is AnimationNodeTimeSeek)
+	return tree.get_meta("ring")
+
+
+## Picks clips for the way the body really moves, and turns the legs under the chest where that fits better.
+static func _set_ring(anim: AnimationPlayer, tree: AnimationTree, locomotion: int, motion: Vector3, delta: float) -> void:
+	var walks := locomotion in [Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_SPRINT, Movement.LOCO_IDLE]
+	var way: Vector2 = tree.get_meta("way", Vector2.ZERO)
+	var body := _host_body(anim)
+	var wanted := Vector2.ZERO
+	if body != null and walks and motion.length() > 0.12:
+		var visual := body.get_node("Visual") as Node3D
+		var local := visual.global_basis.orthonormalized().inverse() * motion
+		wanted = Vector2(local.x, -local.z)
+	# Positions of other players come in small jumps, so their speed is evened out more.
+	var own: bool = body != null and body.velocity.length() > 0.15
+	way = way.lerp(wanted, 1.0 - exp(-(20.0 if own else 9.0) * delta))
+	if way.length() < 0.05 and wanted == Vector2.ZERO:
+		way = Vector2.ZERO
+	tree.set_meta("way", way)
+	var speed := way.length()
+	var angle := atan2(way.x, way.y) if speed > 0.05 else 0.0
+	# A sideways step is short. Turning the hips lets the body run where it goes and still look at its target.
+	var hip := 0.0
+	if speed > 1.2:
+		var side := angle if absf(angle) < 1.95 else angle - signf(angle) * PI
+		hip = clampf(side, -HIP_TURN, HIP_TURN) * smoothstep(1.2, 2.6, speed)
+	hip = lerp_angle(float(tree.get_meta("hip", 0.0)), hip, 1.0 - exp(-9.0 * delta))
+	tree.set_meta("hip", hip)
+	angle = wrapf(angle - hip, -PI, PI)
+	var fit := ring_fit(angle, speed)
+	var gait := float(fit.x)
+	tree.set_meta("gait", gait)
+	tree.set("parameters/Locomotion/Locomotion/Gait/blend_position", Vector2(sin(angle), cos(angle)) * gait)
+	var phase := float(tree.get_meta("phase", 0.0))
+	if gait < 0.02 and speed < 0.1:
+		phase += RING_CADENCE[0] * delta
+		tree.set_meta("resting", true)
+	else:
+		if bool(tree.get_meta("resting", false)):
+			# The first step starts with the right foot already leaving the ground.
+			phase = 0.02
+			tree.set_meta("resting", false)
+		var rate := float(fit.y)
+		var body_flags := int(body.get("motion_flags")) if body != null and body.get("motion_flags") != null else 0
+		if (body_flags & Motion.WOUNDED) != 0 and gait < 2.2:
+			# The bad leg carries the weight for as short a time as it can.
+			rate *= 1.35 if phase < 0.5 else 0.79
+		phase += rate * delta
+	phase = fposmod(phase, 1.0)
+	tree.set_meta("phase", phase)
+	tree.set("parameters/Locomotion/Locomotion/Pace/seek_request", phase)
+	var tired := float(tree.get_meta("tired", 0.0))
+	var flags := int(body.get("motion_flags")) if body != null and body.get("motion_flags") != null else 0
+	tired = move_toward(tired, 1.0 if (flags & Motion.TIRED) != 0 and speed < 0.3 else 0.0, delta * 1.2)
+	tree.set_meta("tired", tired)
+	tree.set("parameters/Locomotion/Locomotion/Gait/rest/Mix/blend_amount", tired)
+
+
+## The place between standing (0), walking (1), jogging (2) and sprinting (3), and the cycles per second, at which
+## the steps of the blended clips carry the body exactly as fast as it goes.
+static func ring_fit(angle: float, speed: float) -> Vector2:
+	if speed < 0.02:
+		return Vector2(0.0, RING_CADENCE[0])
+	var strides := [0.0, _ring_stride(0, angle), _ring_stride(1, angle)]
+	if absf(angle) < 0.6:
+		strides.append(lerpf(SPRINT_STRIDE, strides[2], absf(angle) / 0.6))
+	for index in range(1, strides.size()):
+		var from := float(strides[index - 1])
+		var to := float(strides[index])
+		if speed <= to * RING_CADENCE[index]:
+			var low := 0.0
+			var high := 1.0
+			for i in 9:
+				var middle := (low + high) * 0.5
+				if lerpf(from, to, middle) * lerpf(RING_CADENCE[index - 1], RING_CADENCE[index], middle) < speed:
+					low = middle
+				else:
+					high = middle
+			return Vector2(index - 1 + low, lerpf(RING_CADENCE[index - 1], RING_CADENCE[index], low))
+	var last := strides.size() - 1
+	return Vector2(last, minf(speed / float(strides[last]), RING_CADENCE[last] * 1.7))
+
+
+static func _ring_stride(ring: int, angle: float) -> float:
+	var at := fposmod(angle, TAU) / (PI * 0.25)
+	var low := int(at) % 8
+	return lerpf(RING[ring][low][1], RING[ring][(low + 1) % 8][1], at - floorf(at))
+
+
+## Tells the layer that fits the body to the ground what the legs are doing.
+static func _drive_body(anim: AnimationPlayer, tree: AnimationTree, host: CharacterBody3D, locomotion: int, action: String, motion: Vector3) -> void:
+	var model := anim.get_parent() as Node3D
+	var layer := model.find_child("BodyMotion", true, false)
+	if layer == null:
+		return
+	var hip := float(tree.get_meta("hip", 0.0))
+	model.rotation.y = PI - hip
+	layer.hip = -hip
+	var body := layer.host as Node3D
+	var rides: bool = body.get("riding") != null or not str(body.get("held_by") if body.get("held_by") != null else "").is_empty()
+	var state := str((tree.get("parameters/Locomotion/playback") as AnimationNodeStateMachinePlayback).get_current_node())
+	layer.grounded = not rides and locomotion in [Movement.LOCO_IDLE, Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_SPRINT, Movement.LOCO_CROUCH] or (locomotion == Movement.LOCO_AIR and state == "Locomotion")
+	layer.crouched = locomotion == Movement.LOCO_CROUCH
+	layer.velocity = motion
+	layer.speed = Vector2(motion.x, motion.z).length()
+	layer.phase = float(tree.get_meta("phase", 0.0))
+	layer.busy = state in ["Land", "CrouchEnter", "CrouchExit", "CrawlExit"] or (not action.is_empty() and not _upper_only(action, layer.speed > 0.5))
+	var flags: Variant = body.get("motion_flags")
+	layer.flags = int(flags) if flags != null else 0
 
 
 static func _has_state(tree: AnimationTree, state: String) -> bool:
@@ -892,13 +1111,17 @@ static func _fire_action(tree: AnimationTree, action: String, loop_action: bool,
 	var shot := (tree.tree_root as AnimationNodeBlendTree).get_node("Shot" + slot) as AnimationNodeOneShot
 	node.animation = clip
 	node.use_custom_timeline = true
-	node.stretch_time_scale = false
-	node.timeline_length = player.get_animation(clip).length
+	node.stretch_time_scale = true
+	node.timeline_length = player.get_animation(clip).length / action_speed(action)
 	node.loop_mode = Animation.LOOP_LINEAR if loop_action else Animation.LOOP_NONE
-	shot.filter_enabled = action in UPPER_ACTIONS or (moving and action in UPPER_WHEN_MOVING)
+	shot.filter_enabled = _upper_only(action, moving)
 	tree.set("parameters/Shot%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	_fade_slot(tree, old)
 	tree.set_meta("slot", slot)
+
+
+static func _upper_only(action: String, moving: bool) -> bool:
+	return action in UPPER_ACTIONS or action.begins_with("Hit_") and not action.begins_with("Hit_Knock") or (moving and (action in UPPER_WHEN_MOVING or action.begins_with("Sword_") or action.begins_with("Punch_") or action.begins_with("Melee_")))
 
 
 static func _end_action(tree: AnimationTree) -> void:

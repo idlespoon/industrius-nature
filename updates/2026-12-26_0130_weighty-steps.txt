@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Hold Ctrl to walk calmly, and turn the mouse wheel while holding it to walk slower or faster.
+added: Your character turns to where it walks. When you aim, fight or have an enemy near, it faces your crosshair and steps sideways and backwards.
+changed: Sprinting takes a moment to build up and to run out, and steep hills slow you down. The first step still comes at once.

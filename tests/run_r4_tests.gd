@@ -56,7 +56,7 @@ func _test_movement_accel() -> void:
 	_check(Vector2(stopped.x, stopped.z).length() < 0.05, "deceleration reaches a stop")
 	var air: Dictionary = Movement.step(Vector3(0, 1, 0), Vector2(0, -1), 0.0, false, false, false, Movement.MAX_DELTA)
 	_check(Vector2(air.velocity.x, air.velocity.z).length() < first_speed, "air control accelerates more slowly than ground movement")
-	_check(Movement.WALK_SPEED == 3.2 and Movement.JOG_SPEED == 5.0 and Movement.SPRINT_SPEED == 8.2, "walk jog and sprint speeds stay unchanged")
+	_check(Movement.WALK_SPEED == 2.0 and Movement.JOG_SPEED == 5.0 and Movement.SPRINT_SPEED == 8.2, "walk jog and sprint speeds stay unchanged")
 	_check(Movement.CROUCH_SPEED == 2.5 and Movement.PRONE_SPEED == 1.3, "crouch and prone speeds stay unchanged")
 	var turned: Dictionary = Movement.step(Vector3(0, 0, -Movement.JOG_SPEED), Vector2(0, 1), 0.0, false, false, true, Movement.MAX_DELTA)
 	_check(turned.velocity.z > -Movement.JOG_SPEED, "reverse input turns through the shared acceleration step")
