@@ -12,6 +12,7 @@ const MenuScene = preload("res://scenes/boot/menu_scene.gd")
 const SettingsMenu = preload("res://scenes/player/in_game_menu.gd")
 const NAV_WIDTH := 330.0
 const PAGE_WIDTH := 620.0
+const KIND_NAMES := {"added": "New", "changed": "Improved", "fixed": "Fixed", "removed": "Removed"}
 const KIND_COLORS := {"added": UiTheme.CYAN, "changed": UiTheme.ACCENT, "fixed": Color(0.55, 0.9, 0.6), "removed": Color(0.95, 0.5, 0.45)}
 const FRESH_SURE := "Give up my character"
 
@@ -290,7 +291,7 @@ func _build_character_page(box: VBoxContainer) -> void:
 	_name = _field(row, "Username", str(saved.get("username", Session.display_name)), "2 to 24 letters")
 	_name.max_length = 24
 	_name.text_changed.connect(func(_text_now: String) -> void: _say_who())
-	_tag = _field(row, "Number (optional)", Session.discriminator, "7447", 128)
+	_tag = _field(row, "Number (optional)", Session.discriminator, "random", 128)
 	_tag.max_length = 4
 	if _tag.text.is_empty() and str(saved.get("discriminator", "")).length() == 4:
 		_tag.text = str(saved.get("discriminator", ""))
@@ -315,11 +316,14 @@ func _build_join_page(box: VBoxContainer) -> void:
 func _build_host_page(box: VBoxContainer) -> void:
 	_text(box, "Your own world on this PC. It opens when you play and closes a little after the last player leaves. Friends can join while you are in it.")
 	var row := _row(box)
-	var mine := _field(row, "Give friends this address", ", ".join(_own_addresses()), "")
+	var mine := _field(row, "Give friends this address", _own_addresses()[0] if not _own_addresses().is_empty() else "No network found", "")
 	mine.editable = false
 	_host_port = _field(row, "Port", _port.text, "7777", 84)
 	_host_port.text_changed.connect(func(text: String) -> void: _port.text = text)
 	_port.text_changed.connect(func(text: String) -> void: _host_port.text = text)
+	var others := _own_addresses().slice(1)
+	if not others.is_empty():
+		_text(box, "If it does not work, this PC is also reached at %s." % " or ".join(others), UiTheme.MUTED)
 	_text(box, "The address works inside your own network. For friends elsewhere, your router has to pass this UDP port on to this PC.", UiTheme.MUTED)
 	_here = _button(box, "Host and play", _on_here_pressed)
 	UiTheme.apply_primary(_here)
@@ -357,19 +361,26 @@ func _fill_updates(box: VBoxContainer) -> void:
 		UiTheme.apply_label(day, 13, UiTheme.MUTED)
 		head.add_child(day)
 		for kind: String in Updates.KINDS:
+			if (build[kind] as Array).is_empty():
+				continue
+			_text(box, "%s  (%d)" % [KIND_NAMES[kind], build[kind].size()], KIND_COLORS[kind], 15)
 			for line: String in build[kind]:
 				var row := _row(box)
-				var tag := Label.new()
-				tag.text = kind.capitalize()
-				tag.custom_minimum_size.x = 72
-				tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-				UiTheme.apply_label(tag, 13, KIND_COLORS[kind])
-				row.add_child(tag)
+				var dot := Label.new()
+				dot.text = "•"
+				dot.custom_minimum_size.x = 14
+				dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+				UiTheme.apply_label(dot, 14, KIND_COLORS[kind])
+				row.add_child(dot)
 				_text(row, line)
 		box.add_child(HSeparator.new())
 
 
 func _say_who() -> void:
+	var nameless: bool = Session.seat.is_empty() and _name.text.strip_edges().is_empty()
+	_host.text = "CREATE YOUR CHARACTER" if nameless else "PLAY"
+	_continue.visible = not nameless
 	if not Session.seat.is_empty():
 		_continue.text = "Continue as %s" % (Session.seat.name if Session.seat.by_name else Session.seat.character)
 	elif _name.text.strip_edges().is_empty():

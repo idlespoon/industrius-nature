@@ -14,9 +14,9 @@ const NOZZLES := {
 
 ## Settable, so that tests/menu_picture.gd can compare poses.
 static var hero := "Insurgent"
-static var turn := Vector3(-6, -48, 9)
-static var spot := Vector3(6.6, 1.9, 4.0)
-static var long := 14.0
+static var turn := Vector3(9, -54, -6)
+static var spot := Vector3(5.8, 2.2, 4.0)
+static var long := 17.0
 
 var _space: Node3D
 var _ship: Node3D
@@ -44,8 +44,8 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 32.0
 	view.add_child(_camera)
-	# The sun stands behind the planet's right edge, the planet throws a little blue light up from below.
-	_sun(Vector3(-14, 142, 0), Color(1.0, 0.86, 0.70), 3.2, true)
+	# The sun stands to the right, the planet throws a little blue light up from below.
+	_sun(Vector3(-24, 78, 0), Color(1.0, 0.88, 0.72), 3.0, true)
 	_sun(Vector3(38, -20, 0), Color(0.25, 0.55, 0.85), 0.55, false)
 	_sun(Vector3(-35, -30, 0), Color(0.62, 0.74, 0.95), 0.35, false)
 	var air := WorldEnvironment.new()

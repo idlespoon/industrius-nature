@@ -104,10 +104,10 @@ void fragment() {
 	float radius = 1.34;
 	vec2 away = (p - middle) * vec2(1.0, -1.0) / radius;
 	float r = length(away);
-	vec3 sun = normalize(vec3(0.62, 0.70, -0.34));
+	vec3 sun = normalize(vec3(0.80, 0.42, -0.42));
 	float edge = (r - 1.0) * radius;
 	vec2 dir = away / max(r, 0.0001);
-	float day = smoothstep(-0.55, 0.95, dot(vec3(dir, 0.0), sun));
+	float day = smoothstep(-0.45, 1.0, dot(vec3(dir, 0.0), sun));
 	if (r < 1.0) {
 		vec3 n = vec3(away, sqrt(1.0 - r * r));
 		float turn = TIME * 0.0035;
@@ -115,7 +115,7 @@ void fragment() {
 		float land = smoothstep(0.44, 0.56, fbm3(m * 2.6 + 2.0, 6));
 		float rough = fbm3(m * 11.0, 5);
 		float weather = smoothstep(0.50, 0.78, fbm3(m * vec3(3.0, 5.0, 3.0) + 20.0 + fbm3(m * 4.0, 3), 6));
-		float lit = smoothstep(-0.12, 0.45, dot(n, sun));
+		float lit = smoothstep(-0.10, 0.55, dot(n, sun));
 		vec3 ground = mix(vec3(0.010, 0.035, 0.065), mix(vec3(0.05, 0.085, 0.075), vec3(0.13, 0.11, 0.085), rough), land);
 		vec3 face = ground * (0.10 + 2.2 * lit);
 		face = mix(face, vec3(0.62, 0.72, 0.80) * (0.035 + 1.0 * lit), weather * 0.75);
@@ -127,12 +127,14 @@ void fragment() {
 		float skim = pow(1.0 - n.z, 3.0);
 		face += air * skim * (0.10 + 1.15 * day * day);
 		// One pixel of the edge is blended, so that it does not look cut out.
-		color = mix(color, face, smoothstep(0.0, grain, -edge));
+		color = face;
 	}
+	// The air shines over the edge as well, so that no dark line is left between planet and sky.
+	float rim = r < 1.0 ? exp(edge * 90.0) : 1.0;
 	float above = max(edge, 0.0);
 	float shell = exp(-above * 34.0) * 0.75 + exp(-above * 9.0) * 0.20;
-	color += air * shell * (0.03 + 1.1 * day * day) * smoothstep(-grain, grain, edge);
-	color += vec3(1.0, 0.86, 0.68) * exp(-above * 60.0) * pow(day, 9.0) * 0.6 * smoothstep(-grain, grain, edge);
+	color += air * shell * (0.03 + 1.1 * day * day) * rim;
+	color += vec3(1.0, 0.86, 0.68) * exp(-above * 60.0) * pow(day, 9.0) * 0.6 * rim;
 
 	// Calmer behind the buttons.
 	color *= mix(0.42, 1.0, smoothstep(0.0, 0.62, UV.x));

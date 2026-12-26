@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const Layout = preload("res://game/ship_layout.gd")
 const Art = preload("res://game/art.gd")
 const KIND_COLOR := {"quest": Color(0.36, 0.78, 0.82), "done": Color(0.86, 0.68, 0.28), "found": Color(0.72, 0.52, 1.0), "rank": Color(0.42, 0.74, 0.46), "rep": Color(0.95, 0.68, 0.28), "info": Color(0.92, 0.93, 0.9)}
 
@@ -194,7 +195,9 @@ func _draw_marks() -> void:
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
 		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
 		if not aboard.is_empty() and str(aboard.mode) == Fleet.DOCKED and str(aboard.site) == elsewhere:
-			note = "Leave through the airlock: %s is outside" % spec.name
+			# The way out is marked at the door itself; the quest list already says what to do there.
+			_mark(camera, font, Fleet.origin(aboard) + Layout.airlock_point(Fleet.hull_spec(aboard)) + Vector3(0, 1.6, 0), Color(0.95, 0.75, 0.3), str(spec.name))
+			note = ""
 		var wide := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
 		# Below the message box while one is showing.

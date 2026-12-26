@@ -46,7 +46,7 @@ func part_windows() -> void:
 			await tabs("class", ["Talents", "Gear"])
 		elif not _done.has("pages"):
 			_done.pages = true
-			await tabs("journal", ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication", "Crafting", "Workbench", "Fabricator", "Settlement"])
+			await tabs("journal", ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication", "Gathering", "Materials", "Blueprints", "Crafting", "Workbench", "Fabricator", "Settlement"])
 		await press("ui_cancel")
 		await wait(0.4)
 	await press("ui_cancel")
@@ -73,6 +73,11 @@ func part_windows() -> void:
 	await wait(1.0)
 	buttons("build")
 	await shot("build")
+	for i in 2:
+		me._build.step_category(1)
+		me._build.cycle(1)
+		await wait(0.6)
+		await shot("build_%d" % i)
 	await press("build")
 
 

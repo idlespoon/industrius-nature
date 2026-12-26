@@ -9,7 +9,7 @@ const PowerSlot = preload("res://scenes/combat/power_slot.gd")
 
 var player: CharacterBody3D
 var _bars: VBoxContainer
-var _shield: ProgressBar
+var _shield := 0.0
 var _flux: ProgressBar
 var _slots: Array[Control] = []
 var _slot_row: HBoxContainer
@@ -53,8 +53,16 @@ func _ready() -> void:
 	_effects.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiTheme.apply_label(_effects, 12, UiTheme.ACCENT)
 	_bars.add_child(_effects)
-	_shield = _bar(Color(0.35, 0.78, 1.0))
-	_flux = _bar(Color(0.68, 0.45, 1.0))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	_bars.add_child(line)
+	var word := Label.new()
+	word.text = "FLUX"
+	UiTheme.apply_label(word, 10, Color(0.78, 0.64, 1.0))
+	word.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
+	word.add_theme_constant_override("outline_size", 4)
+	line.add_child(word)
+	_flux = _bar(line, Color(0.68, 0.45, 1.0))
 
 	_slot_row = HBoxContainer.new()
 	_slot_row.anchor_left = 0.5
@@ -91,12 +99,14 @@ func _ready() -> void:
 	_fit()
 
 
-func _bar(color: Color) -> ProgressBar:
+func _bar(parent: Node, color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(0, 7)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
 	UiTheme.apply_bar(bar, color)
-	_bars.add_child(bar)
+	parent.add_child(bar)
 	return bar
 
 
@@ -108,9 +118,9 @@ func _fit() -> void:
 	_slot_row.offset_right = half + 260.0
 	_bars.offset_left = half + 14.0
 	_bars.offset_right = half + 14.0 + _slot_row.get_combined_minimum_size().x
-	_slot_row.offset_bottom = -24.0
-	_slot_row.offset_top = -84.0
-	_bars.offset_bottom = -92.0
+	_slot_row.offset_bottom = -12.0
+	_slot_row.offset_top = -72.0
+	_bars.offset_bottom = -74.0
 	_bars.offset_top = _bars.offset_bottom - 40.0
 
 
@@ -134,9 +144,10 @@ func _process(delta: float) -> void:
 	var building: bool = player._build != null and bool(player._build.get("active"))
 	visible = hud != null and hud.visible and not building and player.held_by.is_empty() and not bool(hud.get("_gather_overlay"))
 	var kit: Node = player._kit
-	_shield.visible = kit.max_shield > 0.0
-	_shield.max_value = maxf(1.0, kit.max_shield)
-	_shield.value = lerpf(_shield.value, kit.shield, 1.0 - exp(-14.0 * delta))
+	# The shield is drawn over the health, which belongs to the other half of the display.
+	_shield = lerpf(_shield, kit.shield, 1.0 - exp(-14.0 * delta))
+	if hud != null:
+		hud.set_shield(_shield, kit.max_shield)
 	_flux.max_value = kit.max_flux
 	_flux.value = lerpf(_flux.value, kit.flux, 1.0 - exp(-14.0 * delta))
 	for i in _slots.size():

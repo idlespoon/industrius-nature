@@ -34,20 +34,20 @@ func _ready() -> void:
 	_panel.custom_minimum_size.x = 560
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.offset_bottom = -24
-	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.72))
+	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.9))
 	root.add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_panel.add_child(box)
 	_name = Label.new()
-	UiTheme.apply_label(_name, 16, UiTheme.ACCENT)
+	UiTheme.apply_title(_name, 17, UiTheme.ACCENT)
 	box.add_child(_name)
 	_style = Label.new()
 	UiTheme.apply_label(_style, 11, UiTheme.MUTED)
 	box.add_child(_style)
 	_body = Label.new()
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UiTheme.apply_label(_body, 13)
+	UiTheme.apply_label(_body, 15)
 	box.add_child(_body)
 	_choices = VBoxContainer.new()
 	_choices.add_theme_constant_override("separation", 4)
@@ -90,8 +90,9 @@ func _refresh() -> void:
 	var index := 1
 	for choice in _visible_choices():
 		var button := Button.new()
-		button.text = "%d  %s" % [index, str(choice.get("label", "Continue"))]
-		UiTheme.apply_button(button)
+		button.text = "%d    %s" % [index, str(choice.get("label", "Continue"))]
+		UiTheme.apply_plain(button)
+		button.add_theme_font_size_override("font_size", 14)
 		button.pressed.connect(_on_choice.bind(str(choice.get("id", ""))))
 		_choices.add_child(button)
 		index += 1
@@ -148,7 +149,7 @@ func _on_choice(choice_id: String) -> void:
 		close()
 		return
 	if choice_id == "kits" or choice_id == "craft":
-		_body.text = "Open inventory crafting with I. Storage crates and workbenches can be crafted from planks and fasteners."
+		_body.text = "Open your bag with {inventory} and choose crafting. Storage crates and workbenches can be crafted from planks and fasteners."
 	elif choice_id == "place":
 		_body.text = "Place the kit on a foundation. Focus the object and press {pickup_object} to pick it back up."
 	elif choice_id == "quest":

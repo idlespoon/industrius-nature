@@ -266,6 +266,20 @@ static func _slider_style(color: Color) -> StyleBoxFlat:
 	return style
 
 
+## Drawn at twice the size of the interface, so that they stay round on a large screen.
+static func _svg(body: String, wide: int, tall: int) -> Texture2D:
+	var picture := DPITexture.create_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d'>%s</svg>" % [wide, tall, body])
+	return picture
+
+
+static func _switch(on: bool, strong: float) -> Texture2D:
+	return _svg("<g opacity='%.1f'><rect x='1' y='2' width='34' height='16' rx='8' fill='%s' stroke='%s'/><circle cx='%d' cy='10' r='5.5' fill='%s'/></g>" % [strong, "#2a8aa3" if on else "#1b2f38", "#5cdbf5" if on else "#4d6f7c", 27 if on else 9, "#ffffff" if on else "#8fa6b0"], 36, 20)
+
+
+static func _knob(lit: bool) -> Texture2D:
+	return _svg("<rect x='4' y='1' width='8' height='14' rx='2' fill='%s'/>" % ("#ffffff" if lit else "#5cdbf5"), 16, 16)
+
+
 static func _entry_style(focus: bool) -> StyleBoxFlat:
 	return _flat(Color(0.02, 0.045, 0.065, 1), CYAN if focus else BORDER, 5, 5)
 
@@ -310,7 +324,20 @@ static func make_theme() -> Theme:
 	theme.set_stylebox("hover", "PopupMenu", pressed_style())
 	theme.set_color("font_color", "PopupMenu", TEXT)
 	theme.set_color("font_color", "CheckButton", TEXT)
-	theme.set_stylebox("slider", "HSlider", _slider_style(WELL))
+	for state: Array in [["checked", true, 1.0], ["unchecked", false, 1.0], ["checked_disabled", true, 0.4], ["unchecked_disabled", false, 0.4]]:
+		theme.set_icon(state[0], "CheckButton", _switch(state[1], state[2]))
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var room := StyleBoxEmpty.new()
+		room.content_margin_top = 4
+		room.content_margin_bottom = 4
+		theme.set_stylebox(state, "CheckButton", room)
+	theme.set_color("font_hover_color", "CheckButton", Color.WHITE)
+	theme.set_color("font_pressed_color", "CheckButton", TEXT)
+	theme.set_color("font_hover_pressed_color", "CheckButton", Color.WHITE)
+	theme.set_font_size("font_size", "CheckButton", 14)
+	for state: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		theme.set_icon(state, "HSlider", _knob(state == "grabber_highlight"))
+	theme.set_stylebox("slider", "HSlider", _slider_style(Color(0.14, 0.25, 0.30, 1)))
 	theme.set_stylebox("grabber_area", "HSlider", _slider_style(Color(0.16, 0.52, 0.62, 1)))
 	theme.set_stylebox("grabber_area_highlight", "HSlider", _slider_style(CYAN))
 	theme.set_stylebox("panel", "TooltipPanel", tooltip_style())

@@ -277,26 +277,60 @@ func _build_graphics_page() -> VBoxContainer:
 		session.save_client_settings()
 	)
 	box.add_child(vsync)
-	box.add_child(_label("Interface scale"))
-	var scale := HSlider.new()
-	scale.name = "UiScale"
-	scale.min_value = 0.75
-	scale.max_value = 1.5
-	scale.step = 0.05
-	scale.value_changed.connect(func(value: float) -> void:
-		var session := _session()
-		if session == null:
-			return
-		session.ui_scale = clampf(value, 0.75, 1.5)
-		session.apply_display_settings()
-		session.save_client_settings()
-	)
-	box.add_child(scale)
+	var percent := func(value: float) -> String: return "%d%%" % roundi(value * 100.0)
+	box.add_child(_slider("Interface scale", "UiScale", 0.75, 1.5, 0.05, percent, "ui_scale"))
+	box.add_child(_slider("3D resolution", "RenderScale", 0.5, 1.0, 0.05, percent, "render_scale"))
+	box.add_child(_slider("Field of view", "Fov", 60.0, 100.0, 1.0, func(value: float) -> String: return "%d°" % roundi(value), "field_of_view"))
+	box.add_child(_slider("Frame limit", "FrameLimit", 0.0, 240.0, 30.0, func(value: float) -> String: return "off" if value < 1.0 else "%d" % roundi(value), "frame_limit"))
 	return box
+
+
+## A caption, a slider and its value in one line. The setting is stored under the same name in Session.
+func _slider(caption: String, node_name: String, low: float, high: float, step: float, say: Callable, setting := "", callback := Callable()) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 26
+	row.add_theme_constant_override("separation", 12)
+	var label := _label(caption)
+	UiTheme.apply_label(label, 14, UiTheme.TEXT)
+	label.custom_minimum_size.x = 170
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.name = node_name
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = step
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+	var shown := _label("")
+	UiTheme.apply_label(shown, 14, UiTheme.CYAN)
+	shown.custom_minimum_size.x = 48
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(shown)
+	var tell := func(value: float) -> void: shown.text = str(say.call(value))
+	slider.set_meta("tell", tell)
+	slider.value_changed.connect(func(value: float) -> void:
+		tell.call(value)
+		if callback.is_valid():
+			callback.call(value)
+		var session := _session()
+		if session == null or setting.is_empty():
+			return
+		session.set(setting, value)
+		session.apply_display_settings()
+		session.save_client_settings())
+	return row
 
 
 func _build_audio_page() -> VBoxContainer:
 	var box := _page()
+	box.add_child(_volume_slider("Everything", "Master", func(value: float) -> void:
+		var session := _session()
+		if session:
+			session.master_volume = value
+			session.apply_display_settings()
+		_apply_audio()
+	))
 	box.add_child(_volume_slider("Sound effects", "Sfx", func(value: float) -> void:
 		var session := _session()
 		if session:
@@ -320,25 +354,7 @@ func _build_audio_page() -> VBoxContainer:
 
 func _build_gameplay_page() -> VBoxContainer:
 	var box := _page()
-	box.add_child(_label("Mouse sensitivity"))
-	var sensitivity := HSlider.new()
-	sensitivity.name = "Sensitivity"
-	sensitivity.min_value = 0.4
-	sensitivity.max_value = 2.0
-	sensitivity.step = 0.05
-	sensitivity.value_changed.connect(func(value: float) -> void:
-		var session := _session()
-		if session == null:
-			return
-		session.mouse_sensitivity = value
-		session.save_client_settings()
-	)
-	box.add_child(sensitivity)
-	var note := Label.new()
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.text = "Harvesting with a pickaxe or axe locks movement until the progress bar finishes. Esc opens this menu. {free_cursor} frees the cursor."
-	UiTheme.apply_label(note, 12, UiTheme.MUTED)
-	box.add_child(note)
+	box.add_child(_slider("Mouse sensitivity", "Sensitivity", 0.4, 2.0, 0.05, func(value: float) -> String: return "%.2f" % value, "mouse_sensitivity"))
 	var motion := CheckButton.new()
 	motion.name = "CameraMotion"
 	motion.text = "Camera shake and movement"
@@ -370,17 +386,8 @@ func _page() -> VBoxContainer:
 	return box
 
 
-func _volume_slider(caption: String, node_name: String, callback: Callable) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.add_child(_label(caption))
-	var slider := HSlider.new()
-	slider.name = node_name
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.01
-	slider.value_changed.connect(callback)
-	box.add_child(slider)
-	return box
+func _volume_slider(caption: String, node_name: String, callback: Callable) -> HBoxContainer:
+	return _slider(caption, node_name, 0.0, 1.0, 0.01, func(value: float) -> String: return "%d%%" % roundi(value * 100.0), "", callback)
 
 
 func _show_tab(tab_name: String) -> void:
@@ -406,6 +413,10 @@ func _sync_settings_controls() -> void:
 	_set_check("Graphics", "Fullscreen", bool(session.fullscreen))
 	_set_check("Graphics", "Vsync", bool(session.vsync))
 	_set_slider("Graphics", "UiScale", float(session.ui_scale))
+	_set_slider("Graphics", "RenderScale", float(session.render_scale))
+	_set_slider("Graphics", "Fov", float(session.field_of_view))
+	_set_slider("Graphics", "FrameLimit", float(session.frame_limit))
+	_set_slider("Audio", "Master", float(session.master_volume))
 	_set_slider("Audio", "Sfx", float(session.sfx_volume))
 	_set_slider("Audio", "Music", float(session.music_volume))
 	_set_slider("Audio", "Ambience", float(session.ambience_volume))
@@ -424,6 +435,8 @@ func _set_slider(page: String, node_name: String, value: float) -> void:
 	var node := (_pages[page] as Node).find_child(node_name, true, false) as HSlider
 	if node:
 		node.set_value_no_signal(value)
+		if node.has_meta("tell"):
+			(node.get_meta("tell") as Callable).call(node.value)
 
 
 func _apply_audio() -> void:

@@ -127,11 +127,12 @@ func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
 	if on:
 		camera.set_meta("tight", tight)
 	tight = float(camera.get_meta("tight", 55.0))
+	_base_fov = Session.field_of_view
 	var eased := smoothstep(0.0, 1.0, _zoom)
 	var scoped := tight < 25.0
 	camera.fov = lerpf(_base_fov, tight, eased)
 	arm.spring_length = lerpf(BASE_ARM, 0.4 if scoped else 1.9, eased)
 	player.get_node("CameraRig").set("look_scale", lerpf(1.0, tight / _base_fov, eased))
-	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close
+	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close and not (player.has_node("TalkCamera") and player.get_node("TalkCamera").current)
 	if _hud and _hud.is_inside_tree():
 		_hud.set_scope(scoped and _zoom > 0.6)

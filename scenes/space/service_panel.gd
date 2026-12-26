@@ -7,6 +7,7 @@ const Market = preload("res://game/market.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 const Homes = preload("res://net/homes.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
 const GOLD := Color(1.0, 0.8, 0.4)
 const GREEN := Color(0.4, 1.0, 0.7)
@@ -35,12 +36,9 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(800, 480)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.015, 0.045, 0.07, 0.96)
-	style.border_color = Color(CYAN, 0.6)
-	style.set_border_width_all(1)
-	style.border_width_top = 3
+	panel.custom_minimum_size = Vector2(860, 480)
+	var style := UiTheme.panel_style()
+	style.bg_color.a = 0.98
 	style.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
@@ -49,7 +47,8 @@ func _ready() -> void:
 	panel.add_child(column)
 	var head := HBoxContainer.new()
 	column.add_child(head)
-	_title = _text(head, "", 22, CYAN)
+	_title = _text(head, "", 20, UiTheme.TEXT)
+	_title.add_theme_font_override("font", UiTheme.title_font())
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_money = _text(head, "", 18, GOLD)
 	_tabs = HBoxContainer.new()
@@ -66,7 +65,7 @@ func _ready() -> void:
 	column.add_child(foot)
 	_said = _text(foot, "", 14, GREEN)
 	_said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(foot, "Close  [Esc]", close)
+	_button(foot, "Close", close)
 
 
 func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
@@ -79,7 +78,10 @@ func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
 
 
 func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
-	var button: Button = view.map._button(parent, text)
+	var button := Button.new()
+	button.text = text
+	UiTheme.apply_button(button)
+	parent.add_child(button)
 	button.disabled = not enabled
 	# After the click is dealt with, because most buttons rebuild the list they are in.
 	button.pressed.connect(what, CONNECT_DEFERRED)
@@ -120,7 +122,7 @@ func _refresh() -> void:
 		close()
 		return
 	var place := str(Galaxy.SITES[str(state.site)].name) if action != "teleport" else ""
-	_title.text = "TELEPORTER PAD" if action == "teleport" else str({"market": "%s  TRADE TERMINAL", "home": "%s  RESIDENCES"}.get(action, "%s  SHIPYARD")) % place.to_upper()
+	_title.text = "Teleporter pad" if action == "teleport" else str({"market": "%s trade terminal", "home": "%s residences"}.get(action, "%s shipyard")) % place
 	_money.text = "%d credits" % int(state.credits)
 	_said.text = str(state.said)
 	for child in _tabs.get_children() + _list.get_children():
@@ -134,18 +136,17 @@ func _refresh() -> void:
 		var button := _button(_tabs, tabs[id], func() -> void:
 			tab = id
 			_refresh())
-		button.custom_minimum_size = Vector2(150, 34)
+		button.custom_minimum_size = Vector2(120, 26)
 		if id == tab:
-			button.add_theme_color_override("font_color", GREEN)
+			button.add_theme_stylebox_override("normal", UiTheme.primary_style())
 	call("_show_" + tab, data)
 
 
 func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.09, 0.13, 0.9)
-	style.border_color = Color(CYAN, 0.25)
-	style.border_width_left = 3
+	var style := UiTheme.panel_style()
+	style.bg_color = UiTheme.WELL
+	style.border_color.a = 0.4
 	style.set_content_margin_all(7)
 	panel.add_theme_stylebox_override("panel", style)
 	_list.add_child(panel)
@@ -161,6 +162,24 @@ func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxC
 	return row
 
 
+## Prices and buttons stand in columns, so that the eye can run down them.
+func _price(row: Node, word: String, amount: int) -> void:
+	var cell := VBoxContainer.new()
+	cell.custom_minimum_size.x = 50
+	cell.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.add_theme_constant_override("separation", -2)
+	row.add_child(cell)
+	for part: Array in [[word, 10, UiTheme.MUTED], [str(amount), 15, GOLD]]:
+		_text(cell, part[0], part[1], part[2]).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _count(row: Node, text: String, what: Callable, enabled: bool) -> void:
+	var button := _button(row, text, what, enabled)
+	button.custom_minimum_size = Vector2(42, 28)
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
 func _show_goods(data: Dictionary) -> void:
 	var cargo: Dictionary = data.get("cargo", {})
 	var room: int = Fleet.freight_room(data)
@@ -174,12 +193,12 @@ func _show_goods(data: Dictionary) -> void:
 		if bool(good.get("illegal", false)):
 			note = "Illegal. Patrols may seize it when you jump into patrolled space. " + note
 		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)))
-		_text(row, "Buy %d" % buy, 14, GOLD)
-		_button(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
-		_button(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
-		_text(row, "Sell %d" % Market.sell_price(buy, Fleet.Crew.adds(data, "sell")), 14, GOLD)
-		_button(row, "-1", order.bind("sell_good", id, 1), have > 0)
-		_button(row, "All", order.bind("sell_good", id, have), have > 0)
+		_price(row, "Buy", buy)
+		_count(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
+		_count(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
+		_price(row, "Sell", Market.sell_price(buy, Fleet.Crew.adds(data, "sell")))
+		_count(row, "-1", order.bind("sell_good", id, 1), have > 0)
+		_count(row, "All", order.bind("sell_good", id, have), have > 0)
 
 
 func _show_crew(data: Dictionary) -> void:
@@ -203,19 +222,19 @@ func _show_supplies(_data: Dictionary) -> void:
 	for id: String in Market.AMMO:
 		var box: Array = Market.AMMO[id]
 		var line := _row("%s   box of %d" % [Items.catalog().get_def(id).display_name, box[0]], "You carry %d" % int(state.bag.get(id, 0)))
-		_text(line, "Buy %d" % box[1], 14, GOLD)
-		_button(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
-		_button(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
+		_price(line, "Buy", box[1])
+		_count(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
+		_count(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
 	for id: String in Market.SUPPLIES:
 		var price := int(Market.SUPPLIES[id])
 		var have := int(state.bag.get(id, 0))
 		var row := _row(Items.catalog().get_def(id).display_name, "You carry %d" % have)
-		_text(row, "Buy %d" % price, 14, GOLD)
-		_button(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
-		_button(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
-		_text(row, "Sell %d" % Market.supply_sell_price(id), 14, GOLD)
-		_button(row, "-1", order.bind("sell_item", id, 1), have > 0)
-		_button(row, "All", order.bind("sell_item", id, have), have > 0)
+		_price(row, "Buy", price)
+		_count(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
+		_count(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
+		_price(row, "Sell", Market.supply_sell_price(id))
+		_count(row, "-1", order.bind("sell_item", id, 1), have > 0)
+		_count(row, "All", order.bind("sell_item", id, have), have > 0)
 
 
 func _show_upgrades(data: Dictionary) -> void:

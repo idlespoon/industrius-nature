@@ -6,6 +6,8 @@ const ConstructionRules = preload("res://game/construction_rules.gd")
 const Furnishings = preload("res://game/furnishings.gd")
 const FurnitureModels = preload("res://game/furniture_models.gd")
 const Galaxy = preload("res://game/galaxy.gd")
+const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const SharpView = preload("res://scenes/ui/sharp_view.gd")
 
 var active := false
 var category_index := 0
@@ -16,8 +18,17 @@ var _player: Node3D
 var _preview: MeshInstance3D
 var _material: StandardMaterial3D
 var _snap_mark: MeshInstance3D
-var _label: Label
-var _icon: TextureRect
+var _tabs: HBoxContainer
+var _name_line: Label
+var _count: Label
+var _costs: HBoxContainer
+var _finish_line: Label
+var _problem: Label
+var _picture: TextureRect
+var _model: Node3D
+var _shown_id := ""
+var _shown_costs := []
+var _shown_tabs := []
 var _layer: CanvasLayer
 var _request_seq := 0
 var last_error := ""
@@ -44,7 +55,6 @@ func enter_mode() -> void:
 	active = true
 	set_process(true)
 	_set_visible(true)
-	_refresh_label("Construction mode")
 
 
 func exit_mode() -> void:
@@ -110,7 +120,6 @@ func request_place() -> void:
 		return
 	_update_preview()
 	if not last_valid:
-		_refresh_label(last_error if not last_error.is_empty() else "Invalid placement.")
 		return
 	_request_seq += 1
 	var request_id := "place-%d-%d" % [Time.get_ticks_msec(), _request_seq]
@@ -161,17 +170,7 @@ func _update_preview() -> void:
 	_show_preview_model(def, size)
 	_snap_mark.global_position = last_position + Vector3(0.0, size.y * 0.5 + 0.15, 0.0)
 	_snap_mark.visible = str(def.get("role", "")) != "structure"
-	var costs := _cost_text(def)
-	var status := "Valid" if last_valid else problem
-	_set_icon(str(def.get("icon_id", "")))
-	var cats := categories()
-	var category := cats[clampi(category_index, 0, cats.size() - 1)]
-	var look := Furnishings.finish(finish)
-	_refresh_label("%s  (%d of %d)\n%s  %d/%d\nFinish: %s, tier %d\nMaterials: %s\nPlacement: %s\n[{inventory_drop}/{interact}] Category   [Wheel] Piece   [{pickup_object}] Finish   [{reload}] Rotate   [{attack}] Place   [Esc] Exit" % [
-		str(Furnishings.LABELS.get(category, category)), clampi(category_index, 0, cats.size() - 1) + 1, cats.size(),
-		str(def.get("display_name", def_id)), piece_index + 1, _ids().size(),
-		look.name, look.tier, costs, status,
-	])
+	_show_bar(def)
 
 
 func _aim_point() -> Vector3:
@@ -229,12 +228,13 @@ func _has_materials(def: Dictionary) -> bool:
 	return true
 
 
-func _cost_text(def: Dictionary) -> String:
+## [words, enough] for every material.
+func _cost_parts(def: Dictionary) -> Array:
 	var kit_id := str(def.get("kit_id", ""))
 	if not kit_id.is_empty() and _player != null and _player.get("inventory") != null and _player.inventory.count_def(kit_id) > 0:
 		var kit: ItemDef = Items.catalog().get_def(kit_id)
-		return "%s kit ready" % (kit.display_name if kit else kit_id)
-	var parts: PackedStringArray = []
+		return [["%s from your bag" % (kit.display_name if kit else kit_id), true]]
+	var parts := []
 	for cost in Furnishings.costs(def, finish):
 		var def_id := str(cost.get("def_id", ""))
 		var need := int(cost.get("qty", 0))
@@ -242,9 +242,8 @@ func _cost_text(def: Dictionary) -> String:
 		if _player != null and _player.get("inventory") != null:
 			have = _player.inventory.count_def(def_id)
 		var item: ItemDef = Items.catalog().get_def(def_id)
-		var shown := item.display_name if item else def_id
-		parts.append("%s have %d need %d" % [shown, have, need])
-	return "; ".join(parts) if not parts.is_empty() else "none"
+		parts.append(["%s  %d / %d" % [item.display_name if item else def_id, have, need], have >= need or _free_build()])
+	return parts if not parts.is_empty() else [["Free", true]]
 
 
 func _build_preview() -> void:
@@ -301,35 +300,150 @@ func _overlay() -> StandardMaterial3D:
 	return _material
 
 
+## A strip along the bottom: kinds on top, then the piece with its picture and what it costs, then the keys.
 func _build_hud() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 18
-	var UiTheme = load("res://scenes/ui/ui_theme.gd")
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = 12
-	panel.offset_right = 500
-	panel.offset_top = -196
-	panel.offset_bottom = -16
-	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	panel.offset_left = -330
+	panel.offset_right = 330
+	panel.offset_bottom = -12
+	panel.offset_top = -12
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.86))
 	_layer.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 5)
+	panel.add_child(column)
+	_tabs = HBoxContainer.new()
+	_tabs.add_theme_constant_override("separation", 4)
+	column.add_child(_tabs)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	panel.add_child(row)
-	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(48, 48)
-	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	row.add_child(_icon)
-	_label = Label.new()
-	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_label(_label, 13)
-	row.add_child(_label)
+	row.add_theme_constant_override("separation", 12)
+	column.add_child(row)
+	_picture = SharpView.new()
+	_picture.custom_minimum_size = Vector2(84, 70)
+	row.add_child(_picture)
+	_light_picture()
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 2)
+	row.add_child(words)
+	var head := HBoxContainer.new()
+	words.add_child(head)
+	_name_line = _line(head, 17, UiTheme.TEXT)
+	_name_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_count = _line(head, 12, UiTheme.MUTED)
+	_costs = HBoxContainer.new()
+	_costs.add_theme_constant_override("separation", 14)
+	words.add_child(_costs)
+	_finish_line = _line(words, 12, UiTheme.MUTED)
+	_problem = _line(words, 13, UiTheme.OK)
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 5)
+	column.add_child(keys)
+	for pair: Array in [["{attack}", "place"], ["Wheel", "piece"], ["{inventory_drop} {interact}", "kind"], ["{reload}", "turn"], ["{pickup_object}", "finish"], ["{build}", "leave"]]:
+		var cap := _line(keys, 11, UiTheme.CYAN)
+		cap.text = pair[0]
+		var plate := UiTheme.button_style()
+		plate.set_border_width_all(1)
+		plate.set_content_margin_all(2)
+		plate.content_margin_left = 6
+		plate.content_margin_right = 6
+		cap.add_theme_stylebox_override("normal", plate)
+		var word := _line(keys, 12, UiTheme.TEXT)
+		word.text = pair[1]
+		word.custom_minimum_size.x = word.get_minimum_size().x + 8.0
 	_layer.visible = false
 	add_child(_layer)
+
+
+func _line(parent: Node, size: int, color: Color) -> Label:
+	var label := Label.new()
+	UiTheme.apply_label(label, size, color)
+	parent.add_child(label)
+	return label
+
+
+func _light_picture() -> void:
+	var view: SubViewport = _picture.view
+	_model = Node3D.new()
+	view.add_child(_model)
+	var camera := Camera3D.new()
+	camera.fov = 30.0
+	view.add_child(camera)
+	camera.position = Vector3(0, 1.15, 2.6)
+	camera.basis = Basis.looking_at(-camera.position)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 35, 0)
+	sun.light_energy = 1.4
+	view.add_child(sun)
+	var air := WorldEnvironment.new()
+	air.environment = Environment.new()
+	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.environment.ambient_light_color = Color(0.6, 0.72, 0.82)
+	air.environment.ambient_light_energy = 0.7
+	view.add_child(air)
+
+
+func _show_bar(def: Dictionary) -> void:
+	if _name_line == null:
+		return
+	var cats := categories()
+	var at := clampi(category_index, 0, cats.size() - 1)
+	var tabs := [cats, at]
+	if tabs != _shown_tabs:
+		_shown_tabs = tabs
+		for child in _tabs.get_children():
+			child.free()
+		for i in cats.size():
+			var tab := _line(_tabs, 12, Color.WHITE if i == at else UiTheme.MUTED)
+			tab.text = str(Furnishings.LABELS.get(cats[i], str(cats[i]).capitalize()))
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tab.clip_text = true
+			var plate := UiTheme.primary_style() if i == at else UiTheme.disabled_style()
+			plate.set_content_margin_all(3)
+			tab.add_theme_stylebox_override("normal", plate)
+	_name_line.text = str(def.get("display_name", "Nothing to build here"))
+	_count.text = "%d of %d" % [piece_index + 1, _ids().size()]
+	var look := Furnishings.finish(finish)
+	_finish_line.text = "Finish: %s, tier %d" % [look.name, look.tier]
+	var costs := _cost_parts(def)
+	if costs != _shown_costs:
+		_shown_costs = costs
+		for child in _costs.get_children():
+			child.free()
+		for part: Array in costs:
+			_line(_costs, 13, UiTheme.OK if part[1] else UiTheme.DANGER.lightened(0.25)).text = part[0]
+	_problem.text = "Fits here" if last_valid else last_error
+	_problem.add_theme_color_override("font_color", UiTheme.OK if last_valid else UiTheme.DANGER.lightened(0.25))
+	_show_picture(def)
+
+
+## The piece itself in the chosen finish, turning slowly.
+func _show_picture(def: Dictionary) -> void:
+	_model.rotation.y = Time.get_ticks_msec() * 0.0006
+	var now := "%s %d" % [str(def.get("id", "")), finish]
+	if now == _shown_id or DisplayServer.get_name() == "headless":
+		return
+	_shown_id = now
+	for child in _model.get_children():
+		child.free()
+	if def.is_empty():
+		return
+	var size: Vector3 = def.get("size", Vector3.ONE)
+	if str(def.get("role", "")) in ["decor", "structure"]:
+		FurnitureModels.paint(FurnitureModels.show_piece(_model, def), finish)
+	else:
+		var WorldModels = load("res://game/world_models.gd")
+		WorldModels.show_fitted(_model, WorldModels.piece_path(str(def.id)), size, Vector3(0.0, -size.y * 0.5, 0.0), WorldModels.piece_yaw(str(def.id)))
+	_model.scale = Vector3.ONE * 1.15 / maxf(0.1, size.length())
 
 
 func _set_visible(show_preview: bool) -> void:
@@ -339,18 +453,3 @@ func _set_visible(show_preview: bool) -> void:
 		_snap_mark.visible = show_preview
 	if _layer:
 		_layer.visible = show_preview
-
-
-func _refresh_label(text: String) -> void:
-	if _label:
-		_label.text = text
-
-
-func _set_icon(icon_id: String) -> void:
-	if _icon == null:
-		return
-	var icons := get_node_or_null("/root/IconRegistry")
-	if icons != null and icons.has_method("get_texture"):
-		_icon.texture = icons.get_texture(icon_id)
-	else:
-		_icon.texture = null

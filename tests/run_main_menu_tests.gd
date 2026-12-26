@@ -25,7 +25,7 @@ func _run() -> void:
 		_end()
 		return
 	var names: Array = menu._nav.get_children().filter(func(node: Node) -> bool: return node is Button).map(func(node: Button) -> String: return node.text)
-	_check(names == ["PLAY", "Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits", "Quit"], "the menu offers %s" % [names])
+	_check(names == ["CREATE YOUR CHARACTER", "Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits", "Quit"], "the menu offers %s" % [names])
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(960, 540), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
 		root.size = size
 		for i in 3:

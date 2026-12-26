@@ -4,7 +4,16 @@ const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Crosshair = preload("res://scenes/ui/crosshair.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 
-var _status: PanelContainer
+## Slots, health and shield share this width, so that everything to watch in a fight is in one place.
+const SLOT := 52.0
+const GAP := 6.0
+const WIDE := SLOT * 5.0 + GAP * 4.0
+
+var _status: VBoxContainer
+var _vitals: Control
+var _shield_bar: ProgressBar
+var _reserve: Label
+var _ammo_row: HBoxContainer
 var _hp_bar: ProgressBar
 var _hp_label: Label
 var _xp_bar: ProgressBar
@@ -28,6 +37,7 @@ var _crosshair: Control
 var _hurt: ColorRect
 var _hurt_left := 0.0
 var _hp_seen := -1.0
+var _has_gun := false
 var _waiting_toasts: Array[String] = []
 
 
@@ -36,34 +46,65 @@ func _ready() -> void:
 	_crosshair = Crosshair.new()
 	_crosshair.visible = false
 	add_child(_crosshair)
-	_status = PanelContainer.new()
-	_status.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_status.position = Vector2(12, 12)
-	_status.custom_minimum_size = Vector2(240, 0)
-	_status.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.6))
+	# The level is only looked at now and then: a quiet line in the corner.
+	_status = VBoxContainer.new()
+	_status.position = Vector2(14, 10)
+	_status.add_theme_constant_override("separation", 1)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status)
-	var status_box := VBoxContainer.new()
-	status_box.add_theme_constant_override("separation", 4)
-	_status.add_child(status_box)
 	_level_label = Label.new()
 	UiTheme.apply_title(_level_label, 13, UiTheme.ACCENT)
-	status_box.add_child(_level_label)
-	_hp_label = Label.new()
-	UiTheme.apply_label(_hp_label, 12)
-	status_box.add_child(_hp_label)
-	_hp_bar = ProgressBar.new()
-	_hp_bar.custom_minimum_size = Vector2(220, 14)
-	_hp_bar.max_value = 100
-	UiTheme.apply_bar(_hp_bar, UiTheme.OK)
-	status_box.add_child(_hp_bar)
+	_outline(_level_label)
+	_status.add_child(_level_label)
 	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(220, 10)
-	_xp_bar.max_value = 100
-	UiTheme.apply_bar(_xp_bar, UiTheme.CYAN)
-	status_box.add_child(_xp_bar)
+	_xp_bar.custom_minimum_size = Vector2(120, 4)
+	_xp_bar.add_theme_font_size_override("font_size", 1)
+	UiTheme.apply_bar(_xp_bar, UiTheme.ACCENT)
+	_status.add_child(_xp_bar)
+
+	_vitals = Control.new()
+	_vitals.anchor_left = 0.5
+	_vitals.anchor_right = 0.5
+	_vitals.anchor_top = 1.0
+	_vitals.anchor_bottom = 1.0
+	_vitals.offset_left = -WIDE * 0.5
+	_vitals.offset_right = WIDE * 0.5
+	_vitals.offset_top = -92
+	_vitals.offset_bottom = -70
+	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_vitals)
+	_shield_bar = _vital(0, 5, Color(0.36, 0.75, 1.0))
+	_hp_bar = _vital(7, 14, UiTheme.OK)
+	_hp_label = Label.new()
+	_hp_label.position = Vector2(0, 5)
+	_hp_label.size = Vector2(WIDE, 18)
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UiTheme.apply_label(_hp_label, 12, Color.WHITE)
+	_outline(_hp_label)
+	_vitals.add_child(_hp_label)
+
+	_ammo_row = HBoxContainer.new()
+	_ammo_row.anchor_left = 0.5
+	_ammo_row.anchor_right = 0.5
+	_ammo_row.anchor_top = 1.0
+	_ammo_row.anchor_bottom = 1.0
+	_ammo_row.offset_left = -WIDE * 0.5 - 130
+	_ammo_row.offset_right = -WIDE * 0.5 - 14
+	_ammo_row.offset_top = -52
+	_ammo_row.offset_bottom = -12
+	_ammo_row.alignment = BoxContainer.ALIGNMENT_END
+	_ammo_row.add_theme_constant_override("separation", 6)
+	add_child(_ammo_row)
 	_ammo = Label.new()
-	UiTheme.apply_title(_ammo, 15, UiTheme.TEXT)
-	status_box.add_child(_ammo)
+	UiTheme.apply_title(_ammo, 28, UiTheme.TEXT)
+	_outline(_ammo)
+	_ammo_row.add_child(_ammo)
+	_reserve = Label.new()
+	_reserve.size_flags_vertical = Control.SIZE_SHRINK_END
+	UiTheme.apply_label(_reserve, 14, UiTheme.MUTED)
+	_outline(_reserve)
+	_ammo_row.add_child(_reserve)
 
 	_hurt = ColorRect.new()
 	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -119,29 +160,36 @@ func _ready() -> void:
 	_hotbar.offset_top = -116
 	_hotbar.offset_bottom = -16
 	_hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_hotbar.add_theme_constant_override("separation", 6)
+	_hotbar.add_theme_constant_override("separation", int(GAP))
 	add_child(_hotbar)
 	for i in 5:
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(60, 72)
-		slot.add_theme_stylebox_override("panel", UiTheme.slot_style(false))
+		slot.custom_minimum_size = Vector2(SLOT, SLOT)
+		slot.add_theme_stylebox_override("panel", _slot_look(false))
 		_hotbar.add_child(slot)
-		var box := VBoxContainer.new()
-		slot.add_child(box)
-		var key := Label.new()
-		key.text = "{hotbar_%d}" % (i + 1)
-		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.apply_title(key, 11, UiTheme.MUTED)
-		box.add_child(key)
+		# Free placing inside the slot: the picture fills it, key and amount sit in the corners.
+		var room := Control.new()
+		room.clip_contents = true
+		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(room)
 		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(40, 40)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		box.add_child(icon)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		room.add_child(icon)
+		var key := Label.new()
+		key.text = "{hotbar_%d}" % (i + 1)
+		key.position = Vector2(4, 0)
+		UiTheme.apply_label(key, 11, UiTheme.MUTED)
+		_outline(key)
+		room.add_child(key)
 		var qty := Label.new()
-		qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UiTheme.apply_label(qty, 10, UiTheme.TEXT)
-		box.add_child(qty)
+		qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		qty.position = Vector2(2, SLOT - 19)
+		qty.size = Vector2(SLOT - 9, 16)
+		UiTheme.apply_label(qty, 12, UiTheme.TEXT)
+		_outline(qty)
+		room.add_child(qty)
 		_slots.append(slot)
 		_slot_icons.append(icon)
 		_slot_keys.append(key)
@@ -176,29 +224,59 @@ func _ready() -> void:
 	_fit()
 
 
+func _outline(label: Label) -> void:
+	label.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.8))
+	label.add_theme_constant_override("outline_size", 4)
+
+
+func _vital(top: float, tall: float, color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.max_value = 100
+	bar.add_theme_font_size_override("font_size", 1)
+	UiTheme.apply_bar(bar, color)
+	bar.position = Vector2(0, top)
+	bar.size = Vector2(WIDE, tall)
+	_vitals.add_child(bar)
+	return bar
+
+
+func _slot_look(selected: bool) -> StyleBoxFlat:
+	var style := UiTheme.slot_style(selected)
+	style.set_content_margin_all(1)
+	return style
+
+
+func set_shield(value: float, most: float) -> void:
+	_shield_bar.visible = most > 0.0
+	_shield_bar.max_value = maxf(1.0, most)
+	_shield_bar.value = value
+
+
+## Long tools lie across the slot and may stick out of it, so that their head can be made out.
+func _lay_icon(icon: TextureRect, texture: Texture2D) -> void:
+	icon.texture = texture
+	if texture == null:
+		return
+	var shape := texture.get_size()
+	var long := maxf(shape.x, shape.y) / maxf(1.0, minf(shape.x, shape.y))
+	var side := SLOT * (1.28 if long > 1.6 and shape.y > shape.x else 0.84)
+	icon.size = Vector2(side, side)
+	icon.pivot_offset = icon.size * 0.5
+	icon.position = (Vector2(SLOT, SLOT) - icon.size) * 0.5
+	icon.rotation = PI * 0.25 if long > 1.6 and shape.y > shape.x else 0.0
+
+
 func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var compact := view.x < 1100.0 or view.y < 640.0
-	var slot_w := 52.0 if compact else 60.0
-	var slot_h := 64.0 if compact else 72.0
-	var bar_w := 180.0 if compact else 220.0
-	if _status:
-		_status.custom_minimum_size = Vector2(bar_w + 20.0, 0)
-	if _hp_bar:
-		_hp_bar.custom_minimum_size = Vector2(bar_w, 14)
-	if _xp_bar:
-		_xp_bar.custom_minimum_size = Vector2(bar_w, 10)
-	for slot in _slots:
-		slot.custom_minimum_size = Vector2(slot_w, slot_h)
 	if _hotbar:
-		var half := (slot_w * 5.0 + 24.0) * 0.5
-		_hotbar.offset_left = -half
-		_hotbar.offset_right = half
-		_hotbar.offset_top = -(slot_h + 44.0)
+		_hotbar.offset_left = -WIDE * 0.5
+		_hotbar.offset_right = WIDE * 0.5
+		_hotbar.offset_top = -(SLOT + 12.0)
 		_hotbar.offset_bottom = -12.0
 	if _prompt:
-		_prompt.offset_top = -164.0 if not compact else -152.0
-		_prompt.offset_bottom = -132.0 if not compact else -120.0
+		_prompt.offset_top = -164.0 if not compact else -138.0
+		_prompt.offset_bottom = -132.0 if not compact else -106.0
 
 
 func _process(delta: float) -> void:
@@ -218,10 +296,10 @@ func _process(delta: float) -> void:
 		(_hurt.material as ShaderMaterial).set_shader_parameter("strength", glow)
 
 
-func _refresh(hp: float, max_hp: float, level: int, xp: int, need: int, _equip_name: String, ammo: int, mag: int) -> void:
+func _refresh(hp: float, max_hp: float, level: int, xp: int, need: int, _equip_name: String, ammo: int, mag: int, reserve := -1) -> void:
 	_hp_bar.max_value = maxf(1.0, max_hp)
 	_hp_bar.value = clampf(hp, 0.0, max_hp)
-	_hp_label.text = "Health %d / %d" % [int(hp), int(max_hp)]
+	_hp_label.text = "%d / %d" % [ceili(hp), int(max_hp)]
 	if hp < _hp_seen - 0.5:
 		_hurt_left = 0.8
 	_hp_seen = hp
@@ -239,11 +317,13 @@ func _refresh(hp: float, max_hp: float, level: int, xp: int, need: int, _equip_n
 	_xp_bar.max_value = maxf(1.0, float(shown_need))
 	_xp_bar.value = clampf(float(shown_xp), 0.0, float(shown_need))
 	if mag > 0:
-		_ammo.text = "Ammo %d / %d" % [ammo, mag]
-		_ammo.visible = true
-	else:
-		_ammo.text = ""
-		_ammo.visible = false
+		_ammo.text = str(ammo)
+		_ammo.add_theme_color_override("font_color", UiTheme.DANGER if ammo == 0 else (UiTheme.ACCENT if ammo * 4 <= mag else UiTheme.TEXT))
+		if reserve >= 0:
+			_reserve.text = "/ %d" % reserve
+			_reserve.add_theme_color_override("font_color", UiTheme.DANGER if reserve == 0 else UiTheme.MUTED)
+	_has_gun = mag > 0
+	_ammo_row.visible = _has_gun and not _gather_overlay and _hotbar.visible
 
 
 func apply(stats: Dictionary) -> void:
@@ -255,7 +335,8 @@ func apply(stats: Dictionary) -> void:
 		int(stats.get("xp_need", 100)),
 		str(stats.get("equip", "")),
 		int(stats.get("ammo", 0)),
-		int(stats.get("mag", 0))
+		int(stats.get("mag", 0)),
+		int(stats.get("reserve", -1))
 	)
 	if stats.has("hotbar"):
 		set_hotbar(stats.get("hotbar", []), str(stats.get("equipped_uid", "")))
@@ -268,7 +349,7 @@ func set_hotbar(slots: Array, equipped_uid: String = "") -> void:
 		var def_id := str(entry.get("def_id", ""))
 		var quantity := int(entry.get("quantity", 0))
 		var selected := not uid.is_empty() and uid == equipped_uid
-		_slots[i].add_theme_stylebox_override("panel", UiTheme.slot_style(selected))
+		_slots[i].add_theme_stylebox_override("panel", _slot_look(selected))
 		_slot_keys[i].add_theme_color_override("font_color", UiTheme.ACCENT if selected else UiTheme.MUTED)
 		_slot_icons[i].texture = null
 		_slot_qty[i].text = ""
@@ -277,9 +358,9 @@ func set_hotbar(slots: Array, equipped_uid: String = "") -> void:
 		var def: ItemDef = Items.catalog().get_def(def_id)
 		var icons := get_node_or_null("/root/IconRegistry")
 		if icons != null and def != null and icons.has_method("texture_for_item"):
-			_slot_icons[i].texture = ItemIconRenderer.display_texture(icons.texture_for_item(def))
+			_lay_icon(_slot_icons[i], ItemIconRenderer.display_texture(icons.texture_for_item(def)))
 		if quantity > 1:
-			_slot_qty[i].text = "x%d" % quantity
+			_slot_qty[i].text = str(quantity)
 		_slots[i].tooltip_text = def.display_name if def else def_id
 
 
@@ -296,6 +377,11 @@ func set_prompt(text: String, shown: bool) -> void:
 ## The number keys choose what to build while building, so the hotbar gives way.
 func set_hotbar_shown(shown: bool) -> void:
 	_hotbar.visible = shown and not _gather_overlay
+	_vitals.visible = _hotbar.visible
+	if not shown:
+		_ammo_row.visible = false
+	else:
+		_ammo_row.visible = not _gather_overlay and not _ammo.text.is_empty() and _has_gun
 
 
 func set_crosshair(shown: bool) -> void:
@@ -344,8 +430,10 @@ func set_gather_overlay(overlay: bool) -> void:
 		_prompt.visible = false
 	if _toast_panel and overlay:
 		_toast_panel.visible = false
-	if _ammo and overlay:
-		_ammo.visible = false
+	if _vitals:
+		_vitals.visible = not overlay
+	if _ammo_row and overlay:
+		_ammo_row.visible = false
 
 
 func set_harvest_progress(progress: float, active: bool) -> void:

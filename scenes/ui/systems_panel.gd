@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Arsenal = preload("res://game/combat/arsenal.gd")
 const ItemIconRenderer = preload("res://scenes/ui/item_icon_renderer.gd")
 const GridViewScript = preload("res://scenes/ui/grid_view.gd")
 const JournalPages = preload("res://scenes/quests/journal_pages.gd")
@@ -17,6 +18,8 @@ const SECTIONS := [
 	["You", [["Class", "class", "class"], ["Talents", "class", "talents"], ["Vault", "bank", ""], ["Settlement", "settlement", ""]]],
 ]
 
+## A material the bag has too little of.
+const MISSING := Color(0.93, 0.47, 0.42)
 const STATIONS := {
 	"inventory": ["By hand", "Things you can make anywhere. Kits become furniture and machines: press {build} to place one, and {pickup_object} to take it back.", ""],
 	"workbench": ["Workbench", "You are at a workbench.", "Stand next to a workbench to make these."],
@@ -272,15 +275,29 @@ func _build_craft() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	_body.add_child(grid)
+	# Armor that is still locked would fill the page four pieces at a time, so a set takes one card.
+	var folded := {}
 	for entry: Array in ranked:
-		grid.add_child(_recipe_card(entry[2], near, entry[3]))
+		var outputs: Array = entry[2].get("outputs", [])
+		var kind := str(Arsenal.armor_info(str(outputs[0].def_id)).get("set", "")) if not outputs.is_empty() else ""
+		if str(entry[3]).is_empty() or kind.is_empty():
+			grid.add_child(_recipe_card(entry[2], near, entry[3]))
+			continue
+		var fold := kind + str(entry[3])
+		if not folded.has(fold):
+			folded[fold] = 0
+			for other: Array in ranked:
+				var made: Array = other[2].get("outputs", [])
+				if not made.is_empty() and str(Arsenal.armor_info(str(made[0].def_id)).get("set", "")) == kind and other[3] == entry[3]:
+					folded[fold] += 1
+			grid.add_child(_recipe_card(entry[2], near, entry[3], "%s armor, %d pieces" % [Arsenal.SETS[kind].name, folded[fold]] if folded[fold] > 1 else ""))
 
 
 func _near(station: String) -> bool:
 	return station == "inventory" or (_player != null and _player.has_method("near_station") and bool(_player.near_station(station)))
 
 
-func _recipe_card(recipe: Dictionary, near: bool, locked: String) -> Control:
+func _recipe_card(recipe: Dictionary, near: bool, locked: String, heading: String = "") -> Control:
 	var outputs: Array = recipe.get("outputs", [])
 	var output_id := str(outputs[0].get("def_id", "")) if not outputs.is_empty() else ""
 	var def: ItemDef = Items.catalog().get_def(output_id)
@@ -299,7 +316,7 @@ func _recipe_card(recipe: Dictionary, near: bool, locked: String) -> Control:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if IconRegistry and def != null:
-		icon.texture = IconRegistry.get_texture(def.icon_id)
+		icon.texture = IconRegistry.texture_for_item(def)
 	row.add_child(icon)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -309,6 +326,8 @@ func _recipe_card(recipe: Dictionary, near: bool, locked: String) -> Control:
 	var title := Label.new()
 	var made := int(outputs[0].get("qty", 1)) if not outputs.is_empty() else 1
 	title.text = (def.display_name if def else output_id) + (" x%d" % made if made > 1 else "")
+	if not heading.is_empty():
+		title.text = heading
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	UiTheme.apply_label(title, 14, UiTheme.TEXT if locked.is_empty() else UiTheme.MUTED)
 	words.add_child(title)
@@ -330,7 +349,7 @@ func _recipe_card(recipe: Dictionary, near: bool, locked: String) -> Control:
 		var have: int = _player.inventory.count_def(id) if _player != null else 0
 		var part := Label.new()
 		part.text = "%s %d/%d" % [input.display_name if input else id, have, int(entry.get("qty", 0))]
-		UiTheme.apply_label(part, 11, UiTheme.OK if have >= int(entry.get("qty", 0)) else UiTheme.MUTED)
+		UiTheme.apply_label(part, 11, UiTheme.OK if have >= int(entry.get("qty", 0)) else MISSING)
 		needs.add_child(part)
 	var button := Button.new()
 	button.text = "Craft"

@@ -86,6 +86,31 @@ const PRIVATE_EVENT_OVERLAY := {
 	"vehicle_horn": "priv_forklift_horn_01",
 }
 
+## The recordings differ by up to 45 dB. This brings each to the loudness its event should have: measured with
+## ffmpeg volumedetect, 0 leaves a file alone. Seven of them were so quiet that nobody could hear them.
+const TRIM_DB := {
+	"ui_click1": -7.0,
+	"ui_rollover1": -17.0,
+	"ui_switch1": -8.0,
+	"ui_switch2": -8.0,
+	"ui_switch3": -8.0,
+	"ui_switch5": -4.0,
+	"ui_click3": -5.0,
+	"ui_click5": -7.0,
+	"ui_switch10": -5.0,
+	"ui_cancel": 25.0,
+	"ui_item": 27.0,
+	"combat_punch": 30.0,
+	"combat_baseballbat": 30.0,
+	"combat_hurt": 28.0,
+	"combat_explosion": 33.0,
+	"player_door": 28.0,
+	"action_shot_pistol": -5.0,
+	"action_shot_rifle": -5.0,
+	"action_shot_shotgun": -4.0,
+	"ind_hammer_on_metal": -5.0,
+}
+
 ## Events that should play in world space when a position is provided.
 const SPATIAL_EVENTS := {
 	"footstep": true,
@@ -366,7 +391,7 @@ func _play_id(asset_id: String, volume_db: float) -> void:
 	if player == null:
 		return
 	player.stream = stream
-	player.volume_db = volume_db
+	player.volume_db = volume_db + float(TRIM_DB.get(asset_id, 0.0))
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.play()
 
@@ -378,8 +403,11 @@ func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float, reach: fl
 	var player := _next_spatial()
 	if player == null:
 		return
+	var trim := float(TRIM_DB.get(asset_id, 0.0))
 	player.stream = stream
-	player.volume_db = volume_db
+	player.volume_db = volume_db + trim
+	# Without this a quiet recording could never be raised above the usual limit.
+	player.max_db = 3.0 + maxf(0.0, trim)
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.global_position = at
 	player.max_distance = reach
@@ -430,6 +458,11 @@ func _next_spatial() -> AudioStreamPlayer3D:
 
 
 func _build_players() -> void:
+	# Several shots and a blast at once would otherwise crackle.
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.6
+	limiter.release = 0.12
+	AudioServer.add_bus_effect(0, limiter)
 	for i in SFX_POOL_SIZE:
 		var p := AudioStreamPlayer.new()
 		p.name = "Sfx_%d" % i

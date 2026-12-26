@@ -60,6 +60,7 @@ func apply_quest(quest: Dictionary) -> void:
 	if quest.has("hint"):
 		_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_progress.text = str(quest.hint)
+	_progress.visible = not _progress.text.strip_edges().is_empty()
 	var shown := str(quest.get("objectives", []))
 	if shown == _shown:
 		return
@@ -81,20 +82,21 @@ func apply_quest(quest: Dictionary) -> void:
 func _row(objective: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(20, 20)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if IconRegistry:
-		icon.texture = IconRegistry.get_texture(str(objective.get("icon_id", "")))
-	row.add_child(icon)
+	var done := bool(objective.get("done", false))
+	# An open diamond for what is left to do, a tick for what is done.
+	var mark := Label.new()
+	mark.text = "✓" if done else "◆"
+	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	UiTheme.apply_label(mark, 12 if done else 9, UiTheme.OK if done else UiTheme.ACCENT)
+	mark.custom_minimum_size = Vector2(12, 17)
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(mark)
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var mark := "✓" if bool(objective.get("done", false)) else "·"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = "%s %s" % [mark, str(objective.get("title", ""))]
+	label.text = str(objective.get("title", ""))
 	if int(objective.get("need", 0)) > 1:
-		label.text += "  %d/%d" % [int(objective.get("have", 0)), int(objective.get("need", 0))]
+		label.text += "  %d / %d" % [int(objective.get("have", 0)), int(objective.get("need", 0))]
 	UiTheme.apply_label(label, 12, UiTheme.OK if bool(objective.get("done", false)) else UiTheme.TEXT)
 	row.add_child(label)
 	return row

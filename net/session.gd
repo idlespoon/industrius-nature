@@ -66,8 +66,15 @@ var persist_dir := ""
 var world_scene := ""
 var autosave_sec := 30.0
 var ui_scale := 1.0
+## Of the camera on foot, in degrees from top to bottom.
+var field_of_view := 75.0
+## Frames per second at most. 0 sets no limit.
+var frame_limit := 0
+## Share of the window's resolution at which the world is drawn. The interface always stays sharp.
+var render_scale := 1.0
 var fullscreen := false
 var vsync := true
+var master_volume := 1.0
 var sfx_volume := 0.5
 var music_volume := 0.2
 var ambience_volume := 0.13
@@ -657,6 +664,10 @@ func load_client_settings() -> void:
 	ui_scale = clampf(float(cfg.get_value("client", "ui_scale", ui_scale)), 0.75, 1.5)
 	fullscreen = bool(cfg.get_value("client", "fullscreen", fullscreen))
 	vsync = bool(cfg.get_value("client", "vsync", vsync))
+	field_of_view = clampf(float(cfg.get_value("client", "field_of_view", field_of_view)), 60.0, 100.0)
+	frame_limit = clampi(int(cfg.get_value("client", "frame_limit", frame_limit)), 0, 240)
+	render_scale = clampf(float(cfg.get_value("client", "render_scale", render_scale)), 0.5, 1.0)
+	master_volume = clampf(float(cfg.get_value("client", "master_volume", master_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("client", "sfx_volume", sfx_volume)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("client", "music_volume", music_volume)), 0.0, 1.0)
 	ambience_volume = clampf(float(cfg.get_value("client", "ambience_volume", ambience_volume)), 0.0, 1.0)
@@ -718,6 +729,10 @@ func save_client_settings() -> void:
 	cfg.set_value("client", "ui_scale", ui_scale)
 	cfg.set_value("client", "fullscreen", fullscreen)
 	cfg.set_value("client", "vsync", vsync)
+	cfg.set_value("client", "field_of_view", field_of_view)
+	cfg.set_value("client", "frame_limit", frame_limit)
+	cfg.set_value("client", "render_scale", render_scale)
+	cfg.set_value("client", "master_volume", master_volume)
 	cfg.set_value("client", "sfx_volume", sfx_volume)
 	cfg.set_value("client", "music_volume", music_volume)
 	cfg.set_value("client", "ambience_volume", ambience_volume)
@@ -742,6 +757,10 @@ func apply_display_settings() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree:
 		tree.root.content_scale_factor = ui_scale
+		tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+		tree.root.scaling_3d_scale = render_scale
+	Engine.max_fps = frame_limit
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, master_volume)))
 
 
 func remember_window() -> void:

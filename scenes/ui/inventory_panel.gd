@@ -95,7 +95,7 @@ func open_player(grid: InventoryGrid) -> void:
 	bank_mode = false
 	_clear_hold()
 	visible = true
-	_title.text = "Inventory"
+	_title.text = "Bag"
 	if has_node("Root"):
 		_fit_root(get_node("Root"))
 	_refresh()
@@ -109,7 +109,10 @@ func open_with_container(player_grid: InventoryGrid, container_grid: InventoryGr
 	container_inventory_id = container_grid.inventory_id
 	_clear_hold()
 	visible = true
-	_title.text = "Inventory + Shipping Container" if container_grid.height >= 40 else "Inventory + Storage"
+	_title.text = "Bag and shipping container" if container_grid.height >= 40 else "Bag and storage"
+	if has_node("Root"):
+		_fit_root(get_node("Root"))
+	_refresh()
 
 
 func open_bank(player_grid: InventoryGrid, bank_grid: InventoryGrid) -> void:
@@ -120,10 +123,7 @@ func open_bank(player_grid: InventoryGrid, bank_grid: InventoryGrid) -> void:
 	container_inventory_id = bank_grid.inventory_id
 	_clear_hold()
 	visible = true
-	_title.text = "Inventory + Bank"
-	if has_node("Root"):
-		_fit_root(get_node("Root"))
-	_refresh()
+	_title.text = "Bag and vault"
 	if has_node("Root"):
 		_fit_root(get_node("Root"))
 	_refresh()
@@ -229,7 +229,7 @@ func _build() -> void:
 	box.add_child(header)
 	_title = Label.new()
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_label(_title, 16, UiTheme.ACCENT)
+	UiTheme.apply_title(_title, 19, UiTheme.TEXT)
 	header.add_child(_title)
 	_weight_label = Label.new()
 	UiTheme.apply_label(_weight_label, 12)
@@ -257,7 +257,6 @@ func _build() -> void:
 	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_controls_label.text = "[{inventory_rotate}] Rotate   [{inventory_split}] Split   [{inventory_drop}] Drop one   [Shift+{inventory_drop}] Drop stack   [{inventory_transfer}] Transfer   [{inventory_sort}] Sort   [Shift+Click] Quick transfer   [{hotbar_1}-{hotbar_5}] Hotbar"
 	UiTheme.apply_label(_controls_label, 11, UiTheme.MUTED)
-	box.add_child(_controls_label)
 	_row = HBoxContainer.new()
 	_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -268,6 +267,7 @@ func _build() -> void:
 	_container_view = _make_grid("Storage")
 	_row.add_child(_container_view)
 	_row.add_child(_make_side())
+	box.add_child(_controls_label)
 	_fit_root(root)
 
 
@@ -426,7 +426,10 @@ func _refresh_details() -> void:
 	if _details == null:
 		return
 	var uid := _held_uid if not _held_uid.is_empty() else _hover_uid
-	var from_player := _held_from_player if not _held_uid.is_empty() else _hover_from_player
+	# With the mouse on nothing, show what is in your hands.
+	if uid.is_empty():
+		uid = equipped_uid
+	var from_player := _held_from_player if not _held_uid.is_empty() else (_hover_from_player or _hover_uid.is_empty())
 	_item_name.text = ""
 	_item_name.visible = false
 	_preview.texture = null
@@ -466,11 +469,14 @@ func _refresh() -> void:
 	if _status_label:
 		_status_label.visible = not _status_label.text.is_empty()
 	if _credits_label:
-		_credits_label.text = "%d cr" % credits
+		_credits_label.text = "%d credits" % credits
 	if _weight_label and _player_grid != null:
 		var used := _player_grid.occupied_count()
 		var slots := _player_grid.width * _player_grid.height
-		_weight_label.text = "Carry %.1f    Capacity %d/%d" % [_player_grid.total_weight(), used, slots]
+		_weight_label.text = "Weight %.1f     Space %d / %d" % [_player_grid.total_weight(), used, slots]
+	# Moving things across only matters with something else open.
+	if _controls_label:
+		_controls_label.text = "[{inventory_rotate}] Turn   [{inventory_split}] Split   [{inventory_drop}] Drop one   [Shift+{inventory_drop}] Drop all   [{inventory_sort}] Sort   [{hotbar_1}-{hotbar_5}] Put on hotbar" + ("   [{inventory_transfer}] Move   [Shift+Click] Move at once" if _container_grid != null else "")
 	_refresh_details()
 	for i in _hotbar_icons.size():
 		var uid := hotbar[i] if i < hotbar.size() else ""
