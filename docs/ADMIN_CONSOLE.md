@@ -23,6 +23,7 @@ From then on, `admin` asks for that password once each time you join. Forgotten?
 | Items | `give item [count] [quality]`, `take item [count]`, `ammo` |
 | Credits | `credits 500`, `credits -200`, `credits set 1000` |
 | Places | `tp` with a site, person, spot, camp or player, or with `quest`, `ship`, `home`, `back` or three numbers; `where` |
+| Rifts | `rift` opens one and takes you in, `rift cinder 3` at a site and depth, `rift leave` |
 | Star systems | `systems` lists them with numbers, `systems 2` shows the worlds in one, `jump 2` or `jump kestrel` takes your ship there with you aboard |
 | Ship | `ship site` docks it there, `fuel` fills and repairs it |
 | Quests | `quest list`, `quest start name`, `quest step name 2`, `quest next`, `quest finish [name] [choice]`, `quest reset name`, `quest track name` |
