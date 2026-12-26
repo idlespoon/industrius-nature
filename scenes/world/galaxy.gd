@@ -15,6 +15,7 @@ const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const HomeInterior = preload("res://scenes/homes/home_interior.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const Art = preload("res://game/art.gd")
+const SignPost = preload("res://scenes/space/sign_post.gd")
 
 ## Landing pads north of the outpost gate: middle of the deck.
 const VALLEY_PADS: Array[Vector3] = [Vector3(-15, 1.5, 34), Vector3(17, 1.7, 34), Vector3(-37, 1.5, 38), Vector3(37, 2.0, 40)]
@@ -244,14 +245,7 @@ func _add_terminals() -> void:
 		if DisplayServer.get_name() == "headless":
 			continue
 		Art.place(desk, Art.ESSENTIALS + "Prop_Computer.gltf", Art.at(Vector3(0, -0.9, 0), 0.0 if _hatch_side(site) > 0.0 else 180.0))
-		var sign := Label3D.new()
-		sign.text = "TRADE"
-		sign.position = Vector3(0, 1.25, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(1.0, 0.8, 0.4)
-		desk.add_child(sign)
+		SignPost.add(desk, "TRADE", Vector3(-0.95, -0.9, 0), Color(1.0, 0.8, 0.4))
 
 
 # --- homes -------------------------------------------------------------------------------------
@@ -277,14 +271,7 @@ func _add_residences() -> void:
 		var plate := Art.place(lift, Art.KIT + "Prop_Teleporter.gltf", Art.at(Vector3(0, -1.2, 0)))
 		if plate != null:
 			plate.scale = Vector3.ONE * 0.62
-		var sign := Label3D.new()
-		sign.text = "HOMES"
-		sign.position = Vector3(0, 1.0, 0)
-		sign.pixel_size = 0.006
-		sign.font_size = 56
-		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sign.modulate = Color(0.5, 0.9, 1.0)
-		lift.add_child(sign)
+		SignPost.add(lift, "HOMES", Vector3(-1.2, -1.2, 0), Color(0.5, 0.9, 1.0))
 
 
 func _refresh_homes() -> void:

@@ -428,6 +428,28 @@ func part_types() -> void:
 		await go_out(index)
 
 
+## The signs at the first two landing pads, from both sides.
+func part_signs() -> void:
+	await with_view()
+	await order("test_spawn", "cabin") # to get to the ground
+	note(await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 30.0), "on the ground")
+	view.land.close()
+	var galaxy: Node3D = land().fleet.world
+	var way: float = galaxy._hatch_side("industria")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	var places := {"trade": galaxy.pad_position("industria", 0) + Vector3(-6.4, 0, 5.6 * way), "homes": galaxy.residence_door("industria"), "office": land().office_point(galaxy, "industria")}
+	for what: String in places:
+		for side: float in [1.0, -1.0]:
+			cam.look_at_from_position(places[what] + Vector3(2.5 * side, 2.2, 7.0 * side), places[what] + Vector3(0, 1.4, 0))
+			cam.make_current()
+			await wait(0.8)
+			await shot("sign_%s_%s" % [what, "front" if side > 0.0 else "back"])
+	note(galaxy.find_children("Sign", "Node3D", true, false).size() >= 2, "signs stand at the terminals")
+	cam.queue_free()
+	await wait(0.3)
+
+
 ## Presses a button in the open panel by its words, as a player does.
 func _press(text: String, in_row := "") -> bool:
 	for button: Button in view.land.find_children("*", "Button", true, false):
