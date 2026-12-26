@@ -13,6 +13,8 @@ const Crew = preload("res://game/crew.gd")
 const Homes = preload("res://net/homes.gd")
 const Wilds = preload("res://net/wilds.gd")
 const Teleporters = preload("res://net/teleporters.gd")
+const Pods = preload("res://net/pods.gd")
+const PodPath = preload("res://game/pod_path.gd")
 const Clock = preload("res://game/clock.gd")
 const Structures = preload("res://net/structures.gd")
 const Furnishings = preload("res://game/furnishings.gd")
@@ -43,6 +45,7 @@ const LAUNCHING := "launching"
 const FLYING := "flying"
 const WARPING := "warping"
 const LANDING := "landing"
+const ORBIT := "orbit" ## Waiting above the place in site. People come and go by pod, see net/pods.gd.
 
 var active := false
 var world: Node3D
@@ -53,7 +56,6 @@ var homes: Node
 var wilds: Node
 var teleporters: Node
 var structures: Node
-## Stand-in until pods come with their own branch: the same two calls, without a ride.
 var pods: Node
 var _next_name := 0
 var _sync_left := 0.0
@@ -82,10 +84,10 @@ func _ready() -> void:
 	teleporters.name = "Teleporters"
 	add_child(teleporters)
 	teleporters.setup(self)
-	pods = load("res://net/pods_stand_in.gd").new()
+	pods = Pods.new()
 	pods.name = "Pods"
 	add_child(pods)
-	pods.fleet = self
+	pods.setup(self)
 	structures = Structures.new()
 	structures.setup(self)
 	add_child(structures)
@@ -101,6 +103,7 @@ func start(galaxy_world: Node3D) -> void:
 	homes.reset()
 	wilds.reset()
 	teleporters.reset()
+	pods.reset()
 	structures.start(world)
 	set_physics_process(true)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_left):
@@ -148,16 +151,33 @@ func in_space(data: Dictionary) -> bool:
 	return str(data.get("mode", DOCKED)) in [FLYING, WARPING, LAUNCHING, LANDING]
 
 
-## Moves a ship to a place at once. False when there is no room.
+## Docked at a place, or waiting in orbit above it.
+func is_at(data: Dictionary, site: String) -> bool:
+	return not data.is_empty() and str(data.site) == site and str(data.mode) in [DOCKED, ORBIT]
+
+
+## Whether ships of this place wait in orbit, because there is no room for them on the ground.
+func waits_above(site: String) -> bool:
+	return PodPath.on and not Galaxy.is_wild(site)
+
+
+## Moves a ship to a place at once: above it, or onto a pad where ships still have those. False when there is no room.
 func bring_to(data: Dictionary, site: String) -> bool:
 	if data.is_empty() or not Galaxy.SITES.has(site):
 		return false
-	var pad := _free_pad(site, int(data.slot))
-	if pad < 0:
-		return false
+	var pad := 0
+	if not PodPath.on:
+		if not wilds.open(site):
+			return false
+		pad = _free_pad(site, int(data.slot))
+		if pad < 0:
+			return false
 	if int(data.pilot) > 0:
 		_leave_seat(data)
-	data.merge({"site": site, "last_site": site, "system": str(Galaxy.SITES[site].system), "pad": pad, "mode": DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
+	if PodPath.on:
+		pods.hold(data, site, true)
+	else:
+		data.merge({"site": site, "last_site": site, "system": str(Galaxy.SITES[site].system), "pad": pad, "mode": DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
 	Persist.mark_world_dirty()
 	_broadcast()
 	return true
@@ -234,6 +254,9 @@ func create_ship(owner_id: String, ship_name: String, hull_id := "wayfarer", sit
 	data["hp"] = max_hp(data)
 	data["shield"] = max_shield(data)
 	ships[slot] = data
+	if PodPath.on:
+		pods.hold(data, site, true)
+		return data
 	var pad := _free_pad(site, slot)
 	if pad >= 0:
 		data.pad = pad
@@ -247,11 +270,13 @@ func snapshots() -> Array:
 	for slot: int in ships:
 		var data: Dictionary = ships[slot]
 		# Whoever quits during a launch or a landing finds the ship on its pad.
-		var flying := str(data.mode) in [FLYING, WARPING]
+		var flying := str(data.mode) in [FLYING, WARPING, ORBIT]
 		var rot: Quaternion = data.rot
 		out.append({
 			"slot": slot, "owner": data.owner, "name": data.name, "hull_id": data.hull_id, "system": data.system,
-			"site": "" if flying else data.site, "pad": data.pad, "last_site": data.last_site,
+			"site": "" if flying else data.site, "above": data.site if str(data.mode) == ORBIT else "", "pad": data.pad,
+			"spot": [data.spot.x, data.spot.y, data.spot.z, data.turn] if data.has("spot") else [],
+			"last_site": data.last_site,
 			"pos": [data.pos.x, data.pos.y, data.pos.z], "rot": [rot.x, rot.y, rot.z, rot.w],
 			"fuel": data.fuel, "hp": data.hp, "shield": data.shield, "locked": data.locked, "flown": bool(data.get("flown", false)),
 			"upgrades": (data.upgrades as Dictionary).duplicate(),
@@ -300,7 +325,16 @@ func restore(saved: Array) -> void:
 			data.hulls.append(data.hull_id)
 		data["hp"] = clampf(float(entry.get("hp", 100.0)), 1.0, max_hp(data))
 		data["shield"] = clampf(float(entry.get("shield", 0.0)), 0.0, max_shield(data))
-		if str(data.site).is_empty():
+		var spot: Variant = entry.get("spot")
+		if spot is Array and spot.size() == 4 and Galaxy.is_wild(str(data.site)):
+			data["spot"] = Vector3(float(spot[0]), float(spot[1]), float(spot[2]))
+			data["turn"] = float(spot[3])
+		var above := str(entry.get("above", ""))
+		if above.is_empty() and not str(data.site).is_empty() and waits_above(str(data.site)):
+			above = str(data.site) # it stood on a pad when there still were some
+		if PodPath.on and Galaxy.SITES.has(above):
+			pods.hold(data, above, true)
+		elif str(data.site).is_empty():
 			data.mode = FLYING
 		elif not wilds.open(str(data.site)):
 			_put_in_orbit(data)
@@ -342,6 +376,7 @@ func welcome(peer_id: int, has_save: bool) -> void:
 	signals.sync_peer(peer_id)
 	homes.sync_peer(peer_id)
 	structures.sync_peer(peer_id)
+	pods.sync_peer(peer_id)
 	if mine.is_empty():
 		tell(peer_id, "Every ship berth is taken.")
 		return
@@ -352,8 +387,10 @@ func welcome(peer_id: int, has_save: bool) -> void:
 		# A save inside a ship that no longer exists would drop the player through the sky.
 		var slot := Galaxy.ship_slot_at(player.global_position)
 		var no_home: bool = absf(player.global_position.y - Homes.ALTITUDE) < 20.0 and homes.index_at(player.global_position) < 0 or structures.up_here(player.global_position) and structures.index_at(player.global_position) < 0
-		if (slot >= 0 and not ships.has(slot)) or no_home or Galaxy.Frontier.holds(player.global_position): # an uncharted world is another one by now
+		if (slot >= 0 and not ships.has(slot)) or no_home or Galaxy.Frontier.holds(player.global_position) or Pods.in_cabin(player.global_position): # an uncharted world is another one by now
 			board(player, mine)
+		elif PodPath.on:
+			pods.free_from_wall(player)
 		player.set("_respawn_at", origin(mine) + Layout.spawn_point(hull_spec(mine)))
 
 
@@ -429,6 +466,9 @@ func use_console(slot: int, action: String, peer_id: int) -> void:
 	if player != null and (action == "home" or slot >= Homes.SLOT_BASE):
 		homes.use(player, slot, action)
 		return
+	if player != null and action == "pod":
+		pods.use_terminal(player)
+		return
 	if player != null and slot < 0:
 		station_service(player, action)
 		return
@@ -439,6 +479,9 @@ func use_console(slot: int, action: String, peer_id: int) -> void:
 		"pilot":
 			_take_seat(data, player)
 		"airlock":
+			if str(data.mode) == ORBIT:
+				pods.ride_down(player, data)
+				return
 			if str(data.mode) != DOCKED:
 				tell(peer_id, "The airlock is sealed while the ship is in flight.")
 				return
@@ -474,7 +517,7 @@ func station_service(player: Node3D, action: String) -> void:
 	var peer_id := int(player.owner_peer_id)
 	var data := ship_of(str(player.character_id))
 	var here := Galaxy.site_at(player.global_position)
-	if data.is_empty() or str(data.mode) != DOCKED or str(data.site) != here:
+	if not is_at(data, here):
 		tell(peer_id, "Your ship must be docked here first.")
 		return
 	if action == "refuel":
@@ -514,7 +557,7 @@ func leave(player: Node3D, data: Dictionary) -> void:
 		tell(int(player.owner_peer_id), "Preparing the landing site. The airlock opens in a moment, try again.")
 		print("The airlock waits: peer %d has not built %s yet" % [int(player.owner_peer_id), data.site])
 		return
-	var way: Dictionary = world.pad_exit(str(data.site), int(data.pad))
+	var way: Dictionary = world.ship_exit(data) if world.has_method("ship_exit") else world.pad_exit(str(data.site), int(data.pad))
 	move_player(player, way.position, float(way.yaw))
 
 
@@ -842,7 +885,9 @@ func build_problem(def: Dictionary, at: Vector3) -> String:
 	if structures.covers(at):
 		return "A structure stands there."
 	if world != null and world.has_method("near_pad") and world.near_pad(at):
-		return "Keep the landing pads clear."
+		return "Keep the pod station clear." if PodPath.on else "Keep the landing pads clear."
+	if PodPath.on and at.y < 400.0:
+		return pods.in_the_way(at)
 	return ""
 
 
@@ -900,7 +945,7 @@ func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: boo
 	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
 		return
 	# Standing on a pad the controls are dead until the launch.
-	if str(data.mode) in [DOCKED, LAUNCHING, LANDING]:
+	if str(data.mode) in [DOCKED, LAUNCHING, LANDING, ORBIT]:
 		data.merge({"stick": Vector3.ZERO, "throttle": 0.0, "boost": false, "firing": false}, true)
 		return
 	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
@@ -947,6 +992,12 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 	var mode := str(data.mode)
 	match order:
 		"launch":
+			if mode == ORBIT:
+				data.site = ""
+				data.mode = FLYING
+				data.flown = true
+				_event(data, "arrive", "Leaving orbit. Helm is yours.")
+				return ""
 			if mode != DOCKED:
 				return "The ship is already in flight."
 			data.last_site = data.site
@@ -959,6 +1010,15 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 			if body_id.is_empty():
 				return "Nothing to land on nearby. Fly closer to a planet or station."
 			var site := str(Galaxy.body(str(data.system), body_id).site)
+			if waits_above(site):
+				pods.hold(data, site)
+				_event(data, "docked", "In orbit above %s. Pods leave from the airlock." % Galaxy.SITES[site].name)
+				return ""
+			if PodPath.on and wilds.open(site):
+				if data.has("landing"):
+					return "The ship is still looking for a place to land."
+				pods.land(data, site, landing_point(site, target))
+				return ""
 			if not wilds.open(site):
 				return "Four other expeditions hold every landing beacon. Wait in orbit until one leaves."
 			# On an uncharted world the order names one of its landing sites, see game/landing_sites.gd.
@@ -996,8 +1056,8 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 			data.course = ""
 			data.throttle = 0.0
 		"jump":
-			if mode == DOCKED:
-				return "Launch before you jump."
+			if mode in [DOCKED, ORBIT]:
+				return "Launch before you jump." if mode == DOCKED else "Leave orbit before you jump."
 			if mode != FLYING:
 				return "The jump drive is busy."
 			if not Galaxy.SYSTEMS.has(target) or target == str(data.system):
@@ -1013,6 +1073,14 @@ func _order(data: Dictionary, order: String, target: String) -> String:
 		_:
 			return "Unknown order."
 	return ""
+
+
+## The landing site a pilot picked on an uncharted world, from its middle. Without a pick, nothing.
+func landing_point(site: String, target: String) -> Vector3:
+	if not target.is_valid_int() or not ResourceLoader.exists("res://game/landing_sites.gd"):
+		return Vector3.INF
+	var sites: Array = load("res://game/landing_sites.gd").of(site)
+	return sites[int(target)].at if int(target) >= 0 and int(target) < sites.size() else Vector3.INF
 
 
 func _set_mode(data: Dictionary, mode: String, seconds := 0.0) -> void:
@@ -1040,6 +1108,7 @@ func _put_in_orbit(data: Dictionary) -> void:
 	# Leaves with the planet behind and below.
 	data.rot = Quaternion(Basis.looking_at(-to_body.normalized() + Vector3(0, 0.15, 0), Vector3.UP))
 	data.site = ""
+	data.erase("spot")
 	data.speed = 60.0
 	data.throttle = 0.25
 	data.mode = FLYING
@@ -1052,6 +1121,7 @@ func _physics_process(delta: float) -> void:
 		return
 	for slot: int in ships:
 		step_ship(ships[slot], delta)
+	pods.step(delta)
 	combat.step(delta)
 	signals.step(delta)
 	wilds.step(delta)
@@ -1115,8 +1185,10 @@ func step_ship(data: Dictionary, delta: float) -> void:
 	if mends > 0.0 and float(data.hp) < max_hp(data):
 		data.hp = minf(max_hp(data), float(data.hp) + max_hp(data) * mends * delta / 60.0)
 	match str(data.mode):
-		DOCKED:
+		DOCKED, ORBIT:
 			data.speed = 0.0
+			if str(data.mode) == ORBIT:
+				pods.drift(data, delta)
 			refuel(data, delta)
 			data.shield = minf(max_shield(data), float(data.shield) + delta * 12.0)
 			return
@@ -1267,6 +1339,12 @@ func damage_ship(data: Dictionary, amount: float) -> void:
 	if float(data.hp) > 0.0:
 		return
 	data.hp = max_hp(data) * 0.35
+	if PodPath.on:
+		pods.hold(data, str(data.last_site), true)
+		_event(data, "wreck", "Hull failure. Rescue tugs towed you to %s." % Galaxy.SITES[str(data.last_site)].name)
+		Persist.mark_world_dirty()
+		_broadcast()
+		return
 	if not wilds.open(str(data.last_site)):
 		data.last_site = Galaxy.HOME_SITE
 	data.site = data.last_site
@@ -1346,7 +1424,7 @@ func _send_motion() -> void:
 	var packed := []
 	for slot: int in ships:
 		var data: Dictionary = ships[slot]
-		if str(data.mode) == DOCKED: # only when its tank or its shield has filled a little
+		if str(data.mode) == DOCKED or str(data.mode) == ORBIT and not bool(data.get("gliding", false)): # only when its tank or its shield has filled a little
 			var state := Vector3i(int(data.fuel), int(data.shield), int(data.hp))
 			if _docked_state.get(slot) == state:
 				continue
@@ -1378,6 +1456,7 @@ func _receive_motion(packed: Array) -> void:
 func _on_peer_left(peer_id: int) -> void:
 	if not active or not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
+	pods.peer_left(peer_id)
 	var data := piloted_by(peer_id)
 	if data.is_empty():
 		return

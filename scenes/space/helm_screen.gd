@@ -19,7 +19,7 @@ var data := {}
 func thrust(of: Dictionary) -> float:
 	if str(of.mode) in [Fleet.LAUNCHING, Fleet.LANDING]:
 		return clampf(float(FlightPath.pose(str(of.mode), _since(of)).power) / 1.5, 0.0, 1.0)
-	return 0.0 if str(of.mode) == Fleet.DOCKED else float(of.throttle)
+	return 0.0 if str(of.mode) in [Fleet.DOCKED, Fleet.ORBIT] else float(of.throttle)
 
 
 func _since(of: Dictionary) -> float:
@@ -97,13 +97,14 @@ func _course() -> void:
 	if mode == Fleet.FLYING:
 		_radar()
 		return
-	var title: String = {Fleet.DOCKED: "DOCKED", Fleet.LAUNCHING: "LAUNCH SEQUENCE", Fleet.LANDING: "LANDING SEQUENCE", Fleet.WARPING: "JUMP DRIVE"}.get(mode, mode.to_upper())
+	var title: String = {Fleet.DOCKED: "DOCKED", Fleet.ORBIT: "IN ORBIT", Fleet.LAUNCHING: "LAUNCH SEQUENCE", Fleet.LANDING: "LANDING SEQUENCE", Fleet.WARPING: "JUMP DRIVE"}.get(mode, mode.to_upper())
 	_head(title)
 	var place := str(Galaxy.SITES[str(data.site)].name) if Galaxy.SITES.has(str(data.site)) else str(Galaxy.SYSTEMS.get(str(data.target), {}).get("name", ""))
 	_say(Vector2(26, 112), place.to_upper(), CYAN, 48, HORIZONTAL_ALIGNMENT_CENTER, size.x - 52)
-	if mode == Fleet.DOCKED:
-		_say(Vector2(26, 200), "CLAMPS LOCKED", GOOD, 36, HORIZONTAL_ALIGNMENT_CENTER, size.x - 52)
-		_say(Vector2(26, 246), "ENGINES COLD", Color(CYAN, 0.8), 32, HORIZONTAL_ALIGNMENT_CENTER, size.x - 52)
+	if mode in [Fleet.DOCKED, Fleet.ORBIT]:
+		var above := mode == Fleet.ORBIT
+		_say(Vector2(26, 200), "PODS AT THE AIRLOCK" if above else "CLAMPS LOCKED", GOOD, 36, HORIZONTAL_ALIGNMENT_CENTER, size.x - 52)
+		_say(Vector2(26, 246), "HOLDING STEADY" if above else "ENGINES COLD", Color(CYAN, 0.8), 32, HORIZONTAL_ALIGNMENT_CENTER, size.x - 52)
 		for i in 5:
 			draw_rect(Rect2(size.x * 0.5 - 105 + i * 44, 292, 34, 12), Color(GOOD, 0.35 + 0.5 * float(int(Time.get_ticks_msec() / 400) % 5 == i)))
 		return

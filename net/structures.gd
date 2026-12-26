@@ -455,6 +455,8 @@ func _add_offices(world: Node3D) -> void:
 
 
 func office_point(world: Node3D, site: String) -> Vector3:
+	if fleet.PodPath.on: # beside the trade terminal, because there is only one deck left
+		return world.pad_position(site, 0) + Vector3(-6.4, 0, 2.6 * world._hatch_side(site))
 	return world.pad_position(site, 1) + Vector3(-6.4, 0, 5.6 * world._hatch_side(site))
 
 
@@ -497,9 +499,13 @@ func _spoils(site: String, spot: Vector3, half: Vector2, yaw: int) -> String:
 	for keep: Array in keep_clear(site):
 		if _gap(turn, half, spot, keep[0]) < float(keep[1]):
 			return str(keep[2])
-	for pad in Galaxy.pads(site):
+	for pad in range(Galaxy.pads(site)) if not fleet.PodPath.on else [fleet.world.BEACON_PAD if _wild(site) else 0]:
 		if _touch(flat, half, yaw, _flat(fleet.world.pad_position(site, pad)), Vector2(12, 17), 0.0):
-			return "Keep the landing pads clear."
+			return "Keep the pod station clear." if fleet.PodPath.on else "Keep the landing pads clear."
+	if fleet.PodPath.on:
+		var stands: String = fleet.pods.in_the_way(spot, half.length())
+		if not stands.is_empty():
+			return stands
 	var room := Vector2(1.25, 1.25)
 	for index: int in structures:
 		var other: Dictionary = structures[index]

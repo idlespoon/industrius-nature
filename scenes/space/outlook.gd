@@ -107,7 +107,7 @@ func _fly(slot: int, data: Dictionary, delta: float) -> void:
 	var hull: Node3D = view.world.hull(slot)
 	if hull == null:
 		return
-	var base: Transform3D = view.world.pad_pose(str(data.site), int(data.pad))
+	var base: Transform3D = view.world.ship_pose(data)
 	var lift: float = now.lift
 	hull.global_transform = base * Transform3D(Basis(Vector3.RIGHT, now.pitch), Vector3(0, lift, -float(now.ahead)))
 	hull.visible = bool(now.site) or not view.place == "ship"
@@ -249,6 +249,15 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var inside: bool = view.place == "ship" and camera != null
 	var outside: bool = inside and view.chase and view.piloting()
+	if view.pod.riding():
+		site = view.pod.place if view.pod.place != "pod" else ""
+		veil = view.pod.haze
+		veil_color = _haze_color(str(view.pod.ride.site))
+		_look_from(camera if not site.is_empty() else null)
+		_thicken(not site.is_empty())
+		_picture.visible = false
+		_port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
 	var here := inside and not site.is_empty()
 	for seen: Camera3D in _far.keys():
 		if not is_instance_valid(seen) or seen != camera or not here or outside:

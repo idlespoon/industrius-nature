@@ -14,6 +14,7 @@ const LandingPicker = preload("res://scenes/space/landing_picker.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
 const Outlook = preload("res://scenes/space/outlook.gd")
 const FlightPath = preload("res://game/flight_path.gd")
+const PodView = preload("res://scenes/space/pod_view.gd")
 const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
 ## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
@@ -65,6 +66,7 @@ var _throttle := 0.0
 var _send_left := 0.0
 var _bolts := []
 var _outlook: Node3D
+var pod: Node3D
 var _seat_from := Transform3D()
 var _seat_blend := 1.0 ## 0 where the player stood, 1 in the seat
 var _leaving := 0.0
@@ -120,6 +122,10 @@ func setup(galaxy_world: Node3D) -> void:
 	land.view = self
 	land.visible = false
 	top.add_child(land)
+	pod = PodView.new()
+	pod.view = self
+	pod.name = "PodView"
+	add_child(pod)
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -193,10 +199,13 @@ func piloting() -> bool:
 
 
 func blocks_input() -> bool:
-	return map != null and (map.visible or services.visible or land.visible or picker.visible)
+	return map != null and (pod.panel_open() or map.visible or services.visible or land.visible or picker.visible)
 
 
 func handle_cancel() -> bool:
+	if pod.panel_open():
+		pod.close_panel()
+		return true
 	if services.visible:
 		services.close()
 		return true
@@ -253,7 +262,7 @@ func _make_environment(biome_id: String) -> Environment:
 
 func _enter(next: String) -> void:
 	place = next
-	var in_ship := place == "ship"
+	var in_ship := place in ["ship", "pod"]
 	_show_site(place)
 	_space.visible = in_ship
 	if in_ship:
@@ -313,7 +322,9 @@ func _raider_near() -> bool:
 
 func _choose_music() -> void:
 	var wanted := ""
-	if place == "ship":
+	if place == "pod" or pod != null and pod.riding():
+		wanted = "Airy"
+	elif place == "ship":
 		wanted = "Airy" if not Fleet.in_space(ship()) else ("Urgent" if _raider_near() else "Pulse")
 	elif place == "meridian":
 		wanted = "Sector"
@@ -331,6 +342,9 @@ func _process(delta: float) -> void:
 		return
 	slot = Galaxy.ship_slot_at(me.global_position)
 	var next := "ship" if slot >= 0 else Galaxy.site_at(me.global_position)
+	pod.step(delta)
+	if pod.riding():
+		next = pod.place
 	if next != place:
 		_enter(next)
 	_outlook.step(ship() if place == "ship" else {}, delta)
@@ -352,8 +366,12 @@ func _process(delta: float) -> void:
 	if not _haze.has(air):
 		_haze[air] = air.fog_density
 	air.fog_density = float(_haze[air]) * (0.12 if home >= 0 else (0.0 if place != "ship" and me.global_position.y > 300.0 else 1.0))
-	_doors(me.global_position)
+	if not pod.riding():
+		_doors(me.global_position)
 	var data := ship()
+	if place == "pod":
+		_warp = 0.0
+		_draw_space(pod.ship())
 	if place == "ship" and not data.is_empty():
 		_follow(data, delta)
 		_draw_space(data)
@@ -372,7 +390,7 @@ func _process(delta: float) -> void:
 func _follow(data: Dictionary, delta: float) -> void:
 	var goal: Vector3 = data.pos
 	var turn: Quaternion = data.rot
-	if goal.distance_to(pos) > 400.0 and _outlook.pose.is_empty():
+	if goal.distance_to(pos) > (4000.0 if str(data.mode) == Fleet.ORBIT and bool(data.get("gliding", false)) else 400.0) and _outlook.pose.is_empty():
 		pos = goal
 		rot = turn
 	pos += rot * Vector3.FORWARD * float(data.speed) * delta
@@ -412,7 +430,7 @@ func _draw_space(data: Dictionary) -> void:
 	var view := rot
 	_sky.set_shader_parameter("turn", Basis(view))
 	_sky.set_shader_parameter("warp", _warp)
-	_space.visible = place == "ship" and _outlook.site.is_empty()
+	_space.visible = place == "pod" or place == "ship" and _outlook.site.is_empty()
 	if not _outlook.site.is_empty():
 		_light(_outlook.site)
 		return
@@ -451,7 +469,7 @@ func _draw_space(data: Dictionary) -> void:
 				_glide(_vessel(key, str(raider.model), SHIP_SIZE * 0.8), raider)
 		for other: int in Fleet.ships:
 			var ship_data: Dictionary = Fleet.ships[other]
-			if other != slot and str(ship_data.system) == system and str(ship_data.mode) == Fleet.FLYING:
+			if other != slot and str(ship_data.system) == system and str(ship_data.mode) in [Fleet.FLYING, Fleet.ORBIT]:
 				var key := "ship %d %s" % [other, ship_data.hull_id]
 				seen[key] = true
 				_glide(_vessel(key, str(ship_data.hull_id), SHIP_SIZE), ship_data)
@@ -582,7 +600,7 @@ func _derelict(key: String, entry: Dictionary) -> Node3D:
 ## How hard a ship's engines burn: 0 at rest, 1 at full throttle, more with boost or while the jump drive runs.
 func _power(data: Dictionary) -> float:
 	match str(data.get("mode", Fleet.FLYING)):
-		Fleet.DOCKED:
+		Fleet.DOCKED, Fleet.ORBIT:
 			return 0.0
 		Fleet.WARPING:
 			return 1.5
@@ -697,7 +715,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 		boost = Input.is_action_pressed("sprint")
 		firing = Input.is_action_pressed("attack")
 		if Input.is_action_just_pressed("jump"):
-			order({Fleet.DOCKED: "launch", Fleet.LAUNCHING: "skip", Fleet.LANDING: "skip"}.get(str(data.mode), "stop"))
+			order({Fleet.DOCKED: "launch", Fleet.ORBIT: "launch", Fleet.LAUNCHING: "skip", Fleet.LANDING: "skip"}.get(str(data.mode), "stop"))
 			_throttle = 0.0
 		if Input.is_action_just_pressed("build_lock"):
 			_choose_landing(data)
@@ -711,7 +729,7 @@ func _pilot(me: Node3D, data: Dictionary, delta: float) -> void:
 			Fleet.request_leave_seat.rpc_id(1)
 	if not str(data.course).is_empty():
 		_throttle = 0.5
-	if str(data.mode) in [Fleet.DOCKED, Fleet.LAUNCHING, Fleet.LANDING]:
+	if str(data.mode) in [Fleet.DOCKED, Fleet.LAUNCHING, Fleet.LANDING, Fleet.ORBIT]:
 		_stick = Vector2.ZERO
 		_throttle = 0.0
 	_boosting = boost
@@ -749,6 +767,8 @@ func stick() -> Vector2:
 
 ## Where this ship is drawn. The outside view stands well away from the deck, so nothing aboard shows.
 func _eye() -> Vector3:
+	if place == "pod":
+		return pod.EYE
 	return Galaxy.ship_origin(slot) - Vector3(0, 700.0 if chase and piloting() else 0.0, 0)
 
 
@@ -799,7 +819,7 @@ func _watch_from_site(jitter: Vector3) -> void:
 	if hull == null:
 		return
 	var long := float(ShipHull.LENGTHS.get(_own_hull_id, 13.0)) / SHIP_SIZE
-	var yaw := Basis(Vector3.UP, world.pad_pose(str(ship().site), int(ship().pad)).basis.get_euler().y)
+	var yaw := Basis(Vector3.UP, world.ship_pose(ship()).basis.get_euler().y)
 	var middle: Vector3 = hull.global_transform * Vector3(0, 3.0, -2.0)
 	# The camera swings along with the nose, so the ship stays in the middle of the picture.
 	var from := middle + yaw * Basis(Vector3.RIGHT, hull.rotation.x * 0.5) * (Vector3(0, 9.0, 34.0) * long)

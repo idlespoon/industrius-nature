@@ -79,6 +79,9 @@ func _run() -> void:
 		return me != null and not fleet.ships.is_empty()
 	if not await until(here, 90.0):
 		note(false, "joined the world and got a ship")
+		await shot("not_joined")
+		if current_scene != null and current_scene.get("_loading") != null:
+			print("at the menu says '%s', read %.2f, waits %s, fps %d" % [current_scene._status.text, current_scene._loading.value, current_scene._loading_then_connect, Engine.get_frames_per_second()])
 		print("DEBUG ", current_scene, " me ", me, " ships ", fleet.ships.size(), " mode ", session.mode, " peers ", root.multiplayer.get_peers(), " fail ", session.last_fail_reason, " active ", fleet.active)
 		_finish()
 		return
@@ -1220,3 +1223,164 @@ func part_worlds() -> void:
 				await shot("look_%s_%d" % [site, i])
 			print("at %s %d: %d fps" % [site, i, Engine.get_frames_per_second()])
 			i += 1
+
+
+## Goes to a place, looks at its pod station and rides both ways with a picture every second.
+## POD_SITES lists the places. Needs SERVER=pod_host. CROWD=1 watches others come and go first.
+func part_pods() -> void:
+	var pods: Node = fleet.pods
+	if OS.has_environment("PICK"):
+		await _pick_site(OS.get_environment("PICK"))
+	for site: String in (OS.get_environment("POD_SITES") if OS.has_environment("POD_SITES") else "industria").split(","):
+		_wish(site)
+		note(await until(func() -> bool: return str(ship().site) == site, 20.0), "the ship is above " + site)
+		await wait(1.0)
+		await shot("pod_%s_window" % site)
+		var lock: Node3D = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.name) == "Airlock" and fleet.Galaxy.ship_slot_at(n.global_position) == int(ship().slot))[0]
+		await _put(lock.global_position + Vector3(0, -1.4, -1.6), PI)
+		await shot("pod_%s_lock" % site)
+		lock.request_interact.rpc_id(1)
+		note(await until(func() -> bool: return not pods.ride_of(root.multiplayer.get_unique_id()).is_empty(), 10.0), "a pod down to " + site)
+		await _ride_pictures("pod_%s_down" % site)
+		var station: Node3D = pods.station(site)
+		if station == null:
+			note(false, "no station at " + site)
+			continue
+		note(me.global_position.distance_to(station.global_position) < 12.0, "stands at the station of " + site)
+		look(station.global_rotation.y, -0.1)
+		await wait(0.6)
+		await shot("pod_%s_arrived" % site)
+		me.get_node("CameraRig").rotation.y = station.global_rotation.y + PI
+		await wait(0.4)
+		await shot("pod_%s_out" % site)
+		await _pod_views(station, site)
+		if OS.get_environment("TOWN") == site:
+			await _town_beacon(site)
+		if OS.get_environment("CROWD") == site:
+			_wish("crowd")
+			await wait(2.0)
+			for i in 12:
+				await _from(station, Vector3(9.0, 2.6, 9.0) if i < 6 else Vector3(-2.0, 1.7, 14.0), Vector3(0, 4.0 if i < 6 else 9.0, -4.0), "pod_%s_crowd_%02d" % [site, i])
+				await wait(1.3)
+		await _put(station.global_transform * Vector3(-2.6 if station.tubes.size() > 2 else 0.0, 0.2, 2.8), station.global_rotation.y)
+		await wait(1.2)
+		await shot("pod_%s_terminal" % site)
+		station.get_node("PodTerminal_0").request_interact.rpc_id(1)
+		if ship().size() > 0 and view.pod.panel_open() or OS.has_environment("CROWD"):
+			await wait(1.0)
+			await shot("pod_%s_list" % site)
+			pods.request_ride.rpc_id(1, int(ship().slot))
+			view.pod.close_panel()
+		note(await until(func() -> bool: return not pods.ride_of(root.multiplayer.get_unique_id()).is_empty(), 4.0), "the terminal at %s calls a pod" % site)
+		await _ride_pictures("pod_%s_up" % site)
+		note(fleet.ship_at(me.global_position).size() > 0, "back aboard from " + site)
+		await wait(0.6)
+		await shot("pod_%s_aboard" % site)
+
+
+## The screen where the pilot picks a landing site, and the ship on the ground there.
+func _pick_site(site: String) -> void:
+	_wish("fly " + site)
+	note(await until(func() -> bool: return str(ship().mode) == "flying" and str(ship().system) == str(fleet.Galaxy.SITES[site].system), 20.0), "in front of " + site)
+	await wait(3.0)
+	view.picker.open(site)
+	await wait(6.0)
+	await shot("pick_%s_open" % site)
+	view.picker.picked = 3
+	view.picker._refresh()
+	await wait(0.6)
+	await shot("pick_%s_third" % site)
+	note(not view.picker._land.disabled and str(view.picker._land.text).begins_with("Land at"), "the button says: %s" % view.picker._land.text)
+	view.picker._choose()
+	note(await until(func() -> bool: return str(ship().mode) == "docked", 90.0), "the ship comes down on " + site)
+	var Sites: GDScript = load("res://game/landing_sites.gd")
+	note(ship().has("spot") and Sites.nearest(site, ship().get("spot", Vector3.ZERO)) == 3, "beside the third site: %s" % [ship().get("spot")])
+	if not ship().has("spot"):
+		return
+	await wait(2.0)
+	var at: Vector3 = fleet.Galaxy.SITES[site].at + ship().spot
+	_wish("to %f %f %f 0" % [at.x + 22.0, at.y + 3.0, at.z + 26.0])
+	await wait(3.0)
+	var stand := Node3D.new()
+	root.add_child(stand)
+	stand.global_position = at
+	await _from(stand, Vector3(22, 9, 30), Vector3(0, 3, 0), "pick_%s_landed" % site)
+	await _from(stand, Vector3(-30, 14, -26), Vector3(0, 2, 0), "pick_%s_landed_back" % site)
+	stand.queue_free()
+
+
+## The pod beacon behind the mast of a settlement, from all sides.
+func _town_beacon(site: String) -> void:
+	_wish("town")
+	var land: Node = fleet.structures
+	var mark := func() -> Node3D:
+		for index: int in land.structures:
+			if str(land.structures[index].type) == "settlement" and str(land.structures[index].site) == site and land.outside_of(index) != null:
+				return land.outside_of(index)
+		return null
+	note(await until(func() -> bool: return mark.call() != null, 10.0), "a settlement at " + site)
+	if mark.call() == null:
+		return
+	await wait(1.0)
+	view.land.visible = false # founding a settlement opens its panel
+	var beacon: Node3D = (mark.call() as Node3D).get_node_or_null("PodBeacon")
+	note(beacon != null, "its beacon is there for the client")
+	if beacon == null:
+		return
+	await _put(beacon.global_transform * Vector3(0.0, 0.4, 2.6), beacon.global_rotation.y)
+	await wait(1.0)
+	await shot("pod_%s_town_arrived" % site)
+	await _from(beacon, Vector3(6.0, 2.6, 9.0), Vector3(0, 1.6, 0), "pod_%s_town_side" % site)
+	await _from(beacon, Vector3(0, 2.4, 15.0), Vector3(0, 1.8, 0), "pod_%s_town_front" % site)
+	await _from(beacon, Vector3(-12, 7.0, 18), Vector3(0, 1.0, 3.0), "pod_%s_town_wide" % site)
+	await _from(beacon, Vector3(3, 3.0, -9), Vector3(0, 1.6, 0), "pod_%s_town_back" % site)
+
+
+func _put(at: Vector3, yaw: float) -> void:
+	_wish("to %f %f %f %f" % [at.x, at.y, at.z, yaw])
+	await wait(1.6)
+	look(yaw, -0.1)
+	await wait(0.4)
+
+
+func _wish(what: String) -> void:
+	var file := FileAccess.open(OS.get_environment("TOUR_OUT") + "/go.txt", FileAccess.WRITE)
+	file.store_string(what)
+	file.close()
+
+
+func _ride_pictures(label: String) -> void:
+	var i := 0
+	while not fleet.pods.ride_of(root.multiplayer.get_unique_id()).is_empty() and i < 40:
+		await shot("%s_%02d" % [label, i])
+		await wait(1.0)
+		i += 1
+	await wait(0.8)
+
+
+func _pod_views(station: Node3D, site: String) -> void:
+	for high: float in [3.0, 6.0]:
+		var spot := station.global_transform * Vector3(0, high, 9.0)
+		for node: Node in current_scene.find_children("*", "VisualInstance3D", true, false):
+			var box: AABB = node.global_transform * node.get_aabb()
+			if node.is_visible_in_tree() and box.grow(0.5).has_point(spot) and box.size.length() < 200.0:
+				print("at %.0f m over the deck: %s" % [high, node.get_path()])
+	await _from(station, Vector3(0, 2.2, 13.0), Vector3(0, 2.0, -4.0), "pod_%s_front" % site)
+	await _from(station, Vector3(9.5, 3.2, 5.0), Vector3(-1.0, 1.6, -4.0), "pod_%s_side" % site)
+	await _from(station, Vector3(-4.7, 1.7, -0.6), Vector3(-4.75, 1.7, -4.6), "pod_%s_tube" % site)
+	await _from(station, Vector3(-18, 9.0, 22), Vector3(0, 1.0, 0), "pod_%s_wide" % site)
+	await _from(station, Vector3(0, 6.0, -20), Vector3(0, 2.0, 0), "pod_%s_back" % site)
+
+
+func _from(station: Node3D, at: Vector3, to: Vector3, label: String) -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.fov = 65.0
+	camera.global_position = station.global_transform * at
+	camera.look_at(station.global_transform * to)
+	camera.current = true
+	await wait(0.35)
+	await shot(label)
+	camera.queue_free()
+	me.get_node("CameraRig/SpringArm3D/Camera3D").current = true
+	await process_frame
