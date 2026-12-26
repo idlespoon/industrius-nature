@@ -157,6 +157,9 @@ func _film(shot: Array, folder: String) -> void:
 		if not item.is_empty() and (_p._shown_held != item or _p.held_def != item):
 			_p.held_def = item
 			_p._refresh_held_visual()
+		if not OS.get_environment("GEAR").is_empty(): # the server part keeps putting its own back
+			_p.gear_look = OS.get_environment("GEAR")
+			_p.combat_flags |= 512 if OS.has_environment("HELD") else 0
 		_p._health.current = _p._health.max_health
 		_p._wish = now.get("wish", Vector2.ZERO)
 		_p._gait = now.get("gait", 1)
