@@ -857,6 +857,10 @@ func apply_pilot_input(peer_id: int, stick: Vector3, throttle: float, boost: boo
 	var data := piloted_by(peer_id)
 	if data.is_empty() or not stick.is_finite() or not is_finite(throttle):
 		return
+	# Standing on a pad the controls are dead until the launch.
+	if str(data.mode) in [DOCKED, LANDING]:
+		data.merge({"stick": Vector3.ZERO, "throttle": 0.0, "boost": false, "firing": false}, true)
+		return
 	data.stick = stick.clamp(-Vector3.ONE, Vector3.ONE)
 	data.input_msec = Time.get_ticks_msec()
 	data.boost = boost
@@ -1276,7 +1280,7 @@ func _send_motion() -> void:
 		var data: Dictionary = ships[slot]
 		if str(data.mode) == DOCKED:
 			continue
-		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer])
+		packed.append([slot, data.pos, data.rot, data.speed, data.throttle, data.hp, data.shield, data.fuel, data.timer, data.boost])
 	if not packed.is_empty():
 		_receive_motion.rpc(packed)
 
@@ -1295,6 +1299,7 @@ func _receive_motion(packed: Array) -> void:
 		data.shield = row[6]
 		data.fuel = row[7]
 		data.timer = row[8]
+		data.boost = row[9]
 
 
 func _on_peer_left(peer_id: int) -> void:
