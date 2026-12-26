@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Every uninhabited planet now has eight places to land. Press L near it and pick one from a map.
+added: The landing map shows the ore, water and gas in the ground, the lie of the land, and who has built or landed there.
+added: Each landing site away from the survey beacon has two pads, a light mast and level ground for a small town beside it.

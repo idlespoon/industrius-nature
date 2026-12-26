@@ -9,6 +9,7 @@ const StationSite = preload("res://scenes/space/station_site.gd")
 const OceanSite = preload("res://scenes/space/ocean_site.gd")
 const VehiclePad = preload("res://scenes/vehicles/vehicle_pad.gd")
 const LandingPad = preload("res://scenes/space/landing_pad.gd")
+const LandingSites = preload("res://game/landing_sites.gd")
 const ShipInterior = preload("res://scenes/space/ship_interior.gd")
 const ShipHull = preload("res://scenes/space/ship_hull.gd")
 const HomeInterior = preload("res://scenes/homes/home_interior.gd")
@@ -74,7 +75,7 @@ func add_site(id: String) -> void:
 	site.visible = kind != "wild" # shown when somebody arrives
 	sites[id] = site
 	add_child(site)
-	for pad in Galaxy.pads(id):
+	for pad in LandingSites.BEACON_PADS if kind == "wild" else Galaxy.pads(id): # scenes/places/wild.gd makes the others
 		site.add_child(LandingPad.make("Pad_%d" % pad, site.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0), PlanetSite.PAD_HEIGHT))
 	if kind == "planet":
 		_add_vehicles(site)
@@ -181,10 +182,10 @@ func cargo_hold(slot: int) -> Node3D:
 
 
 func pad_position(site: String, pad: int) -> Vector3:
-	if sites.has(site):
+	if sites.has(site) and not Galaxy.is_wild(site):
 		return sites[site].position + sites[site].pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0)
 	if Galaxy.is_wild(site): # nobody here has built it, but it is where it is
-		return (Galaxy.SITES[site].at as Vector3) + PlanetSite.pad_spot(pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
+		return (Galaxy.SITES[site].at as Vector3) + LandingSites.pad_spot(site, pad) + Vector3(0, PlanetSite.PAD_HEIGHT, 0) if (Galaxy.SITES[site].at as Vector3).is_finite() else GONE
 	return VALLEY_PADS[clampi(pad, 0, VALLEY_PADS.size() - 1)]
 
 

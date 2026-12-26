@@ -120,6 +120,9 @@ func setup(id: String) -> void:
 		var found: Array[Vector4] = []
 		for plot in Galaxy.Frontier.plots(id): # level ground to build on, dry and at the height of the land there
 			found.append(Vector4(plot.x, plot.y, plot.z, maxf(ground_at(plot.x, plot.y), float(biome.get("sea", -INF)) + 1.4)))
+		var yards: Array[Vector3] = Galaxy.Frontier.yards(id)
+		for i in yards.size(): # and room to land beside it, at the same height
+			found.append(Vector4(yards[i].x, yards[i].y, yards[i].z, found[i].w))
 		_plots = found
 	else:
 		_measure()
