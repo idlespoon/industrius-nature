@@ -23,6 +23,11 @@ if [ -n "$PAIR" ]; then # alpha scans and drills without a window, bravo looks o
 	server 1; L="$LOOK"; LOOK="--headless"; client alpha model a1 & A=$!; LOOK="$L"; client bravo look b1 & B=$!; wait $A $B; stop
 	for f in a1 b1; do echo "== $f"; grep -E "^(PASS|FAIL|at )|SCRIPT ERROR|Parse Error" -A1 "$O/$f.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-300; done; exit
 fi
+if [ -n "$SHARE" ]; then # a machine shared through a company, with two real players
+	server 1; client alpha lend a1 & A=$!; client bravo borrow b1 & B=$!; wait $A $B; stop
+	for f in a1 b1; do echo "== $f"; grep -E "^(PASS|FAIL|at )|SCRIPT ERROR|Parse Error" -A1 "$O/$f.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-420; done
+	grep -hE "SCRIPT ERROR|Parse Error" -A3 "$O"/server?.log | sort | uniq -c | head; exit
+fi
 server 1; client alpha dig a1 & A=$!; client bravo watch b1 & B=$!; wait $A $B; stop
 server 2; client alpha after a2; stop
 for f in a1 b1 a2; do echo "== $f"; grep -E "^(PASS|FAIL|at )|SCRIPT ERROR|Parse Error" -A1 "$O/$f.log" | grep -v "^--" | awk '!s[$0]++' | cut -c1-420; done

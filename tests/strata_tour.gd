@@ -293,6 +293,92 @@ func part_after() -> void:
 	view.land.close()
 
 
+func _crew() -> Dictionary:
+	return journal().company.view.get("crew", {})
+
+
+func _rank_of(cid: String) -> int:
+	for one: Dictionary in _crew().get("members", []):
+		if str(one.id) == cid:
+			return int(one.rank)
+	return 99
+
+
+## Alpha founds a company, takes bravo in, and shares a well with it.
+func part_lend() -> void:
+	await with_view()
+	await admin()
+	root.get_node("DevConsole").send("credits 20000")
+	for type: String in ["well", "generator"]:
+		await order("test_spawn", type)
+		view.land.close()
+		note(await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 8.0), "built a " + type)
+	await order("test_works")
+	view.land.close()
+	var company: Node = journal().company
+	note(await until(func() -> bool: return get_nodes_in_group("player").size() > 1, 90.0), "bravo is here")
+	company.request.rpc_id(1, "crew_new", "Deep Water", 0)
+	note(await until(func() -> bool: return _rank_of(me.character_id) == 0, 6.0), "alpha has a company")
+	company.request.rpc_id(1, "crew_invite", "bravo", 0)
+	note(await until(func() -> bool: return _rank_of("bravo") == 3, 30.0), "bravo joined as a recruit")
+	company.request.rpc_id(1, "crew_rank", "bravo", 2)
+	note(await until(func() -> bool: return _rank_of("bravo") == 2, 6.0), "bravo is a member now")
+	await wait(12.0) # bravo tries it while it is private
+	await _look_at("well")
+	var ready := _words()
+	note(ready.contains("Ready: ") and not ready.contains("Ready: nothing") and await _press("Share"), "alpha shares the well")
+	view.land.close()
+	await wait(20.0) # bravo takes the water
+	await _look_at("well")
+	note(_words().contains("Shared: yes"), "alpha still sees the water left: %s" % _words().replace("\n", " | ").left(200))
+	note(await _press("Stop sharing"), "alpha stops sharing")
+	view.land.close()
+	await wait(12.0)
+
+
+## Bravo, the other side of it.
+func part_borrow() -> void:
+	await with_view()
+	var well := func() -> int:
+		for index: int in land().structures:
+			if land().structures[index].type == "well" and land().structures[index].owner != me.character_id:
+				return index
+		return -1
+	note(await until(func() -> bool: return str((journal().company.view.get("invite", {}) as Dictionary).get("kind", "")) == "crew", 150.0), "an invitation came")
+	journal().company.request.rpc_id(1, "accept", "", 0)
+	note(await until(func() -> bool: return _rank_of(me.character_id) == 2, 15.0), "in the company, as a member")
+	var index: int = well.call()
+	await _to_door(index)
+	use("Out_%d/Door" % index)
+	land().request_order.rpc_id(1, index, "take", "", 0)
+	note(not await panel("works") and bag("water") == 0, "a private well stays shut")
+	var opened := false
+	for i in 20:
+		use("Out_%d/Door" % index)
+		if await until(func() -> bool: return view.land.visible and view.land.action == "works", 1.0):
+			opened = true
+			break
+	note(opened and _words().contains("shares this with you") and not _words().contains("Shared:"), "the shared well opens: %s" % _words().replace("\n", " | ").left(260))
+	note(await _press("Take it") and await until(func() -> bool: return bag("water") > 0, 4.0), "%d water in the bag of bravo" % bag("water"))
+	var had := bag("water")
+	land().request_order.rpc_id(1, index, "share", "", 0)
+	land().request_order.rpc_id(1, index, "pack", "", 0)
+	await wait(1.0)
+	note(land().structures.has(index), "bravo cannot pack it up")
+	view.land.close()
+	var shut := false
+	for i in 20:
+		await wait(1.5)
+		use("Out_%d/Door" % index)
+		if not await until(func() -> bool: return view.land.visible, 1.0):
+			shut = true
+			break
+		view.land.close()
+	land().request_order.rpc_id(1, index, "take", "", 0)
+	await wait(0.6)
+	note(shut and bag("water") == had, "shut again after alpha stopped sharing")
+
+
 ## Pictures of everything a player sees. Needs a window.
 func part_show() -> void:
 	await with_view()
