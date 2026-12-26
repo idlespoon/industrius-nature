@@ -102,6 +102,8 @@ func _draw() -> void:
 			return
 		Fleet.LAUNCHING, Fleet.LANDING, Fleet.WARPING:
 			_center(Vector2(mid.x, area.y - 92), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
+			if mode != Fleet.WARPING:
+				_keys([["Space", "Skip"], ["C", "Outside view"], ["E", "Leave seat"]] if bool(data.get("flown", false)) else [["C", "Outside view"], ["E", "Leave seat"]])
 			return
 	_draw_targets(data, area)
 	# Steering: ring, and a line showing how hard the ship is turning.

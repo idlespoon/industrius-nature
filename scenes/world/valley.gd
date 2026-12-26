@@ -31,7 +31,7 @@ func _loot() -> Array[Dictionary]:
 
 
 func _hide_far_details() -> void:
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	if camera == null:
 		return
 	for path in DETAILS:

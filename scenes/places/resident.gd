@@ -32,8 +32,10 @@ var _asked := false
 
 ## Models load when somebody first comes near, like the rest of the place.
 func _process(_delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
-	if DisplayServer.get_name() == "headless" or camera == null:
+	if DisplayServer.get_name() == "headless":
+		return
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
+	if camera == null:
 		return
 	if camera.global_position.distance_to(global_position) < 90.0:
 		if _wanted.is_empty() and not _asked:
