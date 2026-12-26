@@ -44,7 +44,7 @@ void fragment() {
 		light = glow * 3.2 * inside(slit);
 		float brow = min(min(p.y + 0.02, 0.3 - p.y), front - 0.1);
 		color = mix(color, cloth, inside(brow));
-		float vent = min(min(-0.3 - p.y, p.y + 0.78), 0.3 - x) * step(0.35, front);
+		float vent = min(min(min(-0.3 - p.y, p.y + 0.78), 0.3 - x), front - 0.35);
 		color = mix(color, cloth * 0.6, inside(vent) * step(0.5, fract(p.y * 9.0)));
 		color = mix(color, cloth, inside(0.05 - x) * inside(p.y - 0.32));
 	} else if (kind == 2) {

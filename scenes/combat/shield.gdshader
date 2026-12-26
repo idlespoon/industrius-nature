@@ -18,5 +18,8 @@ void fragment() {
 	float edge = smoothstep(0.42, 0.5, hex_edge(vec2(UV.x * 2.0, UV.y) * cells));
 	float wave = 0.6 + 0.4 * sin(UV.y * 30.0 - TIME * 3.0);
 	ALBEDO = tint * 1.6;
-	ALPHA = clamp(rim * 0.75 + edge * 0.22 * wave + 0.03, 0.0, 1.0);
+	// The shell in front of the wearer's own camera must not cover the view.
+	float near = smoothstep(1.5, 5.0, -VERTEX.z);
+	float inner = FRONT_FACING ? 1.0 : 0.45;
+	ALPHA = clamp(rim * 0.75 + edge * 0.22 * wave + 0.03, 0.0, 1.0) * mix(0.05, 1.0, near) * inner;
 }
