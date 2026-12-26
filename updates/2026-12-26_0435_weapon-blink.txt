@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: Another player's weapon no longer vanishes for a moment when they change what they hold.

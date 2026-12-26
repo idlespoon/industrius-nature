@@ -34,7 +34,7 @@ func _run() -> void:
 	var ammo: int = player.inventory.count_def("energy_cell")
 	var next := 0.0
 	var seen := {"gather": 0, "reach": 0, "sees": 0, "faces": 0, "trigger": 0, "swings": 0, "boost": 0}
-	var swing: int = player._kit._swing
+	var swing: int = player._kit.fight.step
 	while clock < 180.0 and is_instance_valid(foe) and foe.health.alive and player.is_alive():
 		lowest = minf(lowest, player._health.current)
 		var kit: Node = player._kit
@@ -46,8 +46,8 @@ func _run() -> void:
 		seen.faces += int(player._aim_forward().dot(to_foe.normalized()) >= 0.2)
 		seen.trigger += int(kit._trigger)
 		seen.boost += int(kit._boost_left > 0.0)
-		seen.swings += int(kit._swing != swing)
-		swing = kit._swing
+		seen.swings += int(kit.fight.step != swing)
+		swing = kit.fight.step
 		if clock >= next:
 			next += 5.0
 			print("BOSS %3.0f s: boss %.0f, others %d, player %.0f + %.0f shield, gap %.1f  %s" % [clock, foe.health.current, camp._alive.size() - 1, player._health.current, player._kit.shield, foe.global_position.distance_to(player.global_position), seen])

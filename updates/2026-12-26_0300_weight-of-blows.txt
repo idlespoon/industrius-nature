@@ -1,0 +1,5 @@
+build: 0.2.0a
+added: Swung weapons leave a streak in the air: bright behind energy blades, faint behind metal.
+added: Blows stop for an instant when they land, longer for heavy ones, so that you feel the hit.
+changed: Mauls and axes have steadier light swings that no longer lean back as if falling.
+fixed: Weapon texts name the key you have really set for changing your class and gear.

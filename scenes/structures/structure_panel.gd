@@ -4,7 +4,6 @@ extends "res://scenes/space/service_panel.gd"
 ## It only shows what the server sent and asks for orders.
 
 const Catalog = preload("res://game/structure_catalog.gd")
-const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Tenants = preload("res://game/tenants.gd")
 const PANELS := ["land", "structure", "counter", "board", "tenant", "works", "town", "stall", "structure_test"]
 const FIRST_TAB := {"land": "deeds", "structure": "general", "counter": "goods", "board": "notice", "tenant": "tenant", "works": "works", "town": "town", "stall": "stall", "structure_test": "test"}

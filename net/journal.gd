@@ -54,10 +54,10 @@ var homestead: Node
 var guardians: Node
 ## Food, drink and small trade over a counter.
 var counters: Node
-## Home worlds of the classes and their training yards.
-var origins: Node
 var prospecting: Node
 var last_paid := {} # server: what the latest job was made from, {item id: how many}
+## Home worlds of the classes and their training yards.
+var origins: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -83,12 +83,12 @@ func _ready() -> void:
 	counters = load("res://net/counters.gd").new()
 	counters.name = "Counters"
 	add_child(counters)
-	origins = load("res://net/origins.gd").new()
-	origins.name = "Origins"
-	add_child(origins)
 	prospecting = load("res://net/prospecting.gd").new()
 	prospecting.name = "Prospecting"
 	add_child(prospecting)
+	origins = load("res://net/origins.gd").new()
+	origins.name = "Origins"
+	add_child(origins)
 	multiplayer.server_disconnected.connect(_reset)
 
 
