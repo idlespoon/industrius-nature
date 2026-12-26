@@ -341,7 +341,7 @@ func _play(site: String) -> void:
 	ann.inventory.add_or_stack(Items.catalog().make_instance("iron_ingot", 12))
 	ann.inventory.add_or_stack(Items.catalog().make_instance("water", 30))
 	land.order(5, at.factory, "supply")
-	ok(int(work.call("factory").inputs.iron_ingot) == 12 and int(work.call("factory").inputs.water) == 10 and ann.inventory.count_def("water") == 20, "%s: it takes what the order needs, %s" % [site, work.call("factory").inputs])
+	ok(int(work.call("factory").inputs.iron_ingot) == 12 and int(work.call("factory").inputs.water) == 10 and ann.inventory.count_def("water") == 20, "%s: it takes what the order needs, %s, %d water left in the bag" % [site, work.call("factory").inputs, ann.inventory.count_def("water")])
 	# Saved and loaded while it works, on a world that may be closed.
 	var wilds: Node = fleet.get("wilds")
 	if land._wild(site):
