@@ -682,3 +682,12 @@ func part_again() -> void:
 	note(not _mine().is_empty() and fleet.ships.size() == 2, "both ships were saved")
 	note(me.global_position.distance_to(fleet.origin(_mine())) < 14.0, "back aboard at %s" % (me.global_position - fleet.origin(_mine())))
 	await shot("again")
+
+
+## What an older save brings back. Run it with SAVE set to a copy.
+func part_loaded() -> void:
+	await wait(2.0)
+	var pieces: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return n.owner_character_id == me.character_id)
+	print("at loaded level %d, xp %d, class %s, bag %d stacks, pieces of mine %d, homes %d, place %s" % [me.level, me.xp, me.class_id, me.inventory.items.size(), pieces.size(), fleet.homes.homes.size(), me.global_position])
+	note(me.inventory.items.size() > 0 and pieces.size() > 0, "the bag and the buildings came back")
+	await shot("loaded")
