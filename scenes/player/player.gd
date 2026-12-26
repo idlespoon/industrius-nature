@@ -497,7 +497,7 @@ func _process(_delta: float) -> void:
 		_refresh_held_visual()
 		return
 	var looping := harvest_left > 0.0 and _action_clip in ["chop", "mine", "harvest"]
-	CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, looping)
+	CharacterVisual.play_locomotion(_anim, _motion.posture() if _motion != null else locomotion, _action_clip, looping)
 	if locomotion == Movement.LOCO_SEAT and riding == null:
 		$Visual.position.y = 0.2 # the pilot of a ship sits higher than one in a rover
 	if _soles_stance != _stance:
@@ -2797,7 +2797,7 @@ func _rebuild_visual() -> void:
 	_shown_held = ""
 	_anim = CharacterVisual.rebuild(self, model_id, skin_id, hair_id)
 	if _anim:
-		CharacterVisual.play_locomotion(_anim, locomotion, _action_clip, false)
+		CharacterVisual.play_locomotion(_anim, _motion.posture() if _motion != null else locomotion, _action_clip, false)
 	CharacterVisual.align_soles(self)
 	_shown_gear = gear_look
 	GearVisual.apply(self, gear_look)

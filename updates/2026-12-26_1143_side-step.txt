@@ -1,0 +1,3 @@
+build: 0.2.0a
+changed: The side step is a low, quick lunge that ends ready to strike, no longer a leap into a deep squat.
+fixed: Other players jump and land when their feet leave and touch the ground, not in the air before it.
