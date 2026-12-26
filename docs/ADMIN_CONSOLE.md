@@ -52,11 +52,11 @@ Quest rewards are real: finishing a quest again after `quest reset` pays again.
 Open with `~`, type `admin`, then:
 
 1. `home vanguard` goes to the home world of a class and starts its first mission over. `home` alone does it for your own class.
-2. `pod up`, `pod down cinder`, `pod skip` ride between the ground and your ship. `skip` arrives at once.
+2. `pod up` rides to your ship and `pod skip` arrives at once. `pod down cinder` takes ship and pod to another world.
 3. `rift cinder 3` opens a rift at depth 3 and takes you in. `rift leave` brings you out.
-4. `tp halcyon_w0` goes to an uncharted world. The first time takes a moment. `systems 3` names more of them.
+4. `tp halcyon_w0` goes to an uncharted world. The first time takes a moment. `systems 3` names more of them. `landing` lists its landing sites and `landing 3` takes you to the third.
 5. `tp windbreak` goes to a far place on Saffra. Others: `saltglass`, `longshadow`, `ferrys_end`, `red_antenna`, `far_gate`.
-6. `building new mine`, then `building finish` lets your machines work two days ahead. A mine needs a `building new generator` nearby.
+6. `building new generator`, `building new mine`, then `building finish` lets your machines work two days ahead.
 7. `give pulse_rifle relic` gives a weapon or armor by name and quality. Tab completes names.
 8. `god on`, then `spawn raider elite 5 2` for a fight. `despawn` clears up.
 9. `time night` and `weather storm` change the light. `time off` and `weather off` end it.

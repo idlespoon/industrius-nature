@@ -1,2 +1,4 @@
 build: 0.2.0a
+added: Type landing for the landing sites of an uncharted world, and landing with a number to go to one.
+fixed: The console no longer lists gas giants as places to land, and time off tells the real hour.
 fixed: Typing tp for a second far world while the first is still opening no longer closes the first one.

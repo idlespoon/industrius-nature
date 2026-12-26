@@ -19,6 +19,7 @@ const StructureCatalog = preload("res://game/structure_catalog.gd")
 const Day = preload("res://scenes/places/day.gd")
 const WIDE := "res://game/wide_worlds.gd"
 const HOMES := "res://game/class_homes.gd"
+const LANDING := "res://game/landing_sites.gd"
 const PAD := "call:console" # these vehicles are the first to go when there are too many
 const MOST_ITEMS := 5000
 const MOST_CREDITS := 100000000
@@ -39,6 +40,7 @@ const LIST := {
 	"credits": ["[amount | set amount]", "Adds credits. A minus takes them away.", [], "credits 500"],
 	"tp": ["place | person | quest | ship | home | back | x y z", "Takes you there. quest goes to the next step of the tracked quest.", ["place"], "tp oriel"],
 	"home": ["[class]", "Your class's home world, with its first mission from the start. With a class, you change to it first.", ["class"], "home vanguard"],
+	"landing": ["[world] [number]", "The landing sites of an uncharted world, yours if you name none. With a number, takes you to one.", ["site"], "landing halcyon_w0 3"],
 	"pod": ["[up | down [site] | skip]", "Takes the pod between the ground and your ship. pod skip arrives at once.", ["pod", "site"], "pod down cinder"],
 	"where": ["", "Where you are, with the numbers for tp.", [], "where"],
 	"ship": ["[site]", "Docks your ship at a site. Without a name, tells you about it.", ["site"], "ship cinder"],
@@ -240,7 +242,7 @@ func run(player: Node3D, line: String) -> Dictionary:
 		var near := _matching(_names("command"), name_)
 		return no("There is no command %s.%s" % [name_, " Did you mean %s?" % " or ".join(near.slice(0, 4)) if not near.is_empty() else " Type help for a list."])
 	# A pod carries on by itself, so nobody may be taken out of it halfway.
-	if name_ in ["tp", "jump", "rift", "home"] and not _ride(player).is_empty():
+	if name_ in ["tp", "jump", "rift", "home", "landing"] and not _ride(player).is_empty():
 		return no("You are in a pod. pod skip arrives at once.")
 	return call("_do_" + name_, player, Array(words.slice(1)))
 
@@ -909,7 +911,7 @@ func _do_systems(player: Node3D, words: Array) -> Dictionary:
 		var here := str(data.system) if not data.is_empty() else Galaxy.HOME_SYSTEM
 		for i in Galaxy.SYSTEM_ORDER.size():
 			var id := str(Galaxy.SYSTEM_ORDER[i])
-			var worlds: int = Galaxy.SYSTEMS[id].bodies.values().filter(func(body: Dictionary) -> bool: return body.has("site")).size()
+			var worlds: int = Galaxy.SYSTEMS[id].bodies.values().filter(func(body: Dictionary) -> bool: return not str(body.get("site", "")).is_empty()).size()
 			out.append("%d  %s, %s, %d to land on, %s" % [i + 1, Galaxy.SYSTEMS[id].name, str(Galaxy.SYSTEMS[id].danger).to_lower(), worlds, "your ship is here" if id == here else "%.1f light years" % Galaxy.distance_ly(here, id)])
 		out.append("jump 2 takes your ship there. systems 2 shows its worlds.")
 		return yes("\n".join(out))
@@ -917,7 +919,7 @@ func _do_systems(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	for body: Dictionary in Galaxy.SYSTEMS[found.id].bodies.values():
-		out.append("%s, %s%s" % [body.name, body.kind, ": tp %s or ship %s" % [body.site, body.site] if body.has("site") else ""])
+		out.append("%s, %s%s" % [body.name, body.kind, ": tp %s or ship %s" % [body.site, body.site] if not str(body.get("site", "")).is_empty() else ""])
 	return yes("%s\n%s" % [Galaxy.SYSTEMS[found.id].name, "\n".join(out)])
 
 
@@ -994,6 +996,34 @@ func _do_home(player: Node3D, words: Array) -> Dictionary:
 	if not there.ok:
 		return there
 	return yes("%s\n%s%s" % [there.text, _quest_line(state, first) if not first.is_empty() else "No first mission is written yet.", "" if ship.ok else "\n" + str(ship.text)])
+
+
+func _do_landing(player: Node3D, words: Array) -> Dictionary:
+	if not ResourceLoader.exists(LANDING):
+		return no("This version has no landing sites to choose from yet.")
+	var number := int(words.pop_back()) if not words.is_empty() and str(words[-1]).is_valid_int() else 0
+	var site := Galaxy.site_at(player.global_position)
+	if not words.is_empty():
+		var found := _pick(_names("site"), " ".join(words), "world")
+		if found.has("problem"):
+			return no(found.problem)
+		site = str(found.id)
+	if not Galaxy.SITES.has(site) or not Galaxy.is_wild(site):
+		return no("Only uncharted worlds have landing sites to choose from. Try landing halcyon_w0.")
+	var all: Array = load(LANDING).of(site)
+	if number == 0:
+		var out := PackedStringArray(["%s:" % Galaxy.SITES[site].name])
+		for i in all.size():
+			out.append("%d  %s, %s" % [i + 1, all[i].name, all[i].ground])
+		out.append("landing %s 2 takes you to the second." % site)
+		return yes("\n".join(out))
+	if number < 1 or number > all.size():
+		return no("%s has landing sites 1 to %d." % [Galaxy.SITES[site].name, all.size()])
+	var opening := _open(player, site, _do_landing.bind([site, str(number)]))
+	if not opening.is_empty():
+		return opening
+	_go_beside(player, (Galaxy.SITES[site].at as Vector3) + (all[number - 1].at as Vector3))
+	return yes("%s: %s" % [all[number - 1].name, _arrived(player).text])
 
 
 ## The pod ride somebody is on, or {}.
@@ -1404,7 +1434,10 @@ func _do_time(_player: Node3D, words: Array) -> Dictionary:
 			return no("time 0 to 24")
 	elif word != "off":
 		return no("time " + str(LIST.time[0]))
-	return _sky(hour, DevConsole.sky.weather, "Time goes on. It is %s." % _clock(Day.hour()) if hour < 0.0 else "It is %s outside now." % _clock(hour))
+	var out := _sky(hour, DevConsole.sky.weather, "It is %s outside now." % _clock(hour))
+	if out.ok and hour < 0.0: # the clock can be read again only now
+		out.text = "Time goes on. It is %s." % _clock(Day.hour())
+	return out
 
 
 func _clock(hour: float) -> String:

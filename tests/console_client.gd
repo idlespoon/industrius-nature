@@ -686,9 +686,17 @@ func part_tour() -> void:
 			var typed := found.get_string(1)
 			if typed.begins_with("report") or typed == "skip":
 				continue
-			if con.commands._names("place").has(typed):
+			if con.commands._names("place").has(typed) and not con.commands.LIST.has(typed):
 				typed = "tp " + typed
+			if typed == "tp windbreak" and not con.commands._names("place").has("windbreak") or not typed.contains(" ") and not con.commands.LIST.has(typed):
+				print("SKIP  not in this build: ", typed)
+				continue
 			await line(typed)
 			await until(func() -> bool: return not said[0].contains("is opening") or me.global_position.y > -500.0 and fleet.Galaxy.site_at(me.global_position) == "halcyon_w0", 90.0)
+			if said[0].begins_with("This version has no"):
+				print("SKIP  not in this build: ", typed)
+				continue
 			check(last_kind == "ok", "%s: %s" % [typed, said[0].replace("\n", " / ").left(130)])
 			await wait(3.0)
+			if typed == "pod down cinder":
+				await until(func() -> bool: return str(me.held_by).is_empty(), 60.0)

@@ -65,7 +65,11 @@ func _time() -> void:
 	ok(run("time noon").ok and Day.hour() == 12.0 and not Day.is_night(), "time noon after night is day")
 	ok(run("time 24").ok and Day.hour() == 0.0, "24 is midnight")
 	ok(run("time 6:30").ok and Day.hour() == 6.5, "half past six")
-	ok(run("time off").ok and Day.forced < 0.0, "time off gives the clock back")
+	var off := run("time off")
+	ok(off.ok and Day.forced < 0.0 and off.text.contains(commands._clock(Day.hour())), "time off gives the clock back and tells the real hour: " + off.text)
+	for number in range(1, fleet.Galaxy.SYSTEM_ORDER.size() + 1):
+		var text: String = run("systems %d" % number).text
+		ok(not text.contains("tp  "), "systems %d only offers worlds that have a name to type" % number)
 
 
 ## Every class with a world of its own can go there and begin again, however far it was.
