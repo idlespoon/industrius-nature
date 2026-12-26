@@ -11,6 +11,8 @@ const PINK := Color(1.0, 0.4, 0.75)
 const TREE := Vector2(0, -32)
 const RELAY := Vector2(-86, -82)
 const SLEEPER := Vector2(-86, 50)
+const HIGH := Vector2(74, 12)
+const CHOIR := Vector2(4, 78)
 const CELLAR := Vector3(20, -46, -30)
 const DREAM := Vector3(-70, -46, 40)
 const DECK := 6.0
@@ -44,6 +46,9 @@ func _build() -> void:
 	_sleeper()
 	_dream_room()
 	_far_places()
+	_sky()
+	_high_stone()
+	_choir()
 
 
 # --- growing things ----------------------------------------------------------------------------
@@ -599,3 +604,196 @@ func _far_places() -> void:
 	light(pod + Vector3(-2.6, 1.6, 0), TEAL, 1.8, 8.0)
 	cache("OvergrownPod", on(103.0, 21.5), 90, "Cut open the overgrown locker", [["circuit_board", 4], ["steel_component", 4], ["ammo_ball", 40]])
 	clear(106, 20, 8)
+
+
+# --- the sky, the high stone and the choir -------------------------------------------------------
+
+func _sky() -> void:
+	zone("Sky", Vector3.ZERO, 420.0)
+	var sun := Vector3(-0.75, 0.35, 0.5)
+	var at := Vector3(430, 420, -760)
+	sky_globe(at, 150.0, [Color(0.34, 0.2, 0.5), Color(0.72, 0.46, 0.7), Color(0.95, 0.78, 0.8), Color(0.85, 0.55, 1.0), Color(1.0, 0.92, 1.0)], sun, 0.12, 1.0, Vector3(-9, 0, 24))
+	sky_globe(Vector3(120, 390, -820), 34.0, [Color(0.2, 0.42, 0.44), Color(0.35, 0.62, 0.58), Color(0.8, 0.95, 0.9), Color(0.5, 1.0, 0.9), Color(1.0, 0.95, 1.0)], sun, 0.3)
+	job(func(data: Dictionary) -> void:
+		for spec in [[205.0, 262.0, 0.5], [270.0, 300.0, 0.28]]:
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for i in 96:
+				var a := TAU * i / 96.0
+				var b := TAU * (i + 1) / 96.0
+				var p := [Vector3(cos(a), 0, sin(a)) * spec[0], Vector3(cos(a), 0, sin(a)) * spec[1], Vector3(cos(b), 0, sin(b)) * spec[1], Vector3(cos(b), 0, sin(b)) * spec[0]]
+				for k: int in [0, 1, 2, 0, 2, 3]:
+					tool.add_vertex(p[k])
+			var look := StandardMaterial3D.new()
+			look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			look.cull_mode = BaseMaterial3D.CULL_DISABLED
+			look.albedo_color = Color(0.85, 0.66, 0.95, spec[2])
+			look.disable_fog = true
+			var band := MeshInstance3D.new()
+			band.mesh = tool.commit()
+			band.material_override = look
+			band.position = at
+			band.rotation_degrees = Vector3(-9, 0, 24)
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			data.node.add_child(band))
+
+
+## A piece of ground that never came down: flat on top, a hanging root of rock below.
+func _island(middle: Vector3, radius: float, seed_value: int, solid_top: bool, bob := 0.0) -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.11
+	noise.fractal_octaves = 3
+	var points: Array[Vector3] = []
+	var around := 28
+	var rows := 14
+	for j in rows + 1:
+		for i in around + 1:
+			var way := TAU * (i % around) / around
+			var fall := PI * j / rows
+			var out := Vector3(sin(fall) * cos(way), cos(fall), sin(fall) * sin(way))
+			var lump := noise.get_noise_3dv(out * radius * 1.5 + middle)
+			var p := out * radius * (1.0 + lump * 0.4)
+			p.y = lump * 0.35 if out.y > 0.0 else p.y * (0.8 + 0.35 * absf(out.y)) + lump * 0.8
+			points.append(p)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	for j in rows:
+		for i in around:
+			var a := j * (around + 1) + i
+			for corner: int in [a, a + 1, a + around + 1, a + 1, a + around + 2, a + around + 1]:
+				tool.add_vertex(points[corner])
+	tool.generate_normals()
+	var mesh := tool.commit()
+	if solid_top:
+		var shape := CollisionShape3D.new()
+		shape.shape = mesh.create_trimesh_shape()
+		(shape.shape as ConcavePolygonShape3D).backface_collision = true
+		shape.position = middle
+		_solids.add_child(shape)
+	var look := rock({"rock": Color(0.46, 0.38, 0.66), "dark": Color(0.2, 0.15, 0.34), "dust": Color(0.13, 0.36, 0.33), "vein_color": VIOLET, "vein": 1.3, "rough": 0.8})
+	job(func(data: Dictionary) -> void:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.material_override = look
+		node.position = middle
+		data.node.add_child(node)
+		if bob > 0.0:
+			var tree := Art.place(node, path_of("Tree_Floating_%d" % (seed_value % 3 + 1)), pose(Vector3(0, 0.1, 0), seed_value * 50.0, radius * 0.13))
+			tree.name = "Tree"
+			sway(node, 0.0, bob, 7.0 + seed_value % 5))
+	light(middle - Vector3(0, radius * 1.7, 0), VIOLET, 7.0, radius * 4.5)
+
+
+func _high_stone() -> void:
+	zone("HighStone", Vector3(HIGH.x, 8, HIGH.y), 260.0)
+	var ground := on(HIGH.x, HIGH.y)
+	clear(HIGH.x, HIGH.y, 15.0)
+	clear_way([Vector2(50, 12), Vector2(HIGH.x - 12, HIGH.y - 4)], 6.0)
+	track([Vector2(48, 12), Vector2(56, 11), Vector2(HIGH.x - 10.5, HIGH.y - 3)], 4.0, Color(0.2, 0.14, 0.24, 0.8))
+	var top := ground + Vector3(0, 13.0, 0)
+	_island(top, 6.4, 3, true)
+	for spec in [[Vector3(17, 14.5, -12), 4.6, 4, 0.5], [Vector3(-9, 17.0, 17), 3.6, 5, 0.4], [Vector3(24, 9.5, 11), 5.4, 6, 0.6], [Vector3(6, 21.5, -24), 3.0, 7, 0.35], [Vector3(33, 19.0, -4), 4.0, 8, 0.45], [Vector3(-3, 24.5, 4), 2.2, 9, 0.3]]:
+		_island(ground + spec[0], spec[1], spec[2], false, spec[3])
+	# The root that grew up to it, once round and a little more.
+	var last := Vector3.ZERO
+	var steps := 34
+	for i in steps + 1:
+		var t := float(i) / steps
+		var way := PI * 1.08 + t * TAU * 1.12
+		var out := 10.6 - smoothstep(0.86, 1.0, t) * 5.6
+		var spot := Vector3(HIGH.x + cos(way) * out, 0, HIGH.y + sin(way) * out)
+		spot.y = lerpf(on(spot.x, spot.z).y + 0.05, top.y + 0.12, smoothstep(0.0, 1.0, t) * 0.35 + t * 0.65)
+		if i > 0:
+			var along := spot - last
+			var yaw := rad_to_deg(atan2(along.x, along.z))
+			var lean := -rad_to_deg(atan2(along.y, Vector2(along.x, along.z).length()))
+			block((last + spot) * 0.5 - Vector3(0, 0.16, 0), Vector3(2.6, 0.32, along.length() + 0.9), wood, yaw, true, Vector3(lean, 0, 0))
+			bar(last - Vector3(0, 0.55, 0), spot - Vector3(0, 0.55, 0), 0.75, bark)
+			if i % 5 == 0:
+				var side := Vector3(cos(way), 0, sin(way)) * 1.15
+				tube(spot + side, 0.05, 0.9, wood, 1.0, false, 6)
+				ball(spot + side + Vector3(0, 1.0, 0), 0.15, paint(LANTERN, 4.0))
+				light(spot + side + Vector3(0, 1.1, 0), LANTERN, 1.1, 5.0)
+			if i % 7 == 0 and spot.y - on(spot.x, spot.z).y > 1.5:
+				bar(on(spot.x, spot.z, -0.4), spot - Vector3(0, 0.6, 0), 0.5, bark)
+		last = spot
+	# What is up there: two seats, one tree, and the best view of the rings.
+	art("Tree_Light_1", pose(top + Vector3(-3.0, 0.1, -2.6), 30, 0.8))
+	solid_round(top + Vector3(-3.0, 0, -2.6), 0.4, 3.0)
+	for spot in [Vector3(1.4, 0.35, -3.4), Vector3(3.2, 0.35, -2.2)]:
+		block(top + spot, Vector3(1.1, 0.5, 0.7), stone, -30)
+	for i in 7:
+		art(["Bush_1", "Grass_2", "Plant_2"][i % 3], pose(top + Vector3(cos(i * 0.9 + 2.0) * 4.6, 0.05, sin(i * 0.9 + 2.0) * 4.6), i * 60.0, 0.4))
+	light(top + Vector3(0, 2.6, -1.0), LANTERN, 2.0, 9.0)
+	motes(top + Vector3(4, 2, 0), Vector3(34, 18, 34), 110, Color(0.85, 0.6, 1.0, 0.85), 0.08, 0.25, 0.3, 2.4, 9.0)
+	hum("forceField_001", top - Vector3(0, 5, 0), -10.0, 30.0, 0.35)
+	anchor("glo_high", top + Vector3(0.4, 0.3, -1.2), 0)
+	anchor("terminal_2", top + Vector3(2.8, 0.3, 1.6), -90)
+	cache("SkywatchersBox", top + Vector3(-1.4, 0.3, 3.0), 160, "Open the skywatcher's box", [["circuit_board", 4], ["copper_coil", 3], ["repair_kit", 2], ["ammo_rifle", 30]])
+	person("Fenn Aldous", "M_Adventurer", top + Vector3(2.4, 0.3, -0.4), 200, "Skywatcher", {"lines": [
+		"You walked the root! It only grew in after the Quiet. As if somebody wanted to be visited.",
+		"These stones used to be a hill. One night it let go of the ground. No noise at all. My dog slept through it.",
+		"Look at the rings and count the gaps. There are nine now. When my mother taught me, there were eight."]}, "Idle_Neutral")
+
+
+## Seven bell flowers, each with a note of its own. In the middle they add up to a word nobody can quite catch.
+func _choir() -> void:
+	zone("Choir", Vector3(CHOIR.x, 4, CHOIR.y), 240.0)
+	clear(CHOIR.x, CHOIR.y, 15.0)
+	clear_way([Vector2(0, 47), Vector2(CHOIR.x, CHOIR.y)], 6.0)
+	track([Vector2(0, 47), Vector2(3, 58), Vector2(CHOIR.x, CHOIR.y - 6)], 4.0, Color(0.2, 0.14, 0.24, 0.8))
+	var stalk := weathered(Color(0.14, 0.32, 0.36), Color(0.3, 0.18, 0.42), 0.0, 0.7, 0.4)
+	for i in 7:
+		var way := TAU * i / 7.0 + 0.23
+		var foot := on(CHOIR.x + cos(way) * 9.5, CHOIR.y + sin(way) * 9.5, -0.3)
+		var inward := Vector3(-cos(way), 0, -sin(way))
+		var tall := 6.2 + 2.4 * absf(sin(i * 2.1))
+		var color: Color = [VIOLET, TEAL, PINK, LANTERN][i % 4]
+		var last := foot
+		for j in 9:
+			var t := (j + 1) / 9.0
+			var next := foot + Vector3(0, sin(t * PI * 0.72) * tall, 0) + inward * pow(t, 2.2) * 4.6
+			bar(last, next, lerpf(0.62, 0.2, t), stalk)
+			last = next
+		solid_round(foot, 0.45, 3.0)
+		var petal := paint(Color(color, 1.0).darkened(0.35), 0.9, 0.0, 0.35)
+		job(func(data: Dictionary) -> void:
+			var bell := Node3D.new()
+			bell.position = last
+			data.node.add_child(bell)
+			for spec in [[0.3, 1.05, 1.5, -0.75, petal], [1.05, 1.55, 0.35, -1.65, petal]]:
+				var cup := MeshInstance3D.new()
+				var form := CylinderMesh.new()
+				form.top_radius = spec[0]
+				form.bottom_radius = spec[1]
+				form.height = spec[2]
+				form.cap_bottom = false
+				form.cap_top = spec[0] < 0.5
+				form.radial_segments = 14
+				cup.mesh = form
+				var skin_paint: StandardMaterial3D = (spec[4] as StandardMaterial3D).duplicate()
+				skin_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+				cup.material_override = skin_paint
+				cup.position.y = spec[3]
+				bell.add_child(cup)
+			var tongue := MeshInstance3D.new()
+			tongue.mesh = SphereMesh.new()
+			tongue.mesh.radius = 0.34
+			tongue.mesh.height = 0.68
+			tongue.material_override = paint(color, 5.0)
+			tongue.position.y = -1.7
+			bell.add_child(tongue)
+			var swing := bell.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+			swing.tween_property(bell, "rotation", Vector3(inward.z, 0, -inward.x) * 0.2, 2.4 + i * 0.23)
+			swing.tween_property(bell, "rotation", Vector3(-inward.z, 0, inward.x) * 0.2, 2.4 + i * 0.23))
+		light(last + Vector3(0, -2.3, 0), color, 2.6, 9.0)
+		hum("forceField_%03d" % (i % 5), last, -15.0, 20.0, [0.5, 0.56, 0.63, 0.75, 0.84, 1.0, 1.12][i])
+	var middle := on(CHOIR.x, CHOIR.y)
+	for r in [1.4, 2.6]:
+		ring(middle + Vector3(0, 0.08, 0), r, 0.06, paint(TEAL, 2.4))
+	block(middle + Vector3(0, 0.15, 0), Vector3(1.4, 0.3, 1.4), stone, 20)
+	motes(middle + Vector3(0, 3, 0), Vector3(17, 6, 17), 90, Color(0.7, 1.0, 0.9, 0.85), 0.07, 0.3, 0.25, 2.4, 7.0)
+	anchor("glo_choir", middle + Vector3(0, 0.05, -2.0), 180)

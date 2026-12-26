@@ -149,6 +149,7 @@ func join_accepted(character_id: String, credential: String, public_name: String
 @rpc("authority", "reliable", "call_remote")
 func join_rejected(reason: String) -> void:
 	Session.last_fail_reason = reason
+	Session.refused_reason = reason
 	Session.join_rejected.emit(reason)
 	Session.client_failed.emit(reason)
 	if Session.report_path.is_empty():

@@ -81,7 +81,8 @@ func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
 func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
 	var button: Button = view.map._button(parent, text)
 	button.disabled = not enabled
-	button.pressed.connect(what)
+	# After the click is dealt with, because most buttons rebuild the list they are in.
+	button.pressed.connect(what, CONNECT_DEFERRED)
 	return button
 
 
@@ -179,6 +180,12 @@ func _show_goods(data: Dictionary) -> void:
 
 func _show_supplies(_data: Dictionary) -> void:
 	_text(_list, "Building and crafting materials, straight to and from your bag.", 13, Color(0.75, 0.86, 0.92))
+	for id: String in Market.AMMO:
+		var box: Array = Market.AMMO[id]
+		var line := _row("%s   box of %d" % [Items.catalog().get_def(id).display_name, box[0]], "You carry %d" % int(state.bag.get(id, 0)))
+		_text(line, "Buy %d" % box[1], 14, GOLD)
+		_button(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
+		_button(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
 	for id: String in Market.SUPPLIES:
 		var price := int(Market.SUPPLIES[id])
 		var have := int(state.bag.get(id, 0))

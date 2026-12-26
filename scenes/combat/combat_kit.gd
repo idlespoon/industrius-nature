@@ -450,10 +450,16 @@ func reload() -> bool:
 	return true
 
 
+var _dry_told := 0 # when to say again that the gun is empty
+
+
 func _shoot(def: ItemDef, w: Dictionary, aim: Vector3) -> void:
 	if player.magazine <= 0:
 		if not reload():
 			player._attack_cd = 0.4
+			if Time.get_ticks_msec() > _dry_told and player.inventory.count_def(def.ammo_def) <= 0:
+				_dry_told = Time.get_ticks_msec() + 15000
+				_tell("Out of ammo: %s. Any market sells it, and you can make it in your bag." % Items.catalog().get_def(def.ammo_def).display_name)
 			AudioHooks.play("dry_fire", player._muzzle())
 			player._push_stats()
 		return

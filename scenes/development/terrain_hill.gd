@@ -3,6 +3,8 @@ extends Node3D
 ## Small Terrain3D landscape. Everything visible is saved in terrain_hill.tscn and
 ## world/terrain_hill, so it can be sculpted and rearranged in the editor.
 
+const GroundEdge = preload("res://game/ground_edge.gd")
+
 
 func _ready() -> void:
 	if not _terrain_ready():
@@ -12,6 +14,7 @@ func _ready() -> void:
 			Session.write_report("FAIL terrain missing")
 			get_tree().quit(1)
 		return
+	GroundEdge.keep_closed($Terrain3D)
 	if Session.mode == "server":
 		_start_server()
 	elif multiplayer.multiplayer_peer != null and not multiplayer.is_server():
