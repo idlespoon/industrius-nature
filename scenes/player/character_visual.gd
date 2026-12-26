@@ -125,6 +125,11 @@ const GRIP_FINGERS := ["index_0", "middle_0", "ring_0", "pinky_0", "thumb_0"]
 const SOLE_BONES := ["foot_l", "ball_l", "foot_r", "ball_r"]
 const BODY_BONES := ["calf_l", "calf_r", "thigh_l", "thigh_r", "pelvis", "spine_01", "spine_02", "spine_03", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
 const SOLE_CLEARANCE := 0.002
+## How somebody stands who expects a fight. Guns have the pistol pose and keep their own feet.
+const STANCES := {"none": "CombatIdle01", "1H": "CombatIdle1H01", "2H": "CombatIdle2H01", "Polearm": "CombatIdlePolearm01", "gun": CLIP_FIREARM_IDLE}
+const TWO_HANDED := ["gravity_maul", "plasma_axe", "mono_katana", "primitive_pickaxe", "iron_pickaxe", "steel_pickaxe", "alloy_pickaxe"]
+const POLEARMS := ["arc_staff"]
+const CLIP_WOUNDED := "IdleWounded01"
 const CLIP_GRIP_TOOL := "GripTool"
 const CLIP_GRIP_GUN := "GripGun"
 
@@ -249,6 +254,7 @@ static func play_locomotion(anim: AnimationPlayer, locomotion: int, action: Stri
 	action = _drive_act(anim, tree, host, action, motion)
 	_drive_action(anim, tree, host, action, loop_action, motion.length() > 0.5)
 	_drive_grip(tree, delta)
+	_drive_stance(anim, tree, host, locomotion, delta)
 	_drive_locomotion(anim, tree, locomotion, motion, delta)
 	_drive_body(anim, tree, host, locomotion, action, motion)
 	_rest_soles(tree, host, locomotion, motion.length(), delta)
@@ -275,6 +281,8 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 				var side := (act[2] as Vector3).dot(visual.global_basis.x)
 				if absf(side) > 0.75:
 					clip = "Dodge_Right@2.4" if side > 0.0 else "Dodge_Left@2.4"
+				elif (act[2] as Vector3).dot(visual.global_basis.z) > 0.6 and anim.has_animation("Dodge01"):
+					clip = "Dodge01.8"
 		if not clip.is_empty() and clip_length(anim, clip) > 0.0:
 			tree.set_meta("act_clip", clip)
 			_fire_action(tree, clip, false, false)
@@ -598,6 +606,13 @@ static func _load_ual_library(model: Node, _player: AnimationPlayer) -> Animatio
 			library.add_animation(clip_name, animation)
 			loaded_any = true
 		donor.free()
+	for clip_name: String in AnimationRegistry.MOVES:
+		var file := AnimationRegistry.MOVES_AT % clip_name
+		if ResourceLoader.exists(file):
+			var animation: Animation = load(file).duplicate()
+			_retarget_tracks(animation, skeleton_path)
+			animation.loop_mode = Animation.LOOP_LINEAR if AnimationRegistry.MOVES[clip_name] else Animation.LOOP_NONE
+			library.add_animation(clip_name, animation)
 	if not loaded_any:
 		return null
 	_add_grip_pose(library, CLIP_GRIP_TOOL, CLIP_MELEE)
@@ -717,6 +732,18 @@ static func _build_tree(role: String, library: AnimationLibrary, bones: Dictiona
 	_connect_states(machine)
 	blend.add_node("Locomotion", machine)
 	var below := "Locomotion"
+	if role != "scavenger":
+		# Arms and chest ready for a fight, over any steps.
+		var stance := AnimationNodeBlend2.new()
+		stance.filter_enabled = true
+		for bone_name in bones:
+			if not bone_name in LOWER_BONES:
+				stance.set_filter_path(bones[bone_name], true)
+		blend.add_node("StancePose", _clip_node(CLIP_FIREARM_IDLE))
+		blend.add_node("Stance", stance)
+		blend.connect_node("Stance", 0, below)
+		blend.connect_node("Stance", 1, "StancePose")
+		below = "Stance"
 	var first := CLIP_ZOMBIE_ATTACK if role == "scavenger" else CLIP_PUNCH
 	# Two slots, so that a new action fades in over the one before it.
 	for slot in ACTION_SLOTS:
@@ -821,7 +848,15 @@ static func _rest_node(library: AnimationLibrary) -> AnimationNode:
 	rest.add_node("Mix", AnimationNodeBlend2.new())
 	rest.connect_node("Mix", 0, "Calm")
 	rest.connect_node("Mix", 1, "Tired")
-	rest.connect_node("output", 0, "Mix")
+	var last := "Mix"
+	for extra: Array in [["Guard", STANCES["1H"]], ["Hurt", CLIP_WOUNDED]]:
+		if library.has_animation(extra[1]):
+			rest.add_node(extra[0] + "Pose", _cycle_node(extra[1]))
+			rest.add_node(extra[0], AnimationNodeBlend2.new())
+			rest.connect_node(extra[0], 0, last)
+			rest.connect_node(extra[0], 1, extra[0] + "Pose")
+			last = extra[0]
+	rest.connect_node("output", 0, last)
 	return rest
 
 
@@ -1067,6 +1102,15 @@ static func _drive_body(anim: AnimationPlayer, tree: AnimationTree, host: Charac
 	layer.busy = state in ["Land", "CrouchEnter", "CrouchExit", "CrawlExit"] or (not action.is_empty() and not _upper_only(action, layer.speed > 0.5))
 	var flags: Variant = body.get("motion_flags")
 	layer.flags = int(flags) if flags != null else 0
+	layer.stanced = float(tree.get_meta("stance_feet", 0.0)) * (1.0 - clampf(layer.speed, 0.0, 1.0))
+	var gun := anim.get_animation(CLIP_FIREARM_IDLE) if anim.has_animation(CLIP_FIREARM_IDLE) else null
+	var pose := (tree.tree_root as AnimationNodeBlendTree).get_node("StancePose") as AnimationNodeAnimation if (tree.tree_root as AnimationNodeBlendTree).has_node("StancePose") else null
+	layer.aimed = smoothstep(0.0, 1.0, float(tree.get_meta("stance", 0.0))) if gun != null and pose != null and pose.animation == CLIP_FIREARM_IDLE and not layer.busy else 0.0
+	if layer.aimed > 0.0 and layer.aim_hips == Quaternion.IDENTITY:
+		for track in gun.get_track_count():
+			if gun.track_get_type(track) == Animation.TYPE_ROTATION_3D and str(gun.track_get_path(track)).ends_with(":pelvis"):
+				var skeleton := layer.get_parent() as Skeleton3D
+				layer.aim_hips = skeleton.get_bone_global_rest(skeleton.find_bone("root")).basis.get_rotation_quaternion() * gun.rotation_track_interpolate(track, 0.0)
 
 
 static func _has_state(tree: AnimationTree, state: String) -> bool:
@@ -1137,6 +1181,54 @@ static func _fade_slot(tree: AnimationTree, slot: String) -> void:
 static func _action_node(tree: AnimationTree, slot: String) -> AnimationNodeAnimation:
 	var blend := tree.tree_root as AnimationNodeBlendTree
 	return blend.get_node("Action" + slot) as AnimationNodeAnimation if blend else null
+
+
+## Which stance goes with the thing in the hand, or nothing for things nobody fights with.
+static func stance_of(held: String) -> String:
+	if held.is_empty():
+		return "none"
+	if held in FIREARMS or Arsenal.is_gun(held):
+		return "gun"
+	if held in POLEARMS:
+		return "Polearm"
+	if held in TWO_HANDED:
+		return "2H"
+	return "1H" if held in BLADES or str(Arsenal.WEAPONS.get(held, Arsenal.LOOKS.get(held, {})).get("kind", "")) == "blade" else ""
+
+
+## Raises the weapon while the player is ready to fight, and lowers it again.
+static func _drive_stance(anim: AnimationPlayer, tree: AnimationTree, host: CharacterBody3D, locomotion: int, delta: float) -> void:
+	var root := tree.tree_root as AnimationNodeBlendTree
+	if host == null or not root.has_node("Stance"):
+		return
+	var flags: Variant = host.get("motion_flags")
+	var kind := stance_of(str(host.get("held_def")) if host.get("held_def") != null else "")
+	var clip := str(STANCES.get(kind, ""))
+	var ready: bool = flags != null and (int(flags) & Motion.STEADY) != 0 and locomotion in [Movement.LOCO_IDLE, Movement.LOCO_WALK, Movement.LOCO_JOG, Movement.LOCO_CROUCH] and anim.has_animation(clip)
+	var amount := float(tree.get_meta("stance", 0.0))
+	var pose := root.get_node("StancePose") as AnimationNodeAnimation
+	if ready and pose.animation != clip:
+		# Another weapon: the old stance goes first.
+		if amount > 0.05:
+			ready = false
+		else:
+			pose.animation = clip
+			if kind != "gun" and _has_ring(tree):
+				var rest := ((root.get_node("Locomotion") as AnimationNodeStateMachine).get_node("Locomotion") as AnimationNodeBlendTree).get_node("Gait") as AnimationNodeBlendSpace2D
+				var standing := rest.get_blend_point_node(0) as AnimationNodeBlendTree
+				if standing != null and standing.has_node("GuardPose"):
+					var node := standing.get_node("GuardPose") as AnimationNodeAnimation
+					node.animation = clip
+	amount = move_toward(amount, 1.0 if ready else 0.0, delta * (6.0 if ready else 2.5))
+	tree.set_meta("stance", amount)
+	var eased := smoothstep(0.0, 1.0, amount)
+	tree.set("parameters/Stance/blend_amount", eased)
+	var feet := 0.0 if pose.animation == CLIP_FIREARM_IDLE else eased
+	tree.set_meta("stance_feet", feet)
+	tree.set("parameters/Locomotion/Locomotion/Gait/rest/Guard/blend_amount", feet)
+	var hurt := move_toward(float(tree.get_meta("hurt", 0.0)), 1.0 if flags != null and (int(flags) & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
+	tree.set_meta("hurt", hurt)
+	tree.set("parameters/Locomotion/Locomotion/Gait/rest/Hurt/blend_amount", hurt * (1.0 - eased))
 
 
 ## Closes the right hand around whatever it holds.

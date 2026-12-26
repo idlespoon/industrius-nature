@@ -41,6 +41,11 @@ var busy := false
 var flags := 0
 var crouched := false
 var phase := 0.0
+## The clip already stands ready for a fight.
+var stanced := 0.0
+## How far a gun is held ready. The chest then stays as steady as in the clip that holds the gun, whatever the hips do.
+var aimed := 0.0
+var aim_hips := Quaternion.IDENTITY
 
 var host: Node3D
 var visual: Node3D
@@ -199,7 +204,7 @@ func _feel(delta: float) -> void:
 			wanted.x += clampf(rise * 0.3, -0.12, 0.26)
 	wanted = wanted.clamp(Vector2(-0.24, -0.2), Vector2(0.36, 0.2))
 	_lean = _lean.lerp(wanted, 1.0 - exp(-7.0 * delta))
-	_stand = move_toward(_stand, 1.0 if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
+	_stand = move_toward(_stand, 1.0 - stanced if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
 	_tired = move_toward(_tired, 1.0 if (flags & Motion.TIRED) != 0 else 0.0, delta * 0.9)
 	_loaded = move_toward(_loaded, 1.0 if (flags & Motion.LOADED) != 0 else 0.0, delta * 1.5)
 	_hurt = move_toward(_hurt, 1.0 if (flags & Motion.WOUNDED) != 0 else 0.0, delta * 1.5)
@@ -234,7 +239,7 @@ func _bend(skeleton: Skeleton3D, world: Transform3D, body: Basis) -> void:
 	var right := into * body.x
 	var ahead := into * (-body.z)
 	var up := into * Vector3.UP
-	if absf(forward) + absf(side) + limp + absf(hip) < 0.002:
+	if absf(forward) + absf(side) + limp + absf(hip) < 0.002 and aimed < 0.01:
 		return
 	# Forwards is a turn around the right side that takes the head to the front.
 	var pelvis := skeleton.get_bone_global_pose(_pelvis)
@@ -242,9 +247,15 @@ func _bend(skeleton: Skeleton3D, world: Transform3D, body: Basis) -> void:
 	pelvis.origin += (body.x * side * 0.35 - Vector3.UP * limp * 0.05) * world.basis
 	skeleton.set_bone_global_pose(_pelvis, pelvis)
 	var parts := maxi(_spine.size(), 1)
+	var level := Quaternion.IDENTITY
+	if aimed > 0.01:
+		level = Quaternion.IDENTITY.slerp(aim_hips * pelvis.basis.get_rotation_quaternion().inverse(), aimed)
+		forward = lerpf(forward, 0.0, aimed)
+		side = lerpf(side, 0.0, aimed)
+	var part := Basis(Quaternion.IDENTITY.slerp(level, 1.0 / parts))
 	for bone in _spine:
 		var pose := skeleton.get_bone_global_pose(bone)
-		pose.basis = Basis(up, -hip / parts) * Basis(right, -forward * 0.7 / parts) * Basis(ahead, side * 0.55 / parts) * pose.basis
+		pose.basis = part * Basis(up, -hip / parts) * Basis(right, -forward * 0.7 / parts) * Basis(ahead, side * 0.55 / parts) * pose.basis
 		skeleton.set_bone_global_pose(bone, pose)
 
 
