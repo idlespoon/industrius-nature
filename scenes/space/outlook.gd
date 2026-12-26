@@ -34,6 +34,7 @@ func _ready() -> void:
 	process_priority = 100 # after every camera has moved
 	_port = SubViewport.new()
 	_port.use_hdr_2d = true
+	_port.msaa_3d = Viewport.MSAA_4X
 	_port.positional_shadow_atlas_size = 1024
 	_port.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_port)
@@ -295,6 +296,7 @@ func _process(_delta: float) -> void:
 		plain.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		plain.tonemap_exposure = 1.0
 		plain.glow_enabled = false
+		plain.adjustment_enabled = false
 		_flat[air] = plain
 	var flat: Environment = _flat[air]
 	flat.fog_density = air.fog_density

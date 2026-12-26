@@ -73,7 +73,8 @@ func _process(delta: float) -> void:
 
 func _live(delta: float) -> void:
 	var camera: Camera3D = load("res://game/art.gd").eye(self)
-	var here := camera != null and is_visible_in_tree()
+	# Before anybody has arrived all sites count as visible, and each would paint its sky over the first one.
+	var here := camera != null and is_visible_in_tree() and to_local(camera.global_position).length() < 4000.0
 	_sound(here, delta)
 	if not here:
 		return

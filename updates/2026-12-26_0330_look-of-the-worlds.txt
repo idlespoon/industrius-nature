@@ -1,0 +1,7 @@
+build: 0.2.0a
+added: Grass, flowers and stones cover the ground around you, and mountains reach to the horizon.
+added: Skies with real cloud layers that catch the sun.
+changed: New trees in the home valley and on the uncharted worlds. Each world keeps to a few kinds in its own colours.
+changed: The ground of every planet now shows real soil, sand, snow and rock.
+changed: Planets show seas, coasts, craters and clouds that stay sharp when you fly close.
+changed: Rustfall has a dusty blue sky.

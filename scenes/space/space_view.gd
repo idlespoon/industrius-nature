@@ -12,6 +12,7 @@ const PilotHud = preload("res://scenes/space/pilot_hud.gd")
 const StarMap = preload("res://scenes/space/star_map.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
 const Outlook = preload("res://scenes/space/outlook.gd")
+const Look = preload("res://scenes/look/look.gd")
 const FlightPath = preload("res://game/flight_path.gd")
 const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
@@ -74,11 +75,14 @@ func setup(galaxy_world: Node3D) -> void:
 	world = galaxy_world
 	_environment = world.get_node("WorldEnvironment")
 	_sun = world.get_node("Sun")
-	_home_environment = _environment.environment
-	_home_sun = {"basis": _sun.basis, "color": _sun.light_color, "energy": _sun.light_energy}
+	_home_environment = Look.home()
+	_environment.environment = _home_environment
+	Look.sunlight(_sun)
+	_home_sun = {"basis": _sun.basis, "color": _sun.light_color, "energy": _sun.light_energy * 1.5}
 	_space_environment = _make_environment("moon")
 	_space_environment.ambient_light_color = Color(0.66, 0.76, 0.9)
 	_space_environment.ambient_light_energy = 0.95
+	_space_environment.ambient_light_sky_contribution = 0.0
 	_sky = _space_environment.sky.sky_material
 	_space = Node3D.new()
 	_space.name = "Outside"
@@ -227,18 +231,12 @@ func _make_environment(biome_id: String) -> Environment:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = (biome.horizon as Color).lerp(Color(0.7, 0.75, 0.85), 0.6)
 	env.ambient_light_energy = float(biome.ambient)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.ssao_enabled = true
-	if float(biome.fog) > 0.001:
-		env.fog_enabled = true
+	env.fog_enabled = float(biome.fog) > 0.001
+	if env.fog_enabled:
 		env.fog_light_color = biome.fog_color
 		env.fog_density = float(biome.fog)
 		env.fog_sky_affect = 0.0
+	Look.breathe(env, material, biome_id, biome.flat, float(biome.fog))
 	return env
 
 
@@ -276,6 +274,7 @@ func _light(site: String) -> void:
 		_sun.basis = _home_sun.basis
 		_sun.light_color = _home_sun.color
 		_sun.light_energy = _home_sun.energy
+		_home_environment.sky.sky_material.set_shader_parameter("star_dir", _sun.basis.z.normalized())
 		return
 	var spec: Dictionary = Galaxy.SITES[site]
 	_sun.look_at_from_position(Vector3.ZERO, -STAR_DIR)
