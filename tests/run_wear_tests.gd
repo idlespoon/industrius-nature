@@ -25,21 +25,21 @@ func _initialize() -> void:
 		root.add_child(host)
 		Look.rebuild(host, id, "light", "none")
 		var skeleton := host.find_child("Skeleton3D", true, false) as Skeleton3D
-		var body := Gear._body_mesh(skeleton)
-		var data := Gear._body_data(skeleton, body, id)
-		var before := body.mesh.surface_get_array_index_len(0)
+		var body: MeshInstance3D = Gear._body_mesh(skeleton)
+		var data: Dictionary = Gear._body_data(skeleton, body, id)
+		var before: int = body.mesh.surface_get_array_index_len(0)
 		Gear._leave_head(body, data, id)
 		_check(body.mesh.get_surface_count() == 1 and body.mesh.surface_get_array_index_len(0) > 1000, "%s has a head" % id)
 		_check(body.mesh.surface_get_array_index_len(0) < before / 1.5, "%s: the covered skin is not drawn" % id)
 		for armored: bool in [false, true]:
-			var boots := Boots._build(data, armored)
+			var boots: ArrayMesh = Boots._build(data, armored)
 			var box := boots.get_aabb()
 			_check(boots.get_surface_count() == 1 and box.size.y > 0.1 and box.size.y < 0.4 and box.size.z < 0.42, "%s: boots %s are %s" % [id, "for armor" if armored else "of leather", box.size.snappedf(0.01)])
 		for slot in ["chest", "arms", "legs"]:
 			var kinds := PackedByteArray()
 			for bone: String in data.names:
 				kinds.append(2 if Gear._in_slot(slot, bone) else 1)
-			var cloth := Suit._cut(data, kinds, Boots.top(data.bones, false))
+			var cloth: ArrayMesh = Suit._cut(data, kinds, Boots.top(data.bones, false))
 			_check(cloth.get_surface_count() == 1 and cloth.surface_get_array_index_len(0) > 600, "%s: coverall, %s" % [id, slot])
 		host.free()
 	print("OK" if _bad == 0 else "FAIL %d" % _bad)
