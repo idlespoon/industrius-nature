@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Galaxy = preload("res://game/galaxy.gd")
-const TOP := 214.0
+const TOP := 150.0
 const WIDE := 190.0
 const TALL := 30.0
 
@@ -76,7 +76,7 @@ func _draw_group() -> void:
 		_sheet.draw_rect(Rect2(12, y, WIDE + 40, 36), Color(0.03, 0.06, 0.09, 0.78))
 		_sheet.draw_rect(Rect2(12, y, 2, 36), UiTheme.ACCENT)
 		_say(font, Vector2(20, y + 14), "%s: %s" % [str(ask.by), "join my group" if str(ask.kind) == "group" else "join " + str(ask.crew)], 12, UiTheme.TEXT, WIDE + 24)
-		_say(font, Vector2(20, y + 29), "F6 to accept", 11, UiTheme.ACCENT, WIDE + 24)
+		_say(font, Vector2(20, y + 29), "%s to accept" % preload("res://game/keys.gd").name_of("accept_invite"), 11, UiTheme.ACCENT, WIDE + 24)
 
 
 func _say(font: Font, at: Vector2, text: String, size: int, color: Color, wide: float) -> void:

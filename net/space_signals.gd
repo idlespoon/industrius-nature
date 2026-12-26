@@ -27,7 +27,7 @@ const KINDS := {
 ## One lost ship in every system. Together their logs tell where the first fleet went.
 const LOST := {
 	"halcyon": {"name": "The Long Morning", "at": Vector3(-900, 1500, -5200), "log": "Day 1. Five ships, nine thousand sleepers. We wake the crews in shifts and wave to each other through the glass. Somebody painted a sunrise in the mess. It never moves, and nobody minds."},
-	"kestrel": {"name": "The Patient Hand", "at": Vector3(-3300, 1300, -5600), "log": "Day 212. The relay answered before we called it. It asked how many of us were asleep. The captain gave a number. It asked whether they were dreaming."},
+	"kestrel": {"name": "The Patient Hand", "at": Vector3(-3300, 1300, -5600), "log": "Day 212. Something answered before we called. It asked how many of us were asleep. The captain gave a number. It asked whether they were dreaming."},
 	"vesper": {"name": "The Quiet Orchard", "at": Vector3(3600, -1400, -5200), "log": "Day 340. We opened the sleepers' ward to check the noise. They hum. All of them, the same four notes, and the ice on the inside of the hull has grown in time with it."},
 	"tidewater": {"name": "The Kind Stranger", "at": Vector3(-3500, 1500, -4700), "log": "Day 341. The Orchard has gone dark and I can still hear her. I put my sleepers down on the ocean world, where it is loud. If you find this, do not follow the song. If you must, bring somebody who sings badly."},
 	"ashmere": {"name": "The Last to Leave", "at": Vector3(1900, 1700, -7400), "log": "Day 400. They were never taken. They were asked, and they said yes. I stayed to write that down. The sunrise in the mess has moved. It is higher now."},

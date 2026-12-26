@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: On Meridian Station, the planters in the arrivals hall no longer stand inside the crates, and a lamp no longer stands in a crate on the deck.

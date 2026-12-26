@@ -50,7 +50,7 @@ func _test_definitions() -> void:
 	var registry: Node = root.get_node("BuildingRegistry")
 	_check(registry != null, "BuildingRegistry autoload")
 	var ids: PackedStringArray = registry.all_ids()
-	_check(ids.size() == 19 + load("res://game/furnishings.gd").PIECES.size() + load("res://game/structure_catalog.gd").TYPES.size(), "catalog has 19 buildings, all furniture and all structures")
+	_check(ids.size() == 19 + load("res://game/furnishings.gd").pieces().size() + load("res://game/structure_catalog.gd").TYPES.size(), "catalog has 19 buildings, all furniture and all structures")
 	for def_id in ids:
 		var def: Dictionary = registry.get_def(def_id)
 		_check(registry.validate_def(def).is_empty(), "definition %s validates" % def_id)

@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: doors, picking things up, being hurt, dying, punches and closing a window can finally be heard
+changed: all sounds are leveled against each other, buttons are softer, and many shots at once no longer crackle

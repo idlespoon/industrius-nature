@@ -100,7 +100,7 @@ func _register_defaults() -> void:
 		"weight": 2.0,
 		"max_stack": 1,
 		"color": [0.42, 0.3, 0.18, 1.0],
-		"icon_id": "item.wood",
+		"icon_id": "items.crate_supply",
 	}))
 	_register(ItemDef.from_dict({
 		"id": "storage_container_kit",
@@ -122,7 +122,7 @@ func _register_defaults() -> void:
 		"weight": 3.0,
 		"max_stack": 1,
 		"color": [0.5, 0.36, 0.2, 1.0],
-		"icon_id": "item.wood_plank",
+		"icon_id": "skills.bench_crafting",
 	}))
 	_register(ItemDef.from_dict({
 		"id": "furnace_kit",
