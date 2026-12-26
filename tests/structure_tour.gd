@@ -506,6 +506,222 @@ func part_fronts() -> void:
 	await wait(0.3)
 
 
+## Two players: this one only watches with a window while the other one builds, see part_builder.
+func part_watch() -> void:
+	await with_view()
+	await order("test_spawn", "generator") # to get to the ground
+	note(await until(func() -> bool: return mine_of("generator") >= 0 and me.global_position.y < 100.0, 30.0), "on the ground")
+	view.land.close()
+	note(await until(func() -> bool: return load("res://scenes/structures/models_ahead.gd").ready(), 40.0), "models read ahead")
+	var cam := Camera3D.new()
+	cam.fov = 60
+	root.add_child(cam)
+	for type: String in ["cabin", "shop", "hall"]:
+		var seen := func() -> int:
+			for index: int in land().structures:
+				if land().structures[index].type == type and land().structures[index].owner != me.character_id and land().outside_of(index) != null:
+					return index
+			return -1
+		print("at %s" % await _longest(func() -> bool: return seen.call() >= 0, 60.0, "a %s of somebody else" % type))
+		var index: int = seen.call()
+		note(index >= 0, "saw the other player's %s" % type)
+		if index < 0:
+			continue
+		var data: Dictionary = land().structures[index]
+		var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(data.yaw)), land().at(data))
+		note(land()._drawn.drawn_in(pose.basis, Catalog.half(type), pose.origin) == 0, "no tree drawn inside it")
+		# Not from within the building across the way.
+		var eye := pose * Vector3(1.0, 2.6, Catalog.half(type).y + 0.8)
+		var from := pose * Vector3(6, 3.4, Catalog.half(type).y + 11.0)
+		var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, from, 1))
+		cam.look_at_from_position(from if hit.is_empty() else eye.lerp(hit.position, 0.9), pose * Vector3(0, 2.2, 0))
+		cam.make_current()
+		await wait(0.8)
+		await shot("other_%s" % type)
+	note(await until(func() -> bool: return not land().structures.values().any(func(d: Dictionary) -> bool: return d.owner != me.character_id), 60.0), "the other player packed everything up")
+	await wait(0.5)
+	note(land()._drawn._gone.size() == 0 or mine_of("generator") >= 0, "%d trees still away for my generator" % land()._drawn._gone.size())
+	await shot("other_gone")
+	cam.queue_free()
+
+
+func part_builder() -> void:
+	await with_view()
+	note(await until(func() -> bool: return land().structures.values().any(func(d: Dictionary) -> bool: return d.type == "generator"), 90.0), "the other player is here")
+	await wait(30.0) # until that one has read the models
+	for type: String in ["cabin", "shop", "hall"]:
+		await order("test_spawn", type)
+		note(await until(func() -> bool: return mine_of(type) >= 0, 20.0), "built a " + type)
+		await wait(9.0)
+	for type: String in ["cabin", "shop", "hall"]:
+		var index := mine_of(type)
+		await _to_door(index)
+		await go_in(index) # only somebody inside can pack up
+		await order("pack", "", 0, index)
+		if land().structures.has(index): # it asks again
+			await order("pack", "", 1, index)
+		note(await until(func() -> bool: return mine_of(type) < 0, 5.0), "packed up the " + type)
+	await wait(4.0)
+
+
+## The new look where it is seen from up close: in build mode, through windows from both sides, in back-to-back
+## frames, in the rooms of a workshop, on steep ground, and a settlement by day and at night.
+func part_details() -> void:
+	await with_view()
+	var sky: Node = root.get_node("DevConsole").sky
+	sky._turn_to(10.5, "")
+	await order("test_spawn", "generator")
+	note(await until(func() -> bool: return mine_of("generator") >= 0 and me.global_position.y < 100.0, 30.0), "on the ground")
+	view.land.close()
+	note(await until(func() -> bool: return load("res://scenes/structures/models_ahead.gd").ready(), 40.0), "models read ahead")
+	var build: Node = me.get_node_or_null("BuildMode")
+	for type: String in Catalog.ORDER:
+		await order("test_deed", type)
+		view.land.close()
+		var found: Dictionary = land().find_spot(type, me.global_position)
+		if build == null or found.is_empty():
+			note(false, "no preview of a " + type)
+			continue
+		build.toggle()
+		build.select_category(Array(build.categories()).find("structures"))
+		for i in build._ids().size():
+			if build.current_id() != "structure_" + type:
+				build.cycle(1)
+		var way: Vector3 = found.position - me.global_position
+		look(atan2(-way.x, -way.z), -0.12)
+		await wait(0.8)
+		note(build.current_id() == "structure_" + type, "preview of a %s, fits here: %s" % [type, build.last_valid])
+		await shot("preview_" + type)
+		build.toggle()
+		await wait(0.2)
+	var own := root.get_viewport().get_camera_3d()
+	var cam := Camera3D.new()
+	cam.fov = 60
+	root.add_child(cam)
+	for type: String in ["cabin", "manor", "shop", "hall"]:
+		await order("test_spawn", type)
+		view.land.close()
+		if not await until(func() -> bool: return mine_of(type) >= 0 and land().outside_of(mine_of(type)) != null, 20.0):
+			note(false, "built a " + type)
+			continue
+		await wait(1.0)
+		var data: Dictionary = land().structures[mine_of(type)]
+		var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(data.yaw)), land().at(data))
+		var half: Vector2 = Catalog.half(type)
+		var pane: float = Catalog.spec(type).outer.x * 2.0 - 2.0 # the middle of the last window
+		cam.make_current()
+		for hour: float in [10.5, 23.0]:
+			sky._turn_to(hour, "")
+			await wait(1.4)
+			var time := "day" if hour < 20.0 else "night"
+			for i in 3: # past one window
+				cam.look_at_from_position(pose * Vector3(pane + [-2.6, 0.0, 2.6][i], 1.9, half.y + 2.4), pose * Vector3(pane, 2.1, half.y - 1.0))
+				await wait(0.4)
+				await shot("window_%s_%s_%d" % [type, time, i])
+			cam.look_at_from_position(pose * Vector3(0.6, 1.7, half.y + 4.2), pose * Vector3(0, 3.0, half.y))
+			await wait(0.4)
+			await shot("name_%s_%s" % [type, time])
+			cam.look_at_from_position(_above(pose * Vector3(-half.x - 9.0, 0.5, half.y + 9.0)), pose * Vector3(0, 0.0, 0))
+			await wait(0.4)
+			await shot("foot_%s_%s" % [type, time])
+			cam.look_at_from_position(_above(pose * Vector3(half.x + 9.0, 0.5, -half.y - 9.0)), pose * Vector3(0, 0.0, 0))
+			await wait(0.4)
+			await shot("foot_back_%s_%s" % [type, time])
+			await _flicker(cam, pose, half, "%s_%s" % [type, time])
+	sky._turn_to(-1.0, "")
+	own.make_current()
+	await order("test_spawn", "workshop")
+	view.land.close()
+	if note_ok(await until(func() -> bool: return mine_of("workshop") >= 0, 20.0), "built a workshop"):
+		await _to_door(mine_of("workshop"))
+		print("at %s" % await _longest(func() -> bool: return false, 1.0, "before the workshop door"))
+		use("Out_%d/Door" % mine_of("workshop"))
+		print("at %s" % await _longest(func() -> bool: return land().index_at(me.global_position) == mine_of("workshop"), 6.0, "going into the workshop"))
+		await pictures("workshop_room", [0.0, PI * 0.5, PI, -PI * 0.5])
+	await order("test_spawn", "settlement")
+	view.land.close()
+	if note_ok(await until(func() -> bool: return mine_of("settlement") >= 0, 20.0), "founded a settlement"):
+		await wait(1.0)
+		var town: Dictionary = land().structures[mine_of("settlement")]
+		var square := Transform3D(Basis(Vector3.UP, deg_to_rad(town.yaw)), land().at(town))
+		cam.make_current()
+		for hour: float in [10.5, 23.0]:
+			sky._turn_to(hour, "")
+			await wait(1.4)
+			for i in 2:
+				cam.look_at_from_position(square * [Vector3(7, 3.0, 14), Vector3(-11, 7.0, 13)][i], square * Vector3(0, 1.5, 0))
+				await wait(0.5)
+				await shot("settlement_%s_%d" % ["day" if hour < 20.0 else "night", i])
+		sky._turn_to(-1.0, "")
+	cam.queue_free()
+
+
+## At a walker's eyes, wherever the ground is.
+func _above(at: Vector3) -> Vector3:
+	var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 40, 0), at - Vector3(0, 40, 0), 1))
+	return at if hit.is_empty() else hit.position + Vector3(0, 1.8, 0)
+
+
+## The rooms of every type, corners in view.
+func part_rooms() -> void:
+	await with_view()
+	await order("test_spawn", "generator")
+	view.land.close()
+	if not OS.has_environment("AT_ONCE"):
+		note(await until(func() -> bool: return load("res://scenes/structures/models_ahead.gd").ready(), 60.0), "rooms prepared ahead")
+	for type: String in Catalog.ORDER:
+		await order("test_spawn", type)
+		view.land.close()
+		if note_ok(await until(func() -> bool: return mine_of(type) >= 0 and me.global_position.y < 100.0, 30.0), "built a " + type):
+			await wait(1.0)
+			await _to_door(mine_of(type))
+			use("Out_%d/Door" % mine_of(type))
+			print("at %s" % await _longest(func() -> bool: return land().index_at(me.global_position) == mine_of(type) and Engine.get_process_frames() % 90 == 0, 6.0, "going into the " + type))
+			await pictures("room_" + type, [0.6, PI + 0.6])
+			await go_out(mine_of(type))
+	await order("test_spawn", "settlement")
+	view.land.close()
+	await wait(2.0)
+	for worn: Node in root.find_children("Worn*", "MeshInstance3D", true, false):
+		print("at worn ground %s made %s" % [worn.global_position, worn.mesh != null])
+	await pictures("square", [0.0, PI])
+
+
+func note_ok(good: bool, text: String) -> bool:
+	note(good, text)
+	return good
+
+
+## Moves the eye by two centimetres a frame past a front and counts points that jump away and straight back, which
+## is what flickering faces do. The picture shows them in red.
+func _flicker(cam: Camera3D, pose: Transform3D, half: Vector2, label: String) -> void:
+	var frames: Array[Image] = []
+	for i in 14:
+		cam.look_at_from_position(pose * Vector3(-4.0 + i * 0.02, 2.4, half.y + 9.0), pose * Vector3(-0.5 + i * 0.02, 2.6, half.y - 1.0))
+		await process_frame
+		await RenderingServer.frame_post_draw
+		if i >= 8: # the first ones settle
+			var image := root.get_texture().get_image()
+			image.convert(Image.FORMAT_L8)
+			frames.append(image)
+	var size := frames[0].get_size()
+	var shown := root.get_texture().get_image()
+	shown.convert(Image.FORMAT_RGB8)
+	var bytes := frames.map(func(image: Image) -> PackedByteArray: return image.get_data())
+	var jumps := 0
+	for at in range(0, size.x * size.y, 3):
+		for i in frames.size() - 2:
+			var a: int = bytes[i][at]
+			var b: int = bytes[i + 1][at]
+			var c: int = bytes[i + 2][at]
+			if absi(a - b) > 40 and absi(c - b) > 40 and absi(a - c) < 14:
+				jumps += 1
+				shown.set_pixel(at % size.x, at / size.x, Color.RED)
+				break
+	shown.save_png(OS.get_environment("TOUR_OUT").path_join("flicker_%s.png" % label))
+	print("at %s: %d of %d points jump" % [label, jumps, size.x * size.y / 3])
+
+
 ## The longest frame until something is there and for 1.5 seconds more.
 func _longest(done: Callable, seconds: float, what: String) -> String:
 	var worst := 0

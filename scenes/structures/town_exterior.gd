@@ -69,7 +69,7 @@ func dress(paint: int, title: String) -> void:
 			var plate := MeshInstance3D.new()
 			plate.mesh = BoxMesh.new()
 			plate.mesh.size = Vector3(RAMP.x, 0.3, Vector2(RAMP.y, RAMP.z).length())
-			plate.material_override = Metal.stained(Color(0.36, 0.38, 0.41), 0.4, 0.7)
+			plate.material_override = Metal.stained(Color(0.5, 0.49, 0.46), 0.0, 0.85) # as the square itself
 			plate.transform = _ramp()
 			_art.add_child(plate)
 			for side: float in [-1.0, 1.0]: # yellow edges, so that it is seen from far
@@ -79,6 +79,10 @@ func dress(paint: int, title: String) -> void:
 				edge.material_override = Metal.stained(Color(0.85, 0.6, 0.15), 0.2, 0.7)
 				edge.transform = _ramp().translated_local(Vector3(side * (RAMP.x * 0.5 - 0.07), 0.003, 0))
 				_art.add_child(edge)
+		var half := Catalog.half(type)
+		var Worn = load("res://scenes/structures/worn_ground.gd")
+		Worn.lay(self, Vector3.ZERO, Vector2(half.x * 2.0 + 7.0, half.y * 2.0 + 7.0))
+		Worn.lay(self, Vector3(0, -steps * STAIRS_FALL, half.y + (PORCH + steps if steps > 0.0 else 1.0) + 4.0), Vector2(5.4, 12.0))
 		_name = Label3D.new()
 		_name.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		_name.pixel_size = 0.012
@@ -308,6 +312,12 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		for i in 5:
 			Metal._part(root, Vector3(side * 3.45 + (i - 2) * 0.58, 2.84 + side * (i - 2) * 0.58 * 0.18, 1.06), Vector3(0.58, 0.3, 0.04), color if i % 2 == 0 else Color(0.8, 0.78, 0.72), 0.0)
 		Metal._part(root, Vector3(side * 5.03, 1.35, -0.6), Vector3(0.08, 2.6, 3.3), Color(0.42, 0.33, 0.25) if side < 0.0 else Color(0.33, 0.38, 0.43), 0.0 if side < 0.0 else 0.4)
+		for z: float in [-2.1, -0.6, 0.9]: # battens on the back
+			Metal._part(root, Vector3(side * 5.1, 1.35, z), Vector3(0.07, 2.6, 0.12), Color(0.3, 0.23, 0.17) if side < 0.0 else Color(0.24, 0.28, 0.32), 0.0)
+		for y: float in [0.35, 2.35]:
+			Metal._part(root, Vector3(side * 5.1, y, -0.6), Vector3(0.06, 0.12, 3.3), Color(0.3, 0.23, 0.17) if side < 0.0 else Color(0.24, 0.28, 0.32), 0.0)
+		Metal._part(root, Vector3(side * 5.1, 1.4, 0.15), Vector3(0.05, 1.0, 0.72), color, 0.0)
+		Metal._part(root, Vector3(side * 5.13, 1.4, 0.15), Vector3(0.03, 0.5, 0.36), Color(0.85, 0.82, 0.74), 0.0)
 		if side > 0.0: # the door of the safe
 			Metal._tube(root, Vector3(4.98, 1.45, -0.7), Vector3(4.8, 1.45, -0.7), 0.55, Color(0.55, 0.58, 0.62))
 			Metal._tube(root, Vector3(4.8, 1.45, -0.7), Vector3(4.74, 1.45, -0.7), 0.4, Color(0.4, 0.43, 0.47))

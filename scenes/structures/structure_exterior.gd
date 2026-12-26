@@ -10,6 +10,9 @@ const KitRoom = preload("res://scenes/space/kit_room.gd")
 const DEPTH := 16.0 # how far the foundation reaches down a slope
 ## The porch and stairs that lead up to a high door: metres.
 const PORCH := 2.4
+## Where a tall foundation steps outwards, and by how much each time.
+const TERRACES := [-2.2, -5.2, -8.6]
+const TERRACE := 0.4
 const STAIRS_WIDE := 4.4
 const STAIRS_LONG := 16.0
 const STAIRS_FALL := 0.62 # down for every metre forward
@@ -52,6 +55,9 @@ func setup(structure_index: int, structure_type: String, slot: int, ground: floa
 	_solid(body, Vector3(0, tall * 0.5, 0), Vector3(cells.x * 4.0 + 1.2, tall, cells.y * 4.0 + 1.2))
 	# The plinth reaches down into a slope.
 	_solid(body, Vector3(0, -DEPTH * 0.5, 0), Vector3(half.x * 2.0, DEPTH, half.y * 2.0))
+	for i in TERRACES.size():
+		var out := TERRACE * (i + 1)
+		_solid(body, Vector3(0, (TERRACES[i] - DEPTH) * 0.5, 0), Vector3((half.x + out) * 2.0, DEPTH + TERRACES[i], (half.y + out) * 2.0))
 	if steps > 0.0:
 		_add_stairs(body)
 	for x: float in _ramps(type) if steps <= 0.0 and ramp(ground).y > 0.0 else []:
@@ -87,7 +93,13 @@ func dress(paint: int, title: String) -> void:
 		_sign.modulate = GLOW[str(Catalog.spec(type).kind)].lightened(0.55)
 		_sign.position = Vector3(0, 4.42, Catalog.spec(type).outer.y * 2.0 + (1.09 if type == "hall" else 0.87))
 		_sign.visibility_range_end = 70.0
+		if type == "manor":
+			_sign.position = Vector3(0, 4.3, Catalog.half(type).y + 0.39)
+		if type == "shop":
+			_sign.position = Vector3(0, 4.24, Catalog.spec(type).outer.y * 2.0 + 2.0)
 		add_child(_sign)
+		var walked := ramp(soil).y if steps <= 0.0 else PORCH + steps
+		load("res://scenes/structures/worn_ground.gd").lay(self, Vector3(0, -steps * STAIRS_FALL, Catalog.half(type).y + walked + 1.2), Vector2(4.6, 7.0))
 	_sign.text = title
 	_sign.pixel_size = minf(0.011 if type == "hall" else 0.0085, (5.0 if type == "hall" else 3.2) / maxf(1.0, title.length() * 34.0))
 	if finish != paint:
@@ -117,21 +129,34 @@ static func models() -> Array:
 ## second each time. False when all are done.
 static func prepare() -> bool:
 	if _making.is_empty():
-		for what: String in Catalog.ORDER:
+		var all_of := Catalog.ORDER.duplicate()
+		for type_of: String in Catalog.ORDER: # what is in the rooms follows after the outsides
+			if str(Catalog.spec(type_of).kind) == "home":
+				all_of.append_array(["deck_" + type_of, "room_" + type_of])
+			all_of.append("way_out_" + type_of)
+		for what: String in all_of:
 			if not _joined.has(what):
 				var nowhere := Node3D.new()
-				var art := _make_parts(nowhere, what)
-				_making = {"what": what, "nowhere": nowhere, "root": art, "parts": _plain(art), "done": [{}, {}], "at": 0}
+				var art: Node3D
+				if Catalog.ORDER.has(what):
+					art = _make_parts(nowhere, what)
+				else:
+					art = load("res://scenes/structures/home_room.gd").parts(nowhere, what)
+				_making = {"what": what, "nowhere": nowhere, "root": art, "parts": _plain(art), "done": [{}, {}, {}], "part": 0, "at": 0}
 				return true
 		return false
 	var ends := Time.get_ticks_usec() + 7000
-	var all: Array = _making.parts[0] + _making.parts[1]
-	while _making.at < all.size() and Time.get_ticks_usec() < ends:
-		_add(_making.done[0 if _making.at < _making.parts[0].size() else 1], _making.root, all[_making.at])
-		_making.at += 1
-	if _making.at >= all.size():
+	while _making.part < _making.parts.size() and Time.get_ticks_usec() < ends:
+		var some: Array = _making.parts[_making.part]
+		if _making.at < some.size():
+			_add(_making.done[_making.part], _making.root, some[_making.at])
+			_making.at += 1
+		else:
+			_making.part += 1
+			_making.at = 0
+	if _making.part >= _making.parts.size():
 		if not _joined.has(_making.what): # the player may have built one meanwhile
-			_joined[_making.what] = [_whole(_making.done[0]), _whole(_making.done[1])]
+			_joined[_making.what] = _making.done.map(_whole)
 		_making.nowhere.free()
 		_making = {}
 	return true
@@ -165,7 +190,10 @@ static func _make_parts(parent: Node3D, what: String) -> Node3D:
 	var kind := str(spec.kind)
 	var half := Catalog.half(what)
 	var glow: Color = GLOW[kind]
-	_plinth(root, half)
+	var foot := Node3D.new()
+	foot.name = "Foundation"
+	root.add_child(foot)
+	_plinth(foot, half)
 	_block(root, Vector3(0, 0.06, half.y - 0.35), Vector3(4.4, 0.12, 1.3), STEEL.lightened(0.12))
 	_storey(root, cells, 0.0, LOOKS.get(kind, []), true, glow, kind, what != "manor")
 	var top := Catalog.HEIGHT
@@ -179,7 +207,7 @@ static func _make_parts(parent: Node3D, what: String) -> Node3D:
 	return root
 
 
-static var _joined := {} # type -> [mesh of the solid parts, mesh of the glass]
+static var _joined := {} # type -> [mesh of the solid parts, mesh of the glass, mesh of the foundation]
 
 
 ## Makes one mesh of all the plain parts, one surface for each material, so that a whole street stays cheap to draw.
@@ -191,25 +219,30 @@ static func _join(root: Node3D, key: String) -> void:
 			for mesh: MeshInstance3D in some:
 				_add(tools, root, mesh)
 			return _whole(tools))
-	for mesh: MeshInstance3D in parts[0] + parts[1]:
+	for mesh: MeshInstance3D in parts[0] + parts[1] + parts[2]:
 		mesh.free()
-	for i in 2:
+	var foot := root.get_node_or_null("Foundation")
+	for i in 3:
 		if (_joined[key][i] as ArrayMesh).get_surface_count() == 0:
 			continue
 		var one := MeshInstance3D.new()
-		one.name = ["Plain", "Glass"][i]
+		one.name = ["Plain", "Glass", "Base"][i]
 		one.mesh = _joined[key][i]
 		if i == 1:
 			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(one)
+		if i == 2: # stays the first part, on its own: build mode hides it in its small pictures
+			foot.add_child(one)
+		else:
+			root.add_child(one)
 
 
-## The plain parts of a building: the solid ones, and the glass, which throws no shadow.
+## The plain parts of a building: the solid ones, the glass, which throws no shadow, and the foundation.
 static func _plain(root: Node3D) -> Array:
-	var out := [[], []]
+	var out := [[], [], []]
+	var foot := root.get_node_or_null("Foundation")
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if mesh.mesh is PrimitiveMesh and not mesh.has_meta("keep") and mesh.get_child_count() == 0:
-			out[0 if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON else 1].append(mesh)
+		if (mesh.mesh is PrimitiveMesh or mesh.has_meta("plain")) and not mesh.has_meta("keep") and mesh.get_child_count() == 0:
+			out[2 if foot != null and mesh.get_parent() == foot else 0 if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON else 1].append(mesh)
 	return out
 
 
@@ -267,14 +300,38 @@ func _show_ramp(size: Vector2) -> void:
 static func _plinth(root: Node3D, half: Vector2) -> void:
 	_block(root, Vector3(0, -DEPTH * 0.5, 0), Vector3(half.x * 2.0, DEPTH - 0.02, half.y * 2.0), CONCRETE)
 	_block(root, Vector3(0, -0.15, 0), Vector3(half.x * 2.0 + 0.14, 0.28, half.y * 2.0 + 0.14), CONCRETE.lightened(0.12))
-	for y: float in [-1.7, -4.0, -7.0]:
-		_block(root, Vector3(0, y, 0), Vector3(half.x * 2.0 + 0.24, 0.24, half.y * 2.0 + 0.24), CONCRETE.lightened(0.06))
-	var many := ceili(half.x / 1.3)
-	for i in many + 1:
-		_block(root, Vector3(lerpf(-half.x + 0.2, half.x - 0.2, float(i) / many), -DEPTH * 0.5 - 0.2, 0), Vector3(0.4, DEPTH - 0.4, half.y * 2.0 + 0.36), CONCRETE.darkened(0.12))
-	many = ceili(half.y / 1.3)
-	for i in range(1, many):
-		_block(root, Vector3(0, -DEPTH * 0.5 - 0.2, lerpf(-half.y + 0.2, half.y - 0.2, float(i) / many)), Vector3(half.x * 2.0 + 0.36, DEPTH - 0.4, 0.4), CONCRETE.darkened(0.12))
+	# A tall one steps outwards on its way down, each step with a cap and darker than the one above.
+	for i in TERRACES.size():
+		var out := TERRACE * (i + 1)
+		var top: float = TERRACES[i]
+		_block(root, Vector3(0, (top - DEPTH) * 0.5, 0), Vector3((half.x + out) * 2.0, DEPTH + top - 0.02, (half.y + out) * 2.0), CONCRETE.darkened(0.1 + i * 0.1))
+		_block(root, Vector3(0, top - 0.06, 0), Vector3((half.x + out) * 2.0 + 0.16, 0.2, (half.y + out) * 2.0 + 0.16), CONCRETE.lightened(0.1))
+	# Pillars as far apart as the posts of the walls above, some with a lamp, and a few vents for the cellar.
+	for turned in [false, true]:
+		var many := maxi(1, roundi(((half.y if turned else half.x) - 1.1) * 0.5))
+		for tier in 3:
+			var top: float = -0.29 if tier == 0 else TERRACES[tier - 1] - 0.16
+			var low: float = TERRACES[tier]
+			var long := (half.y if turned else half.x) + TERRACE * tier
+			var out := (half.x if turned else half.y) + TERRACE * tier
+			for i in many + 1:
+				var x := lerpf(-long + 0.32, long - 0.32, float(i) / many)
+				for side: float in [-1.0, 1.0]:
+					var at := Vector3(x, (top + low) * 0.5, side * (out + 0.05))
+					_block(root, _turn(at, turned), _turn(Vector3(0.6, top - low, 0.36), turned), CONCRETE.darkened(0.04 + tier * 0.1))
+					if tier < 2 and i % 2 == 1 and (turned or side < 0.0):
+						var lamp := Vector3(x, top - 0.5, side * (out + 0.27))
+						_block(root, _turn(lamp, turned), _turn(Vector3(0.26, 0.4, 0.1), turned), STEEL)
+						_beam(root, _turn(lamp + Vector3(0, -0.02, side * 0.03), turned), _turn(Vector3(0.18, 0.28, 0.1), turned), Color(1.0, 0.8, 0.52))
+					if tier > 0 or i % 2 == 1 or i == many:
+						continue
+					for slat in 3:
+						var spot := Vector3(x + (long - 0.32) / many, -1.5 + slat * 0.22, side * (out + 0.02))
+						_block(root, _turn(spot, turned), _turn(Vector3(1.3, 0.22, 0.05 + 0.05 * (slat % 2)), turned), STEEL.lightened(0.12 if slat % 2 else 0.0))
+
+
+static func _turn(what: Vector3, turned: bool) -> Vector3:
+	return Vector3(what.z, what.y, what.x) if turned else what
 
 
 ## Walls and curtains of the three homes, so that they are not one house in three sizes.
@@ -301,21 +358,11 @@ static func _window_wall(root: Node3D, at: Vector3, color: Color, size: Vector2,
 	for side: float in [-1.0, 1.0]:
 		_block(root, at + Vector3(side * (2.0 - edge * 0.5), middle, 0.15), Vector3(edge, size.y, 0.5), color)
 		if cloth.a > 0.0:
-			_block(root, at + Vector3(side * (size.x * 0.5 - 0.26), middle, 0.1), Vector3(0.52, size.y, 0.05), cloth)
+			_drape(root, at + Vector3(side * (size.x * 0.5 - 0.27), middle, 0.12), Vector2(0.56, size.y - 0.04), cloth, 0.5)
 	_windows += 1
 	var power: float = LEVELS[_windows % LEVELS.size()]
 	_back(root, at + Vector3(0, middle, 0.0), Vector3(size.x, size.y, 0.04), light, 0.75 * power)
-	# Something stands in the room: a lamp or a shelf, dark against the light.
-	var inside := Color(0.07, 0.06, 0.06)
-	if _windows % 2 == 0:
-		_block(root, at + Vector3(size.x * 0.16, low + size.y * 0.22, 0.05), Vector3(0.05, size.y * 0.44, 0.03), inside)
-		_block(root, at + Vector3(size.x * 0.16, low + size.y * 0.5, 0.05), Vector3(0.36, 0.26, 0.04), inside)
-	else:
-		_block(root, at + Vector3(-size.x * 0.1, low + size.y * 0.3, 0.05), Vector3(size.x * 0.4, 0.05, 0.03), inside)
-		for i in 3:
-			_block(root, at + Vector3(size.x * (i * 0.11 - 0.24), low + size.y * 0.3 + 0.14, 0.05), Vector3(0.12, 0.2 + 0.07 * (i % 2), 0.03), inside)
 	_pane(root, at + Vector3(0, middle, 0.22), Vector3(size.x, size.y, 0.03))
-	_shine(root, at + Vector3(-size.x * 0.2, middle, 0.245), size.y)
 	for x: float in ([-0.5, 0.0, 0.5] if size.x > 2.0 else [-0.5, 0.5]):
 		_block(root, at + Vector3(x * size.x, middle, 0.36), Vector3(0.09, size.y + 0.1, 0.14), frame)
 	for y: float in [low, low + size.y * 0.7, high]:
@@ -349,16 +396,18 @@ static func _bay(root: Node3D, kind: String, number: int, at: Vector3, glow: Col
 		"shop":
 			_block(root, at + Vector3(0, 0.4, 0.3), Vector3(4.0, 0.8, 0.9), frame)
 			_block(root, at + Vector3(0, 4.15, 0.2), Vector3(4.0, 1.5, 0.6), STEEL)
-			_back(root, at + Vector3(0, 2.1, -0.1), Vector3(3.8, 2.6, 0.04), Color(0.45, 0.6, 0.68), 0.28)
+			_back(root, at + Vector3(0, 2.1, -0.1), Vector3(3.8, 2.6, 0.04), Color(0.6, 0.68, 0.7), 0.45)
 			_block(root, at + Vector3(0, 2.02, 0.12), Vector3(3.7, 0.05, 0.34), Color(0.7, 0.72, 0.75))
 			for i in 8:
-				_model(root, Art.ESSENTIALS + str(GOODS[(i + number * 3) % 8]) + ".gltf", 0.62 if i < 4 else 0.5, at + Vector3(-1.35 + (i % 4) * 0.9, 0.81 if i < 4 else 2.06, 0.2))
+				var goods := Node3D.new()
+				root.add_child(goods)
+				_model(goods, Art.ESSENTIALS + str(GOODS[(i + number * 3) % 8]) + ".gltf", 0.62 if i < 4 else 0.5, at + Vector3(-1.35 + (i % 4) * 0.9, 0.81 if i < 4 else 2.06, 0.2))
+				_dull(goods)
 			_pane(root, at + Vector3(0, 2.1, 0.62), Vector3(3.8, 2.6, 0.03))
-			_shine(root, at + Vector3(-0.9, 2.1, 0.645), 2.6)
 			for x: float in [-1.92, 0.0, 1.92]:
 				_block(root, at + Vector3(x, 2.1, 0.6), Vector3(0.12, 2.7, 0.2), STEEL)
 			_beam(root, at + Vector3(0, 0.84, 0.7), Vector3(3.8, 0.04, 0.04), glow)
-			_spot(root, at + Vector3(0, 3.0, 0.5), Color(0.9, 0.97, 1.0), 1.6, 3.2) # on the goods
+			_spot(root, at + Vector3(0, 2.9, 1.5), Color(1.0, 0.95, 0.86), 6.0, 4.2) # from the front onto the goods
 			return true
 		"workshop":
 			if number > 0:
@@ -377,9 +426,28 @@ static func _bay(root: Node3D, kind: String, number: int, at: Vector3, glow: Col
 	return false
 
 
+## Metal shows only what it mirrors, which is nothing at night: goods in a window get plain surfaces for the lamps.
+static func _dull(goods: Node3D) -> void:
+	for mesh: MeshInstance3D in goods.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count() if mesh.mesh != null else 0:
+			var base := mesh.get_active_material(i) as BaseMaterial3D
+			if base == null or base.emission_enabled:
+				continue
+			if not _dulled.has(base):
+				var made := base.duplicate() as BaseMaterial3D
+				made.metallic = 0.0
+				made.metallic_texture = null
+				made.albedo_color = base.albedo_color.lightened(0.15)
+				_dulled[base] = made
+			mesh.set_surface_override_material(i, _dulled[base])
+
+
+static var _dulled := {}
+
+
 ## A side or the back of a building that is not made from the kit. holder stands in the middle of that wall with
 ## its Z axis pointing outwards.
-static func _side(holder: Node3D, kind: String, many: int, glow: Color) -> void:
+static func _side(holder: Node3D, kind: String, many: int, glow: Color, back := false) -> void:
 	var wide := many * 4.0
 	for i in many:
 		var at := Vector3((i + 0.5) * 4.0 - wide * 0.5, 0, 0)
@@ -392,7 +460,14 @@ static func _side(holder: Node3D, kind: String, many: int, glow: Color) -> void:
 					if _what == "cabin":
 						_planks(holder, at, false)
 			"hall":
-				_bay(holder, kind, i, at, glow)
+				if i % 3 != 1:
+					_bay(holder, kind, i, at, glow)
+				else: # a closed bay with a sunken field, or it is one endless row of windows
+					_block(holder, at + Vector3(0, 2.45, 0.1), Vector3(4.0, 4.9, 0.4), HALL.darkened(0.22))
+					for y: float in [0.75, 4.25]:
+						_block(holder, at + Vector3(0, y, 0.33), Vector3(4.0, 0.9, 0.1), HALL)
+					for x: float in [-1.6, 1.6]:
+						_block(holder, at + Vector3(x, 2.45, 0.33), Vector3(0.8, 4.0, 0.1), HALL)
 			_:
 				_block(holder, at + Vector3(0, 2.45, 0.1), Vector3(4.0, 4.9, 0.4), STEEL.lightened(0.2))
 				_block(holder, at + Vector3(0, 1.55, 0.3), Vector3(3.6, 1.9, 0.08), STEEL.lightened(0.34))
@@ -403,10 +478,60 @@ static func _side(holder: Node3D, kind: String, many: int, glow: Color) -> void:
 				for x: float in [-1.75, 0.0, 1.75]:
 					_block(holder, at + Vector3(x, 3.5, 0.36), Vector3(0.1, 0.9, 0.16), STEEL)
 	_wall_trim(holder, kind, many)
-	# A rain pipe at one end and a meter box beside it.
+	# A rain pipe at one end, and at the back a meter box beside it.
 	_block(holder, Vector3(wide * 0.5 - 0.42, 2.45, 0.5), Vector3(0.12, 4.9, 0.12), STEEL.lightened(0.3))
+	if not back:
+		return
+	_behind(holder, kind)
 	_block(holder, Vector3(wide * 0.5 - 0.85, 0.95 if kind != "home" else 0.6, 0.52), Vector3(0.5, 0.7, 0.2), Color(0.5, 0.52, 0.54))
 	_block(holder, Vector3(wide * 0.5 - 0.85, 1.05 if kind != "home" else 0.7, 0.63), Vector3(0.3, 0.2, 0.02), Color(0.1, 0.12, 0.14))
+
+
+## What people keep behind their building, and a lamp. holder stands in the middle of the back wall.
+static func _behind(holder: Node3D, kind: String) -> void:
+	_block(holder, Vector3(0, 3.75, 0.55), Vector3(0.5, 0.1, 0.36), STEEL)
+	_beam(holder, Vector3(0, 3.67, 0.57), Vector3(0.36, 0.07, 0.24), Color(1.0, 0.8, 0.52))
+	_spot(holder, Vector3(0, 3.2, 1.5), Color(1.0, 0.8, 0.52), 1.3, 7.5)
+	match _what:
+		"cabin": # firewood between two posts, under a little roof
+			for x: float in [-1.3, 1.3]:
+				_block(holder, Vector3(x, 0.75, 0.68), Vector3(0.1, 1.5, 0.5), WOOD.darkened(0.3))
+			_block(holder, Vector3(0, 1.56, 0.72), Vector3(3.0, 0.07, 0.72), WOOD.darkened(0.4)).rotation_degrees.x = 10.0
+			for row in 6:
+				for i in 11 - row % 2:
+					var log_of := _block(holder, Vector3((i - 5) * 0.23 + (row % 2) * 0.115, 0.12 + row * 0.2, 0.68 + 0.03 * ((i * 5 + row * 3) % 3)), Vector3.ONE, [WOOD, WOOD.lightened(0.15), WOOD.darkened(0.2)][(i * 7 + row * 5) % 3])
+					log_of.mesh = CylinderMesh.new()
+					log_of.mesh.top_radius = 0.108
+					log_of.mesh.bottom_radius = 0.108
+					log_of.mesh.height = 0.44
+					log_of.mesh.radial_segments = 8
+					log_of.mesh.rings = 0
+					log_of.rotation_degrees.x = 90.0
+		"house", "manor": # a bench with pots, and a lattice above it
+			for i in 7:
+				_block(holder, Vector3(-1.2 + i * 0.4, 1.9, 0.46), Vector3(0.05, 2.4, 0.04), WOOD.lightened(0.1))
+			for i in 6:
+				_block(holder, Vector3(0, 0.9 + i * 0.4, 0.48), Vector3(2.5, 0.05, 0.04), WOOD.lightened(0.1))
+			_block(holder, Vector3(0, 0.3, 0.75), Vector3(2.6, 0.6, 0.55), Color(0.42, 0.33, 0.26))
+			for x: float in [-0.7, 0.7]:
+				_bush(holder, Vector3(x, 0.5, 0.75))
+		_:
+			if kind == "workshop":
+				return
+			# Machines for the air on brackets, with a duct that runs up the wall.
+			for x: float in ([-1.0, 1.0] if kind == "shop" else [-6.0, 6.0]):
+				_block(holder, Vector3(x, 1.5, 0.75), Vector3(1.4, 1.0, 0.6), Color(0.6, 0.62, 0.63))
+				for i in 6:
+					_block(holder, Vector3(x, 1.15 + i * 0.14, 1.06), Vector3(1.1, 0.05, 0.03), Color(0.12, 0.13, 0.14))
+				for side: float in [-0.5, 0.5]:
+					_block(holder, Vector3(x + side, 0.95, 0.7), Vector3(0.08, 0.1, 0.6), STEEL.lightened(0.2))
+				_block(holder, Vector3(x, 3.4, 0.62), Vector3(0.4, 2.8, 0.34), Color(0.5, 0.52, 0.54))
+				for y: float in [2.6, 4.2]:
+					_block(holder, Vector3(x, y, 0.62), Vector3(0.5, 0.08, 0.42), STEEL.lightened(0.2))
+			if kind == "shop":
+				for box: Array in [[3.4, 0.4, 0.8], [3.3, 1.05, 0.5], [-3.3, 0.45, 0.9]]:
+					_block(holder, Vector3(box[0], box[1], 0.78), Vector3(box[2], box[2], 0.62), WOOD.lightened(0.12))
+					_block(holder, Vector3(box[0], box[1], 0.78), Vector3(box[2] + 0.04, 0.08, 0.66), WOOD.darkened(0.25))
 
 
 ## Posts between the cells of a wall, a beam above and a base below.
@@ -443,6 +568,7 @@ static func _porch(root: Node3D, half: Vector2, wide: float) -> void:
 		"manor": # columns and a heavy lintel
 			_block(root, Vector3(0, 3.72, half.y - 0.35), Vector3(5.6, 0.36, 1.6), tone.wall.lightened(0.25))
 			_block(root, Vector3(0, 3.95, half.y - 0.35), Vector3(5.9, 0.12, 1.8), STEEL.lightened(0.1))
+			_block(root, Vector3(0, 4.3, half.y + 0.32), Vector3(4.2, 0.62, 0.1), STEEL) # the name stands on its edge
 			for x: float in [-1.0, 1.0]:
 				var column := _block(root, Vector3(x * 2.4, 1.8, half.y - 0.05), Vector3.ONE, tone.wall.lightened(0.3))
 				column.mesh = CylinderMesh.new()
@@ -466,7 +592,8 @@ static func _porch(root: Node3D, half: Vector2, wide: float) -> void:
 		_block(root, Vector3(x, 0.22, half.y - 0.38), Vector3(0.08, 0.44, 0.32), STEEL.lightened(0.1))
 
 
-static var _backs := {}
+static var _room: ShaderMaterial
+static var _rooms := 0
 
 
 ## How dark it is outside, from 0 to 1: by day a room behind glass looks dim, at night its light shows.
@@ -474,8 +601,11 @@ static func set_dark(dark: float) -> void:
 	if absf(dark - _dark) < 0.02:
 		return
 	_dark = dark
-	for made: StandardMaterial3D in _backs.values() + _beams.values():
+	for made: StandardMaterial3D in _beams.values():
 		_light(made)
+	if _room != null:
+		_room.set_shader_parameter("dark", dark)
+	load("res://scenes/structures/home_room.gd").set_dark(dark)
 
 
 static var _dark := 0.0
@@ -483,11 +613,8 @@ static var _dark := 0.0
 
 static func _light(made: StandardMaterial3D) -> void:
 	made.emission_energy_multiplier = float(made.get_meta("power")) * lerpf(float(made.get_meta("day")), 1.25, _dark)
-	if made.has_meta("glass"):
-		made.albedo_color = Color(0.05, 0.075, 0.1).lerp((made.get_meta("glass") as Color).darkened(0.85), _dark)
 
 
-## A lit wall behind glass. Dark itself, so that the sun does not bleach it.
 static var _beams := {}
 
 
@@ -504,43 +631,82 @@ static func _beam(root: Node3D, at: Vector3, size: Vector3, color: Color) -> Mes
 	return mesh
 
 
+## A room behind glass, drawn on a flat square: see room_behind.gdshader. power is how brightly it is lit at night.
 static func _back(root: Node3D, at: Vector3, size: Vector3, color: Color, power := 0.7) -> void:
-	var key := [color, power]
-	if not _backs.has(key):
-		var made := StandardMaterial3D.new()
-		made.emission_enabled = true
-		made.emission = color
-		made.roughness = 0.4
-		made.set_meta("power", power)
-		made.set_meta("day", 0.05)
-		made.set_meta("glass", color)
-		_light(made)
-		_backs[key] = made
-	_block(root, at, size, Color.WHITE).set_surface_override_material(0, _backs[key])
+	if _known:
+		return
+	if _room == null:
+		_room = ShaderMaterial.new()
+		_room.shader = load("res://scenes/structures/room_behind.gdshader")
+		_room.set_shader_parameter("dark", _dark)
+	_rooms += 1
+	var tools := SurfaceTool.new()
+	tools.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		tools.set_color(Color(color.srgb_to_linear(), power))
+		tools.set_normal(Vector3(0, 0, 1))
+		tools.set_uv(Vector2(corner.x + (_rooms % 5) * 10.0, corner.y))
+		tools.set_uv2(Vector2(size.x, size.y))
+		tools.add_vertex(Vector3((corner.x - 0.5) * size.x, (0.5 - corner.y) * size.y, size.z * 0.5))
+	var pane := MeshInstance3D.new()
+	pane.mesh = tools.commit()
+	pane.mesh.surface_set_material(0, _room)
+	pane.set_meta("plain", true)
+	pane.position = at
+	root.add_child(pane)
 
 
 static var _glass: StandardMaterial3D
-static var _streak: StandardMaterial3D
 
 
-## The sky in a pane: two pale bands that lean, tall as the window.
-static func _shine(root: Node3D, at: Vector3, tall: float) -> void:
-	if _streak == null:
-		_streak = StandardMaterial3D.new()
-		_streak.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_streak.albedo_color = Color(0.75, 0.88, 1.0, 0.1)
-	for i in 2:
-		var band := _block(root, at + Vector3(i * 0.34, 0, 0), Vector3(0.26 - i * 0.16, tall * 0.94, 0.005), Color.WHITE)
-		band.rotation_degrees.z = -14.0
-		band.set_surface_override_material(0, _streak)
-		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## A curtain that hangs in folds. By night the light of the room shows through it, as strongly as lit says.
+static func _drape(root: Node3D, at: Vector3, size: Vector2, color: Color, lit: float) -> void:
+	if _known:
+		return
+	var key := "%s %s" % [size, color]
+	if not _drapes.has(key):
+		var tools := SurfaceTool.new()
+		tools.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var folds := 14
+		for i in folds:
+			var points: Array[Vector3] = []
+			for end: int in [i, i + 1]:
+				var x := (float(end) / folds - 0.5) * size.x
+				var z := 0.045 if end % 2 else -0.02
+				points.append(Vector3(x, size.y * 0.5, z * 0.6))
+				points.append(Vector3(x, -size.y * 0.5 + 0.025 * sin(end * 2.1), z))
+			var out := (points[2] - points[0]).cross(points[1] - points[0]).normalized() * -1.0
+			if out.z < 0.0:
+				out = -out
+			tools.set_normal(out)
+			for corner: int in [0, 2, 3, 0, 3, 1]:
+				tools.add_vertex(points[corner])
+		_drapes[key] = tools.commit()
+	var name_of := "cloth %s %s" % [color, lit]
+	if not _beams.has(name_of):
+		var made := Art.tint(color, 1.0)
+		made.roughness = 0.95
+		made.cull_mode = BaseMaterial3D.CULL_DISABLED
+		made.set_meta("power", lit)
+		made.set_meta("day", 0.0)
+		_light(made)
+		_beams[name_of] = made
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = _drapes[key]
+	cloth.set_surface_override_material(0, _beams[name_of])
+	cloth.set_meta("plain", true)
+	cloth.position = at
+	root.add_child(cloth)
+
+
+static var _drapes := {}
 
 
 static func _pane(root: Node3D, at: Vector3, size: Vector3) -> void:
 	if _glass == null:
 		_glass = StandardMaterial3D.new()
 		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.albedo_color = Color(0.2, 0.3, 0.38, 0.28)
+		_glass.albedo_color = Color(0.2, 0.3, 0.38, 0.16)
 		_glass.metallic = 0.5
 		_glass.roughness = 0.05
 	var pane := _block(root, at, size, Color.WHITE)
@@ -581,18 +747,28 @@ static func show_stairs(parent: Node3D, what: String, length: float) -> void:
 		return
 	var glow: Color = GLOW[str(Catalog.spec(what).kind)]
 	var from := Catalog.half(what).y + PORCH
-	_block(root, Vector3(0, -DEPTH * 0.5 + 0.01, from - PORCH * 0.5), Vector3(STAIRS_WIDE, DEPTH, PORCH), STEEL.lightened(0.06))
+	_block(root, Vector3(0, -DEPTH * 0.5 + 0.01, from - PORCH * 0.5), Vector3(STAIRS_WIDE, DEPTH, PORCH), Color(0.5, 0.49, 0.46) if what == "settlement" else STEEL.lightened(0.06))
 	var treads := MultiMeshInstance3D.new()
 	treads.multimesh = MultiMesh.new()
 	treads.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	treads.multimesh.mesh = BoxMesh.new()
 	treads.multimesh.instance_count = ceili((length + STAIRS_SINK) / 0.5)
-	treads.material_override = _paint(STEEL.lightened(0.14))
+	var stone := Color(0.5, 0.49, 0.46) if what == "settlement" else STEEL.lightened(0.14)
+	treads.material_override = _paint(stone)
 	for i in treads.multimesh.instance_count:
 		# The top of a tread lies on the slope people walk on.
 		var top := -(i + 0.5) * 0.5 * STAIRS_FALL
 		treads.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(STAIRS_WIDE, 2.0, 0.5)), Vector3(0, top - 1.0, from + (i + 0.5) * 0.5)))
 	root.add_child(treads)
+	var edges := MultiMeshInstance3D.new() # a pale edge on every step
+	edges.multimesh = MultiMesh.new()
+	edges.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	edges.multimesh.mesh = BoxMesh.new()
+	edges.multimesh.instance_count = treads.multimesh.instance_count
+	edges.material_override = _paint(stone.lightened(0.25))
+	for i in edges.multimesh.instance_count:
+		edges.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(STAIRS_WIDE + 0.02, 0.05, 0.07)), Vector3(0, -(i + 0.5) * 0.5 * STAIRS_FALL - 0.015, from + (i + 1) * 0.5 - 0.025)))
+	root.add_child(edges)
 	for side: float in [-1.0, 1.0]:
 		for i in ceili(length / 2.0) + 1:
 			var along := minf(i * 2.0, length)
@@ -623,7 +799,7 @@ static func _storey(root: Node3D, cells: Vector2i, y: float, look: Array, door: 
 			holder.position = wall[0]
 			holder.rotation_degrees.y = wall[1]
 			root.add_child(holder)
-			_side(holder, kind, wall[2], glow)
+			_side(holder, kind, wall[2], glow, door and wall[1] == 180.0)
 		if kind != "shop":
 			var front := Node3D.new()
 			front.position = Vector3(0, y, deep * 0.5)
@@ -710,7 +886,7 @@ static func _door(root: Node3D, front: Vector3, glow: Color, kind: String) -> vo
 		if kind == "hall": # a second, pale frame
 			_block(root, front + Vector3(side * 2.45, 2.45, 0.2), Vector3(0.7, 4.9, 1.0), HALL.lightened(0.25))
 	_block(root, front + Vector3(0, 4.25, 0), Vector3(4.0, 1.3, 0.9), jamb if home else STEEL)
-	if home: # the board that carries the name
+	if home and _what != "manor": # the board that carries the name
 		_block(root, front + Vector3(0, 4.42, 0.44), Vector3(3.8, 0.7, 0.08), STEEL)
 	_block(root, front + Vector3(0, 1.8, -0.1), Vector3(3.0, 3.6, 0.3), leaf.darkened(0.25))
 	_block(root, front + Vector3(0, 1.8, 0.07), Vector3(0.06, 3.6, 0.04), Color(0.05, 0.06, 0.08))
@@ -734,7 +910,7 @@ static func _spot(root: Node3D, at: Vector3, color: Color, energy: float, reach:
 	lamp.light_color = color
 	lamp.light_energy = energy
 	lamp.omni_range = reach
-	lamp.light_specular = 0.1
+	lamp.light_specular = 0.0 # or it is a white dot in every pane
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 45.0
 	root.add_child(lamp)
@@ -805,6 +981,10 @@ static func _trimmings(root: Node3D, kind: String, cells: Vector2i, roof: float,
 				var color := glow.darkened(0.35) if i % 2 == 0 else Color(0.85, 0.87, 0.9)
 				var part := _block(root, Vector3((i + 0.5) * 2.0 - wide, 3.95, deep + 1.0), Vector3(2.0, 0.08, 1.9), color)
 				part.rotation_degrees.x = 16.0
+			_block(root, Vector3(0, 4.22, deep + 1.93), Vector3(4.2, 0.66, 0.1), STEEL) # the name, in front of the awning
+			_beam(root, Vector3(0, 3.86, deep + 1.95), Vector3(4.2, 0.05, 0.1), glow)
+			for x: float in [-1.8, 1.8]:
+				_block(root, Vector3(x, 4.36, deep + 1.4), Vector3(0.06, 0.06, 1.1), STEEL.lightened(0.2))
 			var board := Vector3(0, roof + 2.35, 0)
 			_block(root, board, Vector3(3.0, 1.9, 0.14), STEEL)
 			for y: float in [-0.95, 0.95]:

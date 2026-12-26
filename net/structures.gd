@@ -34,7 +34,7 @@ const SLOT_BASE := 3000
 ## Seconds between two looks at who could live where.
 const ROUNDS := 15.0
 ## How deep a hill may bury the back wall.
-const BURIED := 3.5
+const BURIED := 1.2
 ## How high the floor may be above the ground at the door.
 const STEP_UP := 1.5
 ## How high the floor may be when stairs lead up to it.
@@ -673,7 +673,7 @@ func survey(type: String, spot: Vector3, yaw: int, fine := true) -> Dictionary:
 	if not steady or deck - front > 0.5:
 		out.steps = _find_stairs(space, skip, site, type, Vector3(spot.x, deck, spot.z), turn, yaw)
 		if float(out.steps) <= 0.0 and (not steady or deck - front > (0.55 if towns.is_town(type) else STEP_UP + 0.05)): # people walk about on a square
-			out.problem = "The ground at the door is too steep, and stairs do not fit either. Turn it with R or move a little."
+			out.problem = "The ground at the door is too steep, and stairs do not fit either. Turn it or move a little."
 			return out
 	out.position = Vector3(spot.x, deck, spot.z)
 	out.ground = front - deck if float(out.steps) <= 0.0 else 0.0

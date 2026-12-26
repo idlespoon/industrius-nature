@@ -8,11 +8,12 @@ const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const KitRoom = preload("res://scenes/space/kit_room.gd")
 const Access = preload("res://scenes/structures/structure_access.gd")
+const HomeRoom = preload("res://scenes/structures/home_room.gd")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 const STATION := preload("res://scenes/interact/production_station.tscn")
 
 const LOOKS := {
-	"home": {"side": [["WallAstra_Straight_Flat", "TopPlates_Straight"]], "end": ["WallAstra_Straight_Flat", "TopPlates_Straight"], "back": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_Simple2"], "light": Color(1.0, 0.86, 0.68)},
+	"home": {"light": Color(1.0, 0.92, 0.8)},
 	"shop": {"side": [["WallWideBand_Straight", "TopSimple_Straight"], ["WallAstra_Straight_Flat", "TopAstra_Straight"]], "end": ["WallWideBand_Straight", "TopSimple_Straight"], "floor": ["Platform_Squares", "Platform_Simple"], "light": Color(0.88, 0.96, 1.0)},
 	"workshop": {"side": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]], "end": ["WallBand_Straight", "TopCables_Straight"], "floor": ["Platform_Metal", "Platform_Metal2"], "light": Color(1.0, 0.84, 0.66)},
 	"hall": {"side": [["WallWideBand_Straight_TallBand", "TopSimple_Straight"], ["WallAstra_Straight", "TopAstra_Straight"]], "end": ["WallPadded_Straight", "TopPadded_Flat_Straight"], "floor": ["Platform_CenterPlate", "Platform_3Plates"], "light": Color(0.95, 0.9, 1.0)},
@@ -52,7 +53,7 @@ func setup(structure_index: int, structure_type: String, slot: int) -> void:
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(side * (wide * 0.5 + 0.45), top * 0.5, -deep * 0.5), Vector3(1, top, deep + 2))
 	add_child(Console.make("Exit", slot, "structure_exit", "Go outside", Vector3(2.4, 3.0, 0.4), Vector3(0, 1.5, -0.5)))
-	add_child(Console.make("Panel", slot, "structure_panel", "Manage this %s" % str(spec.name).to_lower(), Vector3(0.9, 1.7, 0.7), Vector3(2.4, 0.85, -0.9)))
+	add_child(Console.make("Panel", slot, "structure_panel", "Manage this %s" % str(spec.name).to_lower(), Vector3(0.9, 1.7, 0.7), Vector3(3.2, 0.85, -0.95)))
 	# Only the people trusted to decorate reach the vault. Everybody who may come in can use the machines.
 	var safe := Access.new()
 	safe.setup(index, 2)
@@ -168,6 +169,12 @@ func _build_art() -> void:
 	var make := KitRoom.new(_walls)
 	var cells: Vector2i = spec.inner
 	var deep := cells.y * Catalog.CELL
+	var wide := cells.x * Catalog.CELL
+	if str(spec.kind) == "home":
+		HomeRoom.build(_walls, _floor, type, cells, make, look.light)
+		HomeRoom.way_out(_walls, type, "home")
+		make.kit("Prop_Computer", Vector3(3.2, 0, -0.95), 180)
+		return
 	var side := []
 	for i in cells.y:
 		side.append(look.side[i % look.side.size()])
@@ -181,8 +188,15 @@ func _build_art() -> void:
 	var tiles := _walls.get_children().slice(0, cells.x * cells.y * 2)
 	for i in range(0, tiles.size(), 2): # a floor plate, then the ceiling plate above it
 		tiles[i].reparent(_floor)
-	make.kit("Door_Frame_Square_Blocked", Vector3(0, 0, -0.1))
-	make.kit("Prop_Computer", Vector3(2.4, 0, -0.9), 180)
+	# A dark shell around the panels, or the sky shines through where they meet in the corners.
+	var night := Color(0.03, 0.035, 0.04)
+	for way: float in [-1.0, 1.0]:
+		_block(Vector3(way * (wide * 0.5 + 1.6), 2.5, -deep * 0.5), Vector3(0.1, 8.0, deep + 3.3), night)
+		_block(Vector3(0, 2.5, -deep * 0.5 + way * (deep * 0.5 + 1.6)), Vector3(wide + 3.3, 8.0, 0.1), night)
+		_block(Vector3(0, 2.5 + way * 4.0, -deep * 0.5), Vector3(wide + 3.3, 0.1, deep + 3.3), night)
+	HomeRoom.corners(_walls, wide, deep)
+	HomeRoom.way_out(_walls, type, str(spec.kind))
+	make.kit("Prop_Computer", Vector3(3.2, 0, -0.95), 180)
 	for i in cells.y:
 		for x: float in ([-5.0, 5.0] if cells.x > 3 else [0.0]):
 			var at := Vector3(x, 4.95, -(i + 0.5) * Catalog.CELL)

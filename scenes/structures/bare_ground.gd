@@ -76,6 +76,14 @@ static func areas(land: Node, eye: Vector3, reach: float) -> Array[Dictionary]:
 		if float(data.get("steps", 0.0)) > 0.0:
 			var stairs: Array = land._stairs(str(data.type), spot, Basis(Vector3.UP, turn), float(data.steps))
 			_add(found, eye, reach, stairs[0], stairs[1], turn)
+		# The path that people have trodden to the door, see worn_ground.gd.
+		if str(data.type) == "settlement" or not land.bare(str(data.type)):
+			var square: bool = str(data.type) == "settlement"
+			var way: float = Exterior.PORCH + float(data.steps) if float(data.get("steps", 0.0)) > 0.0 else (1.6 if square else Exterior.ramp(float(data.ground)).y)
+			var long := 3.5 if square else 1.5
+			_add(found, eye, reach, spot + Basis(Vector3.UP, turn).z * (Catalog.half(str(data.type)).y + way + long), Vector2(1.3 if square else 0.7, long), turn)
+			if square:
+				_add(found, eye, reach, spot, Catalog.half("settlement") + Vector2(0.7, 0.7), turn)
 	for piece: Node in land.get_tree().get_nodes_in_group("building"):
 		if str(piece.get("role")) == "foundation":
 			_add(found, eye, reach, (piece as Node3D).global_position, Vector2.ONE, deg_to_rad(float(piece.get("yaw_deg"))))

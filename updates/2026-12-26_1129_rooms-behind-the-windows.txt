@@ -1,0 +1,9 @@
+build: 0.2.0a
+added: Windows of cabins, houses, manors, shops and halls show a room behind the glass, with lamps, shelves and furniture, and the lamps light it up at night.
+changed: Inside, cabins, houses and manors now have windows with curtains and a view, plank floors, warm walls and hanging lamps instead of bare metal.
+changed: Every building has a proper double door out, with a lit exit sign.
+changed: Buildings stand higher where a hill used to cover their windows, on foundations that step outwards, with lamps and vents.
+added: Firewood, planters, air machines and lamps behind the buildings, and trodden earth before doors and around settlements.
+fixed: A shop's name was hidden behind its awning, and its goods were almost black at night.
+fixed: The small pictures in the build menu showed every house on top of a concrete tower.
+fixed: Bright slivers of sky showed in the corners of rooms.
