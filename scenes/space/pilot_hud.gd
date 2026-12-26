@@ -10,6 +10,8 @@ const DIM := Color(0.45, 0.9, 1.0, 0.35)
 const WARN := Color(1.0, 0.55, 0.25)
 const BAD := Color(1.0, 0.3, 0.25)
 const GOOD := Color(0.4, 1.0, 0.7)
+const AIMED := 90.0 ## How near the middle of the picture something is steered at.
+const KEYS_SEC := 25.0 ## Then only the three keys that nobody guesses stay.
 
 var view: Node3D
 var _message := ""
@@ -21,6 +23,9 @@ var _log_left := 0.0
 var _work_id := ""
 var _work_from := 0
 var _font: Font
+var _taken: Array[Rect2] = [] ## Where this picture already has a name.
+var _keys_for := "" ## The keys last shown, and since when.
+var _keys_from := 0
 
 
 func _ready() -> void:
@@ -177,12 +182,30 @@ func _draw_log(area: Vector2) -> void:
 
 
 func _keys(list: Array) -> void:
-	var parts := PackedStringArray()
+	if str(list) != _keys_for:
+		_keys_for = str(list)
+		_keys_from = Time.get_ticks_msec()
+	if list.size() > 4 and Time.get_ticks_msec() - _keys_from > KEYS_SEC * 1000.0:
+		list = list.slice(-3)
+	# In as many lines as it takes to stay between the panels of the outside view.
+	var room := size.x - (480.0 if view.chase else 60.0)
+	var lines := [""]
 	for pair: Array in list:
-		parts.append("[%s] %s" % pair)
-	var wide := _font.get_string_size(Keys.say("   ".join(parts)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 28.0
-	draw_rect(Rect2((size.x - wide) * 0.5, size.y - 30, wide, 24), Color(0, 0.03, 0.06, 0.78))
-	_center(Vector2(size.x * 0.5, size.y - 14), "   ".join(parts), Color(CYAN, 0.85), 12)
+		var more: String = "[%s] %s" % pair
+		var longer: String = more if lines[-1].is_empty() else lines[-1] + "   " + more
+		if _long(longer) > room and not lines[-1].is_empty():
+			lines.append(more)
+		else:
+			lines[-1] = longer
+	var wide: float = lines.map(_long).max() + 28.0
+	var tall := 6.0 + 18.0 * lines.size()
+	draw_rect(Rect2((size.x - wide) * 0.5, size.y - 6.0 - tall, wide, tall), Color(0, 0.03, 0.06, 0.78))
+	for i in lines.size():
+		_center(Vector2(size.x * 0.5, size.y - 14.0 - 18.0 * (lines.size() - 1 - i)), lines[i], Color(CYAN, 0.85), 12)
+
+
+func _long(text: String) -> float:
+	return _font.get_string_size(Keys.say(text), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 
 
 func _draw_targets(data: Dictionary, area: Vector2) -> void:
@@ -191,18 +214,37 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 		return
 	var system := str(data.system)
 	var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
+	_taken.clear()
+	_taken.append(Rect2(area * 0.5 - Vector2(40, 40), Vector2(80, 80))) # the steering ring
+	var marks := []
 	for id: String in bodies:
-		var spot := _spot(camera, bodies[id].at)
-		if not spot.seen:
+		var belt := str(bodies[id].kind) == "belt"
+		var spot := _spot(camera, bodies[id].at, 0.0 if belt else float(bodies[id].radius))
+		if not spot.seen or not Rect2(Vector2.ZERO, area).grow(20.0).has_point(spot.at):
 			continue
+		spot.body = bodies[id]
+		spot.aim = (spot.at as Vector2).distance_to(area * 0.5)
+		marks.append(spot)
+		var half := Vector2.ONE * (maxf(7.0, float(spot.wide)) if float(spot.wide) < area.y * 0.3 else 0.0)
+		_taken.append(Rect2(spot.at - half, half * 2.0))
+	marks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.aim) < float(b.aim) if minf(a.aim, b.aim) < AIMED else float(a.far) < float(b.far))
+	for spot: Dictionary in marks:
 		var at: Vector2 = spot.at
-		var gap := maxf(0.0, float(spot.far) - float(bodies[id].radius))
-		var lands := not str(bodies[id].get("site", "")).is_empty()
+		var body: Dictionary = spot.body
+		var gap := maxf(0.0, float(spot.far) - float(body.radius))
+		var lands := not str(body.get("site", "")).is_empty()
 		var color := GOOD if lands else Color(0.75, 0.85, 0.95, 0.8)
 		var r := 7.0
-		draw_polyline([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)], color, 1.5, true)
-		_center(at + Vector2(0, -26), str(bodies[id].name), color, 13)
-		_center(at + Vector2(0, -13), "%s%s" % [_far(gap), "  landing site" if lands else ("  asteroids" if str(bodies[id].kind) == "belt" else "")], Color(color, 0.65), 11)
+		var wide := float(spot.wide)
+		if wide < 12.0: # too small to find by eye
+			r = maxf(7.0, wide + 5.0)
+			draw_polyline([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)], color, 1.5, true)
+		elif wide < area.y * 0.3:
+			r = wide + 5.0
+			for i in 4:
+				draw_arc(at, r, PI * 0.5 * i + PI * 0.25 - 0.22, PI * 0.5 * i + PI * 0.25 + 0.22, 10, Color(color, 0.8), 1.5, true)
+		var aimed: bool = float(spot.aim) < AIMED and is_same(spot, marks[0])
+		_label(at, r + 3.0, str(body.name), _far(gap) + ("  asteroids" if str(body.kind) == "belt" else ("  landing site" if lands and aimed else "")), color, aimed)
 	for id: String in Fleet.signals.open_to(data):
 		var entry: Dictionary = Fleet.signals.found[id]
 		var spot := _spot(camera, entry.pos)
@@ -215,8 +257,7 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 		var pulse := 6.0 + 4.0 * absf(sin(Time.get_ticks_msec() * 0.003))
 		draw_arc(at, pulse, 0, TAU, 24, tone, 1.4, true)
 		draw_circle(at, 2.0, tone)
-		_center(at + Vector2(0, -26), Fleet.signals.title(entry) if named else ("Faint signal" if lost else "Unknown signal"), tone, 12)
-		_center(at + Vector2(0, -13), _far(float(spot.far)), Color(tone, 0.65), 11)
+		_label(at, 13.0, Fleet.signals.title(entry) if named else ("Faint signal" if lost else "Unknown signal"), _far(float(spot.far)), tone)
 	for id: int in Fleet.combat.raiders:
 		var raider: Dictionary = Fleet.combat.raiders[id]
 		if str(raider.system) != system:
@@ -256,7 +297,22 @@ static func _far(metres: float) -> String:
 	return "%.1f km" % (metres / 1000.0) if metres >= 1000.0 else "%d m" % int(metres)
 
 
-func _spot(camera: Camera3D, at: Vector3) -> Dictionary:
-	var away: Vector3 = view.rot.inverse() * (at - view.pos)
-	var point: Vector3 = view._eye() + away.normalized() * 500.0
-	return {"seen": not camera.is_position_behind(point), "at": camera.unproject_position(point), "far": away.length()}
+func _spot(camera: Camera3D, at: Vector3, radius := 0.0) -> Dictionary:
+	return view.on_screen(camera, at, radius)
+
+
+## A name and a second line beside a mark, where no other name is: above it, below, to the right or to the left.
+## Without room it stays away. aimed: the name the pilot steers at comes first and is always there.
+func _label(at: Vector2, away: float, text: String, under: String, color: Color, aimed := false) -> void:
+	var wide := maxf(_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x, _font.get_string_size(under, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x) + 8.0
+	var tall := 30.0
+	for middle: Vector2 in [at - Vector2(0, away + tall * 0.5), at + Vector2(0, away + tall * 0.5 + 2.0), at + Vector2(away + wide * 0.5, 0), at - Vector2(away + wide * 0.5, 0)]:
+		var box := Rect2(middle - Vector2(wide, tall) * 0.5, Vector2(wide, tall))
+		if not Rect2(Vector2.ZERO, size).encloses(box):
+			continue
+		if not aimed and _taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
+			continue
+		_taken.append(box)
+		_center(middle + Vector2(0, -2), text, color, 13)
+		_center(middle + Vector2(0, 11), under, Color(color, 0.75), 11)
+		return

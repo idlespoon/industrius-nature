@@ -348,11 +348,24 @@ func part_jump() -> void:
 		await until(func() -> bool: return ship().mode == "flying", 14.0)
 	fleet.request_flight.rpc_id(1, "jump", goal)
 	await until(func() -> bool: return ship().mode == "warping", 3.0)
-	await wait(2.5)
+	await wait(2.4)
 	await shot("warp")
+	for i in 3: # one after the other, for flicker
+		await process_frame
+		await shot("warp_%d" % i)
+	view.chase = true
+	await wait(0.3)
+	await shot("warp_outside")
+	view.chase = false
 	note(await until(func() -> bool: return ship().mode == "flying" and ship().system == goal, 10.0), "jumped to " + goal)
 	await wait(1.0)
 	await shot("arrived_" + goal)
+	view.chase = true
+	await wait(0.4)
+	await shot("arrived_outside")
+	view.chase = false
+	await wait(26.0) # the line with the keys gets shorter
+	await shot("arrived_later")
 
 
 ## Drives the vehicle on this site's first pad. Runs after part_land with TOUR_STAY set.

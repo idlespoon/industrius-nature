@@ -447,6 +447,9 @@ func _draw_space(data: Dictionary) -> void:
 	_sun.basis = Basis(view.inverse()) * Basis.looking_at(-STAR_DIR)
 	_sun.light_color = Galaxy.SYSTEMS[system].star_color
 	_sun.light_energy = 1.6
+	if _warp > 0.0: # the light at the end of the tunnel, not the star that was left behind
+		_sun.basis = Basis(_sun.basis.get_rotation_quaternion().slerp(Quaternion(Basis.looking_at(Vector3(0, -0.35, 1.0))), _warp))
+		_sun.light_color = _sun.light_color.lerp(Color(0.45, 0.68, 1.0), _warp)
 	var seen := {}
 	if _warp < 0.6:
 		var bodies: Dictionary = Galaxy.SYSTEMS[system].bodies
@@ -490,13 +493,39 @@ func _draw_space(data: Dictionary) -> void:
 ## Puts something at its place in space as seen from this ship.
 func _set_out(node: Node3D, at: Vector3, size: float, turn: Quaternion) -> void:
 	var away := rot.inverse() * (at - pos)
-	var far := away.length()
-	var shrink := 1.0
-	if far > NEAR_SHELL:
-		# Keeps the order of distant things: further ones stay further.
-		var past := far - NEAR_SHELL
-		shrink = (NEAR_SHELL + past * FAR_SHELL / (past + FAR_SHELL)) / far
+	var shrink := _shrink(away.length())
 	node.transform = Transform3D(Basis(rot.inverse() * turn).scaled(Vector3.ONE * size * shrink), away * shrink)
+
+
+## Distant things are drawn nearer and smaller. Keeps their order: further ones stay further.
+func _shrink(far: float) -> float:
+	if far <= NEAR_SHELL:
+		return 1.0
+	var past := far - NEAR_SHELL
+	return (NEAR_SHELL + past * FAR_SHELL / (past + FAR_SHELL)) / far
+
+
+## Where something in space is on the screen, and how wide around if it is a ball: for the marks over the view.
+func on_screen(camera: Camera3D, at: Vector3, radius := 0.0) -> Dictionary:
+	var away: Vector3 = rot.inverse() * (at - pos)
+	var shrink := _shrink(away.length())
+	var point := _eye() + away * shrink
+	var at_screen := camera.unproject_position(point)
+	var wide := 0.0
+	if radius > 0.0:
+		# Towards the edge of the picture a ball is drawn wider and farther out than its middle.
+		var area := camera.get_viewport().get_visible_rect().size
+		var focus := area.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+		var half := asin(minf(radius * shrink / maxf(camera.global_position.distance_to(point), 0.01), 0.99))
+		var off := (-camera.global_basis.z).angle_to(point - camera.global_position)
+		if off + half < 1.3:
+			var outer := tan(off + half) * focus
+			var inner := tan(off - half) * focus
+			wide = (outer - inner) * 0.5
+			at_screen = area * 0.5 + (at_screen - area * 0.5).normalized() * (outer + inner) * 0.5
+		else:
+			wide = area.y
+	return {"seen": not camera.is_position_behind(point), "at": at_screen, "far": away.length(), "wide": wide}
 
 
 func _glide(node: Node3D, data: Dictionary) -> void:

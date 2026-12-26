@@ -31,6 +31,35 @@ float hash(vec3 p) {
 	p *= 17.0;
 	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
+
+// Between the stars: torn gas on the walls of a tunnel, and light that runs past in threads. Everything is measured
+// along the tunnel, so it rushes by at the edge of the picture and hardly moves ahead.
+vec3 tunnel(vec3 nose) {
+	float side = max(length(nose.xy), 0.002);
+	float depth = -nose.z / side; // in widths of the tunnel
+	float around = atan(nose.x, nose.y) / 6.2831853 + 0.5;
+	float open = smoothstep(0.03, 0.4, side); // too fine to draw right ahead
+	float slow = TIME * 0.55;
+	float twist = around + depth * 0.035;
+	float bend = textureLod(weather_tex, vec2(twist * 2.0, depth * 0.05 + slow * 0.32), 1.0).g;
+	float gas = textureLod(weather_tex, vec2(twist * 3.0 + bend * 0.12, depth * 0.11 + slow + bend * 0.2), 0.0).r;
+	float veil = textureLod(weather_tex, vec2(twist * 5.0 - bend * 0.1, depth * 0.2 + slow * 1.7), 0.0).g;
+	float thick = smoothstep(0.3, 0.8, gas * 0.65 + veil * 0.45);
+	vec3 col = mix(vec3(0.004, 0.008, 0.03), mix(vec3(0.02, 0.1, 0.34), vec3(0.16, 0.06, 0.36), smoothstep(0.35, 0.65, bend)), thick * open) * 0.62;
+	col += vec3(0.1, 0.42, 0.8) * pow(thick, 4.0) * open * 0.3;
+	for (int i = 0; i < 3; i++) {
+		float many = 46.0 + float(i) * 37.0;
+		float at = around * many;
+		float lane = hash(vec3(floor(at), 3.0 + float(i) * 5.0, 9.0));
+		float run = fract(lane * 7.0 + depth * (0.16 + 0.1 * lane) + TIME * (1.1 + lane * 1.3));
+		float thin = clamp(0.055 / side, 0.06, 0.5); // the same width near and far
+		float line = smoothstep(thin, 0.0, abs(fract(at) - 0.5)) * smoothstep(0.0, 0.5, run) * smoothstep(1.0, 0.72, run);
+		line *= step(0.45, lane) * smoothstep(0.05, 0.3, side) * (0.35 + 0.65 * fract(lane * 13.0));
+		col += line * mix(vec3(0.35, 0.75, 1.5), vec3(1.1, 1.0, 1.5), fract(lane * 5.0)) * 1.3;
+	}
+	float ahead = max(-nose.z, 0.0);
+	return col + (vec3(0.25, 0.5, 1.1) * exp(-side * 5.5) + vec3(1.0, 1.1, 1.4) * exp(-side * 26.0) * 1.6) * smoothstep(0.0, 0.3, ahead);
+}
 float noise(vec3 x) {
 	vec3 i = floor(x);
 	vec3 f = fract(x);
@@ -231,15 +260,8 @@ void sky() {
 			}
 			col += far * stars * (1.0 - 0.85 * air * smoothstep(0.02, 0.35, bright_of(sky_horizon)));
 		}
-		if (warp > 0.001) {
-			// Measured from the ship, whose nose is always -Z, so the lines come from ahead whichever way it flies.
-			vec3 nose = normalize(EYEDIR);
-			float around = atan(nose.x, nose.y) * 30.0;
-			float lane = hash(vec3(floor(around), 3.0, 9.0));
-			float run = fract(lane * 7.0 + TIME * (1.5 + lane * 2.5) - nose.z * 0.9);
-			float line = smoothstep(0.45, 0.0, abs(fract(around) - 0.5)) * smoothstep(0.55, 1.0, run) * step(0.35, lane);
-			col = mix(col, vec3(0.03, 0.05, 0.14) + line * vec3(0.55, 0.8, 1.6) + vec3(0.6, 0.8, 1.4) * pow(max(-nose.z, 0.0), 24.0) * 1.2, warp);
-		}
+		// Measured from the ship, whose nose is always -Z, so the tunnel comes from ahead whichever way it flies.
+		if (warp > 0.001) col = mix(col, tunnel(normalize(EYEDIR)), warp);
 		float up = clamp(d.y, 0.0, 1.0);
 		if (aurora > 0.0 && !AT_CUBEMAP_PASS) col += curtain(d) * aurora;
 		float through = 1.0;
