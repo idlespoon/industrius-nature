@@ -18,10 +18,15 @@ func _run() -> void:
 	var ready := await until(func() -> bool: return current_scene != null and current_scene.get("_continue") != null, 60.0)
 	if ready:
 		await wait(1.5)
-		current_scene._on_play_pressed()
+		if OS.has_environment("HOST"):
+			await host()
+		else:
+			current_scene._on_play_pressed()
 	var began := Time.get_ticks_msec()
 	var inside := await until(func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id()) if fleet.active else null
+		if me != null and OS.has_environment("HOST") and str(me.get("class_id")).is_empty():
+			return true
 		return me != null and not mine().is_empty() and not root.get_node("Journal").mine.is_empty(), 300.0)
 	note(inside, "PLAY joins after %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
 	if inside:
@@ -257,7 +262,7 @@ func click(text: String, row := "") -> bool:
 
 ## Puts a machine at the nearest spot that takes it, with the deed in the bag.
 func place(type: String, middle: Vector3) -> void:
-	for ring in range(0 if type == "pumpjack" else 3, 26):
+	for ring in range(0 if type in ["pumpjack", "mine"] else 3, 26):
 		for i in maxi(1, ring * 6):
 			var at := middle + Vector3(cos(i * TAU / maxi(1, ring * 6)), 0, sin(i * TAU / maxi(1, ring * 6))) * ring * 2.0
 			var hit := me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 60, at - Vector3.UP * 60, 1))
@@ -283,10 +288,14 @@ func use_machine(type: String) -> void:
 
 
 func part_scan() -> void:
+	var title := OS.get_environment("ORE") if OS.has_environment("ORE") else "Crude Oil"
+	var id := title.to_snake_case().replace(" ", "_")
+	var digger := "pumpjack" if id == "crude_oil" else "mine"
+	var product := "Refined Fuel" if id == "crude_oil" else title.replace("Ore", "Ingot")
 	await login()
 	await type("tp " + (OS.get_environment("SITES").get_slice(",", 0) if OS.has_environment("SITES") else "industria"))
 	await wait(4.0)
-	await type("prospect crude oil")
+	await type("prospect " + title.to_lower())
 	await wait(3.0)
 	var scanner: Node = get_first_node_in_group("scanner_hud")
 	var samples := []
@@ -296,7 +305,7 @@ func part_scan() -> void:
 	note(scanner._list.visible, "U opens the list the first time")
 	await shot("scan_list")
 	for button: Button in scanner._rows.get_children():
-		if button.text.strip_edges().begins_with("Crude Oil"):
+		if button.text.strip_edges().begins_with(title):
 			button.pressed.emit()
 	await wait(3.0)
 	note(not scanner.result.is_empty(), "choosing crude oil scans, best %s" % scanner.result.get("best"))
@@ -308,16 +317,16 @@ func part_scan() -> void:
 	note(await until(func() -> bool: return not scanner.result.is_empty(), 4.0), "a tap on U scans again")
 	await wait(0.8)
 	await shot("scan_ground")
-	var had := bag("crude_oil")
+	var had := bag(id)
 	await press("scan", 0.8)
 	await wait(2.5)
 	await shot("scan_drill")
 	note(await until(func() -> bool: return samples.any(func(one: Dictionary) -> bool: return one.has("got")), 8.0), "holding U drills: %s" % [samples])
 	await wait(0.8)
 	await shot("scan_sample")
-	note(bag("crude_oil") > had, "the sample is in the bag, %d crude oil" % bag("crude_oil"))
+	note(bag(id) > had, "the sample is in the bag, %d crude oil" % bag(id))
 	var spot := me.global_position
-	for kind: String in ["pumpjack", "generator", "refinery"]:
+	for kind: String in [digger, "generator", "refinery"]:
 		await place(kind, spot)
 		await wait(1.0)
 	await use_machine("generator")
@@ -328,17 +337,27 @@ func part_scan() -> void:
 	await shot("generator")
 	view.land.close()
 	await use_machine("refinery")
-	note(await click("Always", "Refined Fuel"), "the refinery makes fuel without an end")
+	note(await click("Always", product), "the refinery works without an end")
+	note(await click("Bring materials"), "brings materials by hand: %s" % words().right(200))
 	await shot("refinery")
 	view.land.close()
 	await wait(45.0)
-	await use_machine("pumpjack")
+	await use_machine(digger)
 	print("PUMP ", words().left(500))
 	await shot("pumpjack")
 	view.land.close()
 	await use_machine("refinery")
 	print("REFINERY ", words().left(600))
 	await shot("refinery_later")
+	view.land.close()
+	await type("building finish")
+	await wait(1.5)
+	await use_machine("refinery")
+	print("REFINERY DONE ", words().left(600))
+	var fuel := bag(product.to_snake_case())
+	await click("Take it")
+	note(bag(product.to_snake_case()) > fuel, "took fuel out, %d to %d" % [fuel, bag(product.to_snake_case())])
+	await shot("refinery_done")
 	view.land.close()
 
 
@@ -470,7 +489,8 @@ func part_room() -> void:
 		await type("tp " + site)
 		await wait(4.0)
 		await until(func() -> bool: return fleet.Galaxy.site_at(me.global_position) == site, 60.0)
-		await type("prospect crude oil")
+		var material := OS.get_environment("MATERIAL") if OS.has_environment("MATERIAL") else "crude oil"
+		await type("prospect " + material)
 		await wait(2.0)
 		var middle := me.global_position
 		for kind: String in ["pumpjack", "generator", "refinery"]:
@@ -531,3 +551,76 @@ func part_sky() -> void:
 		await wait(1.0)
 		var after := [air.fog_enabled, snappedf(air.fog_density, 0.0001), snappedf(air.ambient_light_energy, 0.01)]
 		note(sky != null and sky._was.is_empty() and sky._fall == null and before[0] == after[0] and absf(before[1] - after[1]) < 0.002, "%s: the sky is as before, %s and %s" % [site, before, after])
+
+
+## The easy chain near the start: what each material of the valley offers.
+func part_easy() -> void:
+	for material: String in ["water", "iron ore", "copper ore", "silica sand", "raw gas"]:
+		OS.set_environment("MATERIAL", material)
+		await part_room()
+
+
+func part_report() -> void:
+	await login()
+	con.open()
+	await wait(0.4)
+	said.clear()
+	con.panel._entry.text = "report the door is stuck"
+	con.panel._entry.text_submitted.emit("report the door is stuck")
+	await wait(2.0)
+	await shot("report")
+	print("LINE report -> ", con.panel.find_children("*", "RichTextLabel", true, false).map(func(one: RichTextLabel) -> String: return one.get_parsed_text().right(300)))
+	con.close()
+
+
+## The new pages of the journal.
+func part_pages() -> void:
+	await press("quests")
+	await wait(1.0)
+	for page: String in ["Catalog", "Fabrication", "Gathering", "Materials", "Blueprints"]:
+		var found: Button
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and each.text == page:
+				found = each
+		note(found != null, "the journal has a page " + page)
+		if found != null:
+			found.pressed.emit()
+			await wait(0.9)
+			await shot("journal_" + page.to_lower())
+	await press("ui_cancel")
+
+
+## Host a game, Host and play, from the same menu, with a name typed on the Character page. HOST is the port.
+func host() -> void:
+	var menu: Node = current_scene
+	menu._show_page("Host a game")
+	await wait(0.8)
+	await shot("host_page")
+	menu._name.text = ""
+	menu._on_here_pressed()
+	await wait(0.8)
+	note(menu._busy.visible == false, "without a name it asks for one: %s" % menu._status.text)
+	await shot("host_no_name")
+	menu._name.text = "Newcomer"
+	menu._port.text = OS.get_environment("HOST")
+	menu._on_here_pressed()
+	await wait(6.0)
+	await shot("host_loading")
+
+
+func part_new() -> void:
+	await wait(3.0)
+	var session := root.get_node("Session")
+	note(session.character_id != "alpha", "a character of its own: %s, level %d, at %s, class '%s'" % [session.character_id, me.level, me.global_position, me.get("class_id")])
+	await shot("new_1")
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and not button.text.is_empty():
+			print("LINE button ", button.text.replace("\n", " ").left(60))
+	con.open()
+	await wait(0.6)
+	con.panel._entry.text = "admin"
+	con.panel._entry.text_submitted.emit("admin")
+	await wait(1.5)
+	await shot("new_console")
+	print("LINE console says ", con.panel.find_children("*", "RichTextLabel", true, false).map(func(one: RichTextLabel) -> String: return one.get_parsed_text().right(300)))
+	con.close()
