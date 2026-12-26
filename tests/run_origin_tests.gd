@@ -111,6 +111,9 @@ func _test_ground(class_id: String) -> void:
 			for i in (Data.COURSES[course].gates as Array).size():
 				var at: Vector3 = _origins.gate_at(course, i)
 				spots["ring %d" % i] = at - Vector3(0, float(Data.COURSES[course].gates[i][1]), 0)
+	for node: Node3D in get_nodes_in_group("resource_node") + get_nodes_in_group("vehicle") + get_nodes_in_group("world_item"):
+		var off := Vector2(node.global_position.x - spots.middle.x, node.global_position.z - spots.middle.z).length()
+		_check(off > float(spec.radius), "%s: nothing stands in the yard, but %s does (%s)" % [class_id, node.name, node.get_path()])
 	for label: String in spots:
 		var at: Vector3 = spots[label]
 		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 2.6, 0), at + Vector3(0, -8.0, 0), 1))

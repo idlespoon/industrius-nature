@@ -179,7 +179,7 @@ func drill(id: String, qid: String) -> void:
 	await wait(0.4)
 	var targets := holograms()
 	var target: Node3D = targets[int(stand[2])]
-	aim_at(target)
+	await aim_at(target)
 	await wait(0.2)
 	await shot("drill_" + id)
 	var stop := Time.get_ticks_msec() + 30000
@@ -206,13 +206,13 @@ func drill(id: String, qid: String) -> void:
 					await press("power_%d" % (int(spec.power) + 1))
 					await wait(2.0)
 				else:
-					aim_at(drone)
+					await aim_at(drone)
 					Input.action_press("aim")
 					await wait(0.5)
 			Input.action_release("aim")
 		"catch":
 			while not goals(qid).is_empty() and str(goals(qid)[0].target) == id and Time.get_ticks_msec() < stop:
-				aim_at(target)
+				await aim_at(target)
 				await powered(int(spec.power))
 				await wait(0.2)
 				await press("power_%d" % (int(spec.power) + 1))
@@ -242,20 +242,26 @@ func strike(targets: Array, first: int) -> void:
 			continue
 		if str(me.class_id) == "luminar" and target.global_position.distance_to(me.global_position) > 2.2:
 			await go(target.global_position, 1.8, 5.0)
-		aim_at(target)
+		await aim_at(target)
 		if me.magazine <= 0 and str(me.class_id) != "luminar":
 			await press("reload")
 			await until(func() -> bool: return me.magazine > 0, 5.0)
-		await press("attack", 0.2)
+		await press("attack", 0.7 if str(me.class_id) == "scout" else 0.2)
+		if OS.has_environment("STRIKES"):
+			say("    at %d, %.1f m off, health %.0f, rounds %d" % [targets.find(target), target.global_position.distance_to(me.global_position), target.health.current, me.magazine])
 		await wait(0.15)
 		return
 	await wait(0.3)
 
 
 func aim_at(target: Node3D) -> void:
-	var body: Dictionary = target.combat_body()
-	var way: Vector3 = ((body.low as Vector3) + (body.high as Vector3)) * 0.5 - root.get_camera_3d().global_position
-	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+	# Turning moves the camera, so aim, let it settle, and aim again.
+	for i in 3:
+		var body: Dictionary = target.combat_body()
+		var way: Vector3 = ((body.low as Vector3) + (body.high as Vector3)) * 0.5 - root.get_camera_3d().global_position
+		look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+		await physics_frame
+		await process_frame
 
 
 ## From the home world to Mara: aboard, up, over to the valley and down.

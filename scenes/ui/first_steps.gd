@@ -71,7 +71,7 @@ func _ready() -> void:
 	layer = 17
 	_panel = PanelContainer.new()
 	# Under the level. The top middle is for messages and the right side for quests.
-	_panel.position = Vector2(12, 44)
+	_panel.position = Vector2(12, 160)
 	_panel.custom_minimum_size.x = 226
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_theme_stylebox_override("panel", UiTheme.glass_panel_style(0.74))

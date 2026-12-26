@@ -47,7 +47,7 @@ const DRILLS := {
 	"sco_shoot": {"yard": "scout", "do": "hits", "hint": ""},
 	"sco_leap": {"yard": "scout", "do": "use", "power": 0, "hint": ""},
 	"sco_scan": {"yard": "scout", "do": "use", "power": 1, "hint": ""},
-	"sco_fast": {"yard": "scout", "do": "catch", "power": 2, "many": 5, "window": 8.0, "hint": "Run past them and spray. One hit on each is enough."},
+	"sco_fast": {"yard": "scout", "do": "catch", "power": 2, "many": 4, "window": 8.0, "hint": "Run past them and spray. One hit on each is enough."},
 	"lum_cut": {"yard": "luminar", "do": "hits", "hint": ""},
 	"lum_guard": {"yard": "luminar", "do": "endure", "buff": "guard", "hint": "Hold {aim} and face the drone."},
 	"lum_push": {"yard": "luminar", "do": "catch", "power": 1, "many": 3, "window": 0.4, "hint": "Step back until all three are in front of you."},
@@ -231,7 +231,7 @@ const QUESTS := {
 			{"text": "Your plasma gun is light. Keep walking while you hold {attack}.", "do": [{"type": "train", "target": "sco_shoot", "need": 10, "title": "Hit the holograms"}]},
 			{"text": "Jet Leap ({power_1}) throws you up and forward. Look where you want to be.", "do": [{"type": "train", "target": "sco_leap", "need": 3, "title": "Use Jet Leap"}]},
 			{"text": "Pulse Scan ({power_2}) shows what hides behind walls, and marked enemies take more damage.", "do": [{"type": "train", "target": "sco_scan", "need": 1, "title": "Use Pulse Scan"}]},
-			{"text": "Overdrive ({power_3}) is eight seconds of being somewhere else. Use it and hit five different drones before it ends.", "do": [{"type": "train", "target": "sco_fast", "need": 1, "title": "Hit five on one Overdrive"}]},
+			{"text": "Overdrive ({power_3}) is eight seconds of being somewhere else. Use it and hit four different drones before it ends.", "do": [{"type": "train", "target": "sco_fast", "need": 1, "title": "Hit four on one Overdrive"}]},
 			{"text": "Now Pell's course, once round the village. The clock starts at the first ring. Overdrive on the straights, Jet Leap for the high ones.", "do": [{"type": "course", "target": "sco_run", "need": 1, "title": "Run Pell's course"}]},
 			{"text": "Pell is not looking at her watch. She is looking at the sky. See for yourself, through the long glass in the yard.", "do": [{"type": "use", "target": "sco_glass", "need": 1, "title": "Look through the long glass"}]}],
 		"done": "You see it as well. Good. I thought it was my eyes. Nine years that light's been out, and I've looked every night, and please don't ask me why. No, all right. My brother was posted there. So. It's back on. And I bought a chair.",
@@ -347,7 +347,7 @@ const GUARDS := {
 ## or with a third value, true, a height that does not follow the ground. "wide" is how near counts.
 const COURSES := {
 	"sco_run": {"yard": "scout", "site": "zephyr", "seconds": 60.0, "wide": 3.4, "hint": "Go back to the first ring. Use Overdrive ({power_3}) on the straights.",
-		"gates": [[Vector2(-33, 30), 1.8], [Vector2(-57, 2), 1.8], [Vector2(-52, -30), 4.6], [Vector2(-28, -46), 1.8], [Vector2(0, -56), 4.6], [Vector2(27, -44), 1.8], [Vector2(52, -28), 4.6], [Vector2(57, 4), 1.8], [Vector2(32, 38), 1.8]]},
+		"gates": [[Vector2(-32, 12), 1.8], [Vector2(-57, 2), 1.8], [Vector2(-52, -30), 4.6], [Vector2(-28, -46), 1.8], [Vector2(0, -56), 4.6], [Vector2(27, -44), 1.8], [Vector2(52, -28), 4.6], [Vector2(57, 4), 1.8], [Vector2(64, 26), 1.8], [Vector2(46, 44), 1.8]]},
 }
 
 
