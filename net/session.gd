@@ -69,7 +69,7 @@ var ui_scale := 1.0
 ## Of the camera on foot, in degrees from top to bottom.
 var field_of_view := 75.0
 ## Frames per second at most. 0 sets no limit.
-var frame_limit := 0
+var frame_limit := 60
 ## Share of the window's resolution at which the world is drawn. The interface always stays sharp.
 var render_scale := 1.0
 var fullscreen := false
@@ -753,7 +753,10 @@ func apply_display_settings() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not fullscreen and is_fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	var wanted := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	# Setting it again rebuilds the picture, which stutters while a slider moves.
+	if DisplayServer.window_get_vsync_mode() != wanted:
+		DisplayServer.window_set_vsync_mode(wanted)
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree:
 		tree.root.content_scale_factor = ui_scale

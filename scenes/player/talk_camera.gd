@@ -94,3 +94,8 @@ func _show_plate() -> void:
 	if is_instance_valid(_name_plate):
 		_name_plate.visible = _plate_was
 	_name_plate = null
+
+
+## The player's own body would stand in the picture once the view has left their shoulder.
+func hides_player() -> bool:
+	return current and _share > 0.35

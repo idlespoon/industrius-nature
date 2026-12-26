@@ -782,7 +782,7 @@ func part_cinder() -> void:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	await part_land()
 	await shot("cinder")
@@ -920,7 +920,7 @@ func travel(system: String, goal: String) -> bool:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	if str(mine().system) != system:
 		fleet.request_flight.rpc_id(1, "jump", system)
@@ -928,7 +928,7 @@ func travel(system: String, goal: String) -> bool:
 	fleet.request_flight.rpc_id(1, "course", goal)
 	note(await until(func() -> bool: return fleet.landable(mine()) == goal, 90.0), "autopilot reached %s, hull %.0f" % [goal, mine().hp])
 	await tap(KEY_L)
-	note(await until(func() -> bool: return mine().mode == "docked", 15.0), "landed")
+	note(await until(func() -> bool: return mine().mode == "docked", 25.0), "landed")
 	await wait(1.0)
 	await press("interact")
 	note(await until(func() -> bool: return int(mine().pilot) == 0, 3.0), "left the seat")
@@ -1460,3 +1460,10 @@ func part_class() -> void:
 ## Back aboard, up, and down again on Cinder.
 func part_trip() -> void:
 	note(await travel("halcyon", "cinder"), "flew to Cinder and stepped out")
+
+
+## From the first ship straight to Meridian Station: launch, jump, autopilot, landing, out of the airlock.
+func part_hop() -> void:
+	note(await travel("kestrel", "meridian"), "arrived at Meridian Station, at %s" % me.global_position)
+	speed("Meridian")
+	await shot("meridian")

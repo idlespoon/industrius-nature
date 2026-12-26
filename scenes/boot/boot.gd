@@ -41,6 +41,8 @@ var _open_page := ""
 var _scene: Control
 var _settings: CanvasLayer
 var _continue: Label
+## Empty space that a low window does without.
+var _gaps: Array[Control] = []
 var _backdrop: ColorRect
 var _fresh: Button
 var _loading: ProgressBar
@@ -138,7 +140,7 @@ func _process(_delta: float) -> void:
 		_loading.value = read
 	if _loading_then_connect and read >= 1.0:
 		_loading_then_connect = false
-		_status.text = "Boarding your ship..."
+		_status.text = "Building the worlds. The picture stands still for a few seconds."
 		# Let the message reach the screen, because building the world takes a moment.
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -158,7 +160,6 @@ func _process(_delta: float) -> void:
 func _place_window(parsed: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	Engine.max_fps = 60
 	Session.apply_display_settings()
 	get_window().content_scale_factor = Session.ui_scale
 	if int(parsed.window_x) < 0 or int(parsed.window_y) < 0:
@@ -196,7 +197,7 @@ func _build_ui(show_form: bool) -> void:
 	tagline.text = "Your homestead in the void."
 	UiTheme.apply_label(tagline, 14, UiTheme.CYAN)
 	_nav.add_child(tagline)
-	_space(_nav, 18.0)
+	_gaps.append(_space(_nav, 18.0))
 	if show_form:
 		_build_nav()
 	_status = Label.new()
@@ -228,17 +229,18 @@ func _build_nav() -> void:
 	_continue = Label.new()
 	UiTheme.apply_label(_continue, 12, UiTheme.MUTED)
 	_nav.add_child(_continue)
-	_space(_nav, 10.0)
+	_gaps.append(_space(_nav, 10.0))
 	for caption: String in ["Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits"]:
 		_tabs[caption] = _button(_nav, caption, _on_tab.bind(caption))
 		UiTheme.apply_plain(_tabs[caption])
 	UiTheme.apply_plain(_button(_nav, "Quit", Session.quit_game))
 
 
-func _space(parent: Node, tall: float) -> void:
+func _space(parent: Node, tall: float) -> Control:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = tall
 	parent.add_child(gap)
+	return gap
 
 
 func _button(parent: Node, caption: String, pressed: Callable) -> Button:
@@ -512,6 +514,8 @@ func _fit() -> void:
 	_nav_scroll.position = Vector2(left, edge)
 	_nav_scroll.size = Vector2(NAV_WIDTH + 12.0, view.y - edge * 2.0)
 	_nav.custom_minimum_size.y = view.y - edge * 2.0
+	for gap in _gaps:
+		gap.visible = view.y > 600.0
 	if _page != null:
 		var start := left + NAV_WIDTH + 28.0
 		_page.position = Vector2(start, edge)

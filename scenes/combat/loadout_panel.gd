@@ -105,6 +105,9 @@ func open(page: String) -> void:
 
 func close_panel() -> void:
 	visible = false
+	# A figure in a closed window would go on being drawn.
+	for child in _body.get_children():
+		child.queue_free()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -188,6 +191,10 @@ func _restore(scroll: ScrollContainer, at: int) -> void:
 		scroll.scroll_vertical = at
 
 
+## How far the player has turned the figure.
+var _turned := PI
+
+
 ## A figure in full armor that can be turned with the mouse.
 func _figure(parent: Node, look: String, wide: float) -> void:
 	var figure := CharacterPreview.new()
@@ -196,6 +203,8 @@ func _figure(parent: Node, look: String, wide: float) -> void:
 	figure.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	figure.show_appearance(str(player.model_id), str(player.skin_id), str(player.hair_id))
 	GearVisual.apply(figure._host, look)
+	figure._host.rotation.y = _turned
+	figure.tree_exiting.connect(func() -> void: _turned = figure._host.rotation.y)
 
 
 # --- Class ---------------------------------------------------------------------------------------
@@ -401,6 +410,7 @@ func _talent_tile(id: String, talent: Dictionary, color: Color, have: int, open:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	var tile := _button("")
+	tile.name = "Talent_" + id
 	tile.custom_minimum_size = Vector2(44, 44)
 	tile.tooltip_text = str(talent.name)
 	var plate := UiTheme.slot_style(id == _talent)
@@ -442,7 +452,7 @@ func _talent_details(kit: Node, ranks: Dictionary, free: int) -> void:
 	_text(side, "You get one with every level.", 11, UiTheme.MUTED)
 	side.add_child(HSeparator.new())
 	var icon := TextureRect.new()
-	icon.texture = TalentIcons.picture(_talent)
+	icon.texture = TalentIcons.picture(_talent, 52)
 	icon.modulate = tree.color
 	icon.custom_minimum_size = Vector2(52, 52)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -156,7 +156,7 @@ static func _standing(body: VBoxContainer, state: Dictionary) -> void:
 			if not trust.is_empty() and str(trust[0]) == id and not state.done.has(qid) and not state.active.has(qid):
 				var who: String = Journal.who_name(str(Story.QUESTS[qid].giver))
 				var offered: bool = Journal.offered(state, qid)
-				_text(card, "◆ %s has a private job for you." % who if offered else "%s has a private job for you once you are %s here." % [who, Story.REP_NAMES[int(trust[1])]], 12, UiTheme.ACCENT if offered else UiTheme.MUTED)
+				_text(card, "◆ %s has a private job for you." % who if offered else ("%s has a private job for you once you finish their other work." % who if rank >= int(trust[1]) else "%s has a private job for you once you are %s here." % [who, Story.REP_NAMES[int(trust[1])]]), 12, UiTheme.ACCENT if offered else UiTheme.MUTED)
 
 
 static func _lower(text: String) -> String:

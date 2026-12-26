@@ -377,7 +377,10 @@ func set_prompt(text: String, shown: bool) -> void:
 ## The number keys choose what to build while building, so the hotbar gives way.
 func set_hotbar_shown(shown: bool) -> void:
 	_hotbar.visible = shown and not _gather_overlay
-	_vitals.visible = _hotbar.visible
+	# While building, health stays in sight above the strip.
+	_vitals.visible = not _gather_overlay
+	_vitals.offset_top = -92.0 if shown else -190.0
+	_vitals.offset_bottom = _vitals.offset_top + 22.0
 	if not shown:
 		_ammo_row.visible = false
 	else:

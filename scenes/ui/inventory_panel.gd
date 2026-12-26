@@ -239,7 +239,7 @@ func _build() -> void:
 	header.add_child(_credits_label)
 	_help = Button.new()
 	_help.text = "?"
-	_help.tooltip_text = "{inventory} or Esc closes.\nClick to select. Shift-click transfers only while a container is open.\n{inventory_rotate} rotate. {inventory_split} split. {inventory_drop} drop one. Shift+{inventory_drop} drop stack. {inventory_transfer} transfer. {inventory_sort} sort. {hotbar_1}-{hotbar_5} hotbar."
+	_help.tooltip_text = "{inventory} or Esc closes.\nClick to select. Shift-click moves items across only while a container is open.\n{inventory_rotate} turn. {inventory_split} split. {inventory_drop} drop one. Shift+{inventory_drop} drop all. {inventory_transfer} move. {inventory_sort} sort. {hotbar_1}-{hotbar_5} hotbar."
 	UiTheme.apply_button(_help)
 	header.add_child(_help)
 	var close := Button.new()
@@ -488,7 +488,7 @@ func _refresh() -> void:
 		_container_view.visible = _container_grid != null
 	if _container_caption:
 		if bank_mode:
-			_container_caption.text = "Bank"
+			_container_caption.text = "Vault"
 		elif _container_grid != null and _uses_column(_container_grid) and not bank_mode:
 			_container_caption.text = "Shipping Container"
 		else:

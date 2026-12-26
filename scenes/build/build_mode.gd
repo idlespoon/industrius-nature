@@ -18,7 +18,7 @@ var _player: Node3D
 var _preview: MeshInstance3D
 var _material: StandardMaterial3D
 var _snap_mark: MeshInstance3D
-var _tabs: HBoxContainer
+var _tabs: HFlowContainer
 var _name_line: Label
 var _count: Label
 var _costs: HBoxContainer
@@ -161,7 +161,7 @@ func _update_preview() -> void:
 	if problem.is_empty() and str(def.get("role", "")) == "decor" and not Construction._is_supported(plan.position, def, float(plan.yaw)):
 		problem = Construction.support_text(def)
 	if problem.is_empty() and not _free_build() and not _has_materials(def):
-		problem = "Missing construction materials."
+		problem = "Buy the deed at the land office first" if def.has("structure") and _player.inventory.count_def("deed_" + str(def.structure)) < 1 else "Missing construction materials."
 	last_valid = problem.is_empty()
 	last_error = problem
 	_preview.global_position = last_position
@@ -320,8 +320,9 @@ func _build_hud() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 5)
 	panel.add_child(column)
-	_tabs = HBoxContainer.new()
-	_tabs.add_theme_constant_override("separation", 4)
+	_tabs = HFlowContainer.new()
+	_tabs.add_theme_constant_override("h_separation", 4)
+	_tabs.add_theme_constant_override("v_separation", 4)
 	column.add_child(_tabs)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -404,11 +405,11 @@ func _show_bar(def: Dictionary) -> void:
 		for i in cats.size():
 			var tab := _line(_tabs, 12, Color.WHITE if i == at else UiTheme.MUTED)
 			tab.text = str(Furnishings.LABELS.get(cats[i], str(cats[i]).capitalize()))
-			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			tab.clip_text = true
 			var plate := UiTheme.primary_style() if i == at else UiTheme.disabled_style()
 			plate.set_content_margin_all(3)
+			plate.content_margin_left = 8
+			plate.content_margin_right = 8
 			tab.add_theme_stylebox_override("normal", plate)
 	_name_line.text = str(def.get("display_name", "Nothing to build here"))
 	_count.text = "%d of %d" % [piece_index + 1, _ids().size()]
@@ -438,7 +439,13 @@ func _show_picture(def: Dictionary) -> void:
 	if def.is_empty():
 		return
 	var size: Vector3 = def.get("size", Vector3.ONE)
-	if str(def.get("role", "")) in ["decor", "structure"]:
+	if def.has("structure"):
+		var art: Node3D = load("res://scenes/structures/structure_exterior.gd").make_art(_model, str(def.structure))
+		art.position.y = -size.y * 0.5
+		# The block that goes into the ground.
+		(art.get_child(0) as Node3D).visible = false
+		FurnitureModels.paint(art, finish)
+	elif str(def.get("role", "")) == "decor":
 		FurnitureModels.paint(FurnitureModels.show_piece(_model, def), finish)
 	else:
 		var WorldModels = load("res://game/world_models.gd")
@@ -453,3 +460,4 @@ func _set_visible(show_preview: bool) -> void:
 		_snap_mark.visible = show_preview
 	if _layer:
 		_layer.visible = show_preview
+		_picture.pause(not show_preview)

@@ -10,7 +10,6 @@ const FIRST_TAB := {"land": "deeds", "structure": "general", "counter": "goods",
 const SOFT := Color(0.75, 0.86, 0.92)
 
 var _field: LineEdit
-var _price: SpinBox
 var _sure := false
 
 

@@ -386,7 +386,7 @@ func _process(_delta: float) -> void:
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
 		var dialogue_open := _dialogue != null and bool(_dialogue.visible)
-		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
+		if chatting or menu_open or (_systems != null and bool(_systems.visible)) or dialogue_open or (has_node("CombatControl") and $CombatControl.panel.visible) or (Fleet and Fleet.blocks_input()) or Vehicles.blocks_input():
 			ui_open = true
 		if dialogue_open:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1724,6 +1724,9 @@ func receive_inventory(data: Dictionary) -> void:
 		_sync_inv_icon_state()
 	if _prod_ui != null and _prod_ui.visible:
 		_prod_ui.refresh(inventory)
+	# The ammunition left in the bag is on the display.
+	if is_local_owner():
+		_refresh_hud()
 
 
 @rpc("authority", "reliable", "call_remote")
@@ -3191,6 +3194,8 @@ func _setup_social_ui() -> void:
 	_systems.settlement_access_requested.connect(_on_settlement_access_requested)
 	_systems.closed.connect(_on_systems_closed)
 	add_child(_systems)
+	if not OS.has_environment("NO_READ_AHEAD"):
+		IconRegistry.read_ahead()
 	var talk_view: Camera3D = load("res://scenes/player/talk_camera.gd").new()
 	talk_view.setup(self)
 	add_child(talk_view)
@@ -3272,9 +3277,6 @@ func _handle_system_keys() -> void:
 		_open_systems("quests")
 	elif Input.is_action_just_pressed("craft_menu"):
 		_open_systems("craft")
-	elif Input.is_action_just_pressed("skills"):
-		if has_node("CombatControl"):
-			$CombatControl.panel.open("talents")
 	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:

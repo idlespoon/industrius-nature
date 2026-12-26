@@ -27,6 +27,7 @@ const LINES := {
 	"t_leech": "M12 20C4 14 4 7 8 7c2 0 4 2 4 3c0-1 2-3 4-3c4 0 4 7-4 13zM12 2v3M7 3l1 2M17 3l-1 2",
 	"t_echo": "M12 11a1 1 0 1 0 .01 0M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
 	"t_fleet": "M4 18h16c0-3-4-4-7-5l-2-7H5zM2 9h2M1 13h3",
+	"t_catalyst": "M9 2h6M10 2v7L4 20h16L14 9V2M7 15h10M11 18h.01M14 12h.01",
 	"t_study": "M12 6c-3-3-7-3-10-2v14c3-1 7-1 10 2c3-3 7-3 10-2V4c-3-1-7-1-10 2zM12 6v14",
 	"t_medic": "M3 8h18v12H3zM8 8V4h8v4M12 11v6M9 14h6",
 	"t_salvage": "M4 9l8-5 8 5v8l-8 5-8-5zM4 9l8 5 8-5M12 14v8",
@@ -37,7 +38,8 @@ const LINES := {
 static var _made := {}
 
 
-static func picture(id: String) -> Texture2D:
-	if not _made.has(id):
-		_made[id] = DPITexture.create_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='%s'/></svg>" % LINES.get(id, "M5 5h14v14H5z"))
-	return _made[id]
+static func picture(id: String, wide := 26) -> Texture2D:
+	var key := "%s %d" % [id, wide]
+	if not _made.has(key):
+		_made[key] = DPITexture.create_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 24 24' fill='none' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='%s'/></svg>" % [wide, wide, LINES.get(id, "M5 5h14v14H5z")])
+	return _made[key]

@@ -104,7 +104,16 @@ func _ready() -> void:
 
 
 func bind_player(player: Node) -> void:
+	if not Journal.changed.is_connected(_on_journal):
+		Journal.changed.connect(_on_journal)
 	_player = player
+
+
+## The server has sent something new.
+func _on_journal() -> void:
+	# Not while a name is being typed: the page would throw the text away.
+	if visible and _page == "quests" and not get_viewport().gui_get_focus_owner() is LineEdit:
+		refresh()
 
 
 func _fit_window() -> void:

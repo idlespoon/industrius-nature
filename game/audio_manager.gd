@@ -407,7 +407,7 @@ func _play_spatial_id(asset_id: String, at: Vector3, volume_db: float, reach: fl
 	player.stream = stream
 	player.volume_db = volume_db + trim
 	# Without this a quiet recording could never be raised above the usual limit.
-	player.max_db = 3.0 + maxf(0.0, trim)
+	player.max_db = 3.0 + trim
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.global_position = at
 	player.max_distance = reach

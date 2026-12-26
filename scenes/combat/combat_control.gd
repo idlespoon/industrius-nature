@@ -91,6 +91,9 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("class_menu") and (free or panel.visible):
 		panel.toggle("class")
 		return
+	if Input.is_action_just_pressed("skills") and (free or panel.visible):
+		panel.toggle("talents")
+		return
 	var def: ItemDef = player._equipped_def()
 	var armed: bool = player._kit.handles(def)
 	var down: bool = free and armed and player.harvest_left <= 0.0 and Input.is_action_pressed("attack")
@@ -133,6 +136,6 @@ func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
 	camera.fov = lerpf(_base_fov, tight, eased)
 	arm.spring_length = lerpf(BASE_ARM, 0.4 if scoped else 1.9, eased)
 	player.get_node("CameraRig").set("look_scale", lerpf(1.0, tight / _base_fov, eased))
-	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close and not (player.has_node("TalkCamera") and player.get_node("TalkCamera").current)
+	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close and not (player.has_node("TalkCamera") and player.get_node("TalkCamera").hides_player())
 	if _hud and _hud.is_inside_tree():
 		_hud.set_scope(scoped and _zoom > 0.6)

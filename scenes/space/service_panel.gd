@@ -158,12 +158,12 @@ func _row(title: String, note: String, color := Color(0.88, 0.96, 1.0)) -> HBoxC
 	words.add_theme_constant_override("separation", 0)
 	row.add_child(words)
 	_text(words, title, 15, color)
-	_text(words, note, 12, Color(0.6, 0.74, 0.82))
+	_text(words, note, 12, Color(0.6, 0.74, 0.82)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return row
 
 
 ## Prices and buttons stand in columns, so that the eye can run down them.
-func _price(row: Node, word: String, amount: int) -> void:
+func _price_cell(row: Node, word: String, amount: int) -> void:
 	var cell := VBoxContainer.new()
 	cell.custom_minimum_size.x = 50
 	cell.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -193,10 +193,10 @@ func _show_goods(data: Dictionary) -> void:
 		if bool(good.get("illegal", false)):
 			note = "Illegal. Patrols may seize it when you jump into patrolled space. " + note
 		var row := _row("%s   x%d aboard" % [good.name, have] if have > 0 else str(good.name), "%sPays well: %s" % [note, ", ".join(wanted)], GREEN if str(state.site) in good.home else (GOLD if str(state.site) in good.wants else Color(0.88, 0.96, 1.0)))
-		_price(row, "Buy", buy)
+		_price_cell(row, "Buy", buy)
 		_count(row, "+1", order.bind("buy_good", id, 1), int(state.credits) >= buy)
 		_count(row, "+10", order.bind("buy_good", id, 10), int(state.credits) >= buy)
-		_price(row, "Sell", Market.sell_price(buy, Fleet.Crew.adds(data, "sell")))
+		_price_cell(row, "Sell", Market.sell_price(buy, Fleet.Crew.adds(data, "sell")))
 		_count(row, "-1", order.bind("sell_good", id, 1), have > 0)
 		_count(row, "All", order.bind("sell_good", id, have), have > 0)
 
@@ -222,17 +222,17 @@ func _show_supplies(_data: Dictionary) -> void:
 	for id: String in Market.AMMO:
 		var box: Array = Market.AMMO[id]
 		var line := _row("%s   box of %d" % [Items.catalog().get_def(id).display_name, box[0]], "You carry %d" % int(state.bag.get(id, 0)))
-		_price(line, "Buy", box[1])
+		_price_cell(line, "Buy", box[1])
 		_count(line, "+1", order.bind("buy_ammo", id, 1), int(state.credits) >= int(box[1]))
 		_count(line, "+5", order.bind("buy_ammo", id, 5), int(state.credits) >= int(box[1]))
 	for id: String in Market.SUPPLIES:
 		var price := int(Market.SUPPLIES[id])
 		var have := int(state.bag.get(id, 0))
 		var row := _row(Items.catalog().get_def(id).display_name, "You carry %d" % have)
-		_price(row, "Buy", price)
+		_price_cell(row, "Buy", price)
 		_count(row, "+1", order.bind("buy_item", id, 1), int(state.credits) >= price)
 		_count(row, "+10", order.bind("buy_item", id, 10), int(state.credits) >= price)
-		_price(row, "Sell", Market.supply_sell_price(id))
+		_price_cell(row, "Sell", Market.supply_sell_price(id))
 		_count(row, "-1", order.bind("sell_item", id, 1), have > 0)
 		_count(row, "All", order.bind("sell_item", id, have), have > 0)
 
