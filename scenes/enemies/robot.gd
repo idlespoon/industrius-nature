@@ -338,7 +338,7 @@ func _update_ai(delta: float) -> void:
 			_strafe = -_strafe if randf() < 0.7 else 0.0
 		var wish := flat.normalized().cross(Vector3.UP) * _strafe * 0.6
 		if dist > attack_range * 0.8 or not sees:
-			wish += flat.normalized()
+			wish = flat.normalized() # straight on, or it never finds the middle of a door
 		elif dist < attack_range * 0.4:
 			wish -= flat.normalized()
 		velocity = wish.limit_length(1.0) * move_speed
@@ -553,7 +553,17 @@ func _float_height() -> float:
 	var high := _hover * (0.35 if near else 1.0)
 	var free := -INF
 	var under := INF
-	for spot: Vector3 in [Vector3.ZERO, ahead]:
+	var spots: Array[Vector3] = [Vector3.ZERO, ahead]
+	# The beam over a door is thin and easy to miss, so it feels for one at the height of its own top, before and behind.
+	var below := space.intersect_ray(PhysicsRayQueryParameters3D.create(middle, middle + Vector3.DOWN * (_hover + 12.0), 1))
+	if not below.is_empty() and ahead.length() > 0.1:
+		var top := Vector3(global_position.x, below.position.y + high + tall, global_position.z)
+		for way: Vector3 in [ahead * 1.2, -ahead.normalized() * (wide + 0.25)]:
+			var beam := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + way, 1))
+			if not beam.is_empty():
+				var spot: Vector3 = beam.position - top + way.normalized() * 0.04
+				spots.append(Vector3(spot.x, 0.0, spot.z))
+	for spot: Vector3 in spots:
 		# Looks from low down, where a door is open, if something stands in the way up there.
 		var from := middle + spot
 		if spot != Vector3.ZERO and not CombatRays.clear_line(space, middle, from):
