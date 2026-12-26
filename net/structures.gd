@@ -24,7 +24,7 @@ const ALTITUDE := 1000.0
 ## Doors and controls of a structure use this plus its index as their slot.
 const SLOT_BASE := 3000
 ## The most a floor may stand above the lowest ground under it.
-const RELIEF := 1.7
+const RELIEF := 5.5
 const STOCK_LIMIT := 24
 const PRICE_LIMIT := 100000
 ## Places in the home valley that stay open: x, z, radius.
@@ -35,6 +35,7 @@ const NOBODY := 0
 const GUEST := 1 # come in and use the machines
 const HELPER := 2 # furnish the rooms and open the vault
 const OWNER := 3
+const STEEP := "The ground is too steep here. Try turning the door uphill."
 const LEVEL_NAMES := ["Not allowed", "May come in", "May decorate and use the vault", "Owner"]
 
 var fleet: Node
@@ -321,7 +322,8 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 		out.problem = "Too close to the edge of the map."
 		return out
 	for keep: Vector3 in keep_clear(site):
-		if flat.distance_to(Vector2(keep.x, keep.y)) < keep.z + reach * 0.75:
+		var away := (Vector3(keep.x, 0, keep.y) - Vector3(spot.x, 0, spot.z)) * turn
+		if Vector2(maxf(absf(away.x) - half.x, 0.0), maxf(absf(away.z) - half.y, 0.0)).length() < keep.z:
 			out.problem = "Too close to a settlement, a road or a place that must stay open."
 			return out
 	if site == "tidewater" and TidewaterPlaces.near_course(local, reach + 5.0):
@@ -367,7 +369,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 			var point := spot + turn * corner
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3(0.013, 9.0, 0.017), point + Vector3(0.013, -14.0, 0.017), 1))
 			if hit.is_empty():
-				out.problem = "The ground is too steep here."
+				out.problem = STEEP
 				return out
 			var height: float = hit.position.y
 			if iz == 5:
@@ -379,7 +381,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 				out.problem = "The ground is too wet here."
 				return out
 	if high - low > RELIEF or front < high - 1.6 or front > high + 0.5:
-		out.problem = "The ground is too steep here."
+		out.problem = STEEP
 		return out
 	out.position = Vector3(spot.x, high + 0.05, spot.z)
 	out.ground = front - high - 0.05
@@ -439,10 +441,13 @@ func find_spot(type: String, near: Vector3) -> Dictionary:
 			var hit: Dictionary = fleet.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3(0, 60, 0), spot - Vector3(0, 60, 0), 1))
 			if hit.is_empty():
 				continue
-			var found := survey(type, hit.position, yaw)
-			if str(found.problem).is_empty():
-				found.yaw = yaw
-				return found
+			for turn: int in [0, 90, 270, 180]:
+				var found := survey(type, hit.position, (yaw + turn) % 360)
+				if str(found.problem).is_empty():
+					found.yaw = (yaw + turn) % 360
+					return found
+				if str(found.problem) != STEEP:
+					break
 	return {}
 
 

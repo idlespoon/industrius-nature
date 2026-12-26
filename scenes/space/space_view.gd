@@ -11,6 +11,7 @@ const PlanetSite = preload("res://scenes/space/planet_site.gd")
 const PilotHud = preload("res://scenes/space/pilot_hud.gd")
 const StarMap = preload("res://scenes/space/star_map.gd")
 const ServicePanel = preload("res://scenes/space/service_panel.gd")
+const StructurePanel = preload("res://scenes/structures/structure_panel.gd")
 
 ## Things further than this are drawn closer and smaller, so they stay inside the camera's range.
 const NEAR_SHELL := 2200.0
@@ -23,6 +24,7 @@ var slot := -1
 var hud: Control
 var map: Control
 var services: Control
+var land: Control
 var pos := Vector3.ZERO
 var rot := Quaternion.IDENTITY
 var chase := false
@@ -92,6 +94,10 @@ func setup(galaxy_world: Node3D) -> void:
 	services.view = self
 	services.visible = false
 	top.add_child(services)
+	land = StructurePanel.new()
+	land.view = self
+	land.visible = false
+	top.add_child(land)
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -139,12 +145,15 @@ func piloting() -> bool:
 
 
 func blocks_input() -> bool:
-	return map != null and (map.visible or services.visible)
+	return map != null and (map.visible or services.visible or land.visible)
 
 
 func handle_cancel() -> bool:
 	if services.visible:
 		services.close()
+		return true
+	if land.visible:
+		land.close()
 		return true
 	if map.visible:
 		map.close()

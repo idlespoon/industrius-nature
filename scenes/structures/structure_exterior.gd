@@ -7,6 +7,7 @@ const Art = preload("res://game/art.gd")
 const Catalog = preload("res://game/structure_catalog.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const KitRoom = preload("res://scenes/space/kit_room.gd")
+const DEPTH := 7.0 # how far the foundation reaches down a slope
 const STEEL := Color(0.13, 0.15, 0.18)
 const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0)}
 
@@ -31,7 +32,7 @@ func setup(structure_index: int, structure_type: String, slot: int, ground: floa
 	var tall := Catalog.HEIGHT * int(Catalog.spec(type).storeys) + 0.6
 	_solid(body, Vector3(0, tall * 0.5, 0), Vector3(cells.x * 4.0 + 1.2, tall, cells.y * 4.0 + 1.2))
 	# The plinth reaches down into a slope.
-	_solid(body, Vector3(0, -1.6, 0), Vector3(half.x * 2.0, 3.2, half.y * 2.0))
+	_solid(body, Vector3(0, -DEPTH * 0.5, 0), Vector3(half.x * 2.0, DEPTH, half.y * 2.0))
 	# Low enough to use from the ground in front, wherever that is.
 	add_child(Console.make("Door", slot, "structure_door", "Enter", Vector3(2.8, 3.4, 1.0), Vector3(0, clampf(ground, -1.6, 0.0) + 1.5, half.y - 0.4)))
 	get_node("Door").max_range = 4.0
@@ -80,7 +81,7 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 		"workshop": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]],
 		"hall": [["WallWideBand_Straight_TallBand", "TopSimple_Straight"], ["WallWindow_Straight", "TopWindow_Straight"]],
 	}
-	_block(root, Vector3(0, -1.55, 0), Vector3(half.x * 2.0, 3.1, half.y * 2.0), STEEL)
+	_block(root, Vector3(0, -DEPTH * 0.5, 0), Vector3(half.x * 2.0, DEPTH - 0.02, half.y * 2.0), STEEL)
 	_block(root, Vector3(0, 0.06, half.y - 0.35), Vector3(4.4, 0.12, 1.3), STEEL.lightened(0.12))
 	_storey(root, cells, 0.0, looks[kind], true, glow)
 	var top := Catalog.HEIGHT

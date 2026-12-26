@@ -1,0 +1,294 @@
+extends SceneTree
+
+## Structures on open ground: where they fit on every world, buying, placing, rights, furniture, the shop
+## counter, packing up and saving. Uses the real world without a network.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const Catalog = preload("res://game/structure_catalog.gd")
+
+var failed := 0
+var checks := 0
+var fleet: Node
+var land: Node
+var world: Node3D
+
+
+class Actor extends Node3D:
+	var owner_peer_id := 2
+	var character_id := "ann"
+	var display_name := "Ann#0001"
+	var velocity := Vector3.ZERO
+	var inventory := InventoryGrid.new()
+	var said := ""
+	var combat_flags := 0
+	var level := 1
+
+	func _init(peer: int, id: String) -> void:
+		owner_peer_id = peer
+		character_id = id
+		display_name = id.capitalize()
+		inventory.setup(8, 10, "bag_" + id)
+		add_to_group("player")
+
+	func _push_inventory() -> void:
+		pass
+
+	func _push_credits() -> void:
+		pass
+
+	func _mark_persist_dirty() -> void:
+		pass
+
+	func show_build_message(text: String) -> void:
+		said = text
+
+
+func ok(good: bool, text: String) -> void:
+	checks += 1
+	if not good:
+		failed += 1
+		print("FAIL ", text)
+
+
+func _initialize() -> void:
+	await process_frame
+	fleet = root.get_node("Fleet")
+	land = fleet.structures
+	root.get_node("Journal").set_process(false)
+	world = load("res://scenes/world/galaxy.tscn").instantiate()
+	root.add_child(world)
+	for i in 30:
+		await physics_frame
+	_catalog()
+	_slots()
+	_ground()
+	await _life()
+	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
+	quit(1 if failed else 0)
+
+
+func _catalog() -> void:
+	var registry: Node = root.get_node("BuildingRegistry")
+	for type: String in Catalog.ORDER:
+		var spec: Dictionary = Catalog.TYPES[type]
+		ok(registry.has_def(Catalog.PREFIX + type) and Items.catalog().has_def(Catalog.DEED + type), "%s has a piece and a deed" % type)
+		ok(spec.inner.x % 2 == 1 and spec.outer.x % 2 == 1, "%s has a middle for its door" % type)
+		ok(Catalog.type_of(Catalog.DEED + type) == type, "a deed knows its type")
+		for row: Array in Catalog.SAMPLES[type]:
+			var def: Dictionary = registry.get_def(row[0])
+			ok(not def.is_empty(), "%s sample %s exists" % [type, row[0]])
+	ok(Catalog.type_of("sofa").is_empty() and Catalog.ORDER.size() == Catalog.TYPES.size(), "nothing else is a structure")
+
+
+## Every set of rooms has a place of its own inside the play area.
+func _slots() -> void:
+	for index in land.LIMIT:
+		var data: Dictionary = land._blank(index, "hall")
+		data.site = Galaxy.SITES.keys()[index % Galaxy.SITES.size()]
+		land.structures[index] = data
+	for index: int in land.structures:
+		var spot: Vector3 = land.inside_point(index)
+		if land.index_at(spot) != index or Galaxy.site_at(spot) != str(land.structures[index].site) or not Galaxy.PLAY_BOUNDS.has_point(spot) or Galaxy.ship_slot_at(spot) >= 0 or fleet.homes.index_at(spot) >= 0:
+			ok(false, "structure %d has rooms of its own" % index)
+	land.structures.clear()
+
+
+## There is room for a small and for the largest structure near the pads of every world.
+func _ground() -> void:
+	for site: String in Galaxy.SITES:
+		var pad: Vector3 = world.pad_position(site, 0)
+		if str(Galaxy.SITES[site].kind) == "station":
+			ok(not str(land.survey("cabin", pad + Vector3(20, 0, 20), 0).problem).is_empty(), "nothing is built on the station")
+			continue
+		ok(not str(land.survey("cabin", pad, 0).problem).is_empty(), "%s pads stay clear" % site)
+		for type: String in ["cabin", "hall"]:
+			var began := Time.get_ticks_msec()
+			var found: Dictionary = land.find_spot(type, pad)
+			ok(not found.is_empty(), "%s has room for a %s" % [site, type])
+			if not found.is_empty():
+				print("SPOT %s %s %s, %d m from the pad, yaw %d, step %.2f, %d ms" % [site, type, found.position - Galaxy.SITES[site].at, found.position.distance_to(pad), found.yaw, found.ground, Time.get_ticks_msec() - began])
+		if OS.has_environment("MAP"):
+			_map(site)
+
+
+## . is free for a homestead, letters say why not.
+func _map(site: String) -> void:
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var why := {}
+	for z in range(-150, 151, 12):
+		var line := ""
+		for x in range(-150, 151, 6):
+			var top := middle + Vector3(x, 0, z)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 90, 0), top - Vector3(0, 60, 0), 1))
+			var problem := ""
+			for yaw: int in [0, 90, 180, 270]:
+				problem = land.survey("house", hit.position if not hit.is_empty() else top, yaw).problem
+				if problem.is_empty() or problem != land.STEEP:
+					break
+			if not problem.is_empty() and not why.has(problem):
+				why[problem] = char(97 + why.size())
+			line += "." if problem.is_empty() else str(why[problem])
+		print("MAP %s %5d %s" % [site, z, line])
+	print("MAP ", why)
+
+
+func _life() -> void:
+	var economy: Node = root.get_node("Economy")
+	var build: Node = root.get_node("Construction")
+	var session: Node = root.get_node("Session")
+	var ann := Actor.new(2, "ann")
+	var bob := Actor.new(3, "bob")
+	world.get_node("Players").add_child(ann)
+	world.get_node("Players").add_child(bob)
+	# The land office.
+	ann.global_position = land.office_point(world, "industria")
+	economy.set_credits(2, 100)
+	land.order(2, -1, "deed", "cabin")
+	ok(ann.inventory.count_def("deed_cabin") == 0, "a deed costs money")
+	economy.set_credits(2, 3000)
+	land.order(2, -1, "deed", "cabin")
+	ok(ann.inventory.count_def("deed_cabin") == 1 and economy.credits_of(2) == 2750, "bought a deed")
+	bob.global_position = Vector3(0, 0, -20)
+	economy.set_credits(3, 3000)
+	land.order(3, -1, "deed", "cabin")
+	ok(bob.inventory.count_def("deed_cabin") == 0, "deeds are sold at the office only")
+	# Placing.
+	var found: Dictionary = land.find_spot("cabin", ann.global_position)
+	var spot: Vector3 = found.position
+	ann.global_position = spot + Vector3(0, 0, 14).rotated(Vector3.UP, deg_to_rad(found.yaw))
+	var made: Dictionary = build.request_place_local(2, "structure_cabin", spot, found.yaw, "a1")
+	ok(bool(made.ok) and land.structures.size() == 1 and ann.inventory.count_def("deed_cabin") == 0, "placed the cabin: %s" % made.reason)
+	made = build.request_place_local(2, "structure_cabin", spot + Vector3(30, 0, 0), found.yaw, "a2")
+	ok(not made.ok, "a second one needs a second deed")
+	ok(not str(land.survey("cabin", spot + Vector3(6, 0, 0), 0).problem).is_empty(), "structures keep their distance")
+	ok(not fleet.build_problem({"role": "decor", "size": Vector3.ONE}, spot + Vector3(0, 1, 0)).is_empty(), "nothing is built into a structure")
+	if land.structures.is_empty():
+		return
+	var index: int = land.structures.keys()[0]
+	var data: Dictionary = land.structures[index]
+	await physics_frame
+	await physics_frame
+	# Doors.
+	var slot: int = land.SLOT_BASE + index
+	var door: Node3D = land.outside_of(index).get_node("Door")
+	ok(door.can_reach(land.door_point(data)), "the door is in reach from outside")
+	bob.global_position = land.door_point(data)
+	fleet.use_console(slot, "structure_door", 3)
+	ok(land.index_at(bob.global_position) < 0, "a closed door stops a stranger")
+	ann.global_position = land.door_point(data)
+	fleet.use_console(slot, "structure_door", 2)
+	ok(land.index_at(ann.global_position) == index, "the owner walks in")
+	# Rights.
+	land.order(2, index, "add", "bob")
+	fleet.use_console(slot, "structure_door", 3)
+	ok(land.index_at(bob.global_position) == index, "a guest on the list walks in")
+	var rooms: Node3D = land.inside_of(index)
+	ok(rooms.vault.get_parent().can_use("ann") and not rooms.vault.get_parent().can_use("bob"), "the vault is closed to guests")
+	var middle: Vector3 = land.origin(index) + Vector3(0, 0, -7)
+	ann.inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 20))
+	bob.inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 20))
+	bob.global_position = middle + Vector3(2, 0, 2)
+	ann.global_position = middle + Vector3(-2, 0, 2)
+	ok(not build.request_place_local(3, "sofa", middle, 0, "b1").ok, "a guest does not decorate")
+	made = build.request_place_local(2, "locker", middle, 0, "a3", 2)
+	ok(made.ok, "the owner decorates: %s" % made.reason)
+	var locker: Node = build.find_piece(made.entity_id)
+	ok(locker != null and not locker.can_use("bob") and locker.can_use("ann"), "a guest does not open the locker")
+	land.order(3, index, "rights", "bob", 2)
+	ok(int(data.people.bob.level) == 1, "a guest cannot promote himself")
+	land.order(2, index, "rights", "bob", 2)
+	made = build.request_place_local(3, "stool", middle + Vector3(3, 0, -1), 0, "b2")
+	ok(made.ok and locker.can_use("bob") and rooms.vault.get_parent().can_use("bob"), "a helper decorates and opens the vault: %s" % made.reason)
+	ok(not build.request_place_local(2, "wood_wall", middle, 0, "a4").ok, "no walls inside")
+	land.order(2, index, "trim", "", 6)
+	land.order(2, index, "name", "The  Burrow")
+	ok(int(data.trim) == 6 and economy.credits_of(2) == 2350 and data.name == "The  Burrow", "finish and name: %d" % economy.credits_of(2))
+	var stood: Vector3 = land.outside_of(index).position
+	# Saving.
+	rooms.vault.seed_item("ration_pack", 2, 0, 0)
+	var persist: Node = root.get_node("Persist")
+	var blob: Dictionary = JSON.parse_string(JSON.stringify(persist.capture_world_blob(world)))
+	ok(blob.structures.size() == 1 and blob.storages.has("structure_vault_%d" % index), "structure and vault are in the save")
+	land.structures.clear()
+	land.refresh()
+	ok(land.outside_of(index) == null, "a structure that is gone leaves nothing behind")
+	land.restore(blob.structures)
+	data = land.structures[index]
+	ok(data.name == "The  Burrow" and int(data.people.bob.level) == 2 and int(data.trim) == 6 and typeof(data.yaw) == TYPE_INT, "a structure is saved whole")
+	ok(land.outside_of(index) != null and land.outside_of(index).position.distance_to(stood) < 0.01, "it stands where it stood: %s, %s" % [stood, land.outside_of(index).position])
+	land.restore([{"index": -1}, {"index": 200, "type": "cabin"}, "x", {"index": 1, "type": "castle", "site": "cinder"}] + blob.structures)
+	ok(land.structures.size() == 1, "broken records are dropped")
+	data = land.structures[index]
+	# Packing up.
+	ann.global_position = land.inside_point(index)
+	land.order(2, index, "pack")
+	ok(land.structures.size() == 1, "furniture keeps it from being packed")
+	for piece: Node in land.pieces_in(index):
+		build.pickup_local(2, piece.entity_id, "p" + piece.entity_id)
+	ann.global_position = middle
+	for piece: Node in land.pieces_in(index):
+		build.pickup_local(2, piece.entity_id, "q" + piece.entity_id)
+	ok(land.pieces_in(index).is_empty(), "the owner picks up everything, a helper's things too")
+	land.inside_of(index).vault.inventory.setup(10, 8, "x")
+	bob.global_position = land.door_point(data)
+	land.order(2, index, "pack")
+	ok(land.structures.is_empty() and ann.inventory.count_def("deed_cabin") == 1 and land.index_at(ann.global_position) < 0, "packed up, back outside with the deed")
+	# The shop. The test menu only works where cheats are allowed.
+	session.dev_cheats = false
+	land.order(2, -1, "test_spawn", "shop")
+	ok(land.structures.is_empty(), "no test tools on a normal server")
+	session.dev_cheats = true
+	for type: String in Catalog.ORDER:
+		land.order(2, -1, "test_spawn", type)
+		var last: Dictionary = land.structures.get(land.structures.size() - 1, {})
+		ok(str(last.get("type", "")) == type, "test menu builds a %s" % type)
+		if last.is_empty():
+			continue
+		await physics_frame
+		await physics_frame
+		ok(land.index_at(ann.global_position) < 0 and ann.global_position.distance_to(land.door_point(last)) < 0.1, "%s: taken to the door" % type)
+		var at := int(last.index)
+		ann.global_position = land.inside_point(at)
+		land.order(2, -1, "test_furnish")
+		ok(land.pieces_in(at).size() == Catalog.SAMPLES[type].size(), "%s is furnished" % type)
+		for row: Array in Catalog.SAMPLES[type]:
+			var def: Dictionary = root.get_node("BuildingRegistry").get_def(row[0])
+			var high: float = row[1].y - def.size.y * 0.5 if str(def.mount) == "ceiling" else row[1].y + def.size.y * 0.5
+			var problem: String = land.build_problem(def, land.origin(at) + Vector3(row[1].x, high, row[1].z))
+			ok(problem.is_empty(), "%s sample %s stands well: %s" % [type, row[0], problem])
+	_shop(ann, bob, economy)
+	var workshop: Node3D = land.inside_of(4)
+	ok(workshop.stations.size() == 3 and workshop.stations[0].get_parent().can_use("ann") and not workshop.stations[0].get_parent().can_use("bob"), "three machines, closed with the door")
+	land.structures[4].open = true
+	ok(workshop.stations[0].get_parent().can_use("bob"), "an open workshop shares its machines")
+	ann.inventory.add_or_stack(Items.catalog().make_instance("deed_house", 1))
+	ok(not land.owner_problem("ann").is_empty(), "there is a limit for each player")
+	land._drop(0)
+
+
+func _shop(ann: Actor, bob: Actor, economy: Node) -> void:
+	var index := 3
+	var data: Dictionary = land.structures[index]
+	ann.global_position = land.inside_point(index)
+	bob.global_position = land.inside_point(index)
+	ann.inventory.setup(8, 10, "bag_ann")
+	bob.inventory.setup(8, 10, "bag_bob")
+	economy.set_credits(2, 0)
+	economy.set_credits(3, 100)
+	ann.inventory.add_or_stack(Items.catalog().make_instance("scrap_metal", 10))
+	var uid: String = ann.inventory.items.keys()[0]
+	land.order(3, index, "stock", uid, 1)
+	ok(data.stock.is_empty(), "only the owner fills the counter")
+	land.order(2, index, "stock", uid, 0)
+	ok(data.stock.is_empty() and ann.inventory.count_def("scrap_metal") == 10, "a price has to make sense")
+	land.order(2, index, "stock", uid, 7)
+	ok(data.stock.size() == 1 and ann.inventory.count_def("scrap_metal") == 0, "goods go from the bag to the counter")
+	var good := str(data.stock[0].id)
+	land.order(3, index, "buy", good, 3)
+	ok(bob.inventory.count_def("scrap_metal") == 3 and economy.credits_of(3) == 79 and int(data.till) == 21, "sold three")
+	land.order(3, index, "buy", good, 99)
+	ok(bob.inventory.count_def("scrap_metal") == 10 and int(data.till) == 70 and data.stock.is_empty(), "sold the rest, and no more than there was")
+	land.order(3, index, "till")
+	ok(economy.credits_of(3) == 30, "a customer cannot reach into the till")
+	land.order(2, index, "till")
+	ok(economy.credits_of(2) == 70 and int(data.till) == 0, "the owner empties the till")

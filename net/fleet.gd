@@ -724,12 +724,17 @@ func build_zone(aim: Vector3, pieces: Array) -> Dictionary:
 func place_owner(at: Vector3) -> String:
 	if not active:
 		return ""
+	var rooms: int = structures.index_at(at)
+	if rooms >= 0:
+		return str(structures.structures[rooms].owner)
 	var home: int = homes.index_at(at)
 	return str(homes.homes[home].owner) if home >= 0 else str(ship_at(at).get("owner", ""))
 
 
 ## A crew may furnish a ship together. Homes are open to strangers, so only their owner furnishes them.
 func guest_problem(character_id: String, at: Vector3) -> String:
+	if active and structures.index_at(at) >= 0:
+		return "" if structures.level(structures.index_at(at), character_id) >= Structures.HELPER else "Only the owner and trusted helpers can furnish this place."
 	if active and homes.index_at(at) >= 0 and place_owner(at) != character_id:
 		return "Only the owner can furnish this home."
 	return ""
