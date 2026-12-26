@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Talents = preload("res://game/combat/talents.gd")
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
@@ -1673,6 +1674,10 @@ func apply_persist_blob(blob: Dictionary) -> void:
 	class_id = str(blob.get("class_id", class_id))
 	Journal.load_blob(character_id, blob.get("journal", {}))
 	skill_ranks = (blob.get("skill_ranks", {}) as Dictionary).duplicate(true)
+	# Points put into the first skill page, which never did anything, are free again.
+	for id: String in skill_ranks.keys():
+		if Talents.find(id).is_empty():
+			skill_ranks.erase(id)
 	var hp: Dictionary = blob.get("health", {})
 	if _health and not hp.is_empty():
 		_health.from_dict(hp)
@@ -3149,9 +3154,6 @@ func _setup_social_ui() -> void:
 	_systems.name = "SystemsPanel"
 	_systems.bind_player(self)
 	_systems.craft_requested.connect(_on_craft_requested)
-	_systems.class_requested.connect(_on_class_requested)
-	_systems.skill_requested.connect(_on_skill_requested)
-	_systems.bank_move_requested.connect(_on_bank_move_requested)
 	_systems.tracker_autohide_changed.connect(_on_tracker_autohide)
 	_systems.settlement_access_requested.connect(_on_settlement_access_requested)
 	_systems.closed.connect(_on_systems_closed)
@@ -3235,7 +3237,8 @@ func _handle_system_keys() -> void:
 	elif Input.is_action_just_pressed("craft_menu"):
 		_open_systems("craft")
 	elif Input.is_action_just_pressed("skills"):
-		_open_systems("skills")
+		if has_node("CombatControl"):
+			$CombatControl.panel.open("talents")
 	elif Input.is_action_just_pressed("pickup_object") and not (_build != null and bool(_build.get("active"))):
 		var piece := _pickup_piece()
 		if piece == null:
@@ -3356,18 +3359,6 @@ func _panel_open() -> bool:
 
 func _on_craft_requested(recipe_id: String) -> void:
 	request_craft_kit.rpc_id(1, recipe_id, _next_tx())
-
-
-func _on_class_requested(next_class: String) -> void:
-	request_select_class.rpc_id(1, next_class)
-
-
-func _on_skill_requested(skill_id: String) -> void:
-	request_spend_skill.rpc_id(1, skill_id)
-
-
-func _on_bank_move_requested(from_bank: bool, uid: String) -> void:
-	request_bank_move.rpc_id(1, from_bank, uid, _next_tx())
 
 
 func _on_tracker_autohide(autohide: bool) -> void:
@@ -3509,34 +3500,6 @@ func request_select_class(next_class: String) -> void:
 		_kit.class_changed()
 		_mark_persist_dirty()
 		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
-
-
-@rpc("any_peer", "reliable", "call_remote")
-func request_spend_skill(skill_id: String) -> void:
-	if not multiplayer.is_server():
-		return
-	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
-		return
-	if ClassRegistry == null:
-		return
-	var node := {}
-	for entry in ClassRegistry.skill_nodes():
-		if str(entry.get("id", "")) == skill_id:
-			node = entry
-			break
-	if node.is_empty():
-		return
-	var requires := str(node.get("requires", ""))
-	if not requires.is_empty() and int(skill_ranks.get(requires, 0)) <= 0:
-		return
-	var spent := 0
-	for key in skill_ranks.keys():
-		spent += int(skill_ranks[key])
-	if spent + int(node.get("cost", 1)) > maxi(0, level - 1):
-		return
-	skill_ranks[skill_id] = int(skill_ranks.get(skill_id, 0)) + 1
-	_mark_persist_dirty()
-	client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
 
 
 @rpc("authority", "reliable", "call_remote")

@@ -40,7 +40,7 @@ const GROUPS := [
 		["build", "Build"], ["star_map", "Star map"],
 	]],
 	["Windows", [
-		["inventory", "Bag"], ["quests", "Journal"], ["skills", "Skills"], ["class_menu", "Class"], ["craft_menu", "Craft from the bag"],
+		["inventory", "Bag"], ["quests", "Journal"], ["skills", "Talents"], ["class_menu", "Class"], ["craft_menu", "Craft from the bag"],
 		["settlement_menu", "Settlement"], ["free_cursor", "Free the cursor"],
 	]],
 	["Other players", [

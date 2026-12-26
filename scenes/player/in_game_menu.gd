@@ -12,7 +12,7 @@ var open := false
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
-var _preview: SubViewportContainer
+var _preview: Control
 var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _root: Control

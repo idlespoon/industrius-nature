@@ -1,22 +1,15 @@
-extends SubViewportContainer
+extends "res://scenes/ui/sharp_view.gd"
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 
-var _viewport: SubViewport
 var _host: Node3D
 
 
 func _ready() -> void:
-	stretch = true
 	custom_minimum_size = Vector2(140, 160)
-	var viewport := SubViewport.new()
-	_viewport = viewport
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var viewport := view
 	viewport.name = "PreviewViewport"
-	viewport.size = Vector2i(180, 220)
-	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	viewport.own_world_3d = true
-	add_child(viewport)
 	_host = Node3D.new()
 	_host.name = "PreviewHost"
 	# Characters face away from this camera by default.
@@ -60,7 +53,3 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_host.rotation.y += event.relative.x * 0.012
 
-
-## Keeps showing the last picture, without drawing new ones.
-func pause(stopped: bool) -> void:
-	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if stopped else SubViewport.UPDATE_ALWAYS

@@ -173,7 +173,7 @@ func _join(who: String) -> void:
 		menu._connect.pressed.emit()
 	var inside := await until(func() -> bool:
 		me = fleet.player_of(root.multiplayer.get_unique_id()) if fleet.active else null
-		return me != null and not mine().is_empty(), 90.0)
+		return me != null and not mine().is_empty(), float(OS.get_environment("JOIN_WAIT")) if OS.has_environment("JOIN_WAIT") else 90.0)
 	note(inside, "joined from the menu in %.1f s, status %s" % [(Time.get_ticks_msec() - began) / 1000.0, menu._status.text if is_instance_valid(menu) else "gone"])
 	if not inside:
 		me = null
@@ -200,7 +200,7 @@ func part_aboard() -> void:
 	for key in ["quests", "skills", "class_menu", "craft_menu"]:
 		await press(key)
 		await wait(0.4)
-		note(me._systems.visible or key == "class_menu" and button_with("Talents") != null, key + " opens a panel")
+		note(me._systems.visible or key in ["class_menu", "skills"] and button_with("Talents") != null, key + " opens a panel")
 		await shot("panel_" + key)
 		await press("ui_cancel")
 		await wait(0.2)

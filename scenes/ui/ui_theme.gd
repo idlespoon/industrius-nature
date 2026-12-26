@@ -126,6 +126,28 @@ static func apply_primary(button: Button) -> void:
 	button.add_theme_font_size_override("font_size", 16)
 
 
+## A line in a long menu: only text until the mouse is on it or its page is open.
+static func apply_plain(button: Button, selected := false) -> void:
+	apply_button(button)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", Color.WHITE if selected else Color(TEXT, 0.86))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	var rest := StyleBoxFlat.new()
+	rest.bg_color = Color(CYAN, 0.13 if selected else 0.0)
+	rest.border_color = CYAN if selected else Color(CYAN, 0.22)
+	rest.border_width_left = 3 if selected else 1
+	rest.set_content_margin_all(4)
+	rest.content_margin_left = 14
+	var hover := rest.duplicate()
+	hover.bg_color = Color(CYAN, 0.18)
+	hover.border_color = CYAN
+	hover.border_width_left = 3
+	hover.content_margin_left = 18
+	button.add_theme_stylebox_override("normal", rest)
+	button.add_theme_stylebox_override("hover", hover)
+
+
 ## Shows which of a row of tabs is open.
 static func mark_tab(button: Button, selected: bool) -> void:
 	button.add_theme_stylebox_override("normal", primary_style(false) if selected else button_style(false))

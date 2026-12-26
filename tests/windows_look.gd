@@ -46,7 +46,7 @@ func part_windows() -> void:
 			await tabs("class", ["Talents", "Gear"])
 		elif not _done.has("pages"):
 			_done.pages = true
-			await tabs("journal", ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication", "Craft", "Skills", "Class", "Bank", "Settlement"])
+			await tabs("journal", ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication", "Crafting", "Workbench", "Fabricator", "Settlement"])
 		await press("ui_cancel")
 		await wait(0.4)
 	await press("ui_cancel")

@@ -10,7 +10,7 @@ const GAME_WORLD := "res://scenes/world/galaxy.tscn"
 const Updates = preload("res://game/updates.gd")
 const MenuScene = preload("res://scenes/boot/menu_scene.gd")
 const SettingsMenu = preload("res://scenes/player/in_game_menu.gd")
-const NAV_WIDTH := 372.0
+const NAV_WIDTH := 330.0
 const PAGE_WIDTH := 620.0
 const KIND_COLORS := {"added": UiTheme.CYAN, "changed": UiTheme.ACCENT, "fixed": Color(0.55, 0.9, 0.6), "removed": Color(0.95, 0.5, 0.45)}
 const FRESH_SURE := "Give up my character"
@@ -23,7 +23,7 @@ var _tag: LineEdit
 var _model: OptionButton
 var _skin: OptionButton
 var _hair: OptionButton
-var _preview: SubViewportContainer
+var _preview: Control
 var _connect: Button
 var _host: Button
 var _host_deadline := 0.0
@@ -37,7 +37,7 @@ var _page_scroll: ScrollContainer
 var _pages := {}
 var _tabs := {}
 var _open_page := ""
-var _scene: SubViewportContainer
+var _scene: Control
 var _settings: CanvasLayer
 var _continue: Label
 var _backdrop: ColorRect
@@ -178,9 +178,6 @@ func _build_ui(show_form: bool) -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_backdrop)
 	if DisplayServer.get_name() != "headless":
-		var space := ShaderMaterial.new()
-		space.shader = load("res://scenes/boot/space_backdrop.gdshader")
-		_backdrop.material = space
 		_scene = MenuScene.new()
 		_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root.add_child(_scene)
@@ -193,11 +190,12 @@ func _build_ui(show_form: bool) -> void:
 	_nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	_nav.add_theme_constant_override("separation", 5)
 	_nav_scroll.add_child(_nav)
-	_nav.add_child(TitleMark.make(54))
+	_nav.add_child(TitleMark.make(48))
 	var tagline := Label.new()
 	tagline.text = "Your homestead in the void."
 	UiTheme.apply_label(tagline, 14, UiTheme.CYAN)
 	_nav.add_child(tagline)
+	_space(_nav, 18.0)
 	if show_form:
 		_build_nav()
 	_status = Label.new()
@@ -229,9 +227,17 @@ func _build_nav() -> void:
 	_continue = Label.new()
 	UiTheme.apply_label(_continue, 12, UiTheme.MUTED)
 	_nav.add_child(_continue)
+	_space(_nav, 10.0)
 	for caption: String in ["Host a game", "Join a friend", "Character", "Settings", "What's new", "Credits"]:
 		_tabs[caption] = _button(_nav, caption, _on_tab.bind(caption))
-	_button(_nav, "Quit", Session.quit_game)
+		UiTheme.apply_plain(_tabs[caption])
+	UiTheme.apply_plain(_button(_nav, "Quit", Session.quit_game))
+
+
+func _space(parent: Node, tall: float) -> void:
+	var gap := Control.new()
+	gap.custom_minimum_size.y = tall
+	parent.add_child(gap)
 
 
 func _button(parent: Node, caption: String, pressed: Callable) -> Button:
@@ -389,7 +395,7 @@ func _show_page(caption: String) -> void:
 	for key: String in _pages:
 		_pages[key].visible = key == caption
 	for key: String in _tabs:
-		UiTheme.mark_tab(_tabs[key], key == caption)
+		UiTheme.apply_plain(_tabs[key], key == caption)
 	if caption == "What's new" and _pages[caption].get_child_count() == 1:
 		_fill_updates(_pages[caption])
 	_page_scroll.scroll_vertical = 0
@@ -490,8 +496,6 @@ func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	if view.x < 64.0 or view.y < 64.0 or _nav_scroll == null:
 		return
-	if _backdrop.material is ShaderMaterial:
-		(_backdrop.material as ShaderMaterial).set_shader_parameter("aspect", view.x / view.y)
 	var edge := clampf(view.y * 0.05, 8.0, 56.0)
 	var left := clampf(view.x * 0.05, 8.0, 90.0)
 	_nav_scroll.position = Vector2(left, edge)

@@ -14,16 +14,6 @@ static var page := "Quests"
 
 
 static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
-	var row := HBoxContainer.new()
-	body.add_child(row)
-	for name in ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication"]:
-		var tab := _button(name, func() -> void:
-			page = name
-			panel.refresh())
-		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if name == page:
-			tab.add_theme_color_override("font_color", UiTheme.ACCENT)
-		row.add_child(tab)
 	var state: Dictionary = Journal.mine
 	if state.is_empty():
 		_text(body, "Your journal is still loading.", 13, UiTheme.MUTED)

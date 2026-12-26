@@ -105,14 +105,9 @@ func _ready() -> void:
 
 
 func _preview() -> Control:
-	var holder := SubViewportContainer.new()
+	var holder: TextureRect = load("res://scenes/ui/sharp_view.gd").new()
 	holder.custom_minimum_size = Vector2(420, 190)
-	holder.stretch = true
-	var view := SubViewport.new()
-	view.own_world_3d = true
-	view.transparent_bg = true
-	view.msaa_3d = Viewport.MSAA_4X
-	holder.add_child(view)
+	var view: SubViewport = holder.view
 	var camera := Camera3D.new()
 	camera.fov = 32.0
 	camera.position = Vector3(0, 0.85, 3.0)
