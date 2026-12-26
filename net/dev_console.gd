@@ -221,6 +221,20 @@ func show_pace(speed: float) -> void:
 	Engine.time_scale = clampf(speed, 0.05, 1.0)
 
 
+## A player's game only builds a world beyond the map when its player is there. This builds it before, so that
+## nobody falls through ground that is still missing.
+@rpc("authority", "reliable", "call_remote")
+func build_world(site: String) -> void:
+	var wilds: Node = Fleet.get("wilds")
+	var end := Time.get_ticks_msec() + 20000
+	while wilds != null and is_instance_valid(Fleet.world) and Time.get_ticks_msec() < end:
+		if wilds.open_worlds.values().has(site):
+			if not Fleet.world.sites.has(site):
+				wilds._build(site)
+			return
+		await get_tree().process_frame
+
+
 ## A later word about a command that takes a while.
 func tell(player: Node3D, text: String, ok := true) -> void:
 	if is_instance_valid(player) and multiplayer.get_peers().has(int(player.owner_peer_id)):

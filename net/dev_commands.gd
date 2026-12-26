@@ -698,19 +698,19 @@ func _do_tp(player: Node3D, words: Array) -> Dictionary:
 
 ## Worlds beyond the map are only built when somebody goes there. Returns {} when a site can be entered now, or
 ## what to say while it opens. Then does `next` once it is ready.
-func _open(player: Node3D, site: String, next: Callable) -> Dictionary:
+func _open(player: Node3D, site: String, next: Callable, on_foot := true) -> Dictionary:
 	var wilds: Node = Fleet.get("wilds")
 	if wilds == null:
 		return {}
 	var cid := str(player.character_id)
 	if not wilds.open(site):
 		return no("Every place for a new world is in use by somebody else.")
-	if _is_ready(site, int(player.owner_peer_id)):
+	if _is_ready(site, int(player.owner_peer_id) if on_foot else 1):
 		return {}
 	if _going.has(cid):
 		return no("%s is still opening for you." % Galaxy.SITES[_going[cid]].name)
 	_going[cid] = site
-	_wait_for(player, cid, site, next)
+	_wait_for(player, cid, site, next, on_foot)
 	return yes("%s is opening. You go on as soon as it is ready." % Galaxy.SITES[site].name)
 
 
@@ -723,10 +723,14 @@ func _is_ready(site: String, peer_id: int) -> bool:
 	return ground == null or ground.get("built") != false
 
 
-func _wait_for(player: Node3D, cid: String, site: String, next: Callable) -> void:
+func _wait_for(player: Node3D, cid: String, site: String, next: Callable, on_foot: bool) -> void:
 	var end := Time.get_ticks_msec() + 90000
-	var peer := int(player.owner_peer_id)
+	var peer := int(player.owner_peer_id) if on_foot else 1
+	var asked := false
 	while is_instance_valid(player) and is_instance_valid(Fleet.world) and not _is_ready(site, peer) and Time.get_ticks_msec() < end:
+		if not asked and _is_ready(site, 1):
+			asked = true
+			DevConsole.build_world.rpc_id(peer, site)
 		await get_tree().create_timer(0.25, true, false, true).timeout
 	_going.erase(cid)
 	if not is_instance_valid(player) or not is_instance_valid(Fleet.world):
@@ -780,7 +784,7 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var site := str(found.id)
-	var opening := _open(player, site, _do_ship.bind([site]))
+	var opening := _open(player, site, _do_ship.bind([site]), false)
 	if not opening.is_empty():
 		return opening
 	var pad := Fleet._free_pad(site, int(data.slot))
