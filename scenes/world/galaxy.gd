@@ -39,6 +39,7 @@ func _ready() -> void:
 	_homes.name = "Homes"
 	add_child(_homes)
 	_clear_pads()
+	_add_plot()
 	for i in VALLEY_PADS.size():
 		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
 	for id: String in Galaxy.SITES:
@@ -105,6 +106,15 @@ func _add_vehicles(site: Node3D) -> void:
 		pad.rotation.y = -PI * 0.5
 		pad.position.y = site.height(pad.position.x, pad.position.z) + 0.1
 		site.add_child(pad)
+
+
+## The yard where Engineers train, in the valley.
+func _add_plot() -> void:
+	var PlotSite := load("res://scenes/origins/plot_site.gd")
+	PlotSite.add_to(self, "industria", get_node("Terrain3D"))
+	var plot: Node3D = get_node("Plot_industria")
+	_valley.append(plot)
+	PlotSite.make_room(self, plot)
 
 
 ## Trees and rocks give way to the pads. Runs the same on the server and on clients.

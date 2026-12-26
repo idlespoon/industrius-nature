@@ -3624,10 +3624,13 @@ func request_select_class(next_class: String) -> void:
 	if not Movement.allows_sender(multiplayer.get_remote_sender_id(), owner_peer_id):
 		return
 	if ClassRegistry and ClassRegistry.class_ids().has(next_class):
+		var comes_home: bool = _kit.granted.is_empty() and Journal.origins.begins(self, next_class)
 		class_id = next_class
 		_kit.class_changed()
 		_mark_persist_dirty()
 		client_sync_progress.rpc_id(owner_peer_id, class_id, skill_ranks)
+		if comes_home:
+			Journal.origins.arrive(self, next_class)
 
 
 @rpc("authority", "reliable", "call_remote")

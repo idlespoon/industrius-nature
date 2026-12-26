@@ -481,7 +481,7 @@ func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
 			if absf(side) > 3.0:
 				side = 1.0
 			await press("jump")
-			await walk_to(me.global_position + beside, 1.0, 0.5)
+			await walk_to(me.global_position + beside * 1.6, 2.0, 0.5)
 	return false
 
 

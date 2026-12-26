@@ -27,6 +27,7 @@ func _ready() -> void:
 	zone.name = "Zone"
 	add_child(zone)
 	PlanetSite.add_places(self, site_id)
+	load("res://scenes/origins/plot_site.gd").add_to(self, site_id, self)
 
 
 func show_art() -> void:

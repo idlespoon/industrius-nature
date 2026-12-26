@@ -100,6 +100,7 @@ func _ready() -> void:
 	for z in [14.0, 25.0, 36.0]:
 		clear(-63.0, z, 7.0)
 	_build()
+	load("res://scenes/origins/ground.gd").dress(self)
 	set_process(not headless)
 	if not headless:
 		var life: Node3D = load("res://scenes/places/life.gd").new()
@@ -432,6 +433,24 @@ func tube(foot: Vector3, radius: float, tall: float, material: Material, top := 
 		solid_round(foot, radius * maxf(1.0, top), tall)
 	job(func(data: Dictionary) -> void:
 		_shape(data, "tube%.2f_%d" % [top, sides], material, Transform3D(Basis.from_scale(Vector3(radius, tall, radius)), foot + Vector3(0, tall * 0.5, 0))))
+
+
+## A round bank with sloping sides, wide at the foot.
+func bank(foot: Vector3, radius: float, top_radius: float, tall: float, material: Material) -> void:
+	var faces := PackedVector3Array()
+	for i in 32:
+		var from := Vector2.from_angle(TAU * i / 32.0)
+		var to := Vector2.from_angle(TAU * (i + 1) / 32.0)
+		var low := [Vector3(from.x * radius, 0, from.y * radius), Vector3(to.x * radius, 0, to.y * radius)]
+		var high := [Vector3(from.x * top_radius, tall, from.y * top_radius), Vector3(to.x * top_radius, tall, to.y * top_radius)]
+		faces.append_array(PackedVector3Array([low[0], high[0], low[1], low[1], high[0], high[1]]))
+	var shape := CollisionShape3D.new()
+	shape.shape = ConcavePolygonShape3D.new()
+	shape.shape.backface_collision = true
+	shape.shape.set_faces(faces)
+	shape.position = foot
+	_solids.add_child(shape)
+	tube(foot, radius, tall, material, top_radius / radius, false, 32)
 
 
 func ring(middle: Vector3, radius: float, thick: float, material: Material, tilt := Vector3.ZERO, yaw := 0.0) -> void:
