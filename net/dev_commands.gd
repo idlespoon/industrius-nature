@@ -15,6 +15,7 @@ const Talents = preload("res://game/combat/talents.gd")
 const Bestiary = preload("res://game/combat/bestiary.gd")
 const VehicleCatalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
+const StructureCatalog = preload("res://game/structure_catalog.gd")
 const PAD := "call:console" # these vehicles are the first to go when there are too many
 const MOST_ITEMS := 5000
 const MOST_CREDITS := 100000000
@@ -36,6 +37,8 @@ const LIST := {
 	"tp": ["place | person | quest | ship | home | back | x y z", "Takes you there. quest goes to the next step of the tracked quest.", ["place"], "tp oriel"],
 	"where": ["", "Where you are, with the numbers for tp.", [], "where"],
 	"ship": ["[site]", "Docks your ship at a site. Without a name, tells you about it.", ["site"], "ship cinder"],
+	"systems": ["[name | number]", "Lists every star system. With a name or number, the worlds in it.", ["system"], "systems 2"],
+	"jump": ["system", "Your ship appears in that star system, with you aboard. Name or number.", ["system"], "jump kestrel"],
 	"fuel": ["", "Fills up and repairs your ship.", [], "fuel"],
 	"quest": ["list | start | step | next | finish | reset | track", "quest list [text], quest start NAME, quest step NAME 2, quest next [NAME] completes the step it is at, quest finish [NAME] [choice], quest reset NAME, quest track NAME. Without a name it is the tracked one.", ["quest_word", "quest"], "quest next"],
 	"rep": ["faction amount", "Changes how much a faction trusts you.", ["faction"], "rep compact 100"],
@@ -56,9 +59,14 @@ const LIST := {
 	"despawn": ["", "Takes away the enemies and empty vehicles made here.", [], "despawn"],
 	"time": ["0-24 | dawn | noon | dusk | night | off", "The light outside, for everybody. Only a look.", ["time"], "time dusk"],
 	"weather": ["clear | fog | rain | storm | snow | off", "The weather outside, for everybody. Only a look.", ["weather"], "weather rain"],
-	"buildings": ["", "Opens the test menu for buildings (F10).", [], "buildings"],
+	"building": ["list | go | new | finish | clear | menu", "Your own buildings. building list, building go 3, building new cabin, building finish [3] ends waiting times, building clear 3 removes an empty one, building clear 3 all also removes what is inside for good, building menu is F10.", ["building_word", "building"], "building new cabin"],
+	"state": ["[person]", "Shows everything about a character: health, speed, stance, weapon and so on.", ["person"], "state"],
+	"stamina": ["[on | off]", "You never get tired.", ["switch"], "stamina on"],
+	"slow": ["[0.1-1 | off]", "Slow motion, only while you are alone in the game.", [], "slow 0.3"],
+	"report": ["text | open", "Notes a bug on this computer with a picture, the place and the last log lines. Nothing is sent. report open shows the folder. Works without admin.", [], "report the desk sticks out of the wall"],
 }
 
+var _going := {} # character id -> the world they wait for
 var _back := {} # character id -> where they were before the last jump
 
 
@@ -131,6 +139,9 @@ func _names(kind: String) -> Dictionary:
 		"site":
 			for id: String in Galaxy.SITES:
 				out[id] = str(Galaxy.SITES[id].name)
+		"system":
+			for id: String in Galaxy.SYSTEMS:
+				out[id] = str(Galaxy.SYSTEMS[id].name)
 		"place":
 			for id: String in ["quest", "ship", "home", "back"]:
 				out[id] = id
@@ -154,6 +165,18 @@ func _names(kind: String) -> Dictionary:
 			var mine: Dictionary = Journal.mine
 			for id: String in mine.get("contracts", {}):
 				out[id] = str(mine.contracts[id].title)
+		"person":
+			for one: Node in get_tree().get_nodes_in_group("player"):
+				out[_plain(str(one.display_name))] = str(one.display_name)
+		"building_word":
+			for id: String in ["list", "go", "new", "finish", "clear", "menu"]:
+				out[id] = id
+		"building":
+			for index: int in Fleet.structures.structures:
+				if Fleet.structures.level(index, str(DevConsole.my_id())) == Fleet.structures.OWNER:
+					out[str(index)] = str(Fleet.structures.structures[index].name)
+			for type: String in StructureCatalog.TYPES:
+				out[type] = str(StructureCatalog.TYPES[type].name)
 		"faction":
 			for id: String in Story.FACTIONS:
 				out[id] = str(Story.FACTIONS[id].name)
@@ -267,10 +290,185 @@ func _do_players(_player: Node3D, _words: Array) -> Dictionary:
 	return yes("\n".join(out))
 
 
-func _do_buildings(_player: Node3D, _words: Array) -> Dictionary:
-	if Fleet.get("structures") == null:
-		return no("This version has no test menu for buildings yet.")
-	return yes("Opening the buildings menu.", {"open": "buildings"})
+func _do_building(player: Node3D, words: Array) -> Dictionary:
+	var land: Node = Fleet.structures
+	var cid := str(player.character_id)
+	var what := str(words.pop_front()).to_lower() if not words.is_empty() else "list"
+	var mine: Array[int] = land.owned_by(cid)
+	match what:
+		"menu":
+			return yes("Opening the buildings menu.", {"open": "buildings"})
+		"list":
+			var out := PackedStringArray()
+			for index in mine:
+				var data: Dictionary = land.structures[index]
+				out.append("%d  %s, %s on %s, %d pieces inside%s" % [index, data.name, land.spec(data).name, Galaxy.SITES[str(data.site)].name, land.pieces_in(index).size(), ", " + str(data.work.state) if data.has("work") and not str(data.work.get("state", "")).is_empty() else ""])
+			return yes("\n".join(out)) if not out.is_empty() else no("You have no buildings. building new cabin makes one.")
+		"new":
+			return _new_building(player, words)
+	if not what in ["go", "finish", "clear"]:
+		return no(help("building"))
+	var whole := what == "clear" and words.size() > 1 and str(words[-1]).to_lower() == "all"
+	if whole:
+		words.pop_back()
+	if what == "finish" and words.is_empty():
+		return _finish_work(mine)
+	var names := {}
+	for index in mine:
+		names[str(index)] = str(land.structures[index].name)
+	var found := _pick(names, " ".join(words), "building of yours")
+	if found.has("problem"):
+		return no(found.problem)
+	var one := int(found.id)
+	var data: Dictionary = land.structures[one]
+	match what:
+		"go":
+			_go(player, land.door_point(data), deg_to_rad(float(data.yaw)))
+			return _arrived(player)
+		"finish":
+			return _finish_work([one] as Array[int])
+	return _clear_building(player, one, whole)
+
+
+func _new_building(player: Node3D, words: Array) -> Dictionary:
+	var land: Node = Fleet.structures
+	var types := {}
+	for type: String in StructureCatalog.TYPES:
+		types[type] = str(StructureCatalog.TYPES[type].name)
+	var found := _pick(types, " ".join(words), "building")
+	if found.has("problem"):
+		return no(found.problem)
+	var site := Galaxy.site_at(player.global_position)
+	if site.is_empty() or player.global_position.y > 300.0:
+		return no("Stand outside on a planet first.")
+	var spot: Dictionary = land.find_spot(found.id, player.global_position)
+	if spot.is_empty():
+		return no("There is no free ground near here.")
+	var index: int = land.raise(str(player.character_id), str(player.display_name), found.id, spot, 0)
+	if index < 0:
+		return no("All the land is taken.")
+	_go(player, land.door_point(land.structures[index]), deg_to_rad(float(land.structures[index].yaw)))
+	Persist.commit_related([str(player.character_id)], true)
+	return yes("%s is ready, number %d. You stand at its door." % [types[found.id], index])
+
+
+## Machines inside finish everything they were told to make. Mines and factories get three days at once.
+func _finish_work(list: Array[int]) -> Dictionary:
+	var land: Node = Fleet.structures
+	var jobs := 0
+	var works := 0
+	for index in list:
+		var data: Dictionary = land.structures[index]
+		if data.has("work"):
+			data.work.at = float(data.work.at) - 72.0 * 3600.0
+			works += 1
+		var rooms: Node3D = land.inside_of(index)
+		for station: Node in (rooms.stations if rooms != null else []):
+			var now := Production.now()
+			var before: int = station.queue.size()
+			for job: Dictionary in station.queue:
+				job["duration_sec"] = 0.1
+				if float(job.get("completes_unix", 0.0)) > 0.0:
+					job["completes_unix"] = now - 1.0
+			Production._advance_station(station, now + 1.0)
+			jobs += before - station.queue.size()
+	if works > 0:
+		Persist.mark_world_dirty()
+	if jobs + works == 0:
+		return no("Nothing was waiting there.")
+	return yes("%d jobs finished%s." % [jobs, ", and %d mines or factories worked three days" % works if works > 0 else ""])
+
+
+func _clear_building(player: Node3D, index: int, whole: bool) -> Dictionary:
+	var land: Node = Fleet.structures
+	var problem: String = land.pack_problem(index)
+	if problem == "Somebody is still inside.":
+		return no(problem)
+	if not problem.is_empty() and not whole:
+		return no("%s Or type building clear %d all: that removes everything inside for good." % [problem, index])
+	if land.index_at(player.global_position) == index:
+		land.leave(player, index)
+	var spawner := get_tree().get_first_node_in_group("building_spawner")
+	var pieces: Array = land.pieces_in(index)
+	for piece: Node in pieces:
+		piece.remove_from_group("building")
+		if spawner != null:
+			spawner.despawn_piece(piece)
+		else:
+			piece.queue_free()
+	var title := str(land.structures[index].name)
+	land.structures.erase(index)
+	land.refresh()
+	land.broadcast()
+	Persist.commit_related([str(player.character_id)], true)
+	return yes("%s is gone%s." % [title, ", with %d pieces" % pieces.size() if not pieces.is_empty() else ""])
+
+
+func _do_state(player: Node3D, words: Array) -> Dictionary:
+	if not words.is_empty():
+		var found := _pick(_names("person"), " ".join(words), "person here")
+		if found.has("problem"):
+			return no(found.problem)
+		for one: Node3D in get_tree().get_nodes_in_group("player"):
+			if _plain(str(one.display_name)) == str(found.id):
+				player = one
+	return yes(facts(player))
+
+
+## About one character, for "state" and for bug reports.
+func facts(player: Node3D) -> String:
+	var at := player.global_position
+	var held: ItemDef = player._equipped_def()
+	var out := PackedStringArray([
+		"%s, level %d %s, %s, tp %.1f %.1f %.1f" % [player.display_name, player.level, player.class_id, _place_name(at), at.x, at.y, at.z],
+		"Health %d of %d, shield %d of %d, flux %d of %d" % [player._health.current, player._health.max_health, player._kit.shield, player._kit.max_shield, player._kit.flux, player._kit.max_flux],
+		"Speed %.1f, %s, stance %s, pace %s" % [player.velocity.length(), "on the ground" if player.is_on_floor() else "in the air", player._stance, player._gait],
+		"In hand: %s%s" % [held.display_name if held != null else "nothing", ", %d loaded" % player.magazine if held != null and held.magazine_size > 0 else ""],
+	])
+	var body: Node = DevConsole.body_of(player)
+	if body != null:
+		var how := PackedStringArray()
+		for id: String in ["STEADY", "TIRED", "WOUNDED", "LOADED"]:
+			if body.get(id) != null and body.has(body.get(id)):
+				how.append({"STEADY": "ready to fight", "TIRED": "tired", "WOUNDED": "wounded", "LOADED": "heavy bag"}[id])
+		out.append("Stamina %.0f of %.0f%s, act %s" % [body.stamina, body.get("MAX_STAMINA"), ", " + ", ".join(how) if not how.is_empty() else "", body.get("act")])
+	if is_instance_valid(player.riding):
+		out.append("Riding: %s" % player.riding.kind)
+	if not str(player.held_by).is_empty():
+		out.append("Held by: %s" % player.held_by)
+	var on := PackedStringArray()
+	if DevConsole.is_god(int(player.owner_peer_id)):
+		on.append("god")
+	if DevConsole.is_tireless(int(player.owner_peer_id)):
+		on.append("stamina")
+	if player.dev_cheat:
+		on.append("free")
+	if Engine.time_scale != 1.0:
+		on.append("slow %.2f" % Engine.time_scale)
+	if not on.is_empty():
+		out.append("Switched on: " + ", ".join(on))
+	var state: Dictionary = Journal.state_of(str(player.character_id))
+	if state.active.has(str(state.tracked)):
+		out.append("Quest: " + _quest_line(state, str(state.tracked)))
+	return "\n".join(out)
+
+
+func _do_stamina(player: Node3D, words: Array) -> Dictionary:
+	if DevConsole.body_of(player) == null:
+		return no("Nobody gets tired in this version of the game yet.")
+	var peer := int(player.owner_peer_id)
+	DevConsole.set_tireless(peer, _switch(words, DevConsole.is_tireless(peer)))
+	return yes("You never get tired now." if DevConsole.is_tireless(peer) else "You get tired again.")
+
+
+func _do_slow(_player: Node3D, words: Array) -> Dictionary:
+	var word := str(words[0]).to_lower() if words.size() == 1 else ("0.3" if words.is_empty() and Engine.time_scale == 1.0 else "off")
+	if word != "off" and (not word.is_valid_float() or float(word) < 0.1 or float(word) > 1.0):
+		return no("slow 0.1 to 1, or slow off")
+	if word != "off" and multiplayer.get_peers().size() > 1:
+		return no("Somebody else is playing here, and it would slow them down too.")
+	DevConsole.set_pace(1.0 if word == "off" else float(word))
+	return yes("Everything runs at %d percent." % roundi(Engine.time_scale * 100.0))
 
 
 # --- things ------------------------------------------------------------------------------------
@@ -485,6 +683,9 @@ func _do_tp(player: Node3D, words: Array) -> Dictionary:
 	if Galaxy.SITES.has(id):
 		if not is_instance_valid(Fleet.world):
 			return no("This world has no other places.")
+		var opening := _open(player, id, _do_tp.bind([id]))
+		if not opening.is_empty():
+			return opening
 		var exit: Dictionary = Fleet.world.pad_exit(id, 0)
 		_go(player, exit.position, float(exit.yaw))
 		return _arrived(player)
@@ -493,6 +694,52 @@ func _do_tp(player: Node3D, words: Array) -> Dictionary:
 		return no("%s is not in this world right now." % id)
 	_go_beside(player, to)
 	return _arrived(player)
+
+
+## Worlds beyond the map are only built when somebody goes there. Returns {} when a site can be entered now, or
+## what to say while it opens. Then does `next` once it is ready.
+func _open(player: Node3D, site: String, next: Callable, on_foot := true) -> Dictionary:
+	var wilds: Node = Fleet.get("wilds")
+	if wilds == null:
+		return {}
+	var cid := str(player.character_id)
+	if not wilds.open(site):
+		return no("Every place for a new world is in use by somebody else.")
+	if _is_ready(site, int(player.owner_peer_id) if on_foot else 1):
+		return {}
+	if _going.has(cid):
+		return no("%s is still opening for you." % Galaxy.SITES[_going[cid]].name)
+	_going[cid] = site
+	_wait_for(player, cid, site, next, on_foot)
+	return yes("%s is opening. You go on as soon as it is ready." % Galaxy.SITES[site].name)
+
+
+## Here, and on the player's own computer, which builds it too.
+func _is_ready(site: String, peer_id: int) -> bool:
+	var wilds: Node = Fleet.get("wilds")
+	if wilds != null and wilds.has_method("has_built"):
+		return wilds.is_ready(site) and wilds.has_built(peer_id, site)
+	var ground: Variant = Fleet.world.sites.get(site)
+	return ground == null or ground.get("built") != false
+
+
+func _wait_for(player: Node3D, cid: String, site: String, next: Callable, on_foot: bool) -> void:
+	var end := Time.get_ticks_msec() + 90000
+	var peer := int(player.owner_peer_id) if on_foot else 1
+	var asked := false
+	while is_instance_valid(player) and is_instance_valid(Fleet.world) and not _is_ready(site, peer) and Time.get_ticks_msec() < end:
+		if not asked and _is_ready(site, 1):
+			asked = true
+			DevConsole.build_world.rpc_id(peer, site)
+		await get_tree().create_timer(0.25, true, false, true).timeout
+	_going.erase(cid)
+	if not is_instance_valid(player) or not is_instance_valid(Fleet.world):
+		return
+	if not _is_ready(site, peer):
+		DevConsole.tell(player, "%s did not open in time." % Galaxy.SITES[site].name, false)
+		return
+	var out: Dictionary = next.call(player)
+	DevConsole.tell(player, str(out.get("text", "")), bool(out.get("ok", false)))
 
 
 func _arrived(player: Node3D) -> Dictionary:
@@ -537,6 +784,9 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var site := str(found.id)
+	var opening := _open(player, site, _do_ship.bind([site]), false)
+	if not opening.is_empty():
+		return opening
 	var pad := Fleet._free_pad(site, int(data.slot))
 	if pad < 0:
 		return no("Every pad there is taken.")
@@ -546,6 +796,56 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	Persist.mark_world_dirty()
 	Fleet._broadcast()
 	return yes("%s is docked at %s." % [data.name, Galaxy.SITES[site].name])
+
+
+## A system by name, or by its number on the list.
+func _system(words: Array) -> Dictionary:
+	var order: Array = Galaxy.SYSTEM_ORDER
+	if words.size() == 1 and str(words[0]).is_valid_int():
+		var number := int(words[0])
+		if number < 1 or number > order.size():
+			return {"problem": "The systems go from 1 to %d." % order.size()}
+		return {"id": order[number - 1]}
+	return _pick(_names("system"), " ".join(words), "star system")
+
+
+func _do_systems(player: Node3D, words: Array) -> Dictionary:
+	var out := PackedStringArray()
+	if words.is_empty():
+		var data: Dictionary = Fleet.ship_of(str(player.character_id))
+		var here := str(data.system) if not data.is_empty() else Galaxy.HOME_SYSTEM
+		for i in Galaxy.SYSTEM_ORDER.size():
+			var id := str(Galaxy.SYSTEM_ORDER[i])
+			var worlds: int = Galaxy.SYSTEMS[id].bodies.values().filter(func(body: Dictionary) -> bool: return body.has("site")).size()
+			out.append("%d  %s, %s, %d to land on, %s" % [i + 1, Galaxy.SYSTEMS[id].name, str(Galaxy.SYSTEMS[id].danger).to_lower(), worlds, "your ship is here" if id == here else "%.1f light years" % Galaxy.distance_ly(here, id)])
+		out.append("jump 2 takes your ship there. systems 2 shows its worlds.")
+		return yes("\n".join(out))
+	var found := _system(words)
+	if found.has("problem"):
+		return no(found.problem)
+	for body: Dictionary in Galaxy.SYSTEMS[found.id].bodies.values():
+		out.append("%s, %s%s" % [body.name, body.kind, ": tp %s or ship %s" % [body.site, body.site] if body.has("site") else ""])
+	return yes("%s\n%s" % [Galaxy.SYSTEMS[found.id].name, "\n".join(out)])
+
+
+func _do_jump(player: Node3D, words: Array) -> Dictionary:
+	if words.is_empty():
+		return _do_systems(player, [])
+	var data := Fleet.ship_of(str(player.character_id))
+	if data.is_empty():
+		return no("You have no ship.")
+	var found := _system(words)
+	if found.has("problem"):
+		return no(found.problem)
+	if Galaxy.ship_slot_at(player.global_position) != int(data.slot):
+		_back[str(player.character_id)] = player.global_position
+		Vehicles.server_leave(int(player.owner_peer_id), true)
+		Fleet.board(player, data)
+	data.merge({"site": "", "system": str(found.id), "pos": Galaxy.arrival_point(str(found.id), int(data.slot)), "rot": Quaternion.IDENTITY,
+		"mode": Fleet.FLYING, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
+	Persist.mark_world_dirty()
+	Fleet._broadcast()
+	return yes("%s is in %s. Take the pilot's seat to fly on." % [data.name, Galaxy.SYSTEMS[found.id].name])
 
 
 func _do_fuel(player: Node3D, _words: Array) -> Dictionary:
@@ -858,18 +1158,39 @@ func _do_vehicle(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var def := VehicleCatalog.def(found.id)
-	var at := _ahead(player, maxf(7.0, float(def.length) + 3.0))
+	if player.global_position.y > 300.0:
+		return no("Go outside first: it would not fit in here.")
+	var wet := str(def.domain) == VehicleCatalog.WATER
 	var yaw := float(player._yaw)
-	if str(def.domain) == VehicleCatalog.WATER:
-		var top := Water.surface(get_tree(), at)
-		if is_nan(top) or top - at.y < 1.0:
-			return no("Stand at the shore and look at the water.")
-		at.y = top
-	else:
-		at = Vehicles.open_spot(found.id, at, yaw)
-	if Vehicles.spawn_vehicle(found.id, at, yaw, PAD) == null:
-		return no("No room for another vehicle here. despawn takes away those made here.")
-	return yes("%s, ready to go." % def.label)
+	var reach := maxf(7.0, float(def.length) + 3.0)
+	var dry := 0
+	# Straight ahead, or else a little to the side of what stands there.
+	for aside: float in [0.0, 7.0, -7.0, 14.0, -14.0]:
+		var at := _ahead(player, reach, aside)
+		if wet:
+			var top := Water.surface(get_tree(), at)
+			if is_nan(top) or top - at.y < 1.0:
+				dry += 1
+				continue
+			at.y = top
+		else:
+			at = Vehicles.open_spot(found.id, at, yaw)
+		if not _room_for(float(def.length), at):
+			continue
+		if Vehicles.spawn_vehicle(found.id, at, yaw, PAD) == null:
+			return no("There are too many vehicles. despawn takes away those made here.")
+		return yes("%s, ready to go." % def.label)
+	return no("Stand at the shore and look at the water." if dry == 5 else "There is not enough room in front of you.")
+
+
+## Nothing may land on somebody or on another vehicle and press them into the ground.
+func _room_for(length: float, at: Vector3) -> bool:
+	var vehicles: Array = Vehicles.all()
+	for other: Node3D in get_tree().get_nodes_in_group("player") + vehicles:
+		var need := length * 0.5 + (float(other.def.length) * 0.5 if other in vehicles else 1.0)
+		if absf(other.global_position.y - at.y) < 5.0 and Vector2(other.global_position.x - at.x, other.global_position.z - at.z).length() < need:
+			return false
+	return true
 
 
 func _do_despawn(_player: Node3D, _words: Array) -> Dictionary:
