@@ -143,10 +143,10 @@ void fragment() {
 	// Cracks, in fields on level ground, thin and dark-rimmed.
 	EMISSION = vec3(0.0);
 	if (vein > 0.0) {
-		float field = smoothstep(1.0 - vein_part - 0.16, 1.0 - vein_part + 0.12, broad * 0.5 + vast * 0.5 + 0.12) * (1.0 - steep) * smoothstep(0.86, 0.97, n.y);
+		float field = smoothstep(1.0 - vein_part - 0.16, 1.0 - vein_part + 0.12, broad * 0.5 + vast * 0.5 + 0.12) * (1.0 - steep) * smoothstep(0.86, 0.97, n.y) * mix(1.0, 0.4, smoothstep(40.0, 260.0, far));
 		float d = abs(texture(noise_tex, at * 0.019 + 0.37 + (fine - 0.5) * 0.012).r - 0.5);
 		float width = max(0.008, fwidth(d) * 0.8);
-		float line = smoothstep(width * 2.2, width * 0.4, d) * smoothstep(0.35, 0.62, medium + 0.08);
+		float line = smoothstep(width * 2.2, width * 0.4, d) * smoothstep(0.42, 0.66, medium + 0.08);
 		col *= 1.0 - 0.6 * smoothstep(0.05, 0.0, d) * field;
 		EMISSION = vein_color * field * vein * (line * (0.5 + fine) * 0.8 + exp(-d * 60.0) * 0.07);
 	}

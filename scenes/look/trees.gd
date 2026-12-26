@@ -163,7 +163,7 @@ static func _fewer(arrays: Array) -> Array:
 		else:
 			i += 3
 	var every := maxi(1, cards.size() / 90)
-	var grow := clampf(sqrt(float(every)) * 0.72, 1.0, 2.6)
+	var grow := clampf(sqrt(float(every)) * 0.88, 1.0, 2.6)
 	var from: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]

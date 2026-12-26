@@ -215,6 +215,10 @@ static func planet(material: ShaderMaterial, id: String, spec: Dictionary, biome
 		mid = (biome.flat as Color).lerp(mid, 0.2)
 		high = (biome.patch as Color).lightened(0.12)
 		low = (biome.sea_color as Color) if biome.has("sea_color") else (biome.steep as Color).lerp(low, 0.2)
+	if kind == "home": # dry highlands; the shader puts the snow on top
+		high = Color(0.44, 0.38, 0.25)
+	if kind == "ocean": # islands, not shallows
+		mid = Color(0.3, 0.38, 0.19)
 	for row: Array in [["low", low], ["mid", mid], ["high", high], ["air", spec.air], ["clouds", spec.clouds],
 		["bands", 1.0 if str(spec.kind) == "gas" else 0.0], ["glow", 1.0 if kind in ["scorched", "alien"] or id in ["pyre", "glowmire"] else 0.0],
 		["seed", float(hash(id) % 100)], ["craters", 1.0 if kind in ["moon", "husk"] else 0.0], ["wet", 1.0 if kind in SEAS or biome.has("sea") and kind != "scorched" else 0.0]]:

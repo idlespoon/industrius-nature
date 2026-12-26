@@ -130,16 +130,16 @@ vec4 clouds(vec3 d, vec2 at) {
 	if (d.y < 0.012 || cover + storm <= 0.01) return vec4(0.0);
 	float from = shell(d, LOW_EDGE);
 	float to = min(shell(d, HIGH_EDGE), from + 7000.0);
-	const int STEPS = 84;
+	const int STEPS = 100;
 	// Large steps through clear air, small ones inside a cloud.
 	float small = clamp((to - from) / 110.0, 16.0, 70.0);
-	float large = small * 3.5;
+	float large = small * 2.2;
 	float dither = fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 	vec3 sun = normalize(star_dir + vec3(0.0, 0.04, 0.0));
 	float mu = dot(d, sun);
 	float phase = mix(0.85, 0.85 + 1.6 * pow(max(mu, 0.0), 10.0), 0.6) ;
 	float day = bright_of(sky_horizon);
-	vec3 lit = star_color * cloud_tint * (0.18 + day * 2.15) * (1.0 - storm * 0.72);
+	vec3 lit = star_color * cloud_tint * (0.2 + day * 3.0) * (1.0 - storm * 0.72);
 	vec3 above = mix(sky_top, sky_horizon, 0.45) * cloud_tint * (0.95 - storm * 0.45);
 	vec3 below = mix(sky_horizon * 0.42, land * day, 0.35) * cloud_tint * (1.0 - storm * 0.35);
 	vec3 seen = vec3(0.0);

@@ -141,14 +141,15 @@ void fragment() {
 		vec3 plain = mix(mid, mix(mid, high, mix(0.45, 0.16, wet)), smoothstep(0.42, 0.62, dry));
 		vec3 land = mix(plain, mix(mid, low, 0.4) * 0.7, smoothstep(0.5, 0.36, dry) * 0.6);
 		// Where it rains, only the highest land and the poles are white.
-		land = mix(land, high, mix(smoothstep(0.35, 0.95, up + (dry - 0.5) * 0.5), smoothstep(0.62, 1.0, up + (dry - 0.5) * 0.4 + max(0.0, abs(p.y) - 0.6)), wet));
+		land = mix(land, high, mix(smoothstep(0.35, 0.95, up + (dry - 0.5) * 0.5), smoothstep(0.55, 1.1, up + (dry - 0.5) * 0.8), wet));
+		land = mix(land, vec3(0.86, 0.9, 0.95), wet * smoothstep(1.25, 1.5, (h - 0.5) * 5.0 + (dry - 0.5) * 0.6 + max(0.0, abs(p.y) - 0.6) * 1.8));
 		vec3 deep = mix(low * 0.55, low * 1.15, smoothstep(0.38, 0.497, h));
 		ground = mix(mix(deep, mix(low, mid, smoothstep(0.36, 0.52, h)) , 1.0 - wet), land, mix(smoothstep(0.42, 0.56, h), coast, wet));
 		ground = mix(ground, mix(low, mid, 0.6) * 1.35, wet * coast * (1.0 - smoothstep(0.500 - soft, 0.512 + soft, h)) * 0.6);
 		float ice = smoothstep(0.80, 0.90, abs(p.y) + (dry - 0.5) * 0.35) * (1.0 - craters) * (1.0 - glow);
 		ground = mix(ground, mix(high, vec3(0.9), 0.6), ice * 0.85);
 		slope *= 1.0 - sea;
-		ground *= 0.82 + 0.36 * dry;
+		ground *= 0.66 + 0.68 * dry;
 	}
 	vec3 tilt = slope - p * dot(slope, p);
 	vec3 nn = normalize(n - turned * tilt * 0.24 * (1.0 - bands));
