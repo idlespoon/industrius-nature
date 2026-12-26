@@ -127,7 +127,7 @@ func _check(id: String) -> void:
 	for one: Dictionary in hard:
 		if Place.LOOSE.has(one.name) and (one.box as AABB).get_longest_axis_size() < 0.9:
 			loose += 1
-			_stands(id, one, hard)
+			_stands(id, one, hard, site)
 		elif FURNITURE.any(func(part: String) -> bool: return str(one.name).begins_with(part)):
 			furniture += 1
 			_fits(id, one, hard)
@@ -143,8 +143,8 @@ func _check(id: String) -> void:
 	await process_frame
 
 
-## Something is right under it, and nothing goes through it.
-func _stands(id: String, one: Dictionary, hard: Array) -> void:
+## Something is right under it, a thing or the open ground, and nothing goes through it.
+func _stands(id: String, one: Dictionary, hard: Array, site: Node3D) -> void:
 	var box: AABB = one.box
 	var near := _near(hard, box.grow(0.12), one.id)
 	var middle := box.get_center()
@@ -155,6 +155,7 @@ func _stands(id: String, one: Dictionary, hard: Array) -> void:
 			var spot := Vector3(middle.x + x * box.size.x, 0, middle.z + z * box.size.z)
 			var foot := Vector3(spot.x, box.position.y, spot.z)
 			held = held or not _hits(near, foot + Vector3(0, 0.03, 0), foot - Vector3(0, 0.05, 0)).is_empty()
+			held = held or site.has_method("height") and absf(foot.y - float(site.height(foot.x, foot.z))) < 0.04
 			through.merge(_hits(near, foot + Vector3(0, 0.031, 0), foot + Vector3(0, box.size.y, 0)))
 	ok(through.is_empty(), "%s: %s at %s has %s through it" % [id, one.name, middle.snapped(Vector3.ONE * 0.01), through.keys()])
 	if through.is_empty():
