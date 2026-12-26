@@ -62,6 +62,8 @@ func _test_plans() -> void:
 		var danger: float = [1.0, 1.4, 1.8, 2.3][number % 4]
 		var plan := Layout.make(number, danger, depth)
 		_check(not plan.is_empty(), "rift %d can be made" % number)
+		if number % 20 == 0:
+			_test_skin(plan, number)
 		if plan.is_empty():
 			continue
 		if number < 40:
@@ -93,6 +95,25 @@ func _test_plans() -> void:
 			for entry: String in plan.rooms[i].foes:
 				_check(load("res://game/combat/bestiary.gd").KINDS.has(entry.get_slice(":", 0)), "known foe " + entry)
 	_check(families.size() == 3 and lengths.size() >= 3, "variety: %s, lengths %s" % [families.keys(), lengths.keys()])
+
+
+## The dark layer behind the walls hides no wall and no room.
+func _test_skin(plan: Dictionary, number: int) -> void:
+	var rooms: Node3D = load("res://scenes/quests/rift_rooms.gd").new()
+	rooms.plan = plan
+	var slabs: Array = rooms._skin()
+	rooms.free()
+	_check(slabs.size() >= 40, "rift %d has a skin" % number)
+	var clear := true
+	for slab: Array in slabs:
+		var box := AABB(slab[0] - slab[1] * 0.5, slab[1])
+		for cell: Vector2i in plan.cells:
+			# A cell with the depth of the art in its walls.
+			for deep: Vector3 in [Vector3(2.34, 0, 1.99), Vector3(1.99, 0, 2.34)]:
+				var at := Vector3(cell.x, 0, cell.y) * Layout.CELL
+				if box.intersects(AABB(at - deep, deep * 2.0 + Vector3(0, Layout.HEIGHT, 0))):
+					clear = false
+	_check(clear, "rift %d: the skin stays behind the walls" % number)
 
 
 func _cell(at: Vector3) -> Vector2i:

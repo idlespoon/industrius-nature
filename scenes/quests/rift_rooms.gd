@@ -10,6 +10,7 @@ const ENCOUNTER := "res://scenes/enemies/encounter.gd"
 const TURN := {Vector2i(-1, 0): 0.0, Vector2i(0, -1): -90.0, Vector2i(1, 0): 180.0, Vector2i(0, 1): 90.0}
 const MOOD := {"machines": Color(0.45, 0.8, 1.0), "brood": Color(0.55, 1.0, 0.5), "lost": Color(1.0, 0.72, 0.42)}
 const THICK := 0.5
+const SKIN := 0.4
 
 var plan := {}
 var number := 0
@@ -306,6 +307,33 @@ func _batch(path: String, places: Array) -> void:
 	holder.queue_free()
 
 
+## The upright parts of the skin, as [center, size]. They stand behind the art of the walls, whose faces are on the
+## very edge of the floor and whose pipes reach a third of a metre back, and never in another room.
+func _skin() -> Array:
+	var out := []
+	for cell: Vector2i in plan.cells:
+		for way: Vector2i in TURN:
+			if plan.cells.has(cell + way):
+				continue
+			var along := Vector2i(absi(way.y), absi(way.x))
+			var low := Layout.CELL * 0.5
+			var high := low
+			# Round an outer corner it goes on, and before the wall of a room across the corner it ends.
+			if plan.cells.has(cell - along + way):
+				low -= SKIN
+			elif not plan.cells.has(cell - along):
+				low += SKIN + THICK
+			if plan.cells.has(cell + along + way):
+				high -= SKIN
+			elif not plan.cells.has(cell + along):
+				high += SKIN + THICK
+			var side := Vector3(along.x, 0, along.y)
+			var out_way := Vector3(way.x, 0, way.y)
+			var at := Vector3(cell.x, 0, cell.y) * Layout.CELL + out_way * (Layout.CELL * 0.5 + SKIN + THICK * 0.5) + side * (high - low) * 0.5
+			out.append([at + Vector3(0, Layout.HEIGHT * 0.5, 0), out_way.abs() * THICK + side * (low + high) + Vector3(0, Layout.HEIGHT + 1.6, 0)])
+	return out
+
+
 ## A dark skin behind the walls, so that no daylight comes in through the gaps.
 func _casing() -> void:
 	var dark := StandardMaterial3D.new()
@@ -314,8 +342,7 @@ func _casing() -> void:
 	var box := _bounds()
 	var middle := box.get_center()
 	var slabs := [[Vector3(middle.x, -0.6, middle.z), Vector3(box.size.x, 0.6, box.size.z)], [Vector3(middle.x, Layout.HEIGHT + 0.9, middle.z), Vector3(box.size.x, 0.6, box.size.z)]]
-	for wall: Array in _walls():
-		slabs.append([wall[0] + Vector3(0, Layout.HEIGHT * 0.5, 0), Vector3(wall[1].x, wall[1].y + 1.6, wall[1].z)])
+	slabs.append_array(_skin())
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = BoxMesh.new()

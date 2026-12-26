@@ -47,14 +47,15 @@ func _run() -> void:
 		rooms.apply(run)
 		await create_timer(1.0).timeout
 		var first: Vector3 = rooms.position
-		await _shot("rift_%s_first" % plan.family, first + Vector3(1.0, 1.7, 5.0), first + Vector3(0, 1.3, -8))
+		await _shot("rift_%s_first" % plan.family, first + Vector3(4.6, 2.2, 1.0), first + Vector3(0, 1.3, -8))
 		for i in range(1, plan.rooms.size()):
 			if str(plan.rooms[i].kind) in ["lock", "hold", "boss"]:
 				run.at = i
 				run.done = str(plan.rooms[i].kind) == "boss"
 				rooms.apply(run)
 				var at: Vector3 = first + plan.rooms[i].at
-				await _shot("rift_%s_%s" % [plan.family, plan.rooms[i].kind], at + Vector3(6, 3.4, 7), at + Vector3(0, 1.0, 0))
+				var half := Vector2(plan.rooms[i].size) * 2.0 - Vector2.ONE
+				await _shot("rift_%s_%s" % [plan.family, plan.rooms[i].kind], at + Vector3(minf(6, half.x), 3.0, minf(7, half.y)), at + Vector3(0, 1.0, 0))
 		print("rift ", number, " ", plan.family, " rooms ", plan.rooms.map(func(r: Dictionary) -> String: return str(r.kind)))
 		rooms.queue_free()
 		if seen.size() == 3:
