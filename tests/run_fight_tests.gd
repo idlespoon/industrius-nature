@@ -18,6 +18,7 @@ func _checks() -> void:
 	await _guard()
 	await _enemy_blow()
 	await _dodge_out()
+	await _moves()
 
 
 func _poise_alone() -> void:
@@ -225,3 +226,22 @@ func _dodge_out() -> void:
 	_body._begin(_body.STEP, Vector3.BACK, 0.44)
 	await _ticks(40)
 	_check(foe.health.current == before and _kit.fight.phase.is_empty(), "a blow that was broken off hits nobody")
+
+
+## Each kind of weapon has its own moves, and the strike of the clip meets the blow.
+func _moves() -> void:
+	var anim: AnimationPlayer = _player._anim
+	_check(Tempo.clip({"weight": 0.9}, 0, 0.12, "1H", anim).begins_with("Sword_Light_A"), "quick blades keep the light clips")
+	if anim.has_animation("Attack2H02"):
+		_check(Tempo.clip({"weight": 4.0}, 3, 0.9, "2H", anim) == "Attack2H02@0.81", "a heavy maul has its own move")
+	_check(Tempo.clip({"weight": 4.0}, 1, 0.1, "2H", anim).begins_with("Sword_"), "a move that would be a blur is not used")
+	_check(Tempo.clip({"weight": 4.0}, 3, 0.9, "2H", null).begins_with("Sword_"), "without the files the older clips play")
+	await _clear()
+	_equip("gravity_maul")
+	await _ready_again()
+	_kit._set_guard(true)
+	_check(_kit.has_buff("guard") and str(_player._action_clip) == str(_kit.fight._pose), "a maul guards with its own pose: %s" % _player._action_clip)
+	await _ticks(2)
+	_kit._set_guard(false)
+	await _ticks(2)
+	_check(str(_player._action_clip).is_empty(), "lowering the guard ends the pose")

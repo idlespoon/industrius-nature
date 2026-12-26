@@ -19,11 +19,14 @@ func _run() -> void:
 		quit(1)
 		return
 	var bones := player.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var hand := bones.find_bone("hand_r")
+	var tips: Array[int] = []
+	for bone in ["hand_r", "hand_l", "foot_r"]:
+		tips.append(bones.find_bone(bone))
 	for clip in anim.get_animation_list():
 		var name := str(clip).get_file()
-		if not (name.begins_with("Sword") or name.begins_with("Hit") or name.begins_with("Idle_Shield") or name.begins_with("Melee") or name.begins_with("Shield")):
+		if not (name.begins_with("Sword") or name.begins_with("Attack") or name.begins_with("Parry") or name.begins_with("Hit") or name.begins_with("Idle_Shield") or name.begins_with("Melee") or name.begins_with("Shield")):
 			continue
+		var hand := tips[2] if name.begins_with("AttackKick") else (tips[1] if name.ends_with("_L") else tips[0])
 		var animation := anim.get_animation(clip)
 		var best := 0.0
 		var at := 0.0

@@ -277,8 +277,6 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 				clip = "Roll@1.9"
 			Motion.HARD_LAND:
 				clip = "Jump_Land@1.5"
-			Motion.STAGGER:
-				clip = "Hit_Stomach@0.9"
 			Motion.STEP:
 				var visual := host.get_node("Visual") as Node3D
 				var side := (act[2] as Vector3).dot(visual.global_basis.x)

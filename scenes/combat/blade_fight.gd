@@ -7,6 +7,7 @@ extends RefCounted
 const Tempo = preload("res://game/combat/tempo.gd")
 const Poise = preload("res://game/combat/poise.gd")
 const Movement = preload("res://net/movement.gd")
+const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 
 var kit: Node
 var poise := Poise.new(Tempo.PLAYER_POISE)
@@ -25,6 +26,8 @@ var _w := {}
 var _uid := ""
 var _crit := false
 var _tired := false
+var _pose := ""
+var _pose_left := 0.0
 var _held := false # still the same press
 var _chain_until := -100000
 var _guard_at := -100000
@@ -77,7 +80,7 @@ func _begin(move: Dictionary, clip: int, wind: float, share: float) -> void:
 	tally["heavies" if heavy else "swings"] += 1
 	_left = wind
 	kit.player._attack_cd = 1.0
-	kit.player._play_action(Tempo.clip(_w, clip, wind))
+	kit.player._play_action(Tempo.clip(_w, clip, wind, CharacterVisual.stance_of(_def.id), kit.player._anim))
 	var body := motion()
 	if body != null:
 		var rest := _beat * float(move.rest)
@@ -101,6 +104,12 @@ func dodged() -> void:
 
 
 func tick(delta: float) -> void:
+	if not _pose.is_empty():
+		_pose_left -= delta
+		if not kit.has_buff("guard"):
+			_drop_pose()
+		elif _pose_left <= 0.0:
+			_show_pose("_Loop")
 	if phase.is_empty():
 		return
 	if not kit.player.is_alive() or (phase == "wind" and str(kit.player.equipped_uid) != _uid):
@@ -161,7 +170,7 @@ func guard_changed(on: bool) -> void:
 	var now := Time.get_ticks_msec()
 	if on:
 		phase = ""
-		kit.player._play_action("Sword_Block")
+		_show_pose("_Loop")
 		var body := motion()
 		if body != null and body.committed():
 			body.cancel_commit()
@@ -169,6 +178,24 @@ func guard_changed(on: bool) -> void:
 		_guard_at = now
 	else:
 		_guard_down_at = now
+
+
+## The guard for the weapon in hand, and how it takes a blow.
+func _show_pose(what: String) -> void:
+	var def: ItemDef = kit.player._equipped_def()
+	var clip := str(Tempo.GUARDS.get(CharacterVisual.stance_of(def.id) if def != null else "", "")) + what
+	var anim: AnimationPlayer = kit.player._anim
+	if anim == null or not anim.has_animation(clip):
+		clip = "Sword_Block"
+	_pose = clip
+	_pose_left = 0.6 if what == "_Hit" else Tempo.GUARD_LOOP
+	kit.player._play_action(clip)
+
+
+func _drop_pose() -> void:
+	if str(kit.player._action_clip) == _pose:
+		kit.player.sync_action.rpc("")
+	_pose = ""
 
 
 ## The button is still down after an attack or a broken guard. This one is too late to parry with.
@@ -190,6 +217,7 @@ func meet(attacker: Node3D, amount: float) -> float:
 		if _parry_ready and fresh <= Tempo.PARRY_SEC:
 			_parry_ready = false
 			tally.parries += 1
+			_show_pose("_Hit")
 			kit.flux = minf(kit.max_flux, kit.flux + Tempo.PARRY_FLUX)
 			kit.show_guard("parry", attacker)
 			if attacker.has_method("server_stagger"):
@@ -197,6 +225,7 @@ func meet(attacker: Node3D, amount: float) -> float:
 			return 0.0
 		if spend(amount * Tempo.GUARD_COST):
 			tally.blocks += 1
+			_show_pose("_Hit")
 			return amount
 		kit._set_guard(false)
 		_guard_lock_until = now + int(Tempo.BREAK_LOCK * 1000.0)
