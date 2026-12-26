@@ -1,0 +1,7 @@
+build: 0.2.0a
+added: a ramp leads up to the square of a settlement
+added: benches, lamps, filled shelves and a bank corner on the square, and rifles for the guards
+fixed: grass no longer grows through houses, machines, squares and players' foundations in the home valley
+fixed: on uneven land the ground no longer comes through the floor of a square or a machine
+fixed: the rules of a settlement fit on the screen
+changed: machines look less stained
