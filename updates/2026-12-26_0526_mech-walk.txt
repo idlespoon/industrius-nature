@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: mechs now stride instead of leaping when they go fast, and the driver stays in the seat as the cockpit moves

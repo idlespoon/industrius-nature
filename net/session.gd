@@ -354,6 +354,7 @@ func _ready() -> void:
 	_bind_mouse("lock_on", MOUSE_BUTTON_MIDDLE)
 	_bind_key("lock_on", KEY_L)
 	_bind_key("scan", KEY_U)
+	_bind_key("call_vehicle", KEY_P)
 	_bind_key("scan_choose", KEY_COMMA)
 	_bind_key("admin_console", KEY_QUOTELEFT)
 	_bind_key("accept_invite", KEY_F6)

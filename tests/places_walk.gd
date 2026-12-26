@@ -131,7 +131,8 @@ func _spot(x: float, z: float) -> Vector3:
 func part_places() -> void:
 	site = OS.get_environment("WALK_SITE")
 	var part := OS.get_environment("WALK_PART")
-	note(site == "industria" or await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
+	if site != "industria":
+		note(await until(func() -> bool: return current_scene.sites.has(site) and (not fleet.Galaxy.is_wild(site) or current_scene.sites[site].built), 20.0), "the world is there")
 	base = fleet.Galaxy.SITES[site].at if site != "industria" else Vector3.ZERO
 	if part == "solid":
 		await _stroll_to(_spot(0, 12))
@@ -293,7 +294,7 @@ func _ride_winds(places: Node3D) -> void:
 	for ride: Array in [["Porch", places.HARP], ["Porch", places.ORCHARD], ["Mill", places.MILLS], ["East", places.REST], ["Rest", places.NEEDLE], ["Falls", places.FALLS], ["Harp", places.HOLD], ["Home", Vector3(20, 0, 50)], ["Return", Vector3(40, 0, 40)]]:
 		var wind: Node3D = places.get_node("Wind_" + ride[0])
 		var goal: Vector3 = base + ride[1]
-		await _go(wind.global_position + Vector3(0.5, 0.5, 0.5))
+		await _stroll_to(wind.global_position + Vector3(0.5, 0.5, 0.5))
 		var began := Time.get_ticks_msec()
 		var top: float = wind.global_position.y + float(wind.get_meta("top"))
 		var up := await until(func() -> bool: return me.global_position.y > top - 4.5, 15.0)
@@ -320,7 +321,7 @@ func _breathe_bad_air() -> void:
 	var hazards: GDScript = load("res://game/hazards.gd")
 	var mine := root.multiplayer.get_unique_id()
 	var strain := func() -> float: return float(fleet.wilds.strain.get(mine, 0.0))
-	await _go(_spot(0, 30))
+	await _stroll_to(_spot(0, 30))
 	var there: Dictionary = hazards.at(self, me.global_position)
 	note(not there.is_empty(), "the air is bad here: %s" % there)
 	await wait(4.0)
@@ -340,6 +341,6 @@ func _breathe_bad_air() -> void:
 	note(shelters.size() >= 2, "%d shelters" % shelters.size())
 	if shelters.is_empty():
 		return
-	await _go(shelters[0].global_position + Vector3(0, 0.4, 0))
+	await _stroll_to(shelters[0].global_position + Vector3(0, 0.4, 0))
 	note(hazards.at(self, me.global_position).is_empty(), "the shelter keeps it out")
 	note(await until(func() -> bool: return strain.call() <= 0.01, 18.0), "the suit recovers there")

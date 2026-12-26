@@ -60,6 +60,13 @@ static var BIOMES := {
 		"plants": ["Tree_Swirl_1", "Tree_Swirl_2", "Tree_Light_1", "Tree_Light_2", "Plant_1", "Plant_2", "Plant_3", "Tree_Spiral_1", "Tree_Blob_1", "Bush_3"],
 		"resources": {"iron_deposit": 7, "copper_deposit": 7, "tree": 12, "scrap_pile": 4},
 	},
+	"steppe": {
+		"flat": Color(0.46, 0.39, 0.2), "steep": Color(0.38, 0.29, 0.21), "patch": Color(0.55, 0.48, 0.3), "vein": Color.BLACK, "vein_power": 0.0,
+		"top": Color(0.13, 0.33, 0.58), "horizon": Color(0.74, 0.8, 0.8), "air": 0.95, "stars": 0.05, "fog": 0.0009, "fog_color": Color(0.64, 0.71, 0.75),
+		"size": 4096.0, "sun": 1.9, "ambient": 0.75, "relief": 15.0, "wave": 0.0065, "rock_tint": Color(0.46, 0.4, 0.34), "craters": 0,
+		"rocks": ["Rock_1", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_3"], "plants": ["Grass_1", "Grass_3", "Grass_1", "Grass_3", "Bush_1", "Bush_2", "Tree_Spikes_1"],
+		"resources": {"iron_deposit": 10, "copper_deposit": 10, "rock": 6, "scrap_pile": 10},
+	},
 }
 
 static func _static_init() -> void:

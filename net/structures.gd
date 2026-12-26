@@ -802,6 +802,8 @@ func _is_ground(body: Object) -> bool:
 func _scenery(site: String) -> Array:
 	if _loose.has(site) and _made_of.get(site) == fleet.world.sites.get(site):
 		return _loose[site]
+	if fleet.world.sites.has(site) and fleet.world.sites[site].has_method("obstacles"):
+		return [] # a wide world makes way by itself, as its rocks come and go with the ground
 	var out := []
 	var hosts: Array[Node] = []
 	if site == Galaxy.HOME_SITE:
@@ -873,6 +875,8 @@ func keep_clear(site: String) -> Array:
 	var out := []
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
+	if Galaxy.SITES[site].get("wide", false):
+		out.append_array(load("res://game/wide_worlds.gd").kept_clear(site))
 	for yard: Array in load("res://game/quests/origins.gd").kept_free(site):
 		out.append([middle + yard[0], yard[1], "A class trains here. Go a little further out."])
 	if fleet.world != null:
@@ -894,6 +898,10 @@ func keep_clear(site: String) -> Array:
 func _height(point: Vector3) -> float:
 	var hit: Dictionary = fleet.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3(0, 5, 0), point - Vector3(0, 120, 0), 1))
 	return hit.position.y if not hit.is_empty() else -INF
+
+
+func world_root() -> Node3D:
+	return fleet.world if fleet != null else null
 
 
 ## True where a structure stands, so nothing else is built into it.

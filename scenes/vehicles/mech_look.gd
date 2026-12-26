@@ -5,6 +5,7 @@ extends "res://scenes/vehicles/vehicle_look.gd"
 
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const PILOT := ["Head", "Neck", "Chest"]
+const SITS_AT := 1.79 ## How high the chest is, in the model's own size, when the seat is where the catalog says.
 const LOOPED := ["Idle", "Walk", "Run", "Jump_NoHeight"]
 
 var _anim: AnimationPlayer
@@ -13,11 +14,14 @@ var _fired := 0.0
 var _airborne := 0.0
 var _fastest_fall := 0.0
 var _stride := 0.0
+var _bones: Skeleton3D
 
 
 func build(vehicle: Node3D) -> void:
 	super.build(vehicle)
 	_anim = empty_seat(_model)
+	var found := _model.find_children("*", "Skeleton3D", true, false)
+	_bones = null if found.is_empty() else found[0]
 	var body: Vector3 = vehicle.def.body
 	for side: float in [-1.0, 1.0]:
 		var jet := _jet(Vector3(side * body.x * 0.24, body.y * 0.55, body.z * 0.3), Color(1.0, 0.62, 0.25), 0.3)
@@ -48,6 +52,21 @@ static func empty_seat(model: Node) -> AnimationPlayer:
 	return anim
 
 
+## The driver goes up and down with the cockpit. Only the picture moves, never the player.
+func _carry_driver() -> void:
+	if _bones == null or _vehicle.driver() == 0:
+		return
+	var driver := Vehicles.player_of(_vehicle.driver())
+	var chest := _bones.find_bone("Chest")
+	if driver == null or chest < 0 or driver.get("riding") != _vehicle:
+		return
+	var art := _model.get_child(0) as Node3D
+	var at: Vector3 = art.global_transform.affine_inverse() * (_bones.global_transform * _bones.get_bone_global_pose(chest).origin)
+	var visual := driver.get_node_or_null("Visual") as Node3D
+	if visual:
+		visual.global_position = _vehicle.seat_transform(0).origin + art.global_basis * Vector3(at.x, at.y - SITS_AT, 0.0)
+
+
 ## Called for every shot this machine fires.
 func fired() -> void:
 	_fired = 0.25
@@ -65,6 +84,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _vehicle == null:
 		return
+	_carry_driver()
 	_fired = maxf(0.0, _fired - delta)
 	var pace: float = _vehicle.speed()
 	var world := get_tree().current_scene
@@ -87,8 +107,8 @@ func _process(delta: float) -> void:
 	elif _airborne > 0.12:
 		_show("Jump_NoHeight")
 	elif absf(pace) > 0.6:
-		var running := absf(pace) > float(_vehicle.def.top) * 0.75
-		_show("Run" if running else "Walk", pace / float(_vehicle.def.stride) * (0.6 if running else 1.0))
+		# Always a walk. The clip for running leaps clear off the ground and leaves the driver under the seat.
+		_show("Walk", pace / float(_vehicle.def.stride))
 		# A step for every half turn of the legs.
 		_stride += absf(pace) * delta
 		if _stride > float(_vehicle.def.stride) * 0.42:

@@ -74,6 +74,9 @@ func _exit_tree() -> void:
 func add_site(id: String) -> void:
 	var kind := str(Galaxy.SITES[id].kind)
 	var site: Node3D = {"planet": PlanetSite, "wild": PlanetSite, "station": StationSite, "ocean": OceanSite}[kind].new()
+	if Galaxy.SITES[id].get("wide", false):
+		site.free()
+		site = load("res://scenes/space/wide_site.gd").new()
 	site.setup(id)
 	site.visible = kind != "wild" # shown when somebody arrives
 	sites[id] = site
@@ -224,6 +227,12 @@ func near_pad(at: Vector3) -> bool:
 			if absf(at.x - spot.x) < 10.0 and absf(at.z - spot.z) < 15.0 and absf(at.y - spot.y) < 20.0:
 				return true
 	return false
+
+
+## Makes the ground at a place at once, on a world whose ground comes in pieces. Call it before moving anybody there.
+func ready_ground(site: String, at: Vector3) -> void:
+	if sites.has(site) and sites[site].has_method("ready_ground"):
+		sites[site].ready_ground(at - sites[site].position)
 
 
 func ground_height(site: String, x: float, z: float) -> float:
