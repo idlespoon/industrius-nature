@@ -21,7 +21,7 @@ var _view := OS.get_environment("VIEW")
 var SHOTS := [
 	["stand", Vector3(0, 0, 0), 60, 20, 7, [{"at": 0}]],
 	["stroll", Vector3(0, 0, 0), 90, 5, 14, [{"at": 0, "wish": Vector2(0, -0.6), "gait": 0}]],
-	["walk", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "wish": Vector2(0, -1), "gait": 0}]],
+	["walk_fastest", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "wish": Vector2(0, -1), "gait": 0}]],
 	["jog", Vector3(0, 0, 0), 90, 4, 14, [{"at": 0, "wish": Vector2(0, -1), "gait": 1}]],
 	["sprint", Vector3(0, 0, 0), 90, 3, 14, [{"at": 0, "wish": Vector2(0, -1), "gait": 2}]],
 	["start", Vector3(0, 0, 0), 30, 4, 14, [{"at": 0}, {"at": 32, "wish": Vector2(0, -1), "gait": 1}]],
@@ -171,6 +171,8 @@ func _film(shot: Array, folder: String) -> void:
 		_p._motion._ready_left = 99.0 if now.get("guard", false) else 0.0
 		_p._motion.reach(0.0)
 		await process_frame
+		if OS.has_environment("TRACE") and frame >= int(shot[2]):
+			_trace(frame)
 		var at := _p.global_position + Vector3.UP * 0.95
 		var from := Vector3(-6.2, 0.35, 0.0)
 		if _view == "front":
@@ -190,3 +192,19 @@ func _film(shot: Array, folder: String) -> void:
 		frame += 1
 	sheet.save_png("%s/%s%s%s.png" % [folder, OS.get_environment("BODY").left(9) + OS.get_environment("HELD"), shot[0], "_" + _view if not _view.is_empty() else ""])
 	print("filmed %s" % shot[0])
+
+
+## TRACE=1 prints how high the feet end up above the ground in every step, and what put them there.
+func _trace(frame: int) -> void:
+	var skeleton := _p.find_child("Skeleton3D", true, false) as Skeleton3D
+	var body: Node = null
+	for one in skeleton.get_children():
+		if one.get_script() == BodyMotion:
+			body = one
+	var tree := CharacterVisual._tree(_p._anim) as AnimationTree
+	var lows: Array = tree.get_meta("lows", []) if tree != null else []
+	var feet: Array = body.get_meta("final", [Vector3.ZERO, Vector3.ZERO]) if body != null else [Vector3.ZERO, Vector3.ZERO]
+	var ground := _p.global_position.y
+	print("  trace %3d y %.2f feet %.3f %.3f shift %.3f low %.3f of %d (%.3f) on %.2f drop %.3f knees %.3f speed %.1f busy %s act %.2f loco %s" % [
+		frame, ground, feet[0].y - ground, feet[1].y - ground, _p.get_node("Visual").position.y, lows.min() if not lows.is_empty() else 0.0, lows.size(),
+		lows[0] if not lows.is_empty() else 0.0, body._on, body._drop, body._knees, body.speed, body.busy, _p._motion.rolled(), "%s whole %s ankle %s" % [_p.get("locomotion"), CharacterVisual._whole_body(tree), tree.get_meta("gait", -1)]])

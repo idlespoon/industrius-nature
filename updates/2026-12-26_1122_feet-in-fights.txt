@@ -1,0 +1,3 @@
+build: 0.2.0a
+fixed: After a side step, a hard landing or a leaping hammer blow, the boots stand on the ground instead of above or below it.
+fixed: The legs no longer run on for a moment after the character has stopped.
