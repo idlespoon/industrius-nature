@@ -94,7 +94,13 @@ func _test_modal_and_menu() -> void:
 		var rect: Rect2 = menu.panel_rect()
 		var view := root.get_visible_rect()
 		_check(rect.end.x <= view.end.x + 1.0 and rect.end.y <= view.end.y + 1.0, "menu stays inside %dx%d" % [size.x, size.y])
-	_check(menu.find_child("Disconnect", true, false) != null or _menu_has_disconnect(menu), "menu exposes disconnect")
+	_check(menu._front.visible and _button_texts(menu._front) == ["Resume", "Settings", "Main menu", "Quit"], "Escape offers Resume, Settings, Main menu and Quit")
+	menu._open_settings()
+	_check(menu._settings.visible and not menu._front.visible, "the settings open from there")
+	menu.back()
+	_check(menu.open and menu._front.visible, "going back from the settings leads to the first page")
+	menu.back()
+	_check(not menu.open, "going back once more closes the menu")
 	menu.close()
 	controller.free()
 	inventory.free()
@@ -102,11 +108,8 @@ func _test_modal_and_menu() -> void:
 	menu.free()
 
 
-func _menu_has_disconnect(menu: Node) -> bool:
-	for node in menu.find_children("*", "Button", true, false):
-		if str(node.text) == "Disconnect":
-			return true
-	return false
+func _button_texts(box: Node) -> Array:
+	return box.get_children().filter(func(node: Node) -> bool: return node is Button).map(func(node: Button) -> String: return node.text)
 
 
 func _test_chat_identity() -> void:

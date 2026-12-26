@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Reputation with every faction: better prices, better pay, private quests and special weapons.
+changed: The first steps guide moves on by itself, and H hides it.

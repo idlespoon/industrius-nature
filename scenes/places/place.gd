@@ -6,6 +6,7 @@ extends Node3D
 ## every client. Art is only recorded, and is made on clients when the camera first comes near.
 ## Pieces that never move are drawn together in batches, one batch per model and zone.
 
+const Solids = preload("res://scenes/places/solids.gd")
 const Art = preload("res://game/art.gd")
 const Passage = preload("res://scenes/places/passage.gd")
 const Resident = preload("res://scenes/places/resident.gd")
@@ -23,6 +24,8 @@ const OUT := {"W": Vector3(-1, 0, 0), "N": Vector3(0, 0, -1), "E": Vector3(1, 0,
 const BUDGET_MS := 7
 
 ## Box sizes of models that get in the way: size, and the height of the middle.
+## Pieces that block the way. Their true outlines are in piece_solids.gd, made from this list by
+## tools/world/bake_piece_solids.gd. The size here counts only for a piece that has no outline there.
 const SOLID := {
 	"Prop_Crate": Vector3(1.6, 1.5, 1.5), "Prop_Crate_Large": Vector3(3.5, 1.5, 1.5), "Prop_Crate_Tarp": Vector3(1.7, 1.6, 1.7),
 	"Prop_Crate_Tarp_Large": Vector3(3.2, 1.6, 1.7), "Prop_Desk_L": Vector3(2.2, 0.9, 2.2), "Prop_Desk_Large": Vector3(4.0, 1.0, 2.0),
@@ -38,11 +41,22 @@ const SOLID := {
 	"SolarPanel_Structure": Vector3(4.0, 2.0, 4.0), "Rover_1": Vector3(3.6, 3.4, 5.0), "Rover_2": Vector3(3.6, 3.4, 6.4), "Rover_Round": Vector3(4.0, 4.0, 3.6),
 }
 
+## Heights of the boards and tops one can put things on. tests/run_clip_tests.gd compares them with the models.
+const TOPS := {
+	"Prop_Shelves_WideTall": [0.48, 1.21, 1.94], "Prop_Shelves_ThinTall": [0.48, 1.21, 1.94], "Prop_Shelves_WideShort": [0.48, 1.21], "Prop_Shelves_ThinShort": [0.48, 1.21],
+	"Prop_Desk_L": [0.94], "Prop_Desk_Large": [0.99], "Prop_Desk_Medium": [0.94], "Prop_Desk_Small": [0.94],
+}
+## Things that lie on furniture. Whoever stands in a shelf or on a desk is put down on the nearest board of it.
+const LOOSE := ["Prop_Mug", "Prop_Screen", "Prop_Ammo_Closed", "Prop_Ammo_Small", "Prop_Mine", "Prop_Barrel2_Closed", "Prop_HealthPack_Tube", "Prop_Syringe", "Prop_Clamp", "Pickup_Jar"]
+const ROCKS := ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_Large_1", "Rock_Large_2", "Rock_Large_3"]
+
 var site: Node3D
 var headless := true
 var _zones := {} # name -> {node, at, reach, jobs, batches}
 var _zone := ""
 var shells := [] ## Every building that can be walked into: {box, zone}.
+var stalls := [] ## Where the market stalls stand: {at, yaw}. Nothing big may stand in one.
+var _ways := [] ## The lintels over doors into a hall. A sign there has 3.7 m.
 var _solids: StaticBody3D
 var _names := {}
 var _look := 0.0
@@ -53,6 +67,7 @@ var flocks: Array[Dictionary] = []
 var flights: Array[Dictionary] = []
 var geysers: Array[Dictionary] = []
 var beasts: Array[Dictionary] = []
+var by_night: Array = [] ## [thing, property, by day, by night], for lamps and lights in the sky
 var sky := {}
 static var _templates := {}
 static var _paints := {}
@@ -68,7 +83,7 @@ static var _fetch_until := 0 # shared by every place and person, in milliseconds
 
 func _ready() -> void:
 	site = get_parent() as Node3D
-	headless = DisplayServer.get_name() == "headless" and not OS.has_environment("ALL_ART") # tests/run_sight_tests.gd wants the art without a window
+	headless = DisplayServer.get_name() == "headless" and not OS.has_environment("ALL_ART") and not has_meta("draw") # tests/run_sight_tests.gd wants the art without a window
 	_solids = StaticBody3D.new()
 	_solids.name = "Solids"
 	_solids.collision_layer = 1
@@ -105,7 +120,7 @@ func zone(label: String, at: Vector3, reach: float) -> void:
 	node.name = "Zone" + label
 	node.visible = false
 	add_child(node)
-	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false}
+	_zones[label] = {"node": node, "at": at, "reach": reach, "jobs": [], "needs": {}, "batches": {}, "ready": false, "things": [], "settled": false}
 
 
 func _process(delta: float) -> void:
@@ -116,7 +131,7 @@ func _process(delta: float) -> void:
 
 func _tend(delta: float) -> void:
 	_look -= delta
-	var camera := get_viewport().get_camera_3d()
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
 	if camera == null:
 		return
 	var eye := to_local(camera.global_position)
@@ -269,13 +284,53 @@ static func _painted(material: Material, tone: Color, glow: float) -> Material:
 	return _paints[key]
 
 
-## Draws a model that never moves.
+## Draws a model that never moves. Rocks also block the way.
 func art(piece: String, at: Transform3D, tone := Color.WHITE, glow := 0.0, shadow := true) -> void:
+	if piece.begins_with("Rock_"):
+		Solids.add_rock(_solids, piece, at)
 	_need(piece)
+	var thing := {"piece": piece, "at": at}
+	if not headless and (TOPS.has(piece) or LOOSE.has(piece)):
+		_zones[_zone].things.append(thing)
 	job(func(data: Dictionary) -> void:
+		if not data.settled:
+			_settle(data)
 		var parts := _template(piece, tone, glow)
 		for i in parts.size():
-			_batch(data, "%s %s %.2f %d" % [piece, tone.to_html(), glow, i], parts[i][0], at * (parts[i][1] as Transform3D), shadow))
+			_batch(data, "%s %s %.2f %d" % [piece, tone.to_html(), glow, i], parts[i][0], thing.at * (parts[i][1] as Transform3D), shadow))
+
+
+## A flat top that is no model, such as a counter: loose things nearest to it are put down on it.
+func surface(middle: Vector3, wide: float, deep: float, yaw := 0.0) -> void:
+	if not headless:
+		_zones[_zone].things.append({"piece": "", "at": pose(middle, yaw), "half": Vector3(wide, 0, deep) * 0.5})
+
+
+## Puts loose things down on the furniture they are at, however high somebody wrote that they should be.
+func _settle(data: Dictionary) -> void:
+	data.settled = true
+	for thing: Dictionary in data.things:
+		if not LOOSE.has(thing.piece):
+			continue
+		var box := AABB()
+		for part: Array in _template(thing.piece, Color.WHITE, 0.0):
+			var here: AABB = thing.at * (part[1] as Transform3D) * (part[0] as Mesh).get_aabb()
+			box = here if box.size == Vector3.ZERO else box.merge(here)
+		var foot := box.position.y
+		var best := INF
+		for under: Dictionary in data.things:
+			if not TOPS.has(under.piece) and not under.has("half"):
+				continue
+			var spot: Vector3 = (under.at as Transform3D).affine_inverse() * box.get_center()
+			var half: Vector3 = under.half if under.has("half") else SOLID[under.piece] * 0.5
+			if absf(spot.x) > half.x + 0.1 or absf(spot.z) > half.z + 0.1 or spot.y < -0.5 or spot.y > 3.6:
+				continue
+			for top: float in ([0.0] if under.has("half") else TOPS[under.piece]):
+				var high: float = ((under.at as Transform3D) * Vector3(0, top, 0)).y
+				if absf(high - foot) < absf(best - foot):
+					best = high
+		if best != INF:
+			thing.at.origin.y += best - foot + 0.004
 
 
 func _batch(data: Dictionary, key: String, mesh: Mesh, at: Transform3D, shadow := true) -> void:
@@ -291,7 +346,11 @@ static func pose(at: Vector3, yaw := 0.0, scale := 1.0, tilt := Vector3.ZERO) ->
 ## A model standing on a point. Things listed in SOLID also block the way.
 func prop(piece: String, at: Vector3, yaw := 0.0, scale := 1.0, tone := Color.WHITE, glow := 0.0) -> void:
 	art(piece, pose(at, yaw, scale), tone, glow)
-	if SOLID.has(piece):
+	if piece.begins_with("Rock_"):
+		return # art() has made it solid
+	if Solids.PARTS.has(piece):
+		Solids.add(_solids, Solids.PARTS[piece], pose(at, yaw), scale)
+	elif SOLID.has(piece):
 		var size: Vector3 = SOLID[piece] * scale
 		solid(at + Vector3(0, size.y * 0.5, 0), size, yaw)
 
@@ -407,6 +466,12 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 		var mesh: PrimitiveMesh
 		if label == "box":
 			mesh = BoxMesh.new()
+		elif label == "puff": # a ball for things that come in hundreds
+			mesh = SphereMesh.new()
+			mesh.radius = 1.0
+			mesh.height = 2.0
+			mesh.radial_segments = 10
+			mesh.rings = 5
 		elif label == "ball":
 			mesh = SphereMesh.new()
 			mesh.radius = 1.0
@@ -430,7 +495,7 @@ func _shape(data: Dictionary, label: String, material: Material, at: Transform3D
 	_batch(data, key, _shapes[key], at)
 
 
-func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := false) -> void:
+func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := false, street := false) -> void:
 	job(func(data: Dictionary) -> void:
 		var made := OmniLight3D.new()
 		made.position = at
@@ -442,7 +507,10 @@ func light(at: Vector3, color: Color, energy := 1.5, reach := 9.0, shadows := fa
 		made.distance_fade_enabled = true
 		made.distance_fade_begin = maxf(45.0, reach * 3.0)
 		made.distance_fade_length = 15.0
-		data.node.add_child(made))
+		data.node.add_child(made)
+		if street:
+			by_night.append([made, "light_energy", energy * 0.3, energy * 1.5])
+			by_night.append([made, "omni_range", reach, reach * 1.35]))
 
 
 ## A lamp post for streets and paths.
@@ -453,16 +521,19 @@ func lamp(x: float, z: float, color: Color, tall := 4.2) -> void:
 	tube(foot, 0.07, tall, steel, 0.8, false, 8)
 	tube(foot + Vector3(0, tall - 0.05, 0), 0.34, 0.1, steel, 0.7, false, 12)
 	tube(foot + Vector3(0, tall - 0.22, 0), 0.2, 0.18, paint(color, 4.0), 1.2, false, 12)
-	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0)
+	light(foot + Vector3(0, tall - 0.5, 0), color, 1.8, 11.0, false, true)
 
 
-func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true) -> void:
+func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Color(1.0, 0.8, 0.45), glow := true, wide := INF) -> void:
+	for way: Dictionary in _ways:
+		if (at - (way.at as Vector3)).length() < 1.0:
+			wide = minf(wide, 3.7)
 	job(func(data: Dictionary) -> void:
 		var label := Label3D.new()
 		label.text = text
 		label.font_size = 96
 		label.outline_size = 0
-		label.pixel_size = tall / 96.0
+		label.pixel_size = minf(tall / 96.0, wide / _font().get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x)
 		label.modulate = color * (1.6 if glow else 1.0)
 		label.modulate.a = 1.0
 		label.shaded = not glow
@@ -470,6 +541,11 @@ func sign_text(text: String, at: Vector3, yaw: float, tall := 0.5, color := Colo
 		label.transform = pose(at, yaw)
 		label.visibility_range_end = 110.0
 		data.node.add_child(label))
+
+
+static func _font() -> Font:
+	var theme := ThemeDB.get_project_theme()
+	return theme.default_font if theme != null and theme.default_font != null else ThemeDB.fallback_font
 
 
 ## A free-standing board with a name on it, readable from its front (+Z before turning).
@@ -481,7 +557,7 @@ func board(text: String, x: float, z: float, yaw: float, color := Color(1.0, 0.7
 		block(foot + turn * Vector3(side * wide * 0.42, 1.2, 0), Vector3(0.16, 3.2, 0.16), steel, yaw)
 	block(foot + turn * Vector3(0, 2.4, 0), Vector3(wide, 0.95, 0.14), steel, yaw)
 	block(foot + turn * Vector3(0, 1.86, 0.02), Vector3(wide, 0.05, 0.16), paint(color, 3.0), yaw, false)
-	sign_text(text, foot + turn * Vector3(0, 2.42, 0.09), yaw, minf(0.52, wide * 1.55 / maxf(text.length(), 1.0)), color)
+	sign_text(text, foot + turn * Vector3(0, 2.42, 0.09), yaw, 0.52, color, true, wide - 0.3)
 
 
 # --- ground ------------------------------------------------------------------------------------
@@ -842,6 +918,7 @@ func hall(from: Vector3, cells: Vector2i, floors: Array, ceiling: String, walls:
 				# The way through the wall: jambs, lintel and a sill.
 				var middle: Vector3 = from + Vector3((cell.x + 0.5) * CELL, 0, (cell.y + 0.5) * CELL) + OUT[side] * (2.0 + GAP * 0.5 + 0.1)
 				var across := side in ["N", "S"]
+				_ways.append({"at": middle + Vector3(0, 4.4, 0)})
 				var along := Vector3(1, 0, 0) if across else Vector3(0, 0, 1)
 				for way in [-1.0, 1.0]:
 					block(middle + along * way * 1.78 + Vector3(0, 2.5, 0), Vector3(0.46, 5, GAP + 0.5) if across else Vector3(GAP + 0.5, 5, 0.46), steel)
@@ -1080,6 +1157,7 @@ func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: A
 	var foot := on(x, z)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var wood := paint(Color(0.26, 0.16, 0.1), 0.0, 0.0, 0.9)
+	stalls.append({"at": foot, "yaw": yaw})
 	for sx in [-1.7, 1.7]:
 		bar(foot + turn * Vector3(sx, 0, 1.2), foot + turn * Vector3(sx, 2.5, 1.2), 0.1, wood)
 		bar(foot + turn * Vector3(sx, 0, -1.2), foot + turn * Vector3(sx, 3.1, -1.2), 0.1, wood)
@@ -1088,6 +1166,7 @@ func stall(x: float, z: float, yaw: float, cloth: Color, second: Color, goods: A
 		block(foot + turn * Vector3((i - 2.5) * 0.66, 2.3, 1.72), Vector3(0.62, 0.36, 0.04), paint(cloth if i % 2 else second), yaw, false)
 	block(foot + turn * Vector3(0, 0.5, 0.7), Vector3(3.3, 1.0, 0.8), wood, yaw)
 	block(foot + turn * Vector3(0, 1.03, 0.7), Vector3(3.5, 0.08, 1.0), paint(cloth.darkened(0.35)), yaw, false)
+	surface(foot + turn * Vector3(0, 1.07, 0.7), 3.5, 1.0, yaw)
 	for i in goods.size():
 		art(str(goods[i][0]), pose(foot + turn * Vector3(-1.35 + 2.7 * i / maxf(goods.size() - 1, 1), 1.07 + float(goods[i][2]), 0.7), yaw + i * 47.0, float(goods[i][1])))
 	light(foot + turn * Vector3(0, 2.2, 0.6), Color(1.0, 0.72, 0.4), 1.0, 5.0)
@@ -1185,3 +1264,12 @@ func geyser(at: Vector3, every: float, lasts: float, offset: float, tall: float)
 ## A worm as long as a street that goes from one hole in the ground to another, by the clock.
 func great_worm(from: Vector3, to: Vector3, tall: float, radius: float, every: float, lasts: float, offset := 0.0) -> void:
 	beasts.append({"from": from, "to": to, "tall": tall, "radius": radius, "every": every, "lasts": lasts, "offset": offset})
+
+
+func site_name() -> String:
+	return str(site.get("site_id")) if site != null and site.get("site_id") != null else ""
+
+
+## A light ball, for blossom, foam and anything else that comes in hundreds.
+func puff(middle: Vector3, radius: float, material: Material) -> void:
+	job(func(data: Dictionary) -> void: _shape(data, "puff", material, pose(middle, 0.0, radius)))

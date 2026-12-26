@@ -9,6 +9,7 @@ const VIOLET := Color(0.72, 0.42, 1.0)
 const ROSE := Color(1.0, 0.35, 0.5)
 const BERTH := Vector3(-38, -46, -20)
 const STASH := Vector3(30, -46, -16)
+const GARDEN := Vector3(112, -46, 96)
 
 var hull: Material
 var pale: Material
@@ -28,6 +29,7 @@ func _build() -> void:
 	_stash()
 	_view()
 	_hall()
+	_garden()
 	_life()
 
 
@@ -115,11 +117,30 @@ func _station() -> void:
 
 # --- along the back wall -----------------------------------------------------------------------
 
+## A pot that never goes cold, bowls, the menu, and stools to sit on while asking what is in them.
+func _noodles(at: Vector3) -> void:
+	var steel_pot := paint(Color(0.55, 0.57, 0.6), 0.0, 0.8, 0.35)
+	var broth := paint(Color(0.85, 0.5, 0.18), 0.35)
+	var bowl := paint(Color(0.86, 0.84, 0.78), 0.0, 0.0, 0.5)
+	tube(at + Vector3(0.0, 1.07, 0.6), 0.27, 0.3, steel_pot, 1.0, false, 20)
+	tube(at + Vector3(0.0, 1.34, 0.6), 0.245, 0.035, broth, 1.0, false, 20)
+	motes(at + Vector3(0.0, 1.6, 0.6), Vector3(0.3, 0.2, 0.3), 12, Color(0.95, 0.95, 0.95, 0.12), 0.35, 0.45, 0.12, 0.6, 2.2)
+	for x in [-0.75, 0.62, 0.92]:
+		tube(at + Vector3(x, 1.07, 0.92), 0.07, 0.09, bowl, 1.7, false, 14)
+		tube(at + Vector3(x, 1.145, 0.92), 0.105, 0.012, broth, 1.0, false, 14)
+	for x in [-1.25, 1.25]:
+		tube(at + Vector3(x, 0, 1.75), 0.045, 0.6, steel_pot, 1.0, false, 8)
+		tube(at + Vector3(x, 0.6, 1.75), 0.2, 0.07, paint(Color(0.16, 0.5, 0.55), 0.0, 0.0, 0.6), 1.0, false, 16)
+		tube(at + Vector3(x, 0, 1.75), 0.18, 0.03, steel_pot, 1.0, false, 16)
+	sign_text("NOODLES", at + Vector3(0, 0.55, 1.12), 0, 0.42, AMBER)
+
+
 func _row() -> void:
 	zone("Row", Vector3(34, 2, 0), 110.0)
 	sign_text("FREEHOLDERS' ROW", Vector3(36, 6.1, -3.2), 0, 0.95, CYAN)
 	block(Vector3(36, 6.1, -3.5), Vector3(15.0, 1.7, 0.3), dark, 0, false)
 	stall(22.0, 0.4, 0, Color(0.16, 0.5, 0.55), Color(0.85, 0.82, 0.72), [["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.45, 0.27], ["Prop_Mug", 1.4, 0.0], ["Pickup_Jar", 0.4, 0.24]])
+	_noodles(Vector3(22.0, 0, 0.4))
 	stall(28.6, 0.4, 0, Color(0.62, 0.22, 0.28), Color(0.9, 0.75, 0.45), [["Prop_Ammo_Small", 0.9, 0.0], ["Prop_Grenade", 1.6, 0.0], ["Prop_Mine", 0.45, 0.0], ["Prop_Ammo_Closed", 0.8, 0.0]])
 	stall(35.2, 0.4, 0, Color(0.42, 0.28, 0.6), Color(0.8, 0.78, 0.85), [["Plant_1", 0.25, 0.0], ["Pickup_Jar", 0.5, 0.3], ["Plant_2", 0.25, 0.0], ["Bush_3", 0.2, 0.0]])
 	stall(48.6, 0.4, 0, Color(0.75, 0.48, 0.16), Color(0.25, 0.25, 0.3), [["Prop_HealthPack_Tube", 1.4, 0.1], ["Prop_Screen", 0.7, 0.0], ["Prop_Fan_Small", 0.35, 0.0], ["Prop_Clamp", 0.8, 0.0]])
@@ -144,7 +165,7 @@ func _row() -> void:
 		"Noodles. Hot. Do not ask what they are made of; ask what they were made of last week, and be grateful.",
 		"The station has two rules. Pay your berth, and do not ask Sable Vance how she knows your name.",
 		"Six years those crates have been there. I dust them. You would be surprised who thanks me."]}, "Idle_Neutral")
-	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Living things", {"lines": [
+	person("Jin Okoro", "M_Punk", Vector3(35.2, 0, -1.2), 180, "Raises singing plants", {"lines": [
 		"Seeds from Glowmire. Keep them in the dark or they will start singing. Not loudly. Just enough.",
 		"That one is not for sale. That one is my business partner."]}, "Idle")
 
@@ -218,9 +239,10 @@ func _berth() -> void:
 	tube(middle, 0.55, 2.2, steel, 1.0, true, 12)
 	for level in 3:
 		tube(middle + Vector3(0, 0.75 + level * 0.55, 0), 0.95, 0.05, paint(VIOLET, 1.4), 1.0, false, 16)
+		surface(middle + Vector3(0, 0.8 + level * 0.55, 0), 1.9, 1.9)
 		for i in 9:
 			var way := TAU * i / 9.0 + level * 0.3
-			art(["Prop_HealthPack_Tube", "Pickup_Jar", "Prop_Syringe"][(i + level) % 3], pose(middle + Vector3(cos(way) * 0.78, 0.8 + level * 0.55 + (0.17 if (i + level) % 3 == 1 else 0.06), sin(way) * 0.78), i * 40.0, [1.2, 0.3, 1.2][(i + level) % 3]))
+			art(["Prop_HealthPack_Tube", "Pickup_Jar", "Prop_Syringe"][(i + level) % 3], pose(middle + Vector3(cos(way) * 0.78, 0.8 + level * 0.55 + (0.17 if (i + level) % 3 == 1 else 0.06), sin(way) * 0.78), i * 40.0, [1.2, 0.3, 0.7][(i + level) % 3]))
 	actor("Planet_8", pose(middle + Vector3(0, 3.3, 0), 0, 0.34), func(node: Node3D) -> void: sway(node, 16.0, 0.06, 4.0))
 	light(middle + Vector3(0, 3.0, 0), VIOLET, 2.4, 9.0)
 	light(BERTH + Vector3(4, 2.8, 3.0), CYAN, 1.7, 8.0)
@@ -268,7 +290,7 @@ func _berth() -> void:
 		tween.tween_interval(6.0))
 	anchor("terminal_1", BERTH + Vector3(17.6, 0, 13.6), 200)
 	anchor("landmark_1", BERTH + Vector3(10, 0, 3.0), 0)
-	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Keeps the bar", {"lines": [
+	person("Marguerite Oyelaran", "F_SciFi", middle + Vector3(0.2, 0, 1.6), 0, "Bar: tea and spirits", {"lines": [
 		"This was a freighter once. Docked for one night, forty years ago. The captain said wait for the all clear. So.",
 		"House rule. If your ship is on the wall, your drink is free. Do not hope for a free drink.",
 		"There is a hatch behind the pipes. I do not know about it, and it sticks, so push."]}, "Idle")
@@ -317,7 +339,8 @@ func _stash() -> void:
 	tube(pod + Vector3(0, 2.8, 0), 1.05, 0.4, steel, 0.8, false, 16)
 	actor("Alien_Oculichrysalis", pose(pod + Vector3(0, 0.75, 0), -90, 0.55), func(node: Node3D) -> void: sway(node, 5.0, 0.08, 3.4))
 	light(pod + Vector3(-1.2, 1.7, 0), Color(0.3, 1.0, 0.85), 2.0, 6.0)
-	sign_text("DO NOT WAKE. PAID IN FULL.", pod + Vector3(-1.1, 3.05, 0), -90, 0.2, Color(0.6, 1.0, 0.9))
+	block(pod + Vector3(-1.09, 2.95, 0), Vector3(0.06, 0.6, 1.7), dark, 0, false)
+	sign_text("DO NOT WAKE.\nPAID IN FULL.", pod + Vector3(-1.13, 2.95, 0), -90, 0.2, Color(0.6, 1.0, 0.9))
 	hum("forceField_001", pod + Vector3(0, 1.5, 0), -10.0, 12.0, 0.5)
 	# A desk, a lamp and forty years of other people's letters.
 	prop("Prop_Desk_L", STASH + Vector3(10.6, 0, 10.4), 180)
@@ -381,7 +404,7 @@ func _view() -> void:
 		for i in 7:
 			var z := 11.0 + i * 4.9
 			var x: float = side * 60.6
-			prop("Prop_Crate_Large" if i % 3 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
+			prop("Prop_Crate_Large" if i % 3 or i % 2 else "Prop_Crate_Tarp_Large", Vector3(x, 0, z), 90)
 			if i % 2:
 				prop("Prop_Crate_Large", Vector3(x, 1.5, z), 90.0 + i * 2.0)
 		for z in [13.5, 28.0, 42.0]:
@@ -444,3 +467,135 @@ func _life() -> void:
 	critters("bot", 10, 42, 2, 16.0, hull, Color(1.0, 0.6, 0.2), 0.9, 0.9, 0.0, 3.0)
 	critters("bot", 0, -12, 1, 8.0, hull, Color(0.5, 1.0, 0.6), 0.8, 0.7, 0.0, 3.0)
 	sky = {"sound": "station"}
+
+
+# --- the garden under the station ------------------------------------------------------------------
+
+## A glass bubble on a long stem, with the only cherry tree for eleven light years in it. Somebody has planted one
+## seedling for every ship on the arrivals board.
+func _garden() -> void:
+	# On the deck: a hatch that ought to be sealed, and what has grown out of it.
+	zone("GardenHatch", Vector3(55, 1, 45), 60.0)
+	var leaf := paint(Color(0.2, 0.42, 0.14), 0.0, 0.0, 0.9)
+	var hatch := Vector3(55.0, 0, 44.6)
+	tube(hatch, 1.25, 0.5, pale, 0.94, true, 16)
+	tube(hatch + Vector3(0, 0.5, 0), 0.95, 0.06, dark, 1.0, false, 16)
+	ring(hatch + Vector3(0, 0.58, 0), 0.55, 0.06, paint(AMBER, 1.5))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 212
+	for i in 9:
+		var way := Vector2.from_angle(TAU * i / 9.0 + rng.randf() * 0.4)
+		var last := hatch + Vector3(way.x * 0.9, 0.52, way.y * 0.9)
+		for j in 5:
+			var next := hatch + Vector3(way.x * (1.3 + j * 0.42), 0.34 if j == 0 else 0.05, way.y * (1.3 + j * 0.42)) + Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+			bar(last, next, 0.05, leaf)
+			for k in 2:
+				block(next + Vector3(rng.randf_range(-0.14, 0.14), 0.07, rng.randf_range(-0.14, 0.14)), Vector3(0.16, 0.02, 0.1), leaf, rng.randf() * 360.0, false, Vector3(20, 0, 20))
+			last = next
+	light(hatch + Vector3(0, 1.3, 0), Color(0.75, 1.0, 0.6), 1.2, 4.5)
+	motes(hatch + Vector3(0, 1.2, 0), Vector3(1.6, 1.4, 1.6), 10, Color(1.0, 0.7, 0.82, 0.9), 0.07, 0.1, 0.25, 0.0, 6.0)
+	passage("GardenHatch", hatch + Vector3(0, 0.7, 0), "Climb down the overgrown hatch", GARDEN + Vector3(0, 0.55, 12.6), 0.0, Vector3(2.4, 1.6, 2.4))
+
+	var c := GARDEN
+	zone("Garden", c + Vector3(0, 4, 0), 60.0)
+	var grass := weathered(Color(0.2, 0.36, 0.12), Color(0.3, 0.42, 0.15), 0.0, 1.0, 0.35)
+	var soil := weathered(Color(0.16, 0.1, 0.06), Color(0.24, 0.16, 0.1), 0.0, 1.0, 0.3)
+	var stone := weathered(Color(0.5, 0.5, 0.5), Color(0.36, 0.4, 0.34), 0.0, 0.9, 0.3)
+	var bark := weathered(Color(0.27, 0.17, 0.14), Color(0.17, 0.11, 0.1), 0.0, 0.95, 0.4)
+	# The bowl it all stands in, its stem, and the ribs that carry the glass.
+	tube(c - Vector3(0, 1.0, 0), 16.0, 1.0, grass, 1.0, true, 48)
+	tube(c - Vector3(0, 6.0, 0), 9.0, 5.0, hull, 1.8, false, 32)
+	tube(c - Vector3(0, 24.0, 0), 1.4, 19.0, steel, 1.6, false, 16)
+	ring(c + Vector3(0, 0.25, 0), 16.0, 1.1, pale)
+	ring(c + Vector3(0, 0.95, 0), 15.8, 0.14, paint(Color(1.0, 0.9, 0.65), 2.5))
+	for i in 24:
+		var way := TAU * (i + 0.5) / 24.0
+		solid(c + Vector3(cos(way) * 15.7, 4.0, sin(way) * 15.7), Vector3(0.6, 9.0, 4.4), -rad_to_deg(way))
+	for i in 6:
+		arc(Transform3D(Basis(Vector3.UP, PI * i / 6.0), c), 13.5, 16.0, 0, 180, 0.28, pale, 1.0, 20)
+	for spec in [[7.2, 13.5], [11.4, 8.6]]:
+		ring(c + Vector3(0, spec[0], 0), spec[1], 0.2, pale)
+	light(c + Vector3(0, 10.5, 6.0), Color(1.0, 0.93, 0.78), 5.0, 22.0)
+	light(c + Vector3(-6, 9.0, -6.0), Color(1.0, 0.9, 0.75), 3.5, 18.0)
+	light(c + Vector3(7, 9.0, -5.0), Color(1.0, 0.93, 0.8), 3.5, 18.0)
+	# The tree.
+	var foot := c + Vector3(-1.5, 0, -3.0)
+	tube(foot - Vector3(0, 0.2, 0), 5.2, 0.5, grass, 0.7, true, 28)
+	foot.y += 0.3
+	var limbs := [[Vector3(0, 0, 0), Vector3(0.5, 2.6, 0.2), 0.95], [Vector3(0.5, 2.5, 0.2), Vector3(-0.1, 4.6, -0.2), 0.7], [Vector3(0.4, 2.3, 0.2), Vector3(3.6, 4.7, 1.2), 0.5], [Vector3(0.2, 3.1, 0), Vector3(-3.4, 5.3, 0.8), 0.5], [Vector3(0.1, 3.8, 0), Vector3(0.6, 6.0, -3.3), 0.42], [Vector3(0, 4.3, -0.1), Vector3(-0.8, 6.9, 1.8), 0.4], [Vector3(3.4, 4.6, 1.1), Vector3(5.4, 5.6, 0.2), 0.26], [Vector3(-3.2, 5.2, 0.8), Vector3(-5.0, 5.9, -0.8), 0.26]]
+	for spec in limbs:
+		bar(foot + spec[0], foot + spec[1], spec[2], bark)
+	solid_round(foot, 0.75, 4.0)
+	for i in 6:
+		var way := TAU * i / 6.0 + 0.3
+		bar(foot + Vector3(0, 0.5, 0), foot + Vector3(cos(way) * 1.7, -0.05, sin(way) * 1.7), 0.36, bark)
+	var pinks := [paint(Color(0.86, 0.4, 0.55), 0.05, 0.0, 1.0), paint(Color(0.76, 0.28, 0.44), 0.04, 0.0, 1.0), paint(Color(0.92, 0.56, 0.67), 0.06, 0.0, 1.0)]
+	for spec in limbs.slice(1):
+		for i in 60:
+			var off := Vector3(rng.randfn(0, 0.95), rng.randfn(0.3, 0.42), rng.randfn(0, 0.95))
+			puff(foot + spec[1] + off.limit_length(1.7) * 1.2, rng.randf_range(0.16, 0.46), pinks[rng.randi() % 3])
+	motes(foot + Vector3(0, 4.2, 0), Vector3(12, 3, 9), 90, Color(1.0, 0.72, 0.82, 1.0), 0.11, -0.7, 0.35, 0.0, 9.0)
+	for i in 70: # petals on the grass
+		var way := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 7.0
+		block(Vector3(foot.x + way.x, c.y + (0.32 if way.length() < 3.6 else 0.02), foot.z + way.y), Vector3(0.13, 0.015, 0.09), pinks[i % 3], rng.randf() * 360.0, false)
+	# A pond that takes the water of the whole station, and the pipe that brings it.
+	var pond := c + Vector3(8.4, 0, 2.6)
+	tube(pond - Vector3(0, 0.6, 0), 3.7, 0.68, stone, 1.0, false, 32)
+	water(pond + Vector3(0, 0.1, 0), 3.3, Color(0.12, 0.38, 0.42, 0.8), 0.1)
+	for i in 15:
+		var way := TAU * i / 15.0
+		art("Rock_%d" % (i % 4 + 1), pose(pond + Vector3(cos(way) * 3.55, -0.1, sin(way) * 3.55), i * 77.0, 0.13 + (i % 3) * 0.06), Color(0.6, 0.72, 0.8))
+	bar(pond + Vector3(6.4, 3.0, 1.0), pond + Vector3(2.6, 2.6, 0.4), 0.5, steel)
+	motes(pond + Vector3(2.4, 1.4, 0.4), Vector3(0.3, 2.2, 0.3), 90, Color(0.8, 0.95, 1.0, 0.7), 0.16, -2.2, 0.0, 0.0, 0.9)
+	motes(pond + Vector3(2.4, 0.3, 0.4), Vector3(1.0, 0.3, 1.0), 24, Color(0.9, 1.0, 1.0, 0.5), 0.3, 0.4, 0.2, 0.0, 1.4)
+	for i in 6: # lily pads
+		var way := TAU * i / 6.0 + 0.5
+		tube(pond + Vector3(cos(way) * (1.2 + i % 3 * 0.6), 0.11, sin(way) * (1.2 + i % 3 * 0.6)), 0.3 + i % 2 * 0.1, 0.02, leaf, 1.0, false, 14)
+		if i % 2:
+			ball(pond + Vector3(cos(way) * 1.8, 0.2, sin(way) * 1.8), 0.1, pinks[2])
+	# Two hundred and twelve seedlings, in the order the ships were due.
+	var count := 0
+	for bed in 4:
+		var middle := c + Vector3(-11.6 + bed * 2.9, 0, 6.6 + bed * 0.9)
+		block(middle + Vector3(0, 0.2, 0), Vector3(1.9, 0.4, 6.0), paint(Color(0.38, 0.26, 0.17), 0.0, 0.0, 0.9), 0)
+		block(middle + Vector3(0, 0.41, 0), Vector3(1.7, 0.03, 5.8), soil, 0, false)
+		for i in 53:
+			var at := middle + Vector3(-0.66 + (i % 4) * 0.44, 0.42, -2.7 + (i / 4) * 0.42)
+			count += 1
+			if count % 5 == 0:
+				art("Plant_%d" % (count % 3 + 1), pose(at, count * 40.0, 0.12 + (count % 4) * 0.02), Color(0.55, 0.85, 0.4))
+			else:
+				for turn in [0.0, 90.0]:
+					block(at + Vector3(0, 0.07, 0), Vector3(0.2, 0.02, 0.06), leaf, turn + count * 31.0, false, Vector3(0, 0, 18))
+				bar(at, at + Vector3(0, 0.08, 0), 0.02, leaf)
+			block(at + Vector3(0, 0.07, 0.15), Vector3(0.09, 0.13, 0.012), paint(Color(0.9, 0.88, 0.78), 0.1), 0, false)
+	sign_text("212  -  PLEASE DO NOT WATER THE LATE ONES TWICE", c + Vector3(-7.2, 1.1, 11.6), 0, 0.17, Color(0.95, 0.9, 0.7))
+	bar(c + Vector3(-9.6, 1.0, 11.62), c + Vector3(-4.8, 1.0, 11.62), 0.05, bark)
+	for x in [-9.4, -5.0]:
+		tube(c + Vector3(x, 0, 11.62), 0.05, 1.0, bark, 1.0, false, 6)
+	# A path of flat stones from the ladder to the tree and the water.
+	for spec in [[0.0, 11.2], [0.3, 9.8], [0.9, 8.4], [1.2, 7.0], [1.0, 5.6], [0.6, 4.2], [2.6, 5.4], [3.9, 4.6]]:
+		tube(c + Vector3(spec[0], -0.02, spec[1]), 0.62, 0.05, stone, 0.95, false, 9)
+	for i in 34:
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(11.0, 14.6)
+		if way.y > 4.0 and way.x < 5.0:
+			continue
+		art(["Grass_1", "Grass_2", "Bush_1", "Plant_2", "Grass_3", "Bush_3"][i % 6], pose(c + Vector3(way.x, 0, way.y), i * 50.0, rng.randf_range(0.35, 0.8)), Color(0.6, 0.95, 0.5))
+	# The way back up, a bench, and the gardener.
+	var ladder := c + Vector3(0, 0, 14.4)
+	block(ladder + Vector3(0, 2.6, 0.5), Vector3(2.2, 5.2, 0.3), pale, 0, false)
+	for side in [-0.4, 0.4]:
+		bar(ladder + Vector3(side, 0, 0.2), ladder + Vector3(side, 5.4, 0.2), 0.08, steel)
+	for i in 12:
+		bar(ladder + Vector3(-0.4, 0.4 + i * 0.42, 0.2), ladder + Vector3(0.4, 0.4 + i * 0.42, 0.2), 0.06, steel)
+	passage("GardenLadder", ladder + Vector3(0, 1.4, 0), "Climb back to the deck", Vector3(52.2, 0.15, 44.0), 90.0, Vector3(1.8, 2.6, 0.9))
+	block(c + Vector3(3.4, 0.5, -5.4), Vector3(2.4, 0.12, 0.7), bark, 30.0)
+	for side in [-0.9, 0.9]:
+		block(c + Vector3(3.4, 0.22, -5.4) + Basis(Vector3.UP, deg_to_rad(30.0)) * Vector3(side, 0, 0), Vector3(0.14, 0.45, 0.6), bark, 30.0, false)
+	anchor("mer_garden", c + Vector3(1.0, 0.02, 1.6), 0)
+	cache("SeedLocker", c + Vector3(-11.4, 0, -5.2), 65, "Open the seed locker", [["ration_pack", 3], ["repair_kit", 1], ["circuit_board", 3], ["copper_coil", 3]])
+	person("Wren Achterberg", "F_Worker", c + Vector3(-3.6, 0, 4.4), 200, "Gardener", {"lines": [
+		"You climbed down the hatch. Good. Nobody who takes the lift ever finds this. There is no lift.",
+		"One seedling for each ship that was due. Two hundred and twelve. When one comes in, I will plant it out properly. So far I have had no planting to do.",
+		"The tree came as a stone in somebody's pocket. She was going to Rustfall. She asked me to look after it for an afternoon.",
+		"It flowers all year. It should not. It began the night of the Quiet, and I have never had the heart to look up why."]}, "Idle_Neutral")

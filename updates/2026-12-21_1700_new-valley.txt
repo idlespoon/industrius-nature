@@ -1,0 +1,2 @@
+build: 0.1.1b
+added: A new home map with a settlement, an industrial yard, a research station and wild hills.

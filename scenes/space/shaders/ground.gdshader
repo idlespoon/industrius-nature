@@ -7,6 +7,8 @@ uniform vec3 patch_color : source_color = vec3(0.5);
 uniform vec3 vein_color : source_color = vec3(0.0);
 uniform float vein = 0.0;
 uniform float rough = 0.95;
+uniform float low_at = -1000.0; // under this height the ground has another colour, as where no sun comes
+uniform vec3 low_color : source_color = vec3(0.1);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 world_pos;
@@ -25,6 +27,7 @@ void fragment() {
 	float steep = smoothstep(0.86, 0.66, world_normal.y + (fine - 0.5) * 0.16);
 	vec3 col = mix(flat_color, patch_color, smoothstep(0.42, 0.62, broad + (fine - 0.5) * 0.25));
 	col = mix(col, steep_color, steep);
+	col = mix(low_color * (0.7 + broad * 0.7), col, smoothstep(low_at - 2.5, low_at + 1.0, world_pos.y));
 	col *= 0.72 + fine * 0.34 + grit * 0.22;
 	float line = 1.0 - smoothstep(0.0, 0.035, abs(texture(noise_tex, uv * 0.026 + 0.37).r - 0.5));
 	EMISSION = vein_color * line * vein * (0.4 + fine) * (1.0 - steep);

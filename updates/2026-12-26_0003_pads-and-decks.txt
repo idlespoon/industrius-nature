@@ -1,0 +1,3 @@
+build: 0.2.0a
+added: Teleporter pads for ships and homes. Friends may use yours only when you allow it.
+added: Extra ship decks from the shipyard, reached by a lift.

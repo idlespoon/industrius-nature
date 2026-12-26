@@ -44,6 +44,24 @@ const DEFS := {
 		"seats": [Vector3(0.0, 0.25, 0.35)], "closed": false, "camera": 6.5,
 		"sound": "spaceEngineSmall_003.ogg", "about": "The fastest thing on land. Skims over water too.",
 	},
+	"strider": {
+		"label": "Strider Mech", "price": 1000, "domain": GROUND, "drive": "legs",
+		"model": LOCAL + "Mech_RaeTheRedPanda.gltf", "fallback": OPEN + "craft_miner.glb", "turn_model": 180.0, "length": 2.5,
+		"body": Vector3(3.0, 3.0, 2.0), "clear": 0.6, "ride": 0.0,
+		"top": 13.0, "reverse": 7.0, "accel": 22.0, "brake": 34.0, "turn": 2.4, "grip": 9.0, "climb": 11.0, "fuel": 1.5, "stride": 7.0, "hull": 420.0,
+		"seats": [Vector3(0.0, 2.15, 0.4)], "closed": false, "armored": true, "camera": 10.5,
+		"gun": {"at": Vector3(1.1, 3.0, -0.9), "damage": 10.0, "every": 0.15, "reach": 100.0, "color": Color(1.0, 0.6, 0.25), "sound": "laserSmall_002"},
+		"sound": "spaceEngineLow_001.ogg", "about": "Quick on its feet. Jumps on jets and lands on whatever is below.",
+	},
+	"bulwark": {
+		"label": "Bulwark Mech", "price": 2400, "domain": GROUND, "drive": "legs",
+		"model": LOCAL + "Mech_FinnTheFrog.gltf", "fallback": OPEN + "craft_cargoB.glb", "turn_model": 180.0, "length": 3.0,
+		"body": Vector3(4.0, 3.7, 2.4), "clear": 0.7, "ride": 0.0,
+		"top": 9.0, "reverse": 5.0, "accel": 14.0, "brake": 26.0, "turn": 1.7, "grip": 10.0, "climb": 9.0, "fuel": 1.1, "stride": 7.5, "hull": 900.0,
+		"seats": [Vector3(0.0, 2.65, 0.25)], "closed": false, "armored": true, "camera": 13.0,
+		"gun": {"at": Vector3(1.8, 3.9, -1.0), "damage": 34.0, "every": 0.55, "reach": 120.0, "blast": 3.5, "width": 0.24, "color": Color(0.5, 1.0, 0.45), "sound": "laserLarge_003"},
+		"sound": "spaceEngineLow_002.ogg", "about": "A walking fortress with four cannons. Nothing stops it.",
+	},
 	"hover_jet": {
 		"label": "Hover Jet", "price": 900, "domain": SKY, "drive": "flyer",
 		"model": LOCAL + "Striker.gltf", "fallback": OPEN + "craft_speederA.glb", "turn_model": 180.0, "length": 7.6,
@@ -165,6 +183,7 @@ const DEFS := {
 const KEYS := {
 	"wheels": "W/S drive   A/D steer   Shift boost   Space brake   E get out",
 	"hover": "W/S drive   A/D steer   Shift boost   Space brake   E get off",
+	"legs": "W/S walk   A/D turn   Shift run   Space jump jets   Ctrl slam down   E climb out",
 	"flyer": "W/S throttle   A/D turn   Space up   Ctrl down   Shift boost   E get out",
 	"boat": "W/S throttle   A/D steer   Shift boost   E get out",
 	"sub": "W/S throttle   A/D turn   Space rise   Ctrl dive   Shift boost   E get out",
@@ -173,7 +192,7 @@ const KEYS := {
 
 ## Crates a vehicle can carry on a job.
 const CARGO := {
-	"scout_rover": 4, "hauler": 12, "hover_bike": 1, "sedan": 2, "taxi": 2, "coupe": 1, "van": 6, "box_truck": 10, "rescue_van": 6, "patrol_cruiser": 2,
+	"scout_rover": 4, "hauler": 12, "strider": 2, "bulwark": 6, "hover_bike": 1, "sedan": 2, "taxi": 2, "coupe": 1, "van": 6, "box_truck": 10, "rescue_van": 6, "patrol_cruiser": 2,
 	"hover_jet": 1, "interceptor": 1, "sky_skiff": 4, "shuttle": 8, "wave_runner": 2, "cutter": 10, "deep_diver": 4,
 }
 

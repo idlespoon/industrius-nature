@@ -5,6 +5,7 @@ extends CanvasLayer
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Tuning = preload("res://game/vehicle_tuning.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
+const MechLook = preload("res://scenes/vehicles/mech_look.gd")
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 
 var _terminal: Node3D
@@ -304,6 +305,10 @@ func _choose(kind: String) -> void:
 		var art := (load(path) as PackedScene).instantiate() as Node3D
 		_stand.add_child(art)
 		_art = art
+		if str(Catalog.def(kind).drive) == "legs":
+			var moves := MechLook.empty_seat(art)
+			if moves:
+				moves.play("Idle")
 		art.rotation_degrees.y = float(Catalog.def(kind).turn_model)
 		var box := Look.bounds(art, _stand)
 		var by := 1.7 / maxf(0.01, maxf(box.size.x, maxf(box.size.z, box.size.y * 1.3)))

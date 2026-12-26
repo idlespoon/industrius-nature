@@ -1,0 +1,2 @@
+build: 0.0.7
+changed: New inventory and production panels.

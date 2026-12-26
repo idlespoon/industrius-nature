@@ -75,6 +75,8 @@ func _process(_delta: float) -> void:
 	match str(_vehicle.def.drive):
 		"flyer":
 			lines += "    Height %d m" % roundi(_height())
+		"legs":
+			lines += "    Jets %d%%" % roundi(100.0 * float(_vehicle.fuel))
 		"sub":
 			var depth := Water.depth(get_tree(), _vehicle.global_position)
 			lines += "    Depth %d m" % roundi(maxf(0.0, depth))

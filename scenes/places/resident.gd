@@ -32,8 +32,10 @@ var _asked := false
 
 ## Models load when somebody first comes near, like the rest of the place.
 func _process(_delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
-	if DisplayServer.get_name() == "headless" or camera == null:
+	if DisplayServer.get_name() == "headless":
+		return
+	var camera: Camera3D = load("res://game/art.gd").eye(self)
+	if camera == null:
 		return
 	if camera.global_position.distance_to(global_position) < 90.0:
 		if _wanted.is_empty() and not _asked:
@@ -72,5 +74,7 @@ func _choices() -> Array:
 ## Quest givers have their own talk. These people always say what the place gave them.
 func _open_for(peer_id: int) -> void:
 	var player := _player_for(peer_id)
-	if player != null and can_reach(player.global_position) and player.has_method("client_open_dialogue"):
+	if player != null and can_reach(player.global_position) and Journal.active and Journal.counters.serves(npc_id):
+		Journal.counters.open(player, self)
+	elif player != null and can_reach(player.global_position) and player.has_method("client_open_dialogue"):
 		player.client_open_dialogue.rpc_id(peer_id, dialogue_payload())

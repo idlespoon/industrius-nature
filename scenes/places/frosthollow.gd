@@ -139,7 +139,7 @@ func _town() -> void:
 			var at := from.lerp(Vector3(spec[0], 0.45, spec[1]), (i + 0.5) / 5.0)
 			block(at - Vector3(0, 0.2, 0), Vector3(0.7, 0.5, 0.7), steel, 45, false)
 			block(at + Vector3(0, 0.02, 0), Vector3(0.62, 0.54, 0.62), orange if i % 2 else steel, rad_to_deg(atan2(spec[0], spec[1] + 28.0)), false)
-	for spot in [["Prop_Crate_Large", 8.5, 4.0, 10.0], ["Prop_Crate", 11.6, 4.4, 30.0], ["Prop_Barrel1", -9.0, 4.5, 0.0], ["Prop_Barrel1", -9.8, 5.0, 40.0], ["Prop_Crate_Tarp_Large", -30.0, -36.0, 80.0], ["Prop_Crate_Tarp", 31.0, -36.5, 20.0],
+	for spot in [["Prop_Crate_Large", 8.5, 4.0, 10.0], ["Prop_Crate", 11.6, 4.4, 30.0], ["Prop_Barrel1", -9.0, 4.5, 0.0], ["Prop_Barrel1", -9.8, 5.0, 40.0], ["Prop_Crate_Tarp_Large", -31.8, -36.0, 80.0], ["Prop_Crate_Tarp", 31.0, -36.5, 20.0],
 			["Prop_Crate", 8.0, -50.5, 70.0], ["Prop_Barrel2_Closed", 6.6, -50.2, 0.0]]:
 		stand(spot[0], spot[1], spot[2], spot[3])
 	stand("Rover_1", 36, 2, 120, 1.0, Color(1.0, 0.72, 0.5))
@@ -218,11 +218,11 @@ func _common_house() -> void:
 	block(from + Vector3(1.64, 0.9, 6.0), Vector3(0.08, 0.8, 1.7), ember, 0, false)
 	tube(from + Vector3(0.9, 2.6, 6.0), 0.3, 2.4, steel, 1.0, false)
 	light(from + Vector3(2.6, 1.3, 6.0), EMBER, 3.0, 9.0)
-	for x in [3.0, 5.2]:
+	for x in [2.35, 4.4]:
 		prop("Prop_Shelves_WideTall", from + Vector3(x, 0, 0.62))
 		for i in 5:
 			art(["Pickup_Jar", "Prop_Barrel2_Closed"][i % 2], pose(from + Vector3(x - 0.75 + i * 0.37, [1.15, 0.95][i % 2] + (0.72 if i > 2 else 0.0), 0.6), i * 50.0, [0.32, 0.5][i % 2]))
-	prop("Prop_Desk_L", from + Vector3(4.2, 0, 2.9), 180)
+	prop("Prop_Desk_L", from + Vector3(4.2, 0, 2.2), 180)
 	# Bunks behind the door.
 	for x in [9.4, 12.6]:
 		for y in [0.45, 1.75]:
@@ -267,13 +267,13 @@ func _laboratory() -> void:
 	light(from + Vector3(6, 2.0, 9.8), CYAN, 2.0, 7.0)
 	prop("Prop_Desk_Large", from + Vector3(6.0, 0, 5.6), 90)
 	art("Prop_HologramMap2", pose(from + Vector3(6.0, 1.05, 5.6), 90, 0.75))
-	for z in [2.4, 4.4]:
+	for z in [2.2, 5.2]:
 		prop("Prop_Desk_Medium", from + Vector3(11.0, 0, z), -90)
 		art("Prop_Screen", pose(from + Vector3(11.1, 0.93, z), -90))
-	prop("Prop_Shelves_WideTall", from + Vector3(3.0, 0, 0.62))
-	prop("Prop_Shelves_WideTall", from + Vector3(5.2, 0, 0.62))
+	prop("Prop_Shelves_WideTall", from + Vector3(3.65, 0, 0.62))
+	prop("Prop_Shelves_WideTall", from + Vector3(5.7, 0, 0.62))
 	for i in 6:
-		art("Prop_HealthPack_Tube", pose(from + Vector3(2.3 + i * 0.68, 1.05 + (i % 2) * 0.7, 0.6), 0, 1.3), CYAN)
+		art("Prop_HealthPack_Tube", pose(from + Vector3(3.0 + i * 0.65 + (0.1 if i > 2 else 0.0), 1.05 + (i % 2) * 0.7, 0.6), 0, 1.3), CYAN)
 	crystals(from + Vector3(9.6, 0.0, 1.4), 4, 1.2, CYAN, 1.2, 12)
 	for spot in [Vector3(3, 0, 6), Vector3(9, 0, 6)]:
 		art("Prop_Light_Wide", pose(from + spot + Vector3(0, 4.95, 0), 90))
@@ -317,7 +317,7 @@ func _singing_field() -> void:
 		for j in 5:
 			var way: float = out.angle() + (j - 2) * 0.62
 			if i == 0: # three paths meet here: from town, to the second crystal and back from the last
-				way = deg_to_rad([50.0, 76.0, 101.0, 189.0, 204.0][j])
+				way = deg_to_rad([72.0, 92.0, 112.0, 189.0, 204.0][j])
 			var spot := here + Vector2.from_angle(way) * (4.6 + (j % 2) * 1.2)
 			crystals(on(spot.x, spot.y), 5, [5.0, 3.6, 7.6, 3.4, 4.8][j], [CYAN, Color(0.55, 0.75, 1.0)][j % 2], 0.75, i * 9 + j, j == 2)
 		ring(on(here.x, here.y, 0.06), 2.1, 0.08, paint(CYAN, 2.5))
@@ -608,7 +608,7 @@ func _under_the_drill() -> void:
 	var alarm := paint(Color(1.0, 0.15, 0.1), 4.0)
 	block(site_zone + Vector3(0, 2.75, -0.7), Vector3(1.9, 0.1, 0.1), alarm, 0, false)
 	light(site_zone + Vector3(0, 2.4, -1.8), Color(1.0, 0.25, 0.18), 2.0, 7.0)
-	sign_text("CREW ONLY   NO SAMPLES TO THE SURFACE", site_zone + Vector3(0, 3.0, -0.72), 180, 0.17, Color(1.0, 0.85, 0.8), false)
+	sign_text("CREW ONLY   NO SAMPLES TO THE SURFACE", site_zone + Vector3(0, 3.0, -0.72), 180, 0.17, Color(1.0, 0.85, 0.8), false, 3.0)
 	var cave := bore
 	passage("BoreLift", site_zone + Vector3(0, 1.2, -0.7), "Ride the crew lift down", cave.on(0, -26.5, 0.15), 180.0, Vector3(2.2, 2.5, 0.8))
 
@@ -744,6 +744,7 @@ func _aurora() -> void:
 			look.shader = load("res://scenes/places/shaders/aurora.gdshader")
 			look.set_shader_parameter("shift", spec[4])
 			look.set_shader_parameter("power", spec[5])
+			by_night.append([look, "shader_parameter/power", float(spec[5]) * 0.12, float(spec[5]) * 1.15])
 			node.material_override = look
 			node.position = spec[0]
 			node.rotation_degrees.y = spec[3]

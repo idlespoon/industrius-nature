@@ -1,0 +1,6 @@
+build: 0.2.0a
+fixed: Jars, pots, mugs and tools stand on shelves, desks and market stalls instead of hanging through them.
+fixed: Desks, shelves, chairs and crates no longer stick into each other or into walls, such as in Frosthollow's kitchen and laboratory.
+fixed: Signs over doors fit their frame. The canteen and stores signs on Cinder can be read again.
+changed: The tree houses on Glowmire have their doors and signs facing the deck, not the trunk.
+changed: A few townspeople moved a step away from chairs and railings.

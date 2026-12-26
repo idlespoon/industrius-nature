@@ -1,0 +1,4 @@
+build: 0.2.0a
+changed: Engine flames and sound follow the throttle.
+fixed: A docked ship stands still with its engines off, footsteps stop while you fly, and the jump effect points forward.
+fixed: The camera stays clear of the ground, rocks and walls.

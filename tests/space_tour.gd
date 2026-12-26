@@ -44,6 +44,8 @@ func until(check: Callable, seconds: float) -> bool:
 
 
 func shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	if DisplayServer.get_name() != "headless":
 		root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], 0.88)
@@ -226,7 +228,7 @@ func part_flight() -> void:
 	await wait(0.6)
 	await shot("seat_docked")
 	fleet.request_flight.rpc_id(1, "launch", "")
-	note(await until(func() -> bool: return ship().mode == "flying", 8.0), "launched into orbit")
+	note(await until(func() -> bool: return ship().mode == "flying", 14.0), "launched into orbit")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await wait(0.8)
 	await shot("orbit")
@@ -256,7 +258,7 @@ func _travel(body: String) -> void:
 	await wait(0.5)
 	await shot("near_" + body)
 	fleet.request_flight.rpc_id(1, "land", "")
-	note(await until(func() -> bool: return ship().mode == "docked", 10.0), "landed at %s" % ship().site)
+	note(await until(func() -> bool: return ship().mode == "docked", 16.0), "landed at %s" % ship().site)
 	await wait(0.8)
 	await shot("docked_" + body)
 	fleet.request_leave_seat.rpc_id(1)
@@ -331,7 +333,7 @@ func part_jump() -> void:
 			use("PilotSeat")
 			await wait(0.5)
 		fleet.request_flight.rpc_id(1, "launch", "")
-		await until(func() -> bool: return ship().mode == "flying", 8.0)
+		await until(func() -> bool: return ship().mode == "flying", 14.0)
 	fleet.request_flight.rpc_id(1, "jump", goal)
 	await until(func() -> bool: return ship().mode == "warping", 3.0)
 	await wait(2.5)
@@ -780,14 +782,14 @@ func part_trap() -> void:
 
 ## Visits every star system and lands once in each. Needs SERVER=pilot_server, because no tank lasts that long.
 func part_circuit() -> void:
-	for system: String in ["kestrel", "vesper", "ashmere", "tidewater", "halcyon"]:
+	for system: String in (["kestrel", "vesper", "ashmere", "tidewater", "veil", "halcyon"] if OS.get_environment("TOUR_SYSTEMS").is_empty() else Array(OS.get_environment("TOUR_SYSTEMS").split(","))):
 		var began := Time.get_ticks_msec()
 		if ship().mode == "docked":
 			if int(ship().pilot) == 0:
 				use("PilotSeat")
 				await until(func() -> bool: return int(ship().pilot) != 0, 3.0)
 			fleet.request_flight.rpc_id(1, "launch", "")
-			await until(func() -> bool: return ship().mode == "flying", 8.0)
+			await until(func() -> bool: return ship().mode == "flying", 14.0)
 		fleet.request_flight.rpc_id(1, "jump", system)
 		var there := await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 14.0)
 		note(there, "jumped to %s" % system)
@@ -798,9 +800,32 @@ func part_circuit() -> void:
 		var close := await until(func() -> bool: return fleet.landable(ship()) == goals[0], 60.0)
 		await shot("circuit_" + system)
 		fleet.request_flight.rpc_id(1, "land", "")
-		note(close and await until(func() -> bool: return ship().mode == "docked", 12.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
+		note(close and await until(func() -> bool: return ship().mode == "docked", 16.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
 		if ship().mode != "docked":
 			return
+		if system.begins_with("far_"):
+			await _set_foot(goals[0])
+		elif not left_world.is_empty():
+			note(await until(func() -> bool: return not current_scene.sites.has(left_world), 60.0), "%s closed behind us" % left_world)
+
+
+var left_world := ""
+
+
+## Out of the ship and onto an uncharted world, and back aboard.
+func _set_foot(site: String) -> void:
+	note(await until(func() -> bool: return current_scene.sites.has(site) and current_scene.sites[site].built, 8.0), "%s is there, %s" % [site, fleet.Galaxy.SITES[site].name])
+	var hull: Node3D = current_scene.get_node("Ships/Hull_%d" % int(ship().slot))
+	note(hull.visible and fleet.Galaxy.site_at(hull.global_position) == site, "the ship stands on its pad")
+	if int(ship().pilot) != 0:
+		fleet.request_leave_seat.rpc_id(1)
+		await wait(1.0)
+	await _walk_out()
+	var rides: Array = root.get_node("Vehicles").all().filter(func(one: Node3D) -> bool: return fleet.Galaxy.site_at(one.global_position) == site)
+	note(rides.size() == 3, "vehicles beside the pads: %s" % [rides.map(func(one: Node3D) -> String: return "%s %s" % [one.kind, (one.global_position - fleet.Galaxy.SITES[site].at).snapped(Vector3.ONE)])])
+	note(fleet.wilds.found.has(site), "first landing: %s" % fleet.wilds.found.get(site, {}))
+	print("at strain %.3f, hazard %s" % [fleet.wilds.strain.get(root.multiplayer.get_unique_id(), 0.0), load("res://game/hazards.gd").at(self, me.global_position)])
+	left_world = site
 
 
 ## Collects from a solar panel and a drill, and uses a wall med kit. Needs SERVER=works_server.
@@ -858,7 +883,7 @@ func part_smuggle() -> void:
 		fleet.request_flight.rpc_id(1, "course", "glowmire")
 		await until(func() -> bool: return fleet.landable(ship()) == "glowmire", 60.0)
 		fleet.request_flight.rpc_id(1, "land", "")
-		await until(func() -> bool: return ship().mode == "docked", 12.0)
+		await until(func() -> bool: return ship().mode == "docked", 16.0)
 	note(str(ship().site) == "glowmire", "docked on %s" % ship().site)
 	if int(ship().pilot) != 0:
 		fleet.request_leave_seat.rpc_id(1)
@@ -880,7 +905,7 @@ func part_smuggle() -> void:
 	use("PilotSeat")
 	await until(func() -> bool: return int(ship().pilot) != 0, 4.0)
 	fleet.request_flight.rpc_id(1, "launch", "")
-	await until(func() -> bool: return ship().mode == "flying", 8.0)
+	await until(func() -> bool: return ship().mode == "flying", 14.0)
 	var heard := []
 	fleet.ship_event.connect(func(_slot: int, kind: String, text: String) -> void: heard.append(kind + ": " + text))
 	for system: String in ["kestrel", "halcyon"]:
@@ -888,3 +913,229 @@ func part_smuggle() -> void:
 		await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 14.0)
 	note(await until(func() -> bool: return not ship().cargo.has("ghost_cores"), 4.0), "the patrol took them: %s" % [heard])
 	await shot("smuggle_caught")
+
+
+## After a restart: the ship still stands on the uncharted world it was left on. Needs SAVE from a circuit that ended there.
+func part_back() -> void:
+	var where := str(ship().site)
+	note(fleet.Galaxy.is_wild(where), "the ship is still on %s" % where)
+	note(await until(func() -> bool: return current_scene.sites.has(where) and current_scene.sites[where].built, 15.0), "the world is there again")
+	note(fleet.wilds.found.has(where), "it remembers who came first: %s" % fleet.wilds.found.get(where, {}))
+	await _walk_out()
+
+
+## Stays where it is until it is stopped. For tests that a server script leads.
+func part_idle() -> void:
+	await wait(600.0)
+## Goes and stands somewhere, looking at something. Needs SERVER=look_server.
+func _go(label: String, at: Vector3, target: Vector3) -> void:
+	var order := FileAccess.open(out + "/part.txt", FileAccess.WRITE)
+	order.store_string("%f %f %f" % [at.x, at.y, at.z])
+	order.close()
+	DirAccess.rename_absolute(out + "/part.txt", out + "/goto.txt")
+	if not await until(func() -> bool: return Vector2(me.global_position.x - at.x, me.global_position.z - at.z).length() < 4.0, 8.0):
+		note(false, "went to %s" % label)
+		return
+	for i in 12:
+		var way := target - me.global_position - Vector3(0, 1.6, 0)
+		look(atan2(-way.x, -way.z), clampf(atan2(way.y, Vector2(way.x, way.z).length()), -0.6, 0.6))
+		await wait(0.25)
+	await shot("look_" + label)
+	print("at %s stands at %s, floor %s, camera %s" % [label, me.global_position, me.is_on_floor(), root.get_camera_3d().global_position])
+
+
+## What M saw wrong and what replaced it, one picture each.
+func part_look() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var pad: Vector3 = current_scene.pad_position("industria", int(ship().pad))
+	await _go("docked", pad + Vector3(11, 0.5, 12), pad + Vector3(0, 2, 0))
+	for id: String in ["ind_board", "cin_board"]:
+		var board: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.name) == id or str(n.get("spot_id")) == id or str(n.get("npc_id")) == id)
+		if board.is_empty():
+			note(false, "found " + id)
+			continue
+		var front: Vector3 = board[0].global_transform.basis.z.normalized()
+		await _go(id, board[0].global_position + front * 5.0 + Vector3(1.0, 0.6, 0), board[0].global_position + Vector3(0, 1.2, 0))
+	var solids := current_scene.get_node_or_null("Outpost/SkylineSolids")
+	if solids != null:
+		for i in [0, 2, 4]:
+			var body: Node3D = solids.get_child(i)
+			await _go("valley_%d" % i, body.global_position + Vector3(-signf(body.global_position.x) * 16.0, 3, 6), body.global_position + Vector3(0, 3, 0))
+	var sites: Dictionary = fleet.Galaxy.SITES
+	await _go("cinder", (sites.cinder.at as Vector3) + Vector3(20, 2, 0), (sites.cinder.at as Vector3) + Vector3(0, 3, -20))
+	await _go("cinder_east", (sites.cinder.at as Vector3) + Vector3(20, 2, -24), (sites.cinder.at as Vector3) + Vector3(0, 3, -24))
+	await _go("yara", (sites.meridian.at as Vector3) + Vector3(22, 0.3, 5.0), (sites.meridian.at as Vector3) + Vector3(22, 1.2, 0))
+	await _go("yara_near", (sites.meridian.at as Vector3) + Vector3(23.4, 0.3, 2.6), (sites.meridian.at as Vector3) + Vector3(22, 1.4, -1.2))
+	# The blade, then the seat, the engines and a jump.
+	await _go("aboard", fleet.origin(ship()) + Vector3(0, 0.2, -9.5), fleet.origin(ship()) + Vector3(0, 1.6, -16))
+	use("PilotSeat")
+	note(await until(func() -> bool: return int(ship().pilot) != 0, 4.0), "sits in the seat")
+	view.chase = true
+	await wait(0.8)
+	await shot("look_docked_out")
+	fleet.request_flight.rpc_id(1, "launch", "")
+	await until(func() -> bool: return ship().mode == "flying", 14.0)
+	view._throttle = 0.0
+	await wait(1.5)
+	await shot("look_still")
+	view._throttle = 0.5
+	await wait(1.5)
+	await shot("look_half")
+	view._throttle = 1.0
+	Input.action_press("sprint")
+	await wait(2.0)
+	await shot("look_boost")
+	Input.action_release("sprint")
+	view._stick = Vector2(0.8, 0.3)
+	await wait(1.2)
+	fleet.request_flight.rpc_id(1, "jump", "kestrel")
+	await wait(3.6)
+	await shot("look_jump_out")
+	view.chase = false
+	await wait(0.6)
+	await shot("look_jump")
+
+
+## The rooms above and below the ship, the lift, and the teleporter pad with its menu. Needs SERVER=look_server.
+func part_decks() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var order := FileAccess.open(out + "/goto.txt", FileAccess.WRITE)
+	order.store_string("decks")
+	order.close()
+	var deck: Vector3 = fleet.origin(ship())
+	note(await until(func() -> bool: return int(ship().upgrades.get("decks", 0)) == 2, 6.0), "the ship has more decks")
+	await wait(1.0)
+	await _go("deck_main", deck + Vector3(0, 0.2, 2), deck + Vector3(0, 1.6, -7))
+	for y: float in [-8.0, 8.0]:
+		await _go("deck_%d" % int(y), deck + Vector3(0, y + 0.2, 4), deck + Vector3(0, y + 1.6, -7))
+		look(PI, -0.1)
+		await wait(0.6)
+		await shot("look_deck_%d_back" % int(y))
+	await _go("deck_main2", deck + Vector3(0, 0.2, 2), deck + Vector3(0, 1.6, -7))
+	me.request_dev_cheat.rpc_id(1)
+	var mode: Node = me.get("_build")
+	mode.enter_mode()
+	mode.select_category(mode.categories().find("living"))
+	mode.piece_index = root.get_node("BuildingRegistry").ids_in_category("living").find("teleporter")
+	for pitch: float in [-0.35, -0.5, -0.25]:
+		for yaw: float in [0.0, PI * 0.5, PI, -PI * 0.5]:
+			if not mode.last_valid:
+				look(yaw, pitch)
+				await wait(0.4)
+	await shot("look_pad_ghost")
+	mode.request_place()
+	await wait(1.2)
+	mode.exit_mode()
+	var pads: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return str(n.def_id) == "teleporter")
+	note(pads.size() == 1, "a teleporter pad stands aboard")
+	if pads.is_empty():
+		return
+	pads[0].request_interact.rpc_id(1)
+	note(await until(func() -> bool: return view.services.visible, 4.0), "its menu opened")
+	await wait(0.6)
+	await shot("look_pad_menu")
+	view.services.close()
+	await wait(0.3)
+	await shot("look_pad")
+
+
+## The launch and the landing from the seat, from outside and from beside the pad. BODY is where to land first.
+func part_launch() -> void:
+	var body := OS.get_environment("BODY")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if int(ship().pilot) == 0:
+		var origin: Vector3 = fleet.origin(ship())
+		await _walk_to(origin, [Vector3(0, 0, me.global_position.z - origin.z), Vector3(0, 0, -10.6)])
+		look(0.0, 0.0)
+		await wait(0.3)
+		await shot("la_before")
+		use("PilotSeat")
+		await until(func() -> bool: return view._was_pilot, 3.0)
+		for i in 4:
+			await shot("la_seat_%d" % i)
+			await wait(0.3)
+	if not body.is_empty():
+		if ship().mode == "docked":
+			fleet.request_flight.rpc_id(1, "launch", "")
+			await until(func() -> bool: return ship().mode == "flying", 14.0)
+		fleet.request_flight.rpc_id(1, "course", body)
+		await until(func() -> bool: return fleet.landable(ship()) == body, 60.0)
+		await _sequence("land", "la_%s_in" % body, false)
+	await wait(1.0)
+	await shot("la_%s_docked" % body)
+	view.chase = true
+	await wait(0.5)
+	await shot("la_%s_docked_out" % body)
+	view.chase = false
+	await _sequence("launch", "la_%s_up" % body, false)
+	note(ship().mode == "flying", "launched from %s" % body)
+	await _sequence("land", "la_%s_down_out" % body, true)
+	note(ship().mode == "docked", "landed at %s" % ship().site)
+	await _sequence("launch", "la_%s_up_out" % body, true)
+	view.chase = false
+	fleet.request_flight.rpc_id(1, "land", "")
+	await wait(2.0)
+	var from := Time.get_ticks_msec()
+	fleet.request_flight.rpc_id(1, "skip", "")
+	await until(func() -> bool: return ship().mode == "docked", 16.0)
+	note(Time.get_ticks_msec() - from < 3500, "the landing was skipped in %d ms" % (Time.get_ticks_msec() - from))
+	fleet.request_leave_seat.rpc_id(1)
+	await until(func() -> bool: return not view._was_pilot, 3.0)
+	for i in 3:
+		await shot("la_leave_%d" % i)
+		await wait(0.3)
+	await _walk_to(fleet.origin(ship()), [Vector3(0, 0, 0), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	await until(func() -> bool: return me.global_position.y < 1000.0, 6.0)
+	# Somebody else's ship on the same pads, as a person beside them sees it.
+	var site := str(ship().site)
+	var other: Dictionary = ship().duplicate(true)
+	other.merge({"slot": 9, "pad": 1 - mini(1, int(ship().pad)), "mode": "docked", "pilot": 0, "name": "Neighbour"}, true)
+	fleet.ships[9] = other
+	fleet.ships_changed.emit()
+	var pad: Vector3 = current_scene.pad_position(site, int(other.pad))
+	for mode: String in ["launching", "landing"]:
+		other.mode = mode
+		other.timer = 10.0
+		fleet.ships_changed.emit()
+		var next := 0.8
+		while float(other.timer) > 0.0:
+			other.timer = float(other.timer) - root.get_process_delta_time()
+			# The server knows nothing of this ship and takes it off the list now and then.
+			if not is_same(fleet.ships.get(9), other):
+				fleet.ships[9] = other
+				fleet.ships_changed.emit()
+			if current_scene.hull(9) == null:
+				await process_frame
+				continue
+			var hull: Node3D = current_scene.hull(9)
+			var way := hull.global_position + Vector3(0, 2, 0) - me.global_position
+			look(atan2(-way.x, -way.z), clampf(atan2(way.y - 1.6, Vector2(way.x, way.z).length()), -0.5, 1.3))
+			if 10.0 - float(other.timer) > next:
+				await shot("la_%s_beside_%s_%.1f" % [body, mode, next])
+				next += 1.4
+			await process_frame
+		other.mode = "docked"
+		fleet.ships_changed.emit()
+		await wait(0.6)
+	await shot("la_%s_beside_end" % body)
+	note(pad.distance_to(current_scene.hull(9).global_position) < 0.01, "the neighbour stands on the pad again")
+	fleet.ships.erase(9)
+
+
+func _sequence(order: String, label: String, outside: bool) -> void:
+	view.chase = outside
+	fleet.request_flight.rpc_id(1, order, "")
+	var mode := "launching" if order == "launch" else "landing"
+	if not await until(func() -> bool: return ship().mode == mode, 3.0):
+		note(false, "%s began" % order)
+		return
+	var began := Time.get_ticks_msec()
+	var next := 0.6
+	while ship().mode == mode and Time.get_ticks_msec() - began < 25000:
+		if (Time.get_ticks_msec() - began) * 0.001 > next:
+			await shot("%s_%04.1f" % [label, next])
+			next += 1.2
+		await process_frame
+	await wait(0.4)
+	await shot(label + "_end")

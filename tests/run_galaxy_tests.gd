@@ -63,7 +63,7 @@ func _galaxy() -> void:
 			if not site.is_empty():
 				seen.append(site)
 				_check(Galaxy.SITES.has(site) and str(Galaxy.SITES[site].system) == system, "%s leads to a real landing site" % id)
-				_check(Galaxy.PLAY_BOUNDS.has_point(Galaxy.SITES[site].at) and Galaxy.site_at(Galaxy.SITES[site].at) == site, site + " is inside the world")
+				_check(Galaxy.is_wild(site) or Galaxy.PLAY_BOUNDS.has_point(Galaxy.SITES[site].at) and Galaxy.site_at(Galaxy.SITES[site].at) == site, site + " is inside the world")
 	_check(seen.size() == Galaxy.SITES.size(), "every landing site can be flown to")
 	for slot in [0, 7, Galaxy.SHIP_SLOTS - 1]:
 		_check(Galaxy.ship_slot_at(Galaxy.ship_origin(slot) + Vector3(3, 1, 9)) == slot, "deck of slot %d belongs to it" % slot)
@@ -74,7 +74,7 @@ func _travel() -> void:
 	var data: Dictionary = fleet.create_ship("ann", "Test One")
 	_check(data.mode == fleet.DOCKED and data.site == Galaxy.HOME_SITE, "a new ship is docked at home")
 	fleet._order(data, "launch", "")
-	_run_ship(data, 4.0)
+	_run_ship(data, fleet.LAUNCH_SEC + 0.5)
 	_check(data.mode == fleet.FLYING, "it launches into orbit")
 	var other: Dictionary = fleet.create_ship("ben", "Test Two")
 	_check(int(other.pad) != -1 and other.slot != data.slot, "a second ship has its own berth")
@@ -94,7 +94,7 @@ func _travel() -> void:
 		_run_ship(data, 1.0)
 	_check(fleet.landable(data) == "rustfall", "the autopilot arrives")
 	fleet._order(data, "land", "")
-	_run_ship(data, 5.0)
+	_run_ship(data, fleet.LAND_SEC + 0.5)
 	_check(data.mode == fleet.DOCKED and data.site == "rustfall", "it lands")
 
 
@@ -106,7 +106,7 @@ func _combat(world: World) -> void:
 	_check(mined.size() == 1 and not fleet.combat.rock_there("kestrel", 0), "a rock breaks once and reports it")
 	_check(world.hold.inventory.count_def(mined[0][1]) == mined[0][2] if world.hold.inventory.has_method("count_def") else true, "the ore lands in the hold")
 	fleet._order(data, "launch", "")
-	_run_ship(data, 4.0)
+	_run_ship(data, fleet.LAUNCH_SEC + 0.5)
 	fleet.damage_ship(data, 30.0)
 	_check(float(data.shield) < fleet.max_shield(data) and float(data.hp) == fleet.max_hp(data), "shields take the first hits")
 	fleet.damage_ship(data, 9999.0)
@@ -152,7 +152,7 @@ func _signals() -> void:
 	var data: Dictionary = fleet.ship_of("ann")
 	if str(data.mode) != fleet.FLYING:
 		fleet._order(data, "launch", "")
-		_run_ship(data, 4.0)
+		_run_ship(data, fleet.LAUNCH_SEC + 0.5)
 	var signals: Node = fleet.signals
 	signals.step(0.1)
 	_check(signals.open_to(data).size() == signals.PER_SYSTEM + 1, "every system has signals and one lost ship")
@@ -232,7 +232,7 @@ func _homes() -> void:
 	_check(homes.homes.size() == 2 and str(homes.homes[9].owner) == "bob", "broken home records are dropped")
 	_check(int(homes.homes[9].size) == homes.SIZES.size() - 1 and not homes.homes[9].open, "a home record is kept in range")
 	for index in homes.LIMIT:
-		homes.homes[index] = {"index": index, "owner": "x%d" % index, "site": Galaxy.SITES.keys()[index % Galaxy.SITES.size()], "size": 2, "open": false}
+		homes.homes[index] = {"index": index, "owner": "x%d" % index, "site": Galaxy.placed.keys()[index % Galaxy.placed.size()], "size": 2, "open": false}
 	for index: int in homes.homes:
 		var at: Vector3 = homes.inside_point(index)
 		if homes.index_at(at) != index or Galaxy.site_at(at) != str(homes.homes[index].site) or not Galaxy.PLAY_BOUNDS.has_point(at) or Galaxy.ship_slot_at(at) >= 0:

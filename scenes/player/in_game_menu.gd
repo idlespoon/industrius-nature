@@ -18,6 +18,10 @@ var _root: Control
 var _pages: Dictionary = {}
 var _tab_buttons: Dictionary = {}
 var _active_tab := "Character"
+## The main menu uses the same settings, without a character and without a game to go back to.
+var settings_only := false
+var _front: VBoxContainer
+var _settings: VBoxContainer
 
 
 func _ready() -> void:
@@ -52,14 +56,17 @@ func _ready() -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shell.add_theme_constant_override("separation", 8)
 	margin.add_child(shell)
-	var title := Label.new()
-	title.text = "INDUSTRIUS NATURE"
-	UiTheme.apply_title(title, 18, UiTheme.CYAN)
-	shell.add_child(title)
+	shell.add_child(load("res://scenes/ui/title_mark.gd").make(24))
+	_front = _build_front()
+	shell.add_child(_front)
+	_settings = VBoxContainer.new()
+	_settings.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings.add_theme_constant_override("separation", 8)
+	shell.add_child(_settings)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
-	shell.add_child(tabs)
-	for tab_name in ["Character", "Graphics", "Audio", "Gameplay", "Controls"]:
+	_settings.add_child(tabs)
+	for tab_name: String in ["Graphics", "Audio", "Gameplay", "Controls"] if settings_only else ["Character", "Graphics", "Audio", "Gameplay", "Controls"]:
 		var button := Button.new()
 		button.text = tab_name
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -72,42 +79,86 @@ func _ready() -> void:
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UiTheme.apply_scroll(_scroll)
-	shell.add_child(_scroll)
+	_settings.add_child(_scroll)
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pages.add_theme_constant_override("separation", 8)
 	_scroll.add_child(pages)
-	_pages["Character"] = _build_character_page()
+	if not settings_only:
+		_pages["Character"] = _build_character_page()
 	_pages["Graphics"] = _build_graphics_page()
 	_pages["Audio"] = _build_audio_page()
 	_pages["Gameplay"] = _build_gameplay_page()
 	_pages["Controls"] = _build_controls_page()
 	for page in _pages.values():
 		pages.add_child(page)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 8)
-	shell.add_child(footer)
-	var resume := Button.new()
-	resume.text = "Resume"
-	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_primary(resume)
-	resume.pressed.connect(close)
-	footer.add_child(resume)
-	var disconnect := Button.new()
-	disconnect.text = "Disconnect"
-	disconnect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_button(disconnect)
-	disconnect.pressed.connect(_disconnect)
-	footer.add_child(disconnect)
-	var quit := Button.new()
-	quit.text = "Quit"
-	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.apply_button(quit)
-	quit.pressed.connect(func() -> void: get_tree().quit())
-	footer.add_child(quit)
-	_show_tab("Character")
+	var done := Button.new()
+	done.text = "Back"
+	UiTheme.apply_button(done)
+	done.pressed.connect(back)
+	_settings.add_child(done)
+	_show_tab("Graphics" if settings_only else "Character")
+	_show_front(not settings_only)
 	_fit_panel()
 	get_viewport().size_changed.connect(_fit_panel)
+
+
+## What Escape opens first.
+func _build_front() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 8)
+	for row: Array in [["Resume", "Resume", close], ["Settings", "Settings", _open_settings], ["Main menu", "MainMenu", _disconnect], ["Quit", "Quit", _quit]]:
+		var button := Button.new()
+		button.text = row[0]
+		button.name = row[1]
+		button.custom_minimum_size.y = 40
+		if row[1] == "Resume":
+			UiTheme.apply_primary(button)
+		else:
+			UiTheme.apply_button(button)
+		button.pressed.connect(row[2])
+		box.add_child(button)
+	var note := Label.new()
+	note.text = "The world goes on while this menu is open. Leaving saves your character."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.apply_label(note, 12, UiTheme.MUTED)
+	box.add_child(note)
+	return box
+
+
+func _show_front(yes: bool) -> void:
+	_front.visible = yes
+	_settings.visible = not yes
+	_fit_panel()
+
+
+func _open_settings() -> void:
+	_show_front(false)
+
+
+## One step back: from the settings to the first page, from there into the game.
+func back() -> void:
+	if _settings.visible and not settings_only:
+		_show_front(true)
+	else:
+		close()
+
+
+## The main menu's settings.
+func show_settings() -> void:
+	_sync_settings_controls()
+	_show_tab("Graphics")
+	_show_front(false)
+	open = true
+	visible = true
+
+
+func _quit() -> void:
+	var session := _session()
+	if session != null:
+		session.quit_game()
 
 
 func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> void:
@@ -117,25 +168,25 @@ func show_menu(model_id: String, skin_id: String, hair_id: String = "none") -> v
 	_select(_hair, CharacterCatalog.sanitize_hair(model_id, hair_id))
 	_refresh_preview()
 	_sync_settings_controls()
-	_fit_panel()
+	_show_front(true)
 	open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _disconnect() -> void:
+	open = false
+	visible = false
 	var session := _session()
-	if session != null and session.has_method("remember_window"):
-		session.remember_window()
-	if session != null and session.has_method("cancel_connection"):
-		session.cancel_connection()
-	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
+	if session != null:
+		session.leave_game()
 
 
 func close() -> void:
 	open = false
 	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not settings_only:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 
 
@@ -151,6 +202,9 @@ func _fit_panel() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var width := clampf(view.x - 32.0, 280.0, minf(720.0, maxf(280.0, view.x - 16.0)))
 	var height := clampf(view.y - 32.0, 220.0, minf(640.0, maxf(220.0, view.y - 16.0)))
+	if _front != null and _front.visible:
+		width = minf(width, 340.0)
+		height = minf(height, 330.0)
 	_panel.custom_minimum_size = Vector2(width, height)
 	_panel.custom_maximum_size = Vector2(width, height)
 	_panel.size = Vector2(width, height)
@@ -322,7 +376,7 @@ func _build_controls_page() -> VBoxContainer:
 		"Alt  Free cursor",
 		"Esc  Menu",
 		"F3  Debug overlay",
-		"F9  Free build and free craft",
+		"~  Admin console, for testing (the key left of 1)",
 	]
 	for line in lines:
 		var label := Label.new()
@@ -354,6 +408,8 @@ func _volume_slider(caption: String, node_name: String, callback: Callable) -> V
 
 func _show_tab(tab_name: String) -> void:
 	_active_tab = tab_name
+	if _front.visible:
+		_show_front(false)
 	for key: String in _tab_buttons:
 		UiTheme.mark_tab(_tab_buttons[key], key == tab_name)
 	for key in _pages.keys():

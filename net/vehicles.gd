@@ -4,15 +4,12 @@ extends Node
 ## sits where and where each vehicle is. A world gets vehicles from nodes in the group "vehicle_pad" with the
 ## metadata "kind", from the lists in game/vehicle_layout.gd, or from spawn_vehicle().
 
-## A player finished a timed course. Server only. medal is 0 to 3, 3 for gold.
-## Races are gone. The signal stays until nothing listens for it any more.
-signal race_finished(peer_id: int, course_id: String, medal: int, seconds: float)
-
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
 const Jobs = preload("res://net/vehicle_jobs.gd")
+const Skyfall = preload("res://net/skyfall.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
 const Panel_ = preload("res://scenes/vehicles/vehicle_panel.gd")
@@ -22,7 +19,7 @@ const HOST := "Vehicles"
 const SEND_EVERY := 2
 const PAD_SCAN_SEC := 1.0
 const OPEN_ROAD := 45.0
-const MAX_VEHICLES := 72
+const MAX_VEHICLES := 88
 ## Longest drop, in metres, from which people may step out of a flyer.
 const SAFE_DROP := 4.0
 
@@ -45,6 +42,7 @@ var _panel: CanvasLayer
 var guns: Node
 var workshop: Node
 var jobs: Node
+var falls: Node
 
 
 func _ready() -> void:
@@ -58,6 +56,9 @@ func _ready() -> void:
 	jobs = Jobs.new()
 	jobs.name = "Jobs"
 	add_child(jobs)
+	falls = Skyfall.new()
+	falls.name = "Falls"
+	add_child(falls)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -108,13 +109,18 @@ func _enter(scene: Node) -> void:
 	_listeners.clear()
 	_pads.clear()
 	jobs.clear()
+	falls.clear()
 	_leave_seat()
+	if is_instance_valid(_panel):
+		_panel.queue_free()
+		_panel = null
 	if scene == null or not scene.has_node("Spawner"):
 		return
 	_host = Node3D.new()
 	_host.name = HOST
 	scene.add_child(_host)
 	_add_terminals()
+	falls.add_camps(_host)
 	if _serving():
 		# Walls can only be felt after the world has been through a few steps.
 		_scan = 0.1
@@ -155,11 +161,35 @@ func _stock(key: String, kind: String, at: Vector3, yaw: float) -> void:
 			spot = _blob_position(blob)
 			turn = float(blob.get("yaw", yaw))
 			hull = float(blob.get("hull", -1.0))
+			if spot.distance_to(at) > 1300.0: # an uncharted world that lies somewhere else this time
+				spot = at
+				turn = yaw
 	var vehicle := spawn_vehicle(kind, spot, turn, key)
 	if vehicle:
 		vehicle.home = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.6)
 		if hull > 0.0:
 			vehicle.hull = minf(hull, float(vehicle.def.hull))
+
+
+## Server only, when an uncharted world closes: its own vehicles go with it. One that somebody called goes back to
+## its owner's garage, which is the list in owned, and anything else goes home.
+func clear_site(root: Node3D, at: Vector3, reach: float) -> void:
+	if not is_instance_valid(_scene) or not is_instance_valid(root):
+		return
+	var mine := "pad:%s/" % _scene.get_path_to(root)
+	for vehicle: Node3D in all():
+		if vehicle.is_queued_for_deletion():
+			continue
+		if str(vehicle.pad_key).begins_with(mine):
+			remove_vehicle(vehicle)
+		elif vehicle.global_position.distance_to(at) < reach:
+			if str(vehicle.pad_key).begins_with("call:"):
+				remove_vehicle(vehicle)
+			else:
+				server_restore(vehicle)
+	for key: String in _pads.keys():
+		if key.begins_with(mine):
+			_pads.erase(key)
 
 
 ## The nearest place around a parking spot where the vehicle fits, in case something was built there.
@@ -300,6 +330,7 @@ func request_vehicles() -> void:
 		if not vehicle.is_queued_for_deletion():
 			list.append(_describe(vehicle))
 	add_vehicles.rpc_id(peer, list)
+	falls.send_all(peer)
 
 
 func _describe(vehicle: Node3D) -> Dictionary:

@@ -10,6 +10,7 @@ const Story = preload("res://game/quests/story.gd")
 @export var max_range := 3.6
 
 const PROMPTS := {"terminal": "Read", "room": "Read", "shard": "Take", "pylon": "Strike the", "crystal": "Strike the", "bell": "Ring the", "stone": "Touch the", "lock": "Examine", "relay": "Approach", "cache": "Open", "echo": "Touch", "board": "Read the"}
+const BOARD_WIDTH := 2.3
 const TITLES := {"cache": "hidden cache", "echo": "cube of light", "board": "contract board"}
 
 var spot_id := ""
@@ -43,7 +44,7 @@ func _ready() -> void:
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = {"pylon": Vector3(1.0, 3.4, 1.0), "crystal": Vector3(1.4, 2.6, 1.4), "relay": Vector3(3.0, 5.0, 3.0), "echo": Vector3(0.9, 1.0, 0.9), "shard": Vector3(1.0, 1.8, 1.0), "cache": Vector3(1.3, 0.9, 0.9), "lock": Vector3(2.4, 2.4, 1.0), "bell": Vector3(1.6, 3.0, 1.6), "stone": Vector3(1.6, 1.0, 1.6)}.get(kind, Vector3(1.1, 1.9, 0.8))
+	box.size = {"pylon": Vector3(1.0, 3.4, 1.0), "crystal": Vector3(1.4, 2.6, 1.4), "relay": Vector3(3.0, 5.0, 3.0), "echo": Vector3(0.9, 1.0, 0.9), "shard": Vector3(1.0, 1.8, 1.0), "cache": Vector3(1.3, 0.9, 0.9), "lock": Vector3(2.4, 2.4, 1.0), "bell": Vector3(1.6, 3.0, 1.6), "stone": Vector3(1.6, 1.0, 1.6), "board": Vector3(BOARD_WIDTH, 1.9, 0.8)}.get(kind, Vector3(1.1, 1.9, 0.8))
 	shape.shape = box
 	shape.position.y = box.size.y * 0.5
 	body.add_child(shape)
@@ -154,8 +155,8 @@ func show_art() -> void:
 					_screen()
 					_glow(Vector3(0, 1.3, 0.6), Color(0.3, 0.85, 1.0), 4.0)
 		"board":
-			Art.place_sized(_art, Art.ESSENTIALS + "Prop_Screen.gltf", 1.9, Vector3(0, 0.6, 0))
-			_plate(Vector3(0, 2.5, 0), Color(0.95, 0.72, 0.3), "CONTRACTS")
+			Art.place_sized(_art, Art.ESSENTIALS + "Prop_Screen.gltf", BOARD_WIDTH)
+			_header("CONTRACTS", Color(0.95, 0.72, 0.3))
 			_glow(Vector3(0, 1.4, 0.8), Color(1.0, 0.75, 0.35), 5.0)
 		"lock":
 			Art.place_sized(_art, Art.KIT + "Door_Frame_Square_Blocked.gltf", 3.2)
@@ -224,6 +225,29 @@ func _wreck() -> void:
 
 
 ## A reading post: a small computer on a stand.
+## A sign fixed to the top edge of the board, readable from both sides.
+func _header(text: String, color: Color) -> void:
+	var top := BOARD_WIDTH * 0.77
+	var sign_box := MeshInstance3D.new()
+	sign_box.mesh = BoxMesh.new()
+	sign_box.mesh.size = Vector3(BOARD_WIDTH * 0.62, 0.3, 0.12)
+	sign_box.position = Vector3(0, top + 0.1, 0)
+	sign_box.material_override = Art.tint(Color(0.1, 0.11, 0.13), 0.0)
+	_art.add_child(sign_box)
+	for side: float in [1.0, -1.0]:
+		var label := Label3D.new()
+		label.text = text
+		label.modulate = color
+		label.font_size = 44
+		label.pixel_size = 0.005
+		label.outline_size = 6
+		label.double_sided = false
+		label.position = Vector3(0, top + 0.1, 0.065 * side)
+		label.rotation_degrees.y = 0.0 if side > 0.0 else 180.0
+		label.visibility_range_end = 60.0
+		_art.add_child(label)
+
+
 func _screen() -> void:
 	Art.place_sized(_art, Art.ESSENTIALS + "Prop_Computer.gltf", 1.5)
 

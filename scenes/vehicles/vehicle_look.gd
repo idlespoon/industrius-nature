@@ -3,21 +3,20 @@ extends Node3D
 ## What a vehicle looks and sounds like. Not made on a dedicated server.
 
 const Catalog = preload("res://game/vehicle_catalog.gd")
+const Sounds = preload("res://scenes/vehicles/vehicle_sounds.gd")
 const PAINT = preload("res://scenes/vehicles/vehicle_paint.gdshader")
 const GLOW := {"ground": Color(0.35, 0.85, 1.0), "sky": Color(0.45, 0.7, 1.0), "water": Color(0.3, 1.0, 0.85)}
 
 var _vehicle: Node3D
 var _model: Node3D
 var _wheels: Array[Node3D] = []
-var _engine: AudioStreamPlayer3D
-var _once: AudioStreamPlayer3D
+var sounds: Node3D
 var _lamps: Array[SpotLight3D] = []
 var _jets: Array[MeshInstance3D] = []
 var _spray: CPUParticles3D
 var _smoke: CPUParticles3D
 var _roll := 0.0
 var _bob := randf() * 10.0
-var _was_occupied := false
 
 
 func build(vehicle: Node3D) -> void:
@@ -59,7 +58,7 @@ func build(vehicle: Node3D) -> void:
 		lamp.visible = false
 		add_child(lamp)
 		_lamps.append(lamp)
-		if str(def.drive) != "wheels":
+		if not str(def.drive) in ["wheels", "legs"]:
 			_jets.append(_jet(Vector3(side * body.x * 0.22, body.y * 0.45, body.z * 0.5), glow, body.x * 0.1))
 	_spray = _particles(Color(0.85, 0.95, 1.0, 0.5) if str(def.domain) != Catalog.GROUND else Color(0.62, 0.54, 0.44, 0.35), 40)
 	_spray.position = Vector3(0, 0.15, body.z * 0.45)
@@ -67,8 +66,9 @@ func build(vehicle: Node3D) -> void:
 	_smoke.direction = Vector3.UP
 	_smoke.gravity = Vector3(0, 1.5, 0)
 	_smoke.position.y = body.y * 0.7
-	_engine = _voice(str(def.sound), true)
-	_once = _voice("", false)
+	sounds = Sounds.new()
+	add_child(sounds)
+	sounds.build(vehicle)
 
 
 func repaint(finish: Dictionary) -> void:
@@ -177,47 +177,10 @@ func _particles(color: Color, amount: int) -> CPUParticles3D:
 	return dots
 
 
-func _voice(file: String, looping: bool) -> AudioStreamPlayer3D:
-	var voice := AudioStreamPlayer3D.new()
-	voice.unit_size = 7.0
-	voice.max_distance = 120.0
-	voice.volume_db = -16.0
-	add_child(voice)
-	if not file.is_empty():
-		voice.stream = _sound(file, looping)
-	return voice
-
-
-func _sound(file: String, looping: bool) -> AudioStream:
-	var path := Catalog.SOUND + file
-	if not ResourceLoader.exists(path):
-		return null
-	var stream := (load(path) as AudioStream).duplicate()
-	if stream is AudioStreamOggVorbis:
-		stream.loop = looping
-	return stream
-
-
-func _level() -> float:
-	return linear_to_db(maxf(0.0001, Session.sfx_volume))
-
-
-func _play(file: String, gain: float) -> void:
-	_once.stream = _sound(file, false)
-	_once.volume_db = gain + _level()
-	_once.play()
-
-
 ## Called after seats, hull or wreck state changed.
 func state_changed(hurt: bool) -> void:
 	var occupied: bool = _vehicle.occupied()
-	if _vehicle.is_wrecked() and not _smoke.emitting:
-		_play("lowFrequency_explosion_000.ogg", 0.0)
-	elif hurt:
-		_play("impactMetal_001.ogg", -6.0)
-	elif occupied != _was_occupied:
-		_play("doorClose_001.ogg" if occupied else "doorOpen_001.ogg", -10.0)
-	_was_occupied = occupied
+	sounds.state_changed(hurt)
 	_smoke.emitting = _vehicle.is_wrecked() or float(_vehicle.hull) < float(_vehicle.def.hull) * 0.3
 	for lamp in _lamps:
 		lamp.visible = occupied
@@ -238,12 +201,6 @@ func _process(delta: float) -> void:
 	_roll += _vehicle.speed() * delta / 0.8
 	for wheel in _wheels:
 		wheel.rotation.x = -_roll if float(def.turn_model) < 90.0 else _roll
-	if running and not _engine.playing and _engine.stream:
-		_engine.play()
-	elif not running and _engine.playing:
-		_engine.stop()
-	_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.75 + pace * 0.75, 1.0 - exp(-5.0 * delta))
-	_engine.volume_db = -17.0 + 7.0 * clampf(pace, 0.0, 1.0) + _level()
 	var push := maxf(0.15, float(_vehicle.input.y)) * (1.6 if _vehicle.boost else 1.0)
 	for jet in _jets:
 		jet.visible = running

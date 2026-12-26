@@ -790,7 +790,7 @@ func _scenery(site: String) -> Array:
 	for host: Node in hosts:
 		if host != null:
 			for child: Node in host.get_children():
-				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.get_child_count() == 1):
+				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.has_meta("wide") or child.get_child_count() == 1):
 					out.append(child)
 	_loose[site] = out
 	_made_of[site] = fleet.world.sites.get(site)
@@ -815,7 +815,7 @@ func _tidy() -> void:
 		var stairs := _stairs(str(data.type), at(data), turn, float(data.steps) + 2.5) if float(data.steps) > 0.0 else []
 		var gone: Array[Vector2] = []
 		for body: Node3D in _scenery(site):
-			var wide := 0.5
+			var wide: float = body.get_meta("wide", 0.5)
 			for child: Node in body.get_children():
 				if child is CollisionShape3D and child.shape is CylinderShape3D:
 					wide = child.shape.radius
