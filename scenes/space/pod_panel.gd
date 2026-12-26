@@ -5,7 +5,7 @@ extends "res://scenes/space/service_panel.gd"
 const RANKS := ["Your ship", "Friends", "Open to visitors"]
 
 
-func open(state_now: Dictionary, _more := {}) -> void:
+func show_ships(state_now: Dictionary) -> void:
 	state = state_now
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

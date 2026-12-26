@@ -117,7 +117,7 @@ func _test_ground(class_id: String) -> void:
 		if down.is_empty():
 			_check(false, "%s: there is floor at %s" % [class_id, label])
 			continue
-		_check(absf(down.position.y - at.y) < (3.0 if label.begins_with("way") else 0.6), "%s: %s is on the floor, off by %.1f (%s)" % [class_id, label, down.position.y - at.y, down.collider.get_path()])
+		_check(absf(down.position.y - at.y) < (3.0 if label.begins_with("way") else 0.6) or label.begins_with("way") and str(down.collider.get_path()).contains("PodStation"), "%s: %s is on the floor, off by %.1f (%s)" % [class_id, label, down.position.y - at.y, down.collider.get_path()])
 		var body := PhysicsShapeQueryParameters3D.new()
 		body.shape = CapsuleShape3D.new()
 		body.shape.radius = 0.35

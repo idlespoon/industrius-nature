@@ -78,7 +78,7 @@ func _ready() -> void:
 	_panel.view = view
 	_panel.visible = false
 	top.add_child(_panel)
-	Fleet.pods.offered.connect(_panel.open)
+	Fleet.pods.offered.connect(_panel.show_ships)
 
 
 func riding() -> bool:
