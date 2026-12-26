@@ -15,6 +15,8 @@ var _land: ImageTexture
 var _from := Vector2.ZERO
 var _step := 1.0
 var _image: Image
+var _next_look := 0.0
+var _built := 0
 static var _meshes := {}
 static var _many := {}
 
@@ -73,7 +75,7 @@ func _add(layer: Dictionary) -> void:
 		node.visible = false
 		add_child(node)
 		nodes.append(node)
-	_layers.append({"nodes": nodes, "around": around, "reach": reach, "hole": hole, "at": Vector2i(1 << 20, 0)})
+	_layers.append({"nodes": nodes, "material": material, "around": around, "reach": reach, "hole": hole, "at": Vector2i(1 << 20, 0)})
 
 
 static func _pattern(mesh: Mesh, each: int) -> MultiMesh:
@@ -91,13 +93,45 @@ static func _pattern(mesh: Mesh, each: int) -> MultiMesh:
 	return many
 
 
-func _process(_delta: float) -> void:
+## Nothing grows where players have built. bare_ground.gd knows the places; without it the grass stands everywhere.
+func _clear_built(eye: Vector3) -> void:
+	var near: Array = []
+	for pad: Node3D in get_tree().get_nodes_in_group("bare_ground"):
+		var spot := pad.global_position
+		if spot.distance_to(eye) < 95.0:
+			near.append({"middle": Vector2(spot.x, spot.z), "half": Vector2.ONE * float(pad.get_meta("half")), "turn": pad.global_rotation.y})
+	var file := "res://scenes/structures/bare_ground.gd"
+	var fleet := get_node_or_null("/root/Fleet")
+	if fleet != null and "structures" in fleet and fleet.structures != null and ResourceLoader.exists(file):
+		near.append_array(load(file).areas(fleet.structures, eye, 80.0))
+	near = near.slice(0, 64)
+	if near.hash() == _built:
+		return
+	_built = near.hash()
+	var places := PackedVector4Array()
+	var turns := PackedVector2Array()
+	for one: Dictionary in near:
+		places.append(Vector4(one.middle.x, one.middle.y, one.half.x, one.half.y))
+		turns.append(Vector2(cos(one.turn), sin(one.turn)))
+	places.resize(64)
+	turns.resize(64)
+	for layer in _layers:
+		layer.material.set_shader_parameter("built", places)
+		layer.material.set_shader_parameter("built_turn", turns)
+		layer.material.set_shader_parameter("built_count", mini(near.size(), 64))
+
+
+func _process(delta: float) -> void:
 	var camera := Art.eye(self)
 	if camera == null or not (get_parent() as Node3D).is_visible_in_tree():
 		visible = false
 		return
 	visible = true
 	var eye := camera.global_position
+	_next_look -= delta
+	if _next_look <= 0.0:
+		_next_look = 0.3
+		_clear_built(eye)
 	var here := Vector2i((Vector2(eye.x, eye.z) / TILE).round())
 	for layer in _layers:
 		if layer.at == here:

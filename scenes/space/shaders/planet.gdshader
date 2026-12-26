@@ -153,7 +153,7 @@ void fragment() {
 		ground = mix(vec3(dot(ground, vec3(0.3, 0.59, 0.11))), ground, 0.8); // the air between takes some of the colour
 	}
 	vec3 tilt = slope - p * dot(slope, p);
-	vec3 nn = normalize(n - turned * tilt * 0.24 * (1.0 - bands));
+	vec3 nn = normalize(n - turned * tilt * 0.13 * (1.0 - bands));
 	float edge = smoothstep(-0.06, 0.16, day);
 	float lit = clamp(dot(nn, sun), 0.0, 1.0) * edge;
 

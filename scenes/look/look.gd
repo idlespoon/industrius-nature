@@ -80,6 +80,12 @@ static func breathe(env: Environment, material: ShaderMaterial, biome_id: String
 		env.fog_aerial_perspective = 0.3
 		env.fog_light_energy = 1.3
 		env.fog_sun_scatter = 0.12
+	if kind == "city": # wet streets show the lights above them
+		env.ssr_enabled = true
+		env.ssr_max_steps = 48
+		env.ssr_fade_in = 0.1
+		env.ssr_fade_out = 1.5
+		env.ssr_depth_tolerance = 0.5
 
 
 ## The valley's own air, with the same sky as everywhere else.

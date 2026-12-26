@@ -14,7 +14,7 @@ const SOILS := {
 	"dunes": ["dirt", "dirt", "rock", {"flat_wide": 5.0, "patch_wide": 6.5, "strata": 0.7, "cliff": 0.7, "contrast": 0.45, "relief": 0.6}],
 	"ice": ["dirt", "dirt", "rock", {"flat_wide": 5.0, "patch_wide": 6.5, "cliff": 0.76, "contrast": 0.22, "relief": 0.45, "sparkle": 1.0, "vein_part": 0.16}],
 	"glacial": ["dirt", "dirt", "rock", {"flat_wide": 5.0, "patch_wide": 6.5, "cliff": 0.76, "contrast": 0.22, "relief": 0.45, "sparkle": 1.0, "vein_part": 0.14}],
-	"city": ["gravel", "dirt", "rock", {"contrast": 0.8}],
+	"city": ["dirt", "dirt", "rock", {"contrast": 0.6, "street": 1.0}],
 	"cloud": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 4.0, "strata": 0.5}],
 	"alien": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 3.6, "contrast": 0.9, "vein_part": 0.24}],
 	"ocean": ["grass", "dirt", "rock", {"relief": 0.45, "flat_wide": 4.0, "strata": 0.3}],
@@ -28,7 +28,7 @@ const SOILS := {
 
 ## What lies and grows on them: how thick the grass stands, how tall, and how many stones.
 const COVERS := {
-	"moon": {"stones": 1.0}, "husk": {"stones": 1.0}, "city": {"stones": 0.7},
+	"moon": {"stones": 1.0}, "husk": {"stones": 1.0}, "city": {"stones": 0.04},
 	"desert": {"stones": 0.9, "tufts": 0.16, "tall": 0.75}, "dunes": {"stones": 0.4, "tufts": 0.12, "tall": 0.9},
 	"ice": {"stones": 0.45, "tufts": 0.1, "tall": 0.6}, "glacial": {"stones": 0.45, "tufts": 0.12, "tall": 0.6},
 	"cloud": {"stones": 0.4, "grass": 0.95, "tall": 0.75, "flowers": ["Flower_3_Group", "Flower_4_Group"]},

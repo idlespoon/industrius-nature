@@ -227,7 +227,7 @@ void sky() {
 		if (air < 0.97 || stars > 0.02) {
 			vec3 far = space_glow(d);
 			if (!AT_CUBEMAP_PASS) {
-				far += (star_layer(d, 24.0, 0.07, px, 6.0) * 2.4 + star_layer(d, 70.0, 0.07, px, 11.0) * 1.3 + star_layer(d, 160.0, 0.07, px, 6.0) * 0.32);
+				far += (star_layer(d, 24.0, 0.045, px, 6.0) * 2.4 + star_layer(d, 70.0, 0.045, px, 14.0) * 1.3 + star_layer(d, 160.0, 0.06, px, 6.0) * 0.3);
 			}
 			col += far * stars * (1.0 - 0.85 * air * smoothstep(0.02, 0.35, bright_of(sky_horizon)));
 		}

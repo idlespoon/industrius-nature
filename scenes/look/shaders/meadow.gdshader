@@ -23,6 +23,9 @@ uniform float give = 0.5;
 uniform float steepest = 0.75; // the least upright ground it stands on
 uniform float stone = 0.0; // 1 for things that do not bend and stand on bare ground
 uniform float low_at = -10000.0; // the water line
+uniform vec4 built[64]; // ground that something stands on: middle x, middle z, half width, half depth
+uniform vec2 built_turn[64]; // cosine and sine of how it is turned
+uniform int built_count = 0;
 uniform float textured = 0.0;
 uniform float paired = 0.0; // petals have a picture of their own, marked red
 uniform sampler2D picture_two : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -65,6 +68,11 @@ void vertex() {
 	// The last ones thin out one by one, and each sinks away slowly.
 	float edge = mix(gone_from, gone_at, r.z);
 	float show = step(r.x, want) * smoothstep(edge, edge - 5.0, far) * smoothstep(steepest, steepest + 0.06, up.y + (r.y - 0.5) * 0.06) * step(low_at + 0.15, y);
+	for (int i = 0; i < built_count; i++) {
+		vec2 off = at.xz - built[i].xy;
+		off = vec2(off.x * built_turn[i].x - off.y * built_turn[i].y, off.x * built_turn[i].y + off.y * built_turn[i].x);
+		if (abs(off.x) < built[i].z && abs(off.y) < built[i].w) show = 0.0;
+	}
 	if (near_from > 0.0) show *= smoothstep(near_from - 4.0, near_from + 4.0, far + r.z * 4.0);
 	float size = (0.65 + 0.7 * r.y) * mix(0.7, 1.15, patchy) * tall;
 	own = COLOR.rgb;

@@ -518,6 +518,19 @@ func _body(id: String, spec: Dictionary) -> Node3D:
 	material.set_shader_parameter("star_color", Galaxy.SYSTEMS[_drawn_system].star_color)
 	ball.material_override = material
 	ball.set_meta("lit", true)
+	var air: Color = spec.get("air", Color.BLACK)
+	if air.get_luminance() > 0.05: # its glow reaches a little beyond the edge
+		var halo := MeshInstance3D.new()
+		halo.mesh = ball.mesh
+		halo.scale = Vector3.ONE * 1.05
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shine := ShaderMaterial.new()
+		shine.shader = load("res://scenes/space/shaders/halo.gdshader")
+		shine.set_shader_parameter("air", air)
+		shine.set_shader_parameter("rim", 1.05)
+		halo.material_override = shine
+		halo.set_meta("lit", true)
+		ball.add_child(halo)
 	if bool(spec.get("rings", false)) and ResourceLoader.exists(Art.ESSENTIALS + "Prop_PlanetRings.gltf"):
 		Art.place(ball, Art.ESSENTIALS + "Prop_PlanetRings.gltf", Transform3D(Basis(Vector3.RIGHT, 0.35).scaled(Vector3.ONE * 0.0125), Vector3.ZERO))
 	return _keep(key, ball)

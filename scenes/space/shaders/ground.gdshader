@@ -26,6 +26,7 @@ uniform float flat_wide = 2.6; // metres one picture covers
 uniform float patch_wide = 3.1;
 uniform float rock_wide = 7.0;
 uniform float sparkle = 0.0;
+uniform float street = 0.0; // paved, wet and full of puddles
 uniform float tracks = 0.0; // red in the vertex colour marks wheel tracks
 uniform vec3 track_color : source_color = vec3(0.3, 0.2, 0.14);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -127,13 +128,17 @@ void fragment() {
 		col = mix(col, vec3(0.80, 0.85, 0.92), snow);
 	}
 
+	// Whole hillsides are drier or lusher than the next.
+	float lush = smoothstep(0.40, 0.62, vast * 0.6 + broad * 0.4) * (1.0 - middle * 0.55);
+	col = mix(col, mix(col, vec3(dot(col, vec3(0.45, 0.5, 0.05))) * vec3(1.18, 1.0, 0.62), 0.6), (1.0 - lush) * 0.75 * under * (1.0 - steep));
+
 	// Weather and distance: broad light and dark, a little warmer here and cooler there.
 	col *= (0.78 + vast * 0.24 + broad * 0.20) * mix(1.0, 0.82 + medium * 0.36, mix(0.35, 0.8, middle));
 	col *= mix(vec3(1.05, 1.0, 0.94), vec3(0.95, 1.0, 1.06), vast);
 	col = mix(low_color * (0.7 + broad * 0.7), col, smoothstep(low_at - 2.5, low_at + 1.0, world_pos.y));
 	float wet = 0.0;
 	if (shore_at > -900.0) {
-		float over = world_pos.y - shore_at + (medium - 0.5) * 1.1;
+		float over = (world_pos.y - shore_at) / mix(1.0, mix(0.35, 1.7, smoothstep(0.38, 0.62, broad)), step(shore_wide, 3.0)) + (medium - 0.5) * 1.1;
 		float sand = (1.0 - smoothstep(0.3 * shore_wide, shore_wide, over)) * (1.0 - steep);
 		col = mix(col, shore_color * soil_look * (0.85 + broad * 0.3), sand);
 		wet = 1.0 - smoothstep(0.05, 0.55, over);
@@ -151,6 +156,21 @@ void fragment() {
 		col *= 1.0 - 0.6 * smoothstep(0.05, 0.0, d) * field;
 		EMISSION = vein_color * field * vein * (line * (0.5 + fine) * 0.8 + exp(-d * 60.0) * 0.07);
 	}
+	float pool = 0.0;
+	float joint = 0.0;
+	if (street > 0.0) {
+		vec2 slab = at / 2.4;
+		slab.x += 0.5 * mod(floor(slab.y), 2.0);
+		vec2 gap = (0.5 - abs(fract(slab) - 0.5)) * 2.4;
+		float soft = max(fwidth(at.x) + fwidth(at.y), 0.004);
+		joint = (1.0 - smoothstep(0.02, 0.02 + soft, min(gap.x, gap.y))) * clamp(0.05 / soft, 0.0, 1.0) * street * (1.0 - steep);
+		vec2 which = floor(slab);
+		float own = fract(sin(dot(which, vec2(41.3, 289.1))) * 43758.5);
+		col = mix(col, flat_color * mix(0.75, 1.15, own) * mix(vec3(1.0), soil_look, 0.35), street * (1.0 - steep));
+		col *= 1.0 - joint * 0.6;
+		pool = smoothstep(0.47, 0.56, broad * 0.35 + medium * 0.65 - joint * 0.02 + (own - 0.5) * 0.05) * street * smoothstep(0.985, 0.998, n.y);
+		col *= mix(1.0, 0.5, pool);
+	}
 	ALBEDO = col;
 
 	vec3 nf = bump(flat_bump, flat_uv);
@@ -167,10 +187,13 @@ void fragment() {
 		vec3 next = texture(detail_normal, spin * at * 0.0053).rgb * 2.0 - 1.0;
 		slope += vec3(big.x + next.x * 0.7, 0.0, big.y + next.y * 0.7) * away * 1.1;
 	}
+	slope *= mix(1.0, 0.22, street * (1.0 - steep)) * (1.0 - pool);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + slope), 0.0)).xyz);
 	float dull = mix(mix(nf.z, np.z, two), rock_rough, steep);
 	ROUGHNESS = clamp(mix(rough, rough * (0.75 + dull * 0.35), close) * mix(1.0, 0.35, wet), 0.08, 1.0);
 	SPECULAR = mix(0.22, 0.5, wet);
+	ROUGHNESS = mix(mix(ROUGHNESS, 0.38, street * (1.0 - steep)), 0.06, pool);
+	SPECULAR = mix(SPECULAR, 0.6, street);
 	AO = mix(1.0, 0.65 + 0.35 * mix(soil.a, bits.a, two), close * contrast);
 	AO_LIGHT_AFFECT = 0.25;
 	if (sparkle > 0.0) { // snow
