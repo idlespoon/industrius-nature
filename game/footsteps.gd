@@ -1,7 +1,8 @@
 extends RefCounted
 
 ## Which ground somebody walks on, and how a step on it sounds.
-## More sounds: put them in assets/scifi_runtime/steps/<surface>/ and they are used instead of the ones below.
+## Recorded steps lie in assets/scifi_runtime/steps/<ground>/ as walk_1.wav, run_1.wav, land_1.wav and so on, put there by
+## tools/moves/step_sounds.sh. Without them the sounds below are used.
 
 const FOLDER := "res://assets/scifi_runtime/steps/%s"
 const SAND := ["player_fantozzi_sandl1", "player_fantozzi_sandl2", "player_fantozzi_sandl3", "player_fantozzi_sandr1", "player_fantozzi_sandr2", "player_fantozzi_sandr3"]
@@ -18,11 +19,16 @@ const SURFACES := {
 	"metal": {"files": STONE, "pitch": 0.82, "db": -1.0, "under": RING, "under_pitch": 0.62, "under_db": -21.0},
 	"wood": {"files": STONE, "pitch": 0.68, "db": 0.0},
 	"water": {"files": SAND, "pitch": 0.55, "db": 2.0},
+	"gravel": {"files": STONE, "pitch": 1.1, "db": -1.0},
+	"tile": {"files": STONE, "pitch": 1.05, "db": -2.0},
+	"mud": {"files": SAND, "pitch": 0.7, "db": 0.0},
+	"plate": {"files": STONE, "pitch": 0.9, "db": -1.0, "under": RING, "under_pitch": 0.7, "under_db": -24.0},
+	"leaves": {"files": SAND, "pitch": 1.3, "db": -3.0},
 }
 const BIOMES := {"moon": "sand", "desert": "sand", "ice": "snow", "alien": "grass", "ocean": "sand"}
 ## The script of the thing that is stood on, or of whatever it belongs to.
 const MADE_BY := {
-	"ship_hull": "metal", "ship_interior": "metal", "ship_console": "metal", "station_site": "metal", "landing_pad": "metal", "structure_interior": "metal",
+	"ship_hull": "metal", "ship_interior": "plate", "ship_console": "metal", "station_site": "plate", "landing_pad": "metal", "structure_interior": "tile",
 	"structure_exterior": "metal", "facility": "metal", "vehicle": "metal", "kit_room": "metal", "home_interior": "wood", "tidewater_zone": "sand", "tidewater_places": "metal",
 	"terrain_hill": "grass", "valley": "grass", "passage": "stone", "colony": "stone", "outpost": "wood", "map_builder": "dirt", "proving_grounds": "dirt",
 }
@@ -31,6 +37,7 @@ const PAINTS := ["grass", "rock", "dirt", "gravel"]
 
 static var _known := {} # instance id of a collider -> surface
 static var _files := {}
+static var _last := {}
 
 
 static func surface_of(ground: Object, at: Vector3 = Vector3.ZERO) -> String:
@@ -104,18 +111,18 @@ static func _painted(terrain: Node, at: Vector3) -> String:
 	var title: String = PAINTS[clampi(index, 0, PAINTS.size() - 1)]
 	if index < int(assets.get_texture_count()):
 		title = str(assets.get_texture(index).name).to_lower()
-	for word: Array in [["grass", "grass"], ["moss", "grass"], ["sand", "sand"], ["snow", "snow"], ["rock", "stone"], ["stone", "stone"], ["gravel", "stone"], ["dirt", "dirt"], ["mud", "dirt"], ["path", "dirt"]]:
+	for word: Array in [["grass", "grass"], ["moss", "grass"], ["sand", "sand"], ["snow", "snow"], ["rock", "stone"], ["stone", "stone"], ["gravel", "gravel"], ["dirt", "dirt"], ["mud", "mud"], ["path", "dirt"]]:
 		if word[0] in title:
 			return word[1]
 	return "grass"
 
 
 ## Everything AudioManager needs for one step: [file or id, pitch, volume] for each sound that plays.
-static func sounds(surface: String, side: int) -> Array:
+static func sounds(surface: String, side: int, way: String = "walk") -> Array:
 	var one: Dictionary = SURFACES.get(surface, SURFACES.dirt)
-	var own := _own_files(surface)
+	var own := recorded(surface, way)
 	if not own.is_empty():
-		return [[own[randi() % own.size()], 1.0, 0.0]]
+		return [[own, randf_range(0.94, 1.06), 0.0]]
 	var files: Array = one.files
 	# The recordings are made for the left and the right foot.
 	var half := files.size() / 2
@@ -125,13 +132,29 @@ static func sounds(surface: String, side: int) -> Array:
 	return out
 
 
-static func _own_files(surface: String) -> Array:
-	if not _files.has(surface):
+## One of the recordings for a way of stepping, never the same twice in a row, or nothing.
+static func recorded(surface: String, way: String) -> String:
+	return pick(FOLDER % surface, way if not _list(FOLDER % surface, way).is_empty() else "run")
+
+
+static func pick(folder: String, start: String) -> String:
+	var files := _list(folder, start)
+	if files.is_empty():
+		return ""
+	var one: String = files[randi() % files.size()]
+	if one == _last.get(folder, "") and files.size() > 1:
+		one = files[(files.find(one) + 1) % files.size()]
+	_last[folder] = one
+	return one
+
+
+static func _list(folder: String, start: String) -> Array:
+	var key := folder + start
+	if not _files.has(key):
 		var found := []
-		var folder := FOLDER % surface
 		if DirAccess.dir_exists_absolute(folder):
 			for file in ResourceLoader.list_directory(folder):
-				if file.get_extension() in ["ogg", "wav", "mp3"]:
+				if file.begins_with(start + "_") and file.get_extension() in ["ogg", "wav", "mp3"]:
 					found.append(folder.path_join(file))
-		_files[surface] = found
-	return _files[surface]
+		_files[key] = found
+	return _files[key]

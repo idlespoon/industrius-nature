@@ -22,7 +22,7 @@ func _go() -> void:
 	for surface: String in Footsteps.SURFACES:
 		for side in 2:
 			for _i in 12:
-				for one: Array in Footsteps.sounds(surface, side):
+				for one: Array in Footsteps.sounds(surface, side, ["walk", "run", "land"][_i % 3]):
 					_check(audio._stream_for(str(one[0])) != null, "no sound %s for %s" % [one[0], surface])
 	for value: String in Footsteps.BIOMES.values() + Footsteps.MADE_BY.values():
 		_check(Footsteps.SURFACES.has(value), "unknown ground " + value)
