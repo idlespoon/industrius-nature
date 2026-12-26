@@ -11,6 +11,7 @@ const Catalog = preload("res://game/vehicle_catalog.gd")
 const Layout = preload("res://game/vehicle_layout.gd")
 const Vehicle = preload("res://scenes/vehicles/vehicle.gd")
 const Workshop = preload("res://net/vehicle_workshop.gd")
+const Jobs = preload("res://net/vehicle_jobs.gd")
 const Hud = preload("res://scenes/vehicles/vehicle_hud.gd")
 const Courses = preload("res://scenes/world/planet_courses.gd")
 const Terminal = preload("res://scenes/vehicles/vehicle_terminal.gd")
@@ -45,6 +46,7 @@ var owned := {}
 var _panel: CanvasLayer
 var guns: Node
 var workshop: Node
+var jobs: Node
 
 
 func _ready() -> void:
@@ -55,6 +57,9 @@ func _ready() -> void:
 	workshop = Workshop.new()
 	workshop.name = "Workshop"
 	add_child(workshop)
+	jobs = Jobs.new()
+	jobs.name = "Jobs"
+	add_child(jobs)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	Session.client_connected.connect(_ask_again)
 
@@ -104,6 +109,7 @@ func _enter(scene: Node) -> void:
 	_host = null
 	_listeners.clear()
 	_pads.clear()
+	jobs.clear()
 	_leave_seat()
 	if scene == null or not scene.has_node("Spawner"):
 		return
@@ -626,6 +632,7 @@ func open_terminal(key: String, peer_id: int) -> void:
 		return
 	var mine: Array = owned.get(str(player.get("character_id")), [])
 	workshop.send_tunes(peer_id)
+	jobs.send_offers(key, peer_id)
 	_to(peer_id, "show_terminal", [key, mine, Economy.credits_of(peer_id)])
 
 

@@ -25,6 +25,8 @@ var _shop := VBoxContainer.new()
 var _parts := {} # part -> [label, button]
 var _paints: Array[Button] = []
 var _art: Node3D
+var _job_rows := VBoxContainer.new()
+var _job := {}
 
 
 func _ready() -> void:
@@ -57,9 +59,17 @@ func _ready() -> void:
 	sides.add_theme_constant_override("separation", 16)
 	body.add_child(sides)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(250, 440)
+	scroll.custom_minimum_size = Vector2(290, 296)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sides.add_child(scroll)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	sides.add_child(left)
+	left.add_child(scroll)
+	var work := Label.new()
+	work.text = "Jobs"
+	UiTheme.apply_label(work, 15, UiTheme.ACCENT)
+	left.add_child(work)
+	left.add_child(_job_rows)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
 	var right := VBoxContainer.new()
@@ -116,6 +126,17 @@ func _preview() -> Control:
 	back.rotation = Vector3(-0.3, -2.4, 0)
 	back.light_color = Color(0.5, 0.8, 1.0)
 	view.add_child(back)
+	# Something for the shiny finishes to reflect.
+	var air := Environment.new()
+	air.background_mode = Environment.BG_CLEAR_COLOR
+	air.sky = Sky.new()
+	air.sky.sky_material = ProceduralSkyMaterial.new()
+	air.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	air.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	air.ambient_light_energy = 0.7
+	var around := WorldEnvironment.new()
+	around.environment = air
+	view.add_child(around)
 	view.add_child(_stand)
 	return holder
 
@@ -220,6 +241,7 @@ func open(terminal: Node3D, mine: Array, credits: int) -> void:
 			_rows[kind] = row
 			if first.is_empty():
 				first = kind
+	jobs_changed()
 	_choose(_kind if _rows.has(_kind) else first)
 
 
@@ -238,6 +260,33 @@ func reply(ok: bool, text: String, mine: Array, credits: int) -> void:
 		AudioHooks.play_ui("level_up")
 
 
+func jobs_changed() -> void:
+	for row in _job_rows.get_children():
+		row.queue_free()
+	for job: Dictionary in Vehicles.jobs.shown:
+		var row := Button.new()
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.custom_minimum_size.y = 32
+		row.text = "  %s   %d" % [job.title, int(job.pay)]
+		row.add_theme_font_size_override("font_size", 13)
+		row.pressed.connect(_choose_job.bind(job))
+		_job_rows.add_child(row)
+
+
+func _choose_job(job: Dictionary) -> void:
+	_job = job
+	_name.text = job.title
+	_about.text = job.about
+	_facts.text = "%d m     %d credits, %d on time     Needs %s" % [int(job.metres), int(job.pay), roundi(float(job.pay) * 1.5), Vehicles.jobs.need(job)]
+	_note.text = ""
+	_made_by.modulate.a = 0.0
+	_shop.modulate.a = 0.0
+	_go.text = "Take the job"
+	_go.disabled = false
+	for old in _stand.get_children():
+		old.queue_free()
+
+
 func _has(kind: String) -> bool:
 	return int(Catalog.def(kind).price) <= 0 or _mine.has(kind)
 
@@ -246,6 +295,7 @@ func _choose(kind: String) -> void:
 	if kind.is_empty():
 		return
 	_note.text = ""
+	_job = {}
 	_kind = kind
 	for old in _stand.get_children():
 		old.queue_free()
@@ -264,6 +314,9 @@ func _choose(kind: String) -> void:
 
 
 func _refresh() -> void:
+	if not _job.is_empty():
+		_purse.text = "%d credits" % _credits
+		return
 	_purse.text = "%d credits" % _credits
 	for kind: String in _rows:
 		var price := int(Catalog.def(kind).price)
@@ -274,7 +327,7 @@ func _refresh() -> void:
 	_name.text = def.label
 	_made_by.modulate.a = 1.0 if str(def.model).begins_with(Catalog.CARS) else 0.0
 	_about.text = def.about
-	_facts.text = "Top speed %d km/h     Seats %d     Hull %d" % [roundi(float(def.top) * 3.6), (def.seats as Array).size(), int(def.hull)] + ("     Armed" if def.has("gun") else "")
+	_facts.text = "Top speed %d km/h     Seats %d     Hull %d     Cargo %d" % [roundi(float(def.top) * 3.6), (def.seats as Array).size(), int(def.hull), Catalog.cargo(_kind)] + ("     Armed" if def.has("gun") else "")
 	# Kept in place while hidden, so that the window does not jump.
 	_shop.modulate.a = 1.0 if _has(_kind) else 0.0
 	var me := Vehicles.player_of(multiplayer.get_unique_id())
@@ -298,5 +351,8 @@ func _refresh() -> void:
 
 
 func _call() -> void:
-	if is_instance_valid(_terminal):
+	if is_instance_valid(_terminal) and not _job.is_empty():
+		Vehicles.jobs.request_job.rpc_id(1, _terminal.key, int(_job.id))
+		_go.disabled = true
+	elif is_instance_valid(_terminal):
 		Vehicles.request_vehicle.rpc_id(1, _terminal.key, _kind)

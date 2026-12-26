@@ -13,6 +13,12 @@ func _initialize() -> void:
 func _place() -> void:
 	var from: Node3D = root.get_node("Vehicles").terminal(OS.get_environment("TERMINAL"))
 	for player: Node3D in get_nodes_in_group("player"):
+		# Whoever took a job is set down beside their car.
+		if not root.get_node("Vehicles").jobs.run_of(player.owner_peer_id).is_empty() and not _placed.has("car " + player.name):
+			for car: Node3D in root.get_node("Vehicles").all():
+				if str(car.pad_key).begins_with("call:") and car.exit_point().is_finite():
+					player.global_position = car.exit_point()
+					_placed["car " + player.name] = 1
 		if from == null or _placed.get(player.name, 0) >= 3:
 			continue
 		player.global_position = from.global_position + from.global_basis.z * 1.8 + Vector3.UP * 0.1
