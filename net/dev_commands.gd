@@ -537,15 +537,9 @@ func _do_ship(player: Node3D, words: Array) -> Dictionary:
 	if found.has("problem"):
 		return no(found.problem)
 	var site := str(found.id)
-	var pad := Fleet._free_pad(site, int(data.slot))
-	if pad < 0:
-		return no("Every pad there is taken.")
-	if int(data.pilot) > 0:
-		Fleet._leave_seat(data)
-	data.merge({"site": site, "last_site": site, "system": str(Galaxy.SITES[site].system), "pad": pad, "mode": Fleet.DOCKED, "timer": 0.0, "target": "", "course": "", "speed": 0.0, "throttle": 0.0}, true)
-	Persist.mark_world_dirty()
-	Fleet._broadcast()
-	return yes("%s is docked at %s." % [data.name, Galaxy.SITES[site].name])
+	if not Fleet.bring_to(data, site):
+		return no("There is no room for a ship there.")
+	return yes("%s is %s %s." % [data.name, "docked at" if str(data.mode) == Fleet.DOCKED else "in orbit above", Galaxy.SITES[site].name])
 
 
 func _do_fuel(player: Node3D, _words: Array) -> Dictionary:

@@ -133,10 +133,13 @@ func _refresh() -> void:
 	var picked := str((spec.bodies.get(target, {}) as Dictionary).get("site", ""))
 	_note.text = _about_site(picked)
 	_note.visible = not picked.is_empty()
-	_launch.visible = mode == Fleet.DOCKED
+	_launch.visible = mode in [Fleet.DOCKED, Fleet.ORBIT]
+	_launch.text = "Leave orbit" if mode == Fleet.ORBIT else "Launch"
 	_status.text = "Fuel %d of %d" % [int(data.fuel), int(Galaxy.MAX_FUEL)]
 	if mode == Fleet.DOCKED:
 		_status.text += "\nThe ship is docked at %s. Launch to travel." % Galaxy.SITES[str(data.site)].name
+	elif mode == Fleet.ORBIT:
+		_status.text += "\nThe ship waits in orbit above %s. Leave orbit to travel." % Galaxy.SITES[str(data.site)].name
 	if here:
 		_go.text = "Fly to %s" % spec.bodies[target].name if spec.bodies.has(target) else "Choose a destination"
 		_go.disabled = mode != Fleet.FLYING or not spec.bodies.has(target)

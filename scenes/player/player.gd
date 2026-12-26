@@ -362,7 +362,7 @@ func _process(_delta: float) -> void:
 			else:
 				if _hud.has_method("set_gather_overlay"):
 					_hud.set_gather_overlay(false)
-				_hud.visible = not ui_open and held_by != "ship" and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
+				_hud.visible = not ui_open and not held_by in ["ship", "pod"] and not _panel_open() and not (_dialogue != null and bool(_dialogue.visible))
 				_hud.set_hotbar_shown(_build == null or not bool(_build.get("active")))
 		var bag_open := _ui != null and int(_ui.get("state")) == 1 and _open_container_path.is_empty() and not _bank_open
 		var gather_view := bag_open and harvest_left > 0.0
@@ -374,7 +374,7 @@ func _process(_delta: float) -> void:
 			var placing := _build != null and bool(_build.get("active"))
 			_hud.set_crosshair(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not placing and harvest_left <= 0.0)
 		if _hint_layer:
-			_hint_layer.visible = not ui_open and held_by != "ship"
+			_hint_layer.visible = not ui_open and not held_by in ["ship", "pod"]
 		_set_nameplates_visible(true)
 		var chatting := _chat != null and bool(_chat.get("open"))
 		var menu_open := _menu != null and bool(_menu.get("open"))
@@ -2713,7 +2713,7 @@ func _set_nameplates_visible(show_plates: bool) -> void:
 	for node in get_tree().get_nodes_in_group("player"):
 		var plate := node.get_node_or_null("Nameplate")
 		if plate:
-			plate.visible = show_plates and (node != self or (riding == null and held_by != "ship"))
+			plate.visible = show_plates and (node != self or (riding == null and not held_by in ["ship", "pod"]))
 			var shown := str(node.get("display_name"))
 			plate.text = shown if not shown.is_empty() else "Player"
 
@@ -3334,7 +3334,7 @@ func _on_quest_reward_accepted() -> void:
 func _refresh_quest_tracker() -> void:
 	if _quest_tracker == null:
 		return
-	if held_by == "ship":
+	if held_by in ["ship", "pod"]:
 		_quest_tracker.visible = false
 		return
 	var quest := _current_quest()

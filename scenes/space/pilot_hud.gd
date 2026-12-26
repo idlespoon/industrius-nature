@@ -106,6 +106,10 @@ func _draw() -> void:
 			_center(Vector2(mid.x, area.y - 92), "DOCKED AT %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
 			_keys([["Space", "Launch"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
 			return
+		Fleet.ORBIT:
+			_center(Vector2(mid.x, area.y - 92), "IN ORBIT ABOVE %s" % str(Galaxy.SITES[str(data.site)].name).to_upper(), CYAN, 16)
+			_keys([["Space", "Leave orbit"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
+			return
 		Fleet.LAUNCHING, Fleet.LANDING, Fleet.WARPING:
 			_center(Vector2(mid.x, area.y - 92), {"launching": "LAUNCH SEQUENCE", "landing": "LANDING SEQUENCE", "warping": "JUMP DRIVE ENGAGED"}[mode] + "   %.1f" % maxf(0.0, float(data.timer)), CYAN, 16)
 			if mode != Fleet.WARPING:
@@ -126,7 +130,8 @@ func _draw() -> void:
 	elif not target.is_empty() and str(Fleet.signals.found[target].kind) != "":
 		_center(Vector2(mid.x, area.y - 92), "[F]  %s" % str(Fleet.signals.KINDS[str(Fleet.signals.found[target].kind)].verb).to_upper(), GOOD, 17)
 	elif not near.is_empty():
-		_center(Vector2(mid.x, area.y - 92), "[L]  LAND AT %s" % str(Galaxy.SITES[str(Galaxy.body(str(data.system), near).site)].name).to_upper(), GOOD, 17)
+		var below := str(Galaxy.body(str(data.system), near).site)
+		_center(Vector2(mid.x, area.y - 92), ("[L]  HOLD ABOVE %s" if Fleet.waits_above(below) else "[L]  LAND AT %s") % str(Galaxy.SITES[below].name).to_upper(), GOOD, 17)
 	elif not str(data.course).is_empty():
 		_center(Vector2(mid.x, area.y - 92), "AUTOPILOT   %s" % str(Galaxy.body(str(data.system), str(data.course)).name).to_upper(), CYAN, 15)
 	_keys([["Mouse", "Steer"], ["W S", "Throttle"], ["A D", "Roll"], ["Shift", "Boost"], ["Click", "Fire"], ["Space", "Stop"], ["M", "Star map"], ["C", "Outside view"], ["E", "Leave seat"]])
@@ -212,7 +217,7 @@ func _draw_targets(data: Dictionary, area: Vector2) -> void:
 		draw_rect(Rect2(at + Vector2(-16, r + 5), Vector2(32.0 * clampf(float(raider.hp) / float(raider.max_hp), 0.0, 1.0), 3)), BAD)
 	for other: int in Fleet.ships:
 		var mate: Dictionary = Fleet.ships[other]
-		if other == int(data.slot) or str(mate.system) != system or str(mate.mode) != Fleet.FLYING:
+		if other == int(data.slot) or str(mate.system) != system or not str(mate.mode) in [Fleet.FLYING, Fleet.ORBIT]:
 			continue
 		var spot := _spot(camera, mate.pos)
 		if spot.seen:

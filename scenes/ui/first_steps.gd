@@ -193,7 +193,7 @@ func _in_seat() -> bool:
 
 
 func _has_landed() -> bool:
-	return _flew and (_flight_mode() == "docked" or _player.global_position.y < 1500.0)
+	return _flew and (_flight_mode() in ["docked", "orbit"] or _player.global_position.y < 1500.0)
 
 
 func _covered() -> bool:

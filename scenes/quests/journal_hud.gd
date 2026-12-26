@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 		_refresh = 0.3
 		_points = Journal.waypoints(player.inventory) if player != null else []
 		_follow_roads(player)
-	visible = player != null and str(player.held_by) != "ship"
+	visible = player != null and not str(player.held_by) in ["ship", "pod"]
 	_marks.queue_redraw()
 
 
@@ -193,8 +193,8 @@ func _draw_marks() -> void:
 		var spec: Dictionary = Galaxy.SITES[elsewhere]
 		var note := "Next stop: %s, %s system" % [spec.name, Galaxy.SYSTEMS[spec.system].name]
 		var aboard: Dictionary = Fleet.ship_at(camera.global_position)
-		if not aboard.is_empty() and str(aboard.mode) == Fleet.DOCKED and str(aboard.site) == elsewhere:
-			note = "Leave through the airlock: %s is outside" % spec.name
+		if Fleet.is_at(aboard, elsewhere):
+			note = ("Take a pod from the airlock down to %s" if str(aboard.mode) == Fleet.ORBIT else "Leave through the airlock: %s is outside") % spec.name
 		var wide := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var at := Vector2((_marks.size.x - wide) * 0.5, 54)
 		# Below the message box while one is showing.
