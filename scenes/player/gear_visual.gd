@@ -6,6 +6,7 @@ extends RefCounted
 const Arsenal = preload("res://game/combat/arsenal.gd")
 const PLATE_SHADER := preload("res://scenes/player/armor_plate.gdshader")
 const HELMET_SHADER := preload("res://scenes/player/armor_helmet.gdshader")
+const Boots = preload("res://scenes/player/boots.gd")
 const CLOTH := 0.004
 
 static var _cache := {}
@@ -30,6 +31,9 @@ static func apply(host: Node3D, look: String) -> void:
 	for i in range(1, Arsenal.SLOTS.size()):
 		# A plain flight suit covers whatever has no armor yet.
 		_add_shell(skeleton, body, str(model.get_meta("model_id", "")), Arsenal.SLOTS[i], sets[i])
+	var model_id := str(model.get_meta("model_id", ""))
+	var who: Variant = host.get("character_id") if host.get("character_id") != null else host.get("npc_id")
+	Boots.add(skeleton, body, _body_data(skeleton, body, model_id), model_id, Arsenal.SETS.get(sets[3], {}), str(who))
 	var hair := skeleton.get_node_or_null("Hair") as Node3D
 	var helmet := str(Arsenal.SETS[sets[0]].helmet) if Arsenal.SETS.has(sets[0]) else ""
 	if hair:
@@ -142,7 +146,11 @@ static func _build_shell(skeleton: Skeleton3D, body: MeshInstance3D, model_id: S
 		masks[i] = Color(clampf(0.5 + edge * 10.0, 0.0, 1.0), share, 0.0, 1.0)
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var kept := PackedInt32Array()
+	# The boots cover the feet.
+	var below := Boots.top(data.bones, thick > 0.0) - 0.02 if slot == "legs" else -INF
 	for t in range(0, index.size(), 3):
+		if maxf(verts[index[t]].y, maxf(verts[index[t + 1]].y, verts[index[t + 2]].y)) < below:
+			continue
 		if inside[index[t]] + inside[index[t + 1]] + inside[index[t + 2]] >= 1:
 			kept.append(index[t])
 			kept.append(index[t + 1])
@@ -206,9 +214,8 @@ static func _plate_edge(slot: String, v: Vector3, b: Dictionary) -> float:
 			var thigh := minf(minf(v.y - knee.y - 0.085, hip.y - 0.1 - v.y), maxf(v.z - knee.z + 0.0, x - absf(hip.x) - 0.015))
 			var cap := minf(0.05 - absf(v.y - knee.y - 0.005), v.z - knee.z - 0.005)
 			var shin := minf(minf(v.y - foot.y - 0.075, knee.y - 0.075 - v.y), v.z - foot.z + 0.045)
-			var boot := foot.y + 0.045 - v.y
 			var belt := minf(0.022 - absf(v.y - b["pelvis"].y - 0.035), 0.3 - x)
-			return maxf(maxf(maxf(thigh, cap), maxf(shin, boot)), belt)
+			return maxf(maxf(maxf(thigh, cap), shin), belt)
 	return -0.05
 
 
