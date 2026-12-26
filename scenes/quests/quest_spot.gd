@@ -147,6 +147,8 @@ func show_art() -> void:
 	match str(spec.kind):
 		"terminal", "room":
 			match str(spec.get("look", "screen")):
+				"none": # the place has built it
+					pass
 				"cart":
 					_cart()
 				"wreck":

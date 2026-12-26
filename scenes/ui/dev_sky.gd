@@ -1,7 +1,10 @@
 extends Node
 
-## Time of day and weather for testing, set from the admin console. The game itself has neither, so this only
-## changes how the outside looks: it takes what the place set up and turns it darker, redder or wetter.
+## Time of day and weather for testing, set from the admin console. Worlds with a day and a night of their own get
+## the hour through day.gd. Elsewhere, and for the weather, this only changes how the outside looks: it takes what
+## the place set up and turns it darker, redder or wetter.
+
+const Day = preload("res://scenes/places/day.gd")
 
 const FOG := {"fog": 0.035, "rain": 0.008, "storm": 0.014, "snow": 0.012}
 const DARK := {"fog": 0.8, "rain": 0.6, "storm": 0.35, "snow": 0.8}
@@ -11,7 +14,8 @@ var weather := ""
 var _view: Node # the space view this was applied to
 var _place := ""
 var _air: Environment
-var _was := {}
+var _was := {} # what the place itself set
+var _put := {} # what was set here, to notice when the place changes its light
 var _fall: CPUParticles3D
 
 
@@ -26,8 +30,7 @@ func _ask() -> void:
 
 
 func change(next_hour: float, next_weather: String) -> void:
-	hour = next_hour
-	weather = next_weather
+	_turn_to(next_hour, next_weather)
 	show_sky.rpc(hour, weather)
 
 
@@ -39,8 +42,13 @@ func ask_for_sky() -> void:
 
 @rpc("authority", "reliable", "call_remote")
 func show_sky(next_hour: float, next_weather: String) -> void:
+	_turn_to(next_hour, next_weather)
+
+
+func _turn_to(next_hour: float, next_weather: String) -> void:
 	hour = next_hour
 	weather = next_weather
+	Day.forced = hour
 
 
 func _process(_delta: float) -> void:
@@ -53,16 +61,22 @@ func _process(_delta: float) -> void:
 		_give_back(view)
 		if not on:
 			return
-		_remember(view)
+		_view = view
+		_place = str(view.place)
+		_air = view._environment.environment
+		_put = {}
+	# Some worlds change their light all the time. Whatever is not as it was left here is theirs.
+	var now := _read(view)
+	for key: String in now:
+		if not _put.has(key) or now[key] != _put[key]:
+			_was[key] = now[key]
 	_paint(view)
+	_put = _read(view)
 
 
-func _remember(view: Node) -> void:
-	_view = view
-	_place = str(view.place)
-	_air = view._environment.environment
+func _read(view: Node) -> Dictionary:
 	var sun: DirectionalLight3D = view._sun
-	_was = {
+	return {
 		"basis": sun.basis, "color": sun.light_color, "energy": sun.light_energy,
 		"ambient": _air.ambient_light_energy, "sky": _air.background_energy_multiplier,
 		"fog": _air.fog_enabled, "fog_color": _air.fog_light_color, "density": _air.fog_density, "fog_sky": _air.fog_sky_affect,
@@ -94,7 +108,7 @@ func _paint(view: Node) -> void:
 	var sun: DirectionalLight3D = view._sun
 	var light := 1.0
 	var warm := 0.0
-	if hour >= 0.0:
+	if hour >= 0.0 and not Day.LOOKS.has(_place):
 		# Up at six, highest at noon, down at eighteen, and a pale moon the other half.
 		var height := sin((hour - 6.0) / 12.0 * PI)
 		light = clampf(height * 2.5 + 0.35, 0.0, 1.0)

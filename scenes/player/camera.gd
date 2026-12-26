@@ -20,6 +20,9 @@ var _side_frame := false
 var look_scale := 1.0
 ## True while the camera is so close that the player's own body must not be drawn.
 var too_close := false
+## While the view stays on an enemy, the mouse only collects a push to the side.
+var locked := false
+var lock_drag := 0.0
 var _ball := SphereShape3D.new()
 var _side := 0.0
 var _rise := 0.0
@@ -55,10 +58,36 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if locked:
+			lock_drag += event.relative.x
+			return
 		var look := sensitivity * Session.mouse_sensitivity * look_scale * (Session.aim_sensitivity if look_scale < 0.999 else 1.0)
 		rotate_y(-event.relative.x * look)
 		pitch = clampf(pitch - event.relative.y * look * (-1.0 if Session.invert_look else 1.0), min_pitch, max_pitch)
 		_arm.rotation.x = pitch
+
+
+## Where the view starts. The camera shows the world from beside its own place.
+func eye() -> Vector3:
+	var camera := $SpringArm3D/Camera3D as Camera3D
+	return camera.global_position + camera.global_basis.x * camera.h_offset + camera.global_basis.y * camera.v_offset
+
+
+## Turns the view so that a place comes to the middle of the screen.
+func look_towards(at: Vector3, delta: float) -> void:
+	var from := eye()
+	var flat := Vector2(at.x - from.x, at.z - from.z)
+	var near := Vector2(at.x - global_position.x, at.z - global_position.z)
+	if near.length() < 1.6:
+		# So close that the view past the shoulder would swing around.
+		flat = near
+	if flat.length() < 0.2:
+		return
+	var ease := 1.0 - exp(-9.0 * delta)
+	rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.y), ease)
+	# Seen a little from above, so that the ground between both stays in view.
+	pitch = clampf(lerpf(pitch, atan2(at.y - from.y, flat.length()), ease), min_pitch, max_pitch)
+	_arm.rotation.x = pitch
 
 
 func yaw() -> float:

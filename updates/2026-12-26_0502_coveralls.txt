@@ -1,0 +1,3 @@
+build: 0.2.0a
+changed: Without armor you now wear a real coverall with folds, a belt, a zip, pockets and padded knees, in one of six color pairs.
+fixed: Skin no longer shows through clothes and armor when somebody bends.

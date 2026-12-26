@@ -33,7 +33,7 @@ on the server and on every client, with the same node names. Positions are metre
 ## Life on the sites
 
 `scenes/places/life.gd` moves what is not part of the game: passers-by, small animals, flocks, weather and the sound
-of the air. It runs on clients only. A site fills it in from `_life()` with `walker`, `critters`, `flock` and `sky`.
+of the air. It runs on clients only. A site fills it in from `_life()` with `walker`, `critters`, `animals`, `flock` and `sky`.
 
 - `tools/world/find_way.gd -- <site> "x,z x,z ..."` works out a clear way for a walker.
 - Weather follows the clock, so all players share it. `LIFE_STORM=1` in the environment forces the worst of it.
@@ -47,3 +47,23 @@ night to 1 by day, `is_night()` the obvious. All four are static and read the co
 the same hour as long as their computers show the right time. `life.gd` applies the look of the hour on Cinder, Rustfall,
 Frosthollow and Glowmire; the station and everything below the ground stay as they are. `lamp()` posts are dim by day and
 brighter at night, and half of the passers-by go home. Set `DAY_HOUR=0` to see any hour in pictures and walks.
+
+## Uncharted worlds stay the way they are
+
+Version 1 of the ground is what players build on, so it must never change for a world somebody has built on.
+
+- The shape comes from `game/frontier.gd` (number, yards, landing sites), `scenes/space/planet_site.gd` (`height()`) and
+  the order in which `scenes/places/wild.gd` draws random numbers. A new random call before `_flora()` moves everything
+  after it: use a generator of its own for anything new.
+- The engine's noise (`FastNoiseLite`) and its random numbers are part of version 1 as well. After an engine update run
+  `tests/run_world_print_tests.gd` first. If it fails, the ground has moved under people's houses.
+- To make different ground, raise `Frontier.VERSION` and keep the old way for older worlds. `net/wilds.gd` remembers the
+  version of every world that has buildings.
+
+## Pictures and clipping
+
+- `tests/world_gallery.gd` takes pictures without a server. `AT="name:x y z:x y z;..."` puts the camera anywhere.
+- `tests/run_clip_tests.gd` looks at what `place.gd` puts up, `tests/run_valley_clip_tests.gd` at the home valley and at
+  Meridian's deck and hall (`-- outpost 1/2`, `facility 1/2`, `meridian`).
+- Models that many nodes share must be held in a static dictionary. `load()` alone reads them from the disk every time.
+  `--verbose` prints each reading as "Loading resource".
