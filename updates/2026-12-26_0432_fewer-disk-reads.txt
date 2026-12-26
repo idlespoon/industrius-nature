@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: Opening an uncharted world no longer reads every tree and chest from the hard disk again, so arriving there stops the game less.

@@ -9,13 +9,14 @@ const Galaxy = preload("res://game/galaxy.gd")
 
 const SLOT_SEC := 1800.0
 const BOARDS := {
-	"ind_board": {"faction": "compact", "danger": 1.0, "goods": ["iron_plate", "wood_plank", "stone_brick", "fastener", "iron_ingot", "concrete"], "ore": ["wood", "stone", "iron_ore", "copper_ore"]},
-	"cin_board": {"faction": "compact", "danger": 1.3, "goods": ["steel_component", "lunite_ingot", "iron_gear", "alloy_plate"], "ore": ["iron_ore", "stone", "lunite_ore"]},
-	"mer_board": {"faction": "freehold", "danger": 1.4, "goods": ["circuit_board", "copper_wire", "fuel_cell", "power_cell", "machine_frame"], "ore": []},
-	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board"], "ore": ["copper_ore", "cobalt_ore"]},
-	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens"], "ore": ["cryo_crystal", "iron_ore"]},
-	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel"], "ore": ["lumen_resin", "copper_ore"]},
-	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board"], "ore": []},
+	"ind_board": {"faction": "compact", "danger": 1.0, "goods": ["iron_plate", "wood_plank", "stone_brick", "fastener", "iron_ingot", "concrete", "sunroot", "meal_ash_stew"], "ore": ["wood", "stone", "iron_ore", "copper_ore"]},
+	"cin_board": {"faction": "compact", "danger": 1.3, "goods": ["steel_component", "lunite_ingot", "iron_gear", "alloy_plate", "ashbean", "meal_harbour_broth"], "ore": ["iron_ore", "stone", "lunite_ore"]},
+	"mer_board": {"faction": "freehold", "danger": 1.4, "goods": ["circuit_board", "copper_wire", "fuel_cell", "power_cell", "machine_frame", "meal_surveyors_hash"], "ore": []},
+	"rus_board": {"faction": "freehold", "danger": 1.7, "goods": ["cobalt_ingot", "copper_coil", "circuit_board", "rustgourd", "meal_stuffed_gourd"], "ore": ["copper_ore", "cobalt_ore"]},
+	"fro_board": {"faction": "wayfinders", "danger": 2.1, "goods": ["power_cell", "steel_component", "cryo_lens", "rimeberry", "meal_rime_tart"], "ore": ["cryo_crystal", "iron_ore"]},
+	"glo_board": {"faction": "wayfinders", "danger": 2.6, "goods": ["cryo_lens", "power_cell", "lumen_gel", "lampfruit", "meal_lantern_curry"], "ore": ["lumen_resin", "copper_ore"]},
+	"tid_board": {"faction": "freehold", "danger": 1.5, "goods": ["fuel_cell", "copper_wire", "steel_ingot", "circuit_board", "brineleaf", "meal_harbour_broth"], "ore": []},
+	"noc_board": {"faction": "freehold", "danger": 1.8, "goods": ["circuit_board", "power_cell", "fuel_cell", "machine_frame", "nightcap", "meal_midnight_noodles"], "ore": []},
 }
 const EXTRA_VALUE := {"concrete": 5}
 
@@ -49,6 +50,8 @@ static func offers(board: String, level: int) -> Array[Dictionary]:
 		kinds.erase("harvest")
 	if site in ["cinder", "rustfall", "frosthollow", "glowmire"]:
 		kinds.append_array(["anomaly", "drive"])
+	elif site == "nocturne":
+		kinds.append("anomaly")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [board, slot()])
 	# Fisher-Yates with the board's own dice, so that every computer posts the same jobs.
@@ -108,7 +111,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			pay = need * 17.0 * danger
 		"survey":
 			var need := rng.randi_range(3, 5)
-			title = "Survey: %d readings" % need
+			title = "Survey: take %d scanner readings" % need
 			summary = "Take %d scanner readings ({scan}) around %s, at least 50 metres apart." % [need, place]
 			do = {"type": "scan", "target": "", "site": site, "need": need, "title": "Survey %s" % place}
 			pay = need * 22.0 * danger
@@ -140,7 +143,7 @@ static func _make(board: String, site: String, here: Dictionary, kind: String, i
 			pay = need * 65.0
 		"raiders":
 			var need := rng.randi_range(2, 4)
-			title = "Escort: %d raiders" % need
+			title = "Escort: hold off %d raiders" % need
 			summary = "Raiders are hunting freighters. Destroy %d of their ships in any system." % need
 			do = {"type": "raider", "target": "", "need": need, "title": "Destroy raider ships"}
 			pay = need * 60.0

@@ -31,7 +31,7 @@ func _ready() -> void:
 		_keep("All keys are back to standard."))
 	top.add_child(standard)
 	var fixed := Label.new()
-	fixed.text = "These stay as they are: Esc for the menu, the mouse wheel, 1 to 9 for answers in a talk, and in the bag Shift+click to transfer, right-click to place one and Shift+right-click to split."
+	fixed.text = "These stay as they are: Esc for the menu, ~ for the admin console, the mouse wheel, 1 to 9 for answers in a talk, and in the bag Shift+click to transfer, right-click to place one and Shift+right-click to split."
 	fixed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.apply_label(fixed, 12, UiTheme.MUTED)
 	add_child(fixed)

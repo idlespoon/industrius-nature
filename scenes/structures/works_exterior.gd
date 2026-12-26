@@ -4,10 +4,11 @@ extends "res://scenes/structures/structure_exterior.gd"
 ## A label says what it is doing to whoever walks up. While it runs it moves, smokes and can be heard.
 
 const Fx = preload("res://scenes/combat/combat_fx.gd")
-const TINT := {"generator": Color(1.0, 0.72, 0.25), "well": Color(0.35, 0.75, 1.0), "mine": Color(1.0, 0.5, 0.25), "factory": Color(0.5, 1.0, 0.7)}
+const Extractors = preload("res://scenes/structures/extractor_art.gd") # the pump jack, gas extractor and refinery
+const TINT := {"pumpjack": Color(0.8, 0.5, 1.0), "gas_tap": Color(0.6, 1.0, 0.6), "refinery": Color(1.0, 0.6, 0.35), "generator": Color(1.0, 0.72, 0.25), "well": Color(0.35, 0.75, 1.0), "mine": Color(1.0, 0.5, 0.25), "factory": Color(0.5, 1.0, 0.7)}
 const SOUND := "res://assets/scifi_runtime/works/" # not in the repository: without them a machine is silent
-const VOICE := {"generator": ["gen", -7.0], "well": ["well", -15.0], "mine": ["mine", -8.0], "factory": ["factory", -12.0]}
-const ORE_LOOK := {"iron_ore": Color(0.45, 0.3, 0.24), "copper_ore": Color(0.62, 0.38, 0.2), "cobalt_ore": Color(0.2, 0.33, 0.62), "lunite_ore": Color(0.72, 0.74, 0.8), "cryo_crystal": Color(0.5, 0.85, 0.95), "lumen_resin": Color(0.7, 0.4, 0.85), "scrap_metal": Color(0.42, 0.42, 0.44)}
+const VOICE := {"generator": ["gen", -7.0], "well": ["well", -15.0], "mine": ["mine", -8.0], "factory": ["factory", -12.0], "pumpjack": ["well", -11.0], "gas_tap": ["gen", -17.0], "refinery": ["factory", -10.0]}
+const ORE_LOOK := {"iron_ore": Color(0.45, 0.3, 0.24), "copper_ore": Color(0.62, 0.38, 0.2), "cobalt_ore": Color(0.2, 0.33, 0.62), "lunite_ore": Color(0.72, 0.74, 0.8), "cryo_crystal": Color(0.5, 0.85, 0.95), "lumen_resin": Color(0.7, 0.4, 0.85), "scrap_metal": Color(0.42, 0.42, 0.44), "titanium_ore": Color(0.55, 0.58, 0.56), "silica": Color(0.82, 0.74, 0.52)}
 const FRAME := Color(0.72, 0.5, 0.16) # working yellow
 const IRON := Color(0.42, 0.44, 0.47)
 const DARK := Color(0.2, 0.21, 0.23)
@@ -117,10 +118,14 @@ func _process(delta: float) -> void:
 		_voice.volume_db = float(VOICE[type][1]) + linear_to_db(maxf(_speed, 0.001))
 		_voice.pitch_scale = lerpf(0.6, 1.0, _speed)
 	if _speed <= 0.0:
+		if type in Extractors.TYPES and _time > 0.0:
+			Extractors.pose(_art, type, _time, 0.0)
 		return
 	var before := _time
 	_time += delta * _speed
 	match type:
+		"pumpjack", "gas_tap", "refinery":
+			Extractors.pose(_art, type, _time, _speed)
 		"generator":
 			(_parts.Turns as Node3D).rotation.z = -_time * 5.0
 			(_parts.Fire as OmniLight3D).light_energy = _speed * (1.1 + 0.25 * sin(_time * 13.0) + 0.2 * sin(_time * 7.3))
@@ -187,7 +192,7 @@ func _belt(speed: float, way := -1.0) -> void:
 func _colour_ore(ore: String) -> void:
 	var belt := _parts.Belt as Node3D
 	for lump: Node in _art.find_children("Lump*", "MeshInstance3D", true, false):
-		(lump as MeshInstance3D).set_surface_override_material(0, stained(ORE_LOOK.get(ore, ORE_LOOK.iron_ore), 0.0, 0.95))
+		(lump as MeshInstance3D).set_surface_override_material(0, stained(ORE_LOOK.get(ore.get_slice("~", 0), ORE_LOOK.iron_ore), 0.0, 0.95))
 	belt.set_meta("ore", ore)
 
 
@@ -212,6 +217,8 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 			_part(root, Vector3(x * (half.x - 0.3), 0.55, z * (half.y - 0.3)), Vector3(0.14, 1.1, 0.14), FRAME)
 			_lamp(root, Vector3(x * (half.x - 0.3), 1.15, z * (half.y - 0.3)), Vector3(0.18, 0.1, 0.18), glow)
 	match what:
+		"pumpjack", "gas_tap", "refinery":
+			Extractors.make(root, what, glow)
 		"generator":
 			_generator(root, glow)
 		"well":
@@ -550,7 +557,7 @@ static func stained(color: Color, metal := 0.35, rough := 0.7) -> StandardMateri
 			noise.frequency = 0.012
 			noise.fractal_octaves = 5
 			var ramp := Gradient.new()
-			ramp.set_color(0, Color(0.55, 0.52, 0.5))
+			ramp.set_color(0, Color(0.76, 0.74, 0.72))
 			ramp.set_color(1, Color.WHITE)
 			ramp.set_offset(1, 0.62)
 			_stains = NoiseTexture2D.new()

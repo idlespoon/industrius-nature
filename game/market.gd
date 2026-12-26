@@ -26,7 +26,7 @@ const FINE_SHARE := 0.25
 
 ## Materials for building and crafting, bought into and sold from the backpack.
 const SUPPLIES := {
-	"scrap_metal": 3, "copper_wire": 4, "fastener": 2, "iron_ingot": 7, "copper_ingot": 7, "iron_plate": 11,
+	"scrap_metal": 3, "copper_wire": 4, "fastener": 3, "iron_ingot": 7, "copper_ingot": 11, "iron_plate": 11,
 	"circuit_board": 16, "steel_component": 22, "machine_frame": 95, "repair_kit": 15,
 	"iron_ore": 2, "copper_ore": 2, "wood_plank": 3, "stone_brick": 3,
 }

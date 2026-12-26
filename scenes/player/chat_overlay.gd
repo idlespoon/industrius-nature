@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
+const Hud = preload("res://scenes/ui/hud.gd")
 
 var _log: RichTextLabel
 var _entry: LineEdit
@@ -62,6 +63,12 @@ func _ready() -> void:
 	_apply_chrome()
 
 
+## The lines go while a window is open, unless the player is typing.
+func _process(delta: float) -> void:
+	var shown := _typing or not Hud.covered(get_parent())
+	_panel.modulate.a = move_toward(_panel.modulate.a, 1.0 if shown else 0.0, delta * 6.0)
+
+
 func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var width := clampf(view.x * 0.32, 220.0, 420.0)
@@ -83,6 +90,7 @@ func toggle() -> void:
 
 func begin() -> void:
 	_typing = true
+	_panel.modulate.a = 1.0
 	_entry.visible = true
 	_entry.text = ""
 	_entry.grab_focus()
