@@ -6,6 +6,7 @@ extends "res://tests/newcomer.gd"
 
 var _lowest := 9999.0
 var _shield_low := 0.0
+var _in_guard := false
 var _shots := 0
 var _aimed := []
 
@@ -30,6 +31,8 @@ func fight(quiet: float) -> void:
 	var turn_at := 0
 	while me.is_alive() and Time.get_ticks_msec() - last_seen < quiet * 1000.0 and Time.get_ticks_msec() - began < 120000:
 		var foe := _closest_foe(24.0)
+		if fought > 0 and me._health.current < me._health.max_health * 0.4 and me.inventory.count_def("med_gel") > 0:
+			await _heal()
 		if foe == null or not _in_sight(foe):
 			for action in ["move_left", "move_right", "move_back"]:
 				Input.action_release(action)
@@ -120,12 +123,20 @@ func stage_of(qid: String) -> int:
 
 
 ## Waits for a story's fight, and fights it. True when the quest moved on.
-func stand_guard(qid: String, seconds := 100.0) -> bool:
+func stand_guard(qid: String, seconds := 100.0, way_out: Array = []) -> bool:
 	var at := stage_of(qid)
+	_in_guard = true
 	var told := 0
+	var quiet := 0
 	var stop := Time.get_ticks_msec() + int(seconds * 1000.0)
 	while Time.get_ticks_msec() < stop and stage_of(qid) == at and me.is_alive():
 		await fight(2.0)
+		quiet = 0 if _shots > 0 else quiet + 1
+		if quiet >= 4 and not way_out.is_empty() and stage_of(qid) == at and me.is_alive():
+			quiet = 0
+			await follow(way_out, 1.0)
+			way_out.reverse()
+			continue
 		# It may stand where it cannot be seen from here, so go and look.
 		var foe := _closest_foe(60.0)
 		if Time.get_ticks_msec() > told:
@@ -134,6 +145,7 @@ func stand_guard(qid: String, seconds := 100.0) -> bool:
 		if foe != null and stage_of(qid) == at and me.is_alive():
 			await go(foe.global_position, 11.0, 3.0)
 		await wait(0.2)
+	_in_guard = false
 	return stage_of(qid) != at
 
 
@@ -223,7 +235,7 @@ func part_station() -> void:
 	note(await use_spot("dark glass", Vector2(-13.4, -157), Vector2(-12, -156)), "took the shard of dark glass")
 	await leave_talk()
 	await follow([Vector2(-10.4, -156), Vector2(-7, -156), Vector2(0, -147), Vector2(0, -141)], 0.8)
-	note(await stand_guard("dead_station"), "beat the night watch")
+	note(await stand_guard("dead_station", 200.0, [Vector2(0, -141), Vector2(0, -134), Vector2(0, -127)]), "beat the night watch")
 	if not me.is_alive():
 		return
 	road.reverse()
@@ -232,6 +244,21 @@ func part_station() -> void:
 	await choose("Finish: ")
 	note(quest_state("dead_station") == "done", "finished The Dead Station, level %d, %d credits" % [me.level, me.credits])
 	await leave_talk()
+
+
+## The fight for the shard once more, in a saved game (KEEP=1) where it was lost.
+func part_ring() -> void:
+	if me.global_position.y > 1500.0:
+		await _out()
+	var middle := Vector3.ZERO
+	for spot: Node3D in get_nodes_in_group("quest_spot"):
+		if str(spot.spot_id) == "cin_shard":
+			middle = spot.global_position
+	say("back at %s with %d health, stage %d" % [me.global_position, me._health.current, stage_of("cinder_song")])
+	await go(middle + Vector3(0, 0, 32), 2.5, 120.0)
+	await go(middle + Vector3(0, 0, 4), 1.5, 30.0)
+	note(await stand_guard("cinder_song", 180.0), "held the ring against the raiders")
+	say("health %d of %d, shield %d" % [me._health.current, me._health.max_health, me.get_node("Kit").shield])
 
 
 func part_pylons() -> void:
@@ -248,7 +275,7 @@ func part_pylons() -> void:
 		await leave_talk()
 	note(await at_spot("cin_shard"), "took the singing shard")
 	await leave_talk()
-	note(await stand_guard("cinder_song"), "held the ring against the raiders")
+	note(await stand_guard("cinder_song", 180.0), "held the ring against the raiders")
 	if not me.is_alive():
 		return
 	await go(middle + Vector3(0, 0, 32), 2.5, 40.0)
@@ -289,11 +316,17 @@ func _closest_foe(reach: float) -> Node3D:
 	var best: Node3D = null
 	var best_far := INF
 	for each: Node3D in get_nodes_in_group("enemy"):
-		if each.get("health") == null or each.health.current <= 0.0:
+		# Training holograms have no kind.
+		if each.get("kind_id") == null or each.get("health") == null or each.health.current <= 0.0:
 			continue
 		var far := _heart(each).distance_to(me.global_position)
 		if far < reach:
 			far += 0.0 if _in_sight(each) else 100.0
+			# In a story fight its own enemies come first, the way the marker shows them.
+			if _in_guard and not str(each.get_parent().name).begins_with("Guard_"):
+				if far > 12.0:
+					continue
+				far += 50.0
 			if far < best_far:
 				best = each
 				best_far = far

@@ -388,7 +388,7 @@ static var QUESTS := {
 		"reward": {"xp": 120, "credits": 90, "items": [["iron_pickaxe", 1]], "rep": {"compact": 40}}},
 	"dead_station": {"title": "The Dead Station", "kind": "main", "giver": "surveyor", "finish": "surveyor", "after": ["wake_up"],
 		"summary": "The abandoned station beyond the north pass switched its lights on last night. Bram wants to know why.",
-		"offer": "There were lights in the old station last night. It's had no power for forty years. Take the road north through the pass and read whatever still runs. And mind the drones.",
+		"offer": "There were lights in the old station last night. It's had no power for forty years. Take the road north through the pass and read whatever still runs. Mind the drones, and take what I have in the drawer. You'll want it.",
 		"stages": [
 			{"text": "Follow the road north, over the hill and through the pass.", "do": [{"type": "visit", "target": "ind_station", "need": 1, "title": "Reach the dead station"}]},
 			{"text": "Search the station's rooms for records.", "do": [{"type": "use", "target": "ind_log", "need": 1, "title": "Read the station log"}, {"type": "use", "target": "ind_order", "need": 1, "title": "Read the relay control screen"}]},
