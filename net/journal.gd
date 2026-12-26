@@ -272,7 +272,7 @@ func _enter_stage(cid: String, qid: String, at: int) -> void:
 			var target := str(do.target)
 			match str(do.type):
 				"visit", "use", "solve":
-					for id: String in state.found:
+					for id: String in (state.found if not bool(do.get("again", false)) else {}):
 						if id == target or (target.begins_with("*") and Story.SPOTS.has(id) and str(Story.SPOTS[id].kind) == target.substr(1)):
 							count += 1
 				"land":
@@ -941,8 +941,23 @@ func use_spot(player: Node, id: String) -> void:
 			if not needs.is_empty() and not state.found.has(needs):
 				_show(player, id, str(spec.locked), [], "Sealed")
 				return
-			_find(player, id)
-			_show(player, id, str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", "")), [], "Added to your codex ({quests})")
+			var errand := _errand(state, id)
+			var text := str(Story.CODEX.get(str(spec.get("codex", "")), {}).get("text", ""))
+			if _find(player, id) or errand.is_empty():
+				_show(player, id, text if errand.is_empty() else text + "\n\n" + str(errand.say), [], "Added to your codex ({quests})")
+			else:
+				event(player, "use", id)
+				_show(player, id, str(errand.say), [], str(errand.title))
+
+
+## A goal that sends the player back to a place, even when it was found long ago ("again" in story.gd).
+func _errand(state: Dictionary, id: String) -> Dictionary:
+	for qid: String in state.active:
+		var goals: Array = current_stage(state, qid).get("do", [])
+		for i in goals.size():
+			if bool(goals[i].get("again", false)) and str(goals[i].target) == id and int(state.active[qid].have[i]) < int(goals[i].need):
+				return goals[i]
+	return {}
 
 
 func _count_found(state: Dictionary, kind: String) -> int:

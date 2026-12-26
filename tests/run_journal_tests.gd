@@ -318,6 +318,8 @@ func _play(qid: String, option := "") -> void:
 	for stage: Dictionary in def.stages:
 		for do: Dictionary in stage.do:
 			var target := str(do.target)
+			if bool(do.get("again", false)):
+				_check(_state().active[qid].stage == def.stages.find(stage), "%s still asks to go back to %s" % [qid, target])
 			match str(do.type):
 				"talk":
 					_speak(target)

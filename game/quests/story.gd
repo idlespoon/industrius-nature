@@ -624,7 +624,7 @@ const QUESTS := {
 		"offer": "You have been down there. Your boots have the dust. Then you know that he is not on the train. I know it too, I went to look, the first year. But he forgot his lunch that day, and he will be hungry. Bring me something to cook with. I have the pot. I have always had the pot.",
 		"stages": [
 			{"text": "Ration packs can be bought, found or made.", "do": [{"type": "bring", "target": "ration_pack", "need": 3, "to": "wei", "title": "Bring ration packs to Grandmother Wei"}]},
-			{"text": "The room at the end of Line Zero is the closest anybody can get to him.", "do": [{"type": "use", "target": "noc_call", "need": 1, "title": "Take the soup to the end of the line, and tell him"}]}],
+			{"text": "The room at the end of Line Zero is the closest anybody can get to him.", "do": [{"type": "use", "target": "noc_call", "need": 1, "again": true, "title": "Take the soup to the end of the line, and tell him", "say": "You put the soup down where the light begins and say who sent it. There is a crackle, and then a man, a little out of breath: 'Is that the ginger one? Tell her I am only a few minutes late.'"}]}],
 		"done": "He said what? 'Tell her I am only a few minutes late.' Ha! That man. Forty years, and he is only a few minutes late. Sit down. You are eating. This is not a question.",
 		"reward": {"xp": 900, "credits": 260, "items": [["med_gel", 3], ["ration_pack", 2]], "rep": {"freehold": 90}}},
 	"do_not_sell": {"title": "Do Not Sell", "kind": "side", "level": 7, "giver": "idris", "finish": "idris", "after": [],
