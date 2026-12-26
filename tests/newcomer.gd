@@ -815,6 +815,7 @@ func part_pylons() -> void:
 	await go(middle + Vector3(0, 0, 32), 2.5, 40.0)
 	note(await talk_to("oriel"), "back at Oriel")
 	await choose("Finish: ")
+	await until(func() -> bool: return quest_state("cinder_song") == "done", 5.0)
 	note(quest_state("cinder_song") == "done", "finished The Song on Cinder, level %d, %d credits" % [me.level, me.credits])
 	await shot("song_done")
 	await leave_talk()

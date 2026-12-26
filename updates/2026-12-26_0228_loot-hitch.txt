@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The game no longer stops for a moment when a new kind of loot drops for the first time.
