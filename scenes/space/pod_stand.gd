@@ -7,7 +7,7 @@ var rider := "" ## The character it waits for.
 var _site := ""
 
 
-static func make(stand: Dictionary) -> Node3D:
+static func put_up(stand: Dictionary) -> Node3D:
 	var node: Node3D = load("res://scenes/space/pod_stand.gd").new()
 	node.id = int(stand.id)
 	node.name = "PodStand_%d" % node.id

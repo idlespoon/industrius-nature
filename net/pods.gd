@@ -616,7 +616,7 @@ func _show_stands() -> void:
 			node.queue_free()
 	for id: int in stands:
 		if fleet.world.get_node_or_null("PodStand_%d" % id) == null:
-			fleet.world.add_child(preload("res://scenes/space/pod_stand.gd").make(stands[id]))
+			fleet.world.add_child(preload("res://scenes/space/pod_stand.gd").put_up(stands[id]))
 
 
 # --- telling clients ---------------------------------------------------------------------------
