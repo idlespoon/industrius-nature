@@ -10,6 +10,7 @@ const Art = preload("res://game/art.gd")
 
 const OWN_LAYER := 1 << 18 ## The own hull is drawn on this layer, which the camera outside does not see.
 const PICTURE_AT := 380.0
+const HAZE_AT := 34.0
 const SMALLER := 0.55 ## Hulls on the pads are smaller than the rooms inside them.
 
 var view: Node3D
@@ -275,9 +276,11 @@ func _process(_delta: float) -> void:
 	if not _picture.visible:
 		return
 	var size := get_viewport().get_visible_rect().size
-	var tall := 2.0 * tan(deg_to_rad(camera.fov) * 0.5) * PICTURE_AT
+	# Haze lies just outside the ship, before the planet. The picture of a site hangs far behind everything.
+	var out: float = PICTURE_AT if here else HAZE_AT
+	var tall := 2.0 * tan(deg_to_rad(camera.fov) * 0.5) * out
 	(_picture.mesh as QuadMesh).size = Vector2(tall * size.x / maxf(1.0, size.y), tall) * 1.05
-	_picture.global_transform = camera.get_camera_transform() * Transform3D(Basis.IDENTITY, Vector3(0, 0, -PICTURE_AT))
+	_picture.global_transform = camera.get_camera_transform() * Transform3D(Basis.IDENTITY, Vector3(0, 0, -out))
 	_paint.set_shader_parameter("veil", veil if not here else 0.0)
 	_paint.set_shader_parameter("veil_color", veil_color)
 	_paint.set_shader_parameter("live", 1.0 if here else 0.0)

@@ -18,7 +18,7 @@ static var GUARDS := {
 	"station": {"site": "industria", "spot": "ind_station", "at": Vector2(0, -124), "y": 2.0, "level": 3, "reach": 23.0, "delay": 1.5, "title": "The night watch", "text": "Something heavy stands up in the yard. It has waited forty years for a thief.",
 		"waves": [[1.0, ["strider:elite/volatile"], 0.0], [0.65, ["watcher", "watcher"], 9.0], [0.5, ["skitter", "skitter", "skitter"], 10.0]]},
 	"song": {"site": "cinder", "spot": "cin_shard", "level": 3, "reach": 16.0, "delay": 8.0, "title": "Somebody else was listening", "text": "Raiders on the ramp. They heard the song too.",
-		"waves": [[1.0, ["raider", "raider"], 1.8, Vector2(0, 27)], [0.4, ["raider_gunner", "raider:elite/warding"], 1.8, Vector2(0, 27)]]},
+		"waves": [[1.0, ["raider", "raider"], 1.8, Vector2(0, 27)], [0.3, ["raider_gunner"], 0.0, Vector2(0, 27)], [0.4, ["raider:elite/warding"], 0.0, Vector2(0, 27)]]},
 }
 
 ## Honest Work pays with a weapon that the player chooses. Three for each class, none of which it starts with.
@@ -37,6 +37,10 @@ const CHOICES := {
 	},
 }
 const CHOICE_AMMO := {"energy_cell": 120, "scatter_shell": 30, "rail_slug": 20}
+
+## What somebody who gives the job hands out for it: this much for every kind of ammunition that the player's weapons
+## take, and a gel for whoever carries only blades. Newcomers miss a lot, and a gun without shells ends a fight.
+const SUPPLIES := {"dead_station": {"energy_cell": 100, "scatter_shell": 40, "rail_slug": 16}}
 
 
 static func _static_init() -> void:

@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: When you pick your first class, its Med Gel goes on a quick slot, so you can heal in a fight without opening your bag.

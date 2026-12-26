@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: vehicles no longer sink into steep hills on Saffra, and getting out there always puts you on the ground

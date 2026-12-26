@@ -1,0 +1,6 @@
+build: 0.2.0a
+changed: While the worlds are built after Play, a bar shows how far it is
+changed: Nights on uncharted worlds are lighter, most of all where the ground is dark
+fixed: A pod to Meridian Station or to a world without air no longer burns on its way down
+fixed: Messages wait until the large name of a place is gone
+added: The door of a rift says what level its enemies have

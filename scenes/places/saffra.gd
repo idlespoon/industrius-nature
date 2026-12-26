@@ -96,7 +96,7 @@ func _halfway() -> void:
 		"Follow the tracks and you will find people at the end of them. Mostly. Nobody has answered from Far Gate for a while."],
 		"topics": {"What is out there?": "Mills at Windbreak, glass at Saltglass, stones at Longshadow. A train without a rail at Ferry's End. The Antenna, which belongs to raiders now. And the Gate.",
 			"Who built the tracks?": "The haulers did, driving round the hills for sixty years. But the first ones say the wheel marks were already here when they landed."}}, "Idle_Neutral")
-	person("Pim Adair", "M_Worker", on(9.5, -30.5), -110, "Mechanic", {"lines": [
+	person("Pim Adair", "M_Worker", on(10.9, -29.8), -110, "Mechanic", {"lines": [
 		"A bike gets you there first. A hauler gets you there with something to sell. Pick one.",
 		"You can call your own vehicle at every terminal. There is one at Windbreak, at Saltglass, at Ferry's End and by the Antenna.",
 		"If it smokes, stop. If it burns, get out. If it stops smoking after it burned, call me."]}, "Idle")
@@ -260,7 +260,7 @@ func _red_antenna() -> void:
 	solid(_at("red_antenna", 14, -12, 2.0), Vector3(5, 5, 5))
 	zone("AntennaYard", on(c.x, c.y), 260.0)
 	stand("House_Single", c.x - 14, c.y - 10, 60)
-	for i in 7:
+	for i in 4: # on the open side. The house and the dish stand on the other.
 		var way := TAU * i / 7.0 + 0.2
 		stand("Prop_Crate_Large" if i % 2 else "Prop_Barrel1", c.x + cos(way) * 19.0, c.y + sin(way) * 19.0, i * 37.0)
 	hum("engine", _at("red_antenna", 0, 0, 2.0), -14.0, 40.0, 0.5)

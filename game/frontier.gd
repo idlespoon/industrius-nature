@@ -9,7 +9,7 @@ const SYSTEMS := 48
 const PLOTS := 7 ## Level pieces of ground on every world, each with a place to land beside it.
 const YARD := 29.0 ## How wide the level landing ground beside a plot is, from its middle.
 const VERSION := 1 ## How worlds are made. Buildings are saved on them, so version 1 must never change again: see VERSIONS below.
-const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000)] ## Where a world lies while somebody is on it.
+const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000), Vector3(6000, 0, 6000), Vector3(7500, 0, 6000), Vector3(9000, 0, 6000), Vector3(10500, 0, 6000)] ## Where a world lies while somebody is on it.
 const NOWHERE := Vector3(-9000000, 0, 0)
 
 # VERSIONS
@@ -244,8 +244,10 @@ static func looks(site: Dictionary, look: Dictionary) -> Dictionary:
 	var glow: Color = look.glow
 	var top: Color = look.top
 	var horizon: Color = look.horizon
+	# Dark soil gives back little of the night's light, so there is more of it there.
+	var dark := 1.0 - smoothstep(0.08, 0.5, (look.flat as Color).get_luminance())
 	return {
 		"day": {},
 		"dusk": {"horizon": horizon.lerp(Color(1.0, 0.45, 0.3), 0.55), "fog": (look.fog_color as Color).lerp(Color(0.7, 0.35, 0.3), 0.5), "sun_color": Color(1.0, 0.68, 0.48), "stars": maxf(0.4, float(look.stars))},
-		"night": {"top": top * 0.12, "horizon": horizon * 0.2, "fog": (look.fog_color as Color) * 0.2, "air": minf(float(look.air), 0.65), "stars": 1.0, "ambient_color": Color(0.55, 0.62, 0.9).lerp(glow, 0.2), "ambient": 0.85, "moon": 0.75, "sun_color": Color(0.72, 0.8, 1.0)},
+		"night": {"top": top * 0.12, "horizon": horizon * 0.26 + Color(0.012, 0.016, 0.03), "fog": (look.fog_color as Color) * 0.2, "air": minf(float(look.air), 0.65), "stars": 1.0, "ambient_color": Color(0.55, 0.62, 0.9).lerp(glow, 0.2), "ambient": 1.15 + 0.9 * dark, "moon": 1.0 + 0.5 * dark, "sun_color": Color(0.72, 0.8, 1.0)},
 	}

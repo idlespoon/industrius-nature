@@ -91,7 +91,7 @@ void fragment() {
 	float grain = fwidth(p.y) * 1.3;
 	vec2 drift = p + vec2(TIME * 0.0012, 0.0);
 	vec2 bent = drift + 0.25 * vec2(fbm(drift * 1.6 + 3.0), fbm(drift * 1.6 + 9.0));
-	float band = exp(-pow((p.y - 0.62 + (p.x - 0.9) * 0.42) * 2.6, 2.0));
+	float band = exp(-pow(abs((p.y - 0.62 + (p.x - 0.9) * 0.42) * 2.6), 2.0));
 	float cloud = fbm(bent * 2.4 + 4.0);
 	vec3 color = deep;
 	color += cloud_a * pow(cloud, 2.6) * (0.35 + 1.5 * band);

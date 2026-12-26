@@ -157,7 +157,18 @@ func drift(data: Dictionary, delta: float) -> void:
 	if not data.gliding:
 		return
 	var step := 1.0 - exp(-0.9 * delta)
-	data.pos = (data.pos as Vector3) + way * step if way.length() > 2.0 else goal
+	# From the far side it goes round the world, not through it.
+	var middle: Vector3 = Galaxy.body(str(data.system), str(Galaxy.SITES[str(data.site)].body)).at
+	var from: Vector3 = (data.pos as Vector3) - middle
+	var to := goal - middle
+	var angle := from.angle_to(to)
+	if angle > 0.4:
+		var axis := from.cross(to)
+		if axis.length() < 0.001 * from.length() * to.length():
+			axis = from.cross(Vector3.UP if absf(from.normalized().y) < 0.9 else Vector3.RIGHT)
+		data.pos = middle + from.normalized().rotated(axis.normalized(), minf(angle * step, 0.7 * delta)) * lerpf(from.length(), to.length(), step)
+	else:
+		data.pos = (data.pos as Vector3) + way * step if way.length() > 2.0 else goal
 	data.rot = (data.rot as Quaternion).slerp(hold_turn(str(data.site), int(data.slot)), step).normalized()
 
 

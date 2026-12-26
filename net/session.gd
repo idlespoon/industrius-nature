@@ -445,11 +445,16 @@ func start_client() -> Error:
 	return OK
 
 
+var building := false ## A world is being built step by step on this player's screen; see scenes/world/galaxy.gd.
+
+
 ## Loading a world can block this computer for many seconds. The connection takes that for a very slow
 ## network and then resends lost messages far too late, so a new one is opened once loading is done.
 ## False when the server could not be reached again.
 func freshen_connection() -> bool:
 	# The first pictures of a world block as well, so wait for a few quick frames in a row.
+	while building:
+		await get_tree().process_frame
 	var began := Time.get_ticks_msec()
 	var quick := 0
 	while quick < 8 and Time.get_ticks_msec() - began < 15000:

@@ -27,6 +27,7 @@ func _process(delta: float) -> void:
 		_last = now
 		_busy_until = now + 5000
 		_announce()
+		preload("res://scenes/quests/journal_hud.gd").title_until = now + 4900
 		_inside = true
 	elif not here:
 		_inside = false

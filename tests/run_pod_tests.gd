@@ -52,7 +52,7 @@ func _initialize() -> void:
 	await ticks(30)
 	pods = fleet.pods
 	var parts := OS.get_environment("PARTS")
-	for part: String in (parts if not parts.is_empty() else "paths,orbit,trip,crowd,places,saves,open,sites,town").split(","):
+	for part: String in (parts if not parts.is_empty() else "paths,orbit,trade,trip,crowd,places,saves,open,sites,town").split(","):
 		print("-- " + part)
 		await call("_" + part)
 	print("OK" if failed == 0 else "FAIL %d checks" % failed)
@@ -77,6 +77,39 @@ func _paths() -> void:
 	ok(Path.pose(true, Path.UP_SEC).space == 1.0 and Path.pose(false, 0.0).space == 1.0, "and at the ship")
 
 
+## A ship that waits in orbit is as good as one on a pad: trade, supplies, crew, fuel, repairs and the shipyard.
+func _trade() -> void:
+	const Crew = preload("res://game/crew.gd")
+	for site: String in Galaxy.SITES:
+		if Galaxy.is_wild(site):
+			continue
+		var buyer := somebody("buyer", (Galaxy.SITES[site].at as Vector3) + Vector3(0, 60, 0))
+		buyer.set_physics_process(false)
+		var data: Dictionary = fleet.create_ship("buyer", "Buyer")
+		fleet.bring_to(data, site)
+		var peer: int = buyer.owner_peer_id
+		root.get_node("Economy").add_credits(peer, 90000)
+		var orders := [["buy_good", "rations", 2], ["sell_good", "rations", 1], ["buy_item", "fastener", 3], ["sell_item", "fastener", 1], ["buy_ammo", "energy_cell", 5]]
+		for id: String in Crew.PEOPLE:
+			if str(Crew.PEOPLE[id].site) == site:
+				orders.append(["crew_hire", id, 1])
+		if site == "meridian":
+			orders.append_array([["upgrade", "engine", 1], ["paint", "2", 1], ["trim", "2", 1], ["hull", "drover", 1]])
+		var refused := []
+		for order: Array in orders:
+			var before: int = root.get_node("Economy").credits_of(peer)
+			var said: String = fleet.trade(peer, order[0], order[1], order[2])
+			if root.get_node("Economy").credits_of(peer) == before:
+				refused.append("%s %s: %s" % [order[0], order[1], said])
+		data.merge({"fuel": 50.0, "hp": 10.0}, true)
+		fleet.use_console(-1, "refuel", peer)
+		if float(data.fuel) < 99.0 or float(data.hp) < fleet.max_hp(data):
+			refused.append("refuel %s %s" % [data.fuel, data.hp])
+		ok(data.mode == "orbit" and refused.is_empty(), "%s: %d orders with the ship in orbit %s" % [site, orders.size() + 1, ", ".join(refused)])
+		buyer.free()
+		fleet.ships.clear()
+
+
 ## Every berth has a place of its own above every world, clear of the planet and in reach of it.
 func _orbit() -> void:
 	for site: String in Galaxy.SITES:
@@ -90,7 +123,7 @@ func _orbit() -> void:
 			far = maxf(far, at.distance_to(body.at) - float(body.radius))
 			for b in a:
 				nearest = minf(nearest, at.distance_to(pods.hold_point(site, b)))
-		if nearest < 40.0 or low < 60.0 or far > fleet.LAND_RANGE:
+		if nearest < 40.0 or low < 60.0 or far > maxf(fleet.LAND_RANGE, float(body.radius) * 0.6):
 			ok(false, "%s: ships are %.0f apart, %.0f to %.0f above it" % [site, nearest, low, far])
 	ok(true, "looked at %d ships above each of %d places" % [Galaxy.SHIP_SLOTS, Galaxy.SITES.size()])
 
@@ -138,7 +171,43 @@ func _trip() -> void:
 	for _i in 900:
 		fleet.step_ship(mine, 1.0 / 60.0)
 	ok((mine.pos as Vector3).distance_to(pods.hold_point(Galaxy.HOME_SITE, int(mine.slot))) < 3.0, "and glides to its place")
-	ann.free()
+	# From the other side of the planet, and from exactly opposite.
+	var planet := Galaxy.site_body(Galaxy.HOME_SITE)
+	var goal: Vector3 = pods.hold_point(Galaxy.HOME_SITE, int(mine.slot))
+	for tilt: float in [0.0, 0.3]:
+		mine.pos = (planet.at as Vector3) - ((goal - planet.at) as Vector3).rotated(Vector3.UP, tilt)
+		var low := INF
+		var leap := 0.0
+		for _i in 900:
+			var was: Vector3 = mine.pos
+			fleet.step_ship(mine, 1.0 / 60.0)
+			leap = maxf(leap, was.distance_to(mine.pos))
+			low = minf(low, (mine.pos as Vector3).distance_to(planet.at) - float(planet.radius))
+		ok(low > 100.0 and (mine.pos as Vector3).distance_to(goal) < 3.0, "from the far side it goes round the planet, never lower than %.0f m, at most %.0f m a step" % [low, leap])
+	# Leaving the game on the way: the pod flies on empty, and coming back means waking up aboard.
+	for way: String in ["up", "down"]:
+		var other: Node3D = ann
+		if way == "up":
+			ann.global_position = station.global_transform * Vector3(-2.6, 0.2, 2.6)
+			await ticks(5)
+			fleet.use_console(-1, "pod", ann.owner_peer_id)
+		else:
+			ann = somebody("ann", fleet.origin(mine) + Vector3(0, 1, 0))
+			fleet.move_player(ann, fleet.origin(mine) + Vector3(0, 1, 0), 0.0)
+			fleet.use_console(int(mine.slot), "airlock", ann.owner_peer_id)
+			other = ann
+		await pass_time(4.0)
+		var left_at := other.global_position
+		ok(pods.in_cabin(left_at) and pods.rides.size() == 1, "%s: on the way when the game is left" % way)
+		pods.peer_left(int(other.owner_peer_id))
+		other.free()
+		await pass_time(Path.UP_SEC + Path.DOWN_SEC)
+		ok(pods.rides.is_empty() and pods.stands.is_empty(), "%s: the empty pod is gone" % way)
+		var back := somebody("ann", left_at)
+		await ticks(2)
+		fleet.welcome(int(back.owner_peer_id), true)
+		ok(Galaxy.ship_slot_at(back.global_position) == int(mine.slot) and str(back.held_by) == "", "%s: back in the game she is aboard and free to move" % way)
+		back.free()
 
 
 ## The whole reason for pods: many at the same moment.
@@ -283,8 +352,9 @@ func _saves() -> void:
 	# As today's game writes them: on a pad, in flight, and on a pad of an uncharted world.
 	var wild: String = Galaxy.SITES.keys().filter(func(id: String) -> bool: return Galaxy.is_wild(id))[0]
 	var old := []
+	var wide: float = Galaxy.WIDE # places in space only count at the size they were saved at
 	for row: Array in [[0, "ann", "rustfall", 2], [1, "ben", "", 0], [2, "cat", wild, 1]]:
-		old.append({"slot": row[0], "owner": row[1], "name": "Old %s" % row[1], "hull_id": "drover", "system": str(Galaxy.SITES[row[2] if row[2] != "" else "cinder"].system), "site": row[2], "pad": row[3], "last_site": row[2] if row[2] != "" else "cinder",
+		old.append({"slot": row[0], "owner": row[1], "name": "Old %s" % row[1], "hull_id": "drover", "wide": wide, "system": str(Galaxy.SITES[row[2] if row[2] != "" else "cinder"].system), "site": row[2], "pad": row[3], "last_site": row[2] if row[2] != "" else "cinder",
 			"pos": [10.0, 20.0, 30.0], "rot": [0, 0, 0, 1], "fuel": 61.0, "hp": 77.0, "shield": 5.0, "locked": true, "flown": true, "upgrades": {"engine": 1}, "cargo": {fleet.Market.GOODS.keys()[0]: 3}, "hulls": ["wayfarer", "drover"], "paint": 2, "trim": 1, "logs": ["halcyon"], "crew": {}})
 	fleet.restore(JSON.parse_string(JSON.stringify(old)))
 	var ann: Dictionary = fleet.ship_of("ann")

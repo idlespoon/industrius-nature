@@ -1,0 +1,2 @@
+build: 0.2.0a
+fixed: The quest display and chat step back while the list of the scanner is open

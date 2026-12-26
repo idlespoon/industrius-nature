@@ -12,11 +12,17 @@ void vertex() {
 }
 
 void fragment() {
-	float face = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	// Between two corners down can end a hair above 1, and the tip has no direction. Either gives a pixel that is no
+	// number, which the glow blows up into a white ball.
+	float left = clamp(1.0 - down, 0.0001, 1.0);
+	float face = clamp(dot(NORMAL / max(length(NORMAL), 0.0001), normalize(VIEW)), 0.0001, 1.0);
 	float body = pow(face, 1.6);
-	float tail = pow(1.0 - down, 1.7);
-	float knots = 0.82 + 0.18 * sin(down * 34.0 - TIME * 46.0) * (1.0 - down);
-	float core = pow(face, 5.0) * pow(1.0 - down, 2.6);
-	ALBEDO = tone * body * tail * 2.4 * knots + vec3(1.0) * core * 3.0;
+	float tail = pow(left, 1.7);
+	float knots = 0.82 + 0.18 * sin(down * 34.0 - TIME * 46.0) * left;
+	float core = pow(face, 5.0) * pow(left, 2.6);
+	// Seen from behind, both walls and the whole length lie on top of each other.
+	float from_behind = abs(normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz * mat3(MODEL_MATRIX)).y);
+	float dim = mix(1.0, 0.5, smoothstep(0.55, 0.98, from_behind));
+	ALBEDO = (tone * body * tail * 1.7 * knots + mix(tone, vec3(1.0), 0.45) * core * 1.3) * dim;
 	ALPHA = 1.0;
 }

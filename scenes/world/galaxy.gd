@@ -29,10 +29,19 @@ var _ships: Node3D
 var _homes: Node3D
 var _valley: Array[Node3D] = [] # what belongs to the home valley only
 var _view: Node
+var _note: CanvasLayer ## Covers the screen while a player's game builds the worlds.
+var _step_began := 0
 
 
 func _ready() -> void:
 	play_bounds = Galaxy.PLAY_BOUNDS
+	if _shows_building():
+		# Nothing from the server is read before everything it speaks about is there. Session opens a new connection afterwards.
+		_note = load("res://scenes/boot/building_note.gd").new()
+		add_child(_note)
+		Session.building = true
+		get_tree().multiplayer_poll = false
+		get_viewport().disable_3d = true
 	for child in get_children():
 		if child is Node3D and not child is Light3D and not child is Camera3D and not str(child.name) in ["Players", "WorldItems", "Buildings", "Vehicles"]:
 			_valley.append(child)
@@ -46,9 +55,13 @@ func _ready() -> void:
 	_add_plot()
 	for i in (1 if PodPath.on else VALLEY_PADS.size()):
 		add_child(LandingPad.make("ValleyPad_%d" % i, VALLEY_PADS[i], 1.3))
-	for id: String in Galaxy.SITES:
-		if not str(Galaxy.SITES[id].kind) in ["valley", "wild"]:
-			add_site(id)
+	var settled := Galaxy.SITES.keys().filter(func(id: String) -> bool: return not str(Galaxy.SITES[id].kind) in ["valley", "wild"])
+	for i in settled.size():
+		if _note != null and not await _breathe(0.75 * i / settled.size(), str(Galaxy.SITES[settled[i]].name)):
+			return
+		add_site(settled[i])
+	if _note != null and not await _breathe(0.75, str(Galaxy.SITES[Galaxy.HOME_SITE].name)):
+		return
 	if PodPath.on:
 		add_child(PodStation.make(Galaxy.HOME_SITE, true, pad_pose(Galaxy.HOME_SITE, 0), str(Galaxy.SITES[Galaxy.HOME_SITE].name)))
 	_add_terminals()
@@ -57,19 +70,55 @@ func _ready() -> void:
 	Fleet.ships_changed.connect(_refresh_ships)
 	Fleet.homes.changed.connect(_refresh_homes)
 	super()
+	if _note != null and not await _breathe(0.82, "Outposts"):
+		return
 	load("res://scenes/world/colony.gd").solidify(self)
 	var shown := DisplayServer.get_name() != "headless"
 	if shown and Session.mode != "server":
 		load("res://scenes/world/colony.gd").dress(self)
+	if _note != null and not await _breathe(0.92, "Stars and planets"):
+		return
 	if (shown or OS.has_environment("PLAY_WITHOUT_WINDOW")) and Session.mode != "server":
 		_view = load("res://scenes/space/space_view.gd").new()
 		_view.name = "SpaceView"
 		add_child(_view)
 		_view.setup(self)
 		_view.name = "SpaceView"
+	if _note != null:
+		if not await _breathe(1.0, ""):
+			return
+		_open_up()
+
+
+## Only a player's own game with a picture builds step by step. A server and the tests have everything at once.
+func _shows_building() -> bool:
+	return DisplayServer.get_name() != "headless" and Session.mode != "server" and multiplayer.multiplayer_peer is ENetMultiplayerPeer and not multiplayer.is_server()
+
+
+## Lets the screen show how far it is. False when the world was closed meanwhile. LOAD_TIMES=1 prints what took long.
+func _breathe(done: float, next: String) -> bool:
+	if _step_began > 0 and OS.has_environment("LOAD_TIMES"):
+		print("at building: %d ms before %s" % [Time.get_ticks_msec() - _step_began, next])
+	_note.tell(done, next)
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return false
+	await get_tree().process_frame
+	_step_began = Time.get_ticks_msec()
+	return is_inside_tree()
+
+
+func _open_up() -> void:
+	Session.building = false
+	get_tree().multiplayer_poll = true
+	get_viewport().disable_3d = false
+	_note.queue_free()
+	_note = null
 
 
 func _exit_tree() -> void:
+	if _note != null:
+		_open_up()
 	if Fleet.world == self:
 		Fleet.ships_changed.disconnect(_refresh_ships)
 		Fleet.homes.changed.disconnect(_refresh_homes)

@@ -8,6 +8,7 @@ const Data = preload("res://game/quests/origins.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Abilities = preload("res://game/combat/abilities.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
+const JournalHud = preload("res://scenes/quests/journal_hud.gd")
 const CARD_SEC := 6.5
 
 
@@ -90,6 +91,7 @@ func _process(delta: float) -> void:
 				_card = 0.0
 		else:
 			_card += delta
+			JournalHud.title_until = Time.get_ticks_msec() + 200
 			if _card > CARD_SEC:
 				_class = ""
 	if _class.is_empty() and _left <= 0.0 and _course.is_empty():
