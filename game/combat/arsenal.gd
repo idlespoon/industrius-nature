@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Sci-fi weapons, throwables, field supplies and armor. Data only; combat_kit.gd runs them on the server.
 
+const Relics = preload("res://game/combat/relics.gd")
+
 const GUNS := "res://assets/scifi_runtime/essentials/"
 const MODULAR := "res://assets/scifi_runtime/arms/guns/"
 const BLADES := "res://art/weapons/"
@@ -202,6 +204,16 @@ static func worn_id(worn: Dictionary, slot: String) -> String:
 
 
 ## Totals for worn armor. Wearing all four pieces of one set adds a quarter to its shield.
+## How many pieces of each set are worn.
+static func set_pieces(worn: Dictionary) -> Dictionary:
+	var out := {}
+	for slot: String in worn:
+		var info := armor_info(worn_id(worn, slot))
+		if not info.is_empty() and info.slot == slot:
+			out[info.set] = int(out.get(info.set, 0)) + 1
+	return out
+
+
 static func armor_totals(worn: Dictionary) -> Dictionary:
 	var out := {"resist": 0.0, "shield": 0.0, "speed": 0.0, "flux": 0.0, "regen": 0.0}
 	var pieces := {}
@@ -269,6 +281,8 @@ static func describe(def_id: String) -> PackedStringArray:
 			out.append("Speed %+.1f%%" % (float(s.speed) * share * 100.0))
 		if float(s.flux) > 0.0:
 			out.append("Flux +%d" % roundi(float(s.flux) * share))
+		for need: int in Relics.SETS.get(info.set, {}):
+			out.append("%d %s pieces: %s" % [need, s.name, Relics.SETS[info.set][need].text])
 		out.append("N to wear")
 		return out
 	var w := weapon(def_id)

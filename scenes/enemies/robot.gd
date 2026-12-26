@@ -32,6 +32,10 @@ var _def := {}
 var _trait := {}
 var _striking := false # has a place among those who strike the same player
 var _turn_wait := 0.0
+var _told := false # its target knows what its trait does
+var _pushing := 0.0 # how long it has walked against something
+var _detour := Vector3.ZERO
+var _detour_left := 0.0
 var _leap_left := 0.0
 var _leap_rest := 3.0
 var _leap_way := Vector3.ZERO
@@ -254,6 +258,9 @@ func _update_ai(delta: float) -> void:
 		_wander(delta, home)
 		_fall(delta)
 		return
+	if not _told and not _trait.is_empty() and _target.has_node("Kit"):
+		_told = true
+		_target.get_node("Kit").learn_trait(trait_id)
 	var to_target := _target.global_position - global_position
 	var flat := Vector3(to_target.x, 0, to_target.z)
 	var dist := flat.length()
@@ -305,12 +312,39 @@ func _update_ai(delta: float) -> void:
 		elif dist < attack_range * 0.4:
 			wish -= flat.normalized()
 		velocity = wish.limit_length(1.0) * move_speed
+	if state == "chase":
+		velocity = _around(velocity, delta)
 	if rank_id == "boss" and _summoned < 2 and health.current < health.max_health * (0.66 - 0.33 * _summoned):
 		_summoned += 1
 		var camp := get_parent()
 		if camp != null and camp.has_method("reinforce"):
 			camp.reinforce(self)
 	_fall(delta)
+
+
+## Walks along whatever is in the way for a moment instead of pushing against it. Tries the other side next time.
+func _around(wish: Vector3, delta: float) -> Vector3:
+	if _detour_left > 0.0:
+		_detour_left -= delta
+		return _detour * move_speed
+	var way := Vector3(wish.x, 0, wish.z)
+	if way.length() < 0.5 or not is_on_wall():
+		_pushing = maxf(0.0, _pushing - delta)
+		return wish
+	_pushing += delta
+	if _pushing > 0.35:
+		_pushing = 0.0
+		var out := get_wall_normal()
+		out.y = 0.0
+		out = out.normalized()
+		var along := out.cross(Vector3.UP)
+		if absf(along.dot(way.normalized())) > 0.35:
+			along *= signf(along.dot(way))
+		elif along.dot(_detour) > 0.0:
+			along = -along
+		_detour = (along + out * 0.2).normalized()
+		_detour_left = randf_range(0.9, 1.9)
+	return wish
 
 
 func _leap() -> void:

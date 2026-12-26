@@ -11,6 +11,7 @@ const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
 const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
+const Relics = preload("res://game/combat/relics.gd")
 const Fx = preload("res://scenes/combat/combat_fx.gd")
 const Projectile = preload("res://scenes/combat/projectile.gd")
 const Deployable = preload("res://scenes/combat/deployable.gd")
@@ -50,6 +51,9 @@ var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
 var mastery := {}
 var power_ranks := {}
+var _relic := {} # the special effect of the weapon in hand
+var _relic_hits := 0
+var _traits_met: Array[String] = []
 var power_forms := {} # the form chosen for each trained power, by "class/power"
 var bonus_points := 0
 ## True on the owner's side once the server has sent the first state.
@@ -150,6 +154,7 @@ func refresh_totals() -> void:
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	_add_bonus(_bonus, {"bonus": Relics.set_bonus(Arsenal.set_pieces(worn))})
 	refresh_weapon()
 	max_shield = float(_totals.shield) + mod("shield")
 	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")
@@ -179,9 +184,11 @@ func _add_bonus(into: Dictionary, traits: Dictionary) -> void:
 ## Bonuses that only count while this weapon is in hand.
 func refresh_weapon() -> void:
 	_weapon_bonus = {}
+	_relic = {}
 	var item: ItemInstance = player.inventory.get_item(player.equipped_uid) if player and not str(player.equipped_uid).is_empty() else null
 	if item != null and Arsenal.WEAPONS.has(item.def_id):
 		_add_bonus(_weapon_bonus, item.traits)
+		_relic = Relics.relic(item.traits)
 		_weapon_bonus["base"] = Quality.strength(item.traits) - 1.0
 
 
@@ -723,6 +730,8 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 	var total := amount
 	if crit:
 		total *= CRIT_DAMAGE + mod("crit")
+	if not _relic.is_empty() and not opts.has("plain"):
+		opts = _relic_hit(enemy, total, opts)
 	if enemy.has_method("server_apply_status"):
 		total *= 1.25 if enemy.is_marked() else 1.0
 		var reaction := Reactions.find(enemy._status, opts) if not opts.has("plain") and Time.get_ticks_msec() > enemy.reacts_at else ""
@@ -738,6 +747,10 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 		heal((before - after) * drain)
 	if before > 0.0 and after <= 0.0:
 		flux = minf(max_flux, flux + mod("kill_flux"))
+		if _relic.get("name", "") == Relics.RELICS.hunger.name:
+			heal(player._health.max_health * 0.12)
+		elif _relic.get("name", "") == Relics.RELICS.pyre.name and not opts.has("plain"):
+			blast.call_deferred(_middle(enemy), 4.5, 30.0 + 5.0 * float(player.level), {"plain": true, "knock": 5.0}, Color(1.0, 0.5, 0.15))
 		if mod("overkill") > 0.0:
 			add_buff("overkill", 5.0)
 	var id := enemy.get_instance_id()
@@ -747,6 +760,31 @@ func deal(enemy: Node3D, amount: float, opts: Dictionary = {}) -> void:
 	entry.crit = entry.crit or crit
 	entry.dead = after <= 0.0
 	_hits[id] = entry
+
+
+## Counts hits for relic weapons and adds their effect when it is due.
+func _relic_hit(enemy: Node3D, amount: float, opts: Dictionary) -> Dictionary:
+	if not _relic.has("every"):
+		return opts
+	_relic_hits += 1
+	if _relic_hits < int(_relic.every):
+		return opts
+	_relic_hits = 0
+	opts = opts.duplicate()
+	match str(_relic.name):
+		Relics.RELICS.winter.name:
+			opts["slow"] = maxf(3.0, float(opts.get("slow", 0.0)))
+		Relics.RELICS.static.name:
+			opts["stun"] = maxf(0.8, float(opts.get("stun", 0.0)))
+		Relics.RELICS.arc.name:
+			var from := _middle(enemy)
+			var left := 2
+			for other in _enemies_near(from, 8.0):
+				if other != enemy and left > 0:
+					left -= 1
+					deal(other, amount * 0.5, {"plain": true})
+					fx_line.rpc(from, _middle(other), Color(0.6, 0.8, 1.0))
+	return opts
 
 
 ## Two effects meet on one enemy. Returns how much stronger the hit gets.
@@ -947,6 +985,13 @@ func use_power(index: int) -> bool:
 	cooldowns[index] = float(power.cool) * (1.0 - minf(0.5, mod("cooldown")))
 	_push_state(true)
 	return true
+
+
+## Explains each elite trait the first time this player meets it.
+func learn_trait(id: String) -> void:
+	if not id in _traits_met:
+		_traits_met.append(id)
+		_tell(str(load("res://game/combat/bestiary.gd").trait_def(id).tip))
 
 
 ## What the chosen form of a power adds to it.

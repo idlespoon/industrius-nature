@@ -50,7 +50,12 @@ func _become(id: String, level: int) -> void:
 	_kit.buffs.clear()
 	_kit.power_ranks.clear()
 	_player.class_id = id
-	_player.server_add_xp(maxi(0, root.get_node("GameData").xp_to_reach(level) - int(_player.xp)) if _player.level < level else 0)
+	# Fights give experience, so every one starts again from the same level.
+	_player.strength += level - int(_player.level)
+	_player.endurance += level - int(_player.level)
+	_player.level = level
+	_player._health.max_health = 100.0 + float(_player.endurance) * 10.0 + _kit.hp_bonus
+	_player.xp = root.get_node("GameData").xp_to_reach(level)
 	_player.skill_ranks.clear()
 	_kit.mastery[id] = 0
 	_kit.class_changed()
@@ -70,7 +75,8 @@ func _slot(slot: int) -> void:
 ## Uses one med gel, which costs the time it takes to change to it and back.
 func _heal() -> void:
 	_kit._trigger = false
-	for item: ItemInstance in _player.inventory.items.values():
+	for uid: String in _player.inventory.items.keys():
+		var item: ItemInstance = _player.inventory.get_item(uid)
 		if item.def_id == "med_gel":
 			var back: String = _player.equipped_uid
 			await create_timer(0.35).timeout
@@ -123,6 +129,8 @@ func _fight(id: String, camp: Node3D) -> void:
 	var used := [0, 0, 0, 0]
 	var drift := Vector3.ZERO
 	var stuck := 0.0
+	var detour := Vector3.ZERO
+	var detour_until := 0.0
 	var now := 0.0
 	while _player.is_alive() and not camp._alive.is_empty() and now < 150.0:
 		await physics_frame
@@ -161,6 +169,8 @@ func _fight(id: String, camp: Node3D) -> void:
 				if off.length() < ring.size + 0.6:
 					wish = off.normalized() if off.length() > 0.3 else ahead.cross(Vector3.UP)
 					flee = true
+		if now < detour_until and not flee:
+			wish = detour
 		var yaw := atan2(-ahead.x, -ahead.z)
 		var local := Basis(Vector3.UP, -yaw) * wish.limit_length(1.0)
 		# A step that goes nowhere: jump.
@@ -173,6 +183,8 @@ func _fight(id: String, camp: Node3D) -> void:
 		if stuck > 0.4:
 			stuck = 0.0
 			_player._jump = true
+			detour = ahead.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0) - ahead * 0.2
+			detour_until = now + 1.3
 		if not blade and _player.magazine <= 0 and _player._equipped_def() != null and _player.inventory.count_def(_player._equipped_def().ammo_def) <= 0:
 			_slot(1)
 		_kit._aim = (body.low + body.high) * 0.5 + drift

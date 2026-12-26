@@ -50,6 +50,7 @@ func _run() -> void:
 	await _test_camp()
 	await _test_traits()
 	await _test_reactions()
+	await _test_relics()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -86,7 +87,8 @@ func _test_classes() -> void:
 		_kit.class_changed()
 		_check(_kit.handles(_player._equipped_def()), "%s starts with a sci-fi weapon in hand" % id)
 		_check(_kit.worn.size() == 4 and _kit.max_shield > 0.0, "%s wears a full set with a shield" % id)
-		_check(is_equal_approx(_player._health.max_health, 100.0 + float(Abilities.class_def(id).mods.get("health", 0.0))), "%s has its health bonus" % id)
+		var set_gives: Dictionary = load("res://game/combat/relics.gd").set_bonus({str(Abilities.class_def(id).armor): 4})
+		_check(is_equal_approx(_player._health.max_health, 100.0 + float(Abilities.class_def(id).mods.get("health", 0.0)) + float(set_gives.get("health", 0.0))), "%s has its health bonus" % id)
 	var before: int = _player.inventory.items.size()
 	_kit.class_changed()
 	_check(_player.inventory.items.size() == before, "choosing a class again gives no second kit")
@@ -407,6 +409,80 @@ func _test_reactions() -> void:
 		await _ticks(2)
 	_player._health.current = _player._health.max_health
 	_kit._shield_wait = 0.0
+	var wall := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	slab.shape.size = Vector3(7, 5, 0.6)
+	wall.add_child(slab)
+	wall.position = _player.global_position + Vector3(0, 2.5, -6)
+	_world.add_child(wall)
+	var hunter: Node3D = load("res://scenes/enemies/robot.gd").new()
+	hunter.kind_id = "raptor"
+	hunter.position = _player.global_position + Vector3(0, 0.1, -9)
+	_world.add_child(hunter)
+	var closest := INF
+	for i in 480:
+		await physics_frame
+		closest = minf(closest, hunter.global_position.distance_to(_player.global_position))
+	_check(closest < 4.0, "an enemy finds its way around a wall (%.1f m)" % closest)
+	hunter.queue_free()
+	wall.queue_free()
+	_player._health.heal_full()
+	await _ticks(2)
+
+
+func _test_relics() -> void:
+	var Relics: GDScript = load("res://game/combat/relics.gd")
+	var Quality: GDScript = load("res://game/combat/quality.gd")
+	for id: String in Arsenal.SETS:
+		_check(Relics.SETS.has(id) and Relics.SETS[id].has(2) and Relics.SETS[id].has(4), "%s has two set bonuses" % id, true)
+	_kit.worn = {}
+	_kit.refresh_totals()
+	var gun: float = _kit.mod("gun")
+	var reload: float = _kit.mod("reload")
+	for slot: String in ["head", "chest"]:
+		_kit.worn[slot] = _kit._new_piece(Arsenal.armor_id("aegis", slot))
+	_kit.refresh_totals()
+	_check(is_equal_approx(_kit.mod("gun") - gun, 0.06) and is_equal_approx(_kit.mod("reload"), reload), "two pieces give the first set bonus only")
+	for slot: String in ["arms", "legs"]:
+		_kit.worn[slot] = _kit._new_piece(Arsenal.armor_id("aegis", slot))
+	_kit.refresh_totals()
+	_check(is_equal_approx(_kit.mod("reload") - reload, 0.2), "four pieces give the second one")
+	_kit.worn = {}
+	var item: ItemInstance = Quality.make("pulse_rifle", 4, 5)
+	_check(Relics.RELICS.has(item.traits.relic) and ItemInstance.from_dict(item.to_dict()).traits.relic == item.traits.relic, "a relic weapon has a lasting effect: %s" % Quality.title(item))
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_player.inventory.add_or_stack(item)
+	_player.equipped_uid = item.uid
+	var foes := []
+	for i in 2:
+		var foe: Node3D = load("res://scenes/enemies/robot.gd").new()
+		foe.kind_id = "trilobite"
+		foe.position = _player.global_position + Vector3(i * 3.4, 0.1, -12)
+		_world.add_child(foe)
+		foe.set_physics_process(false)
+		foes.append(foe)
+	await _ticks(2)
+	item.traits.relic = "arc"
+	_kit.refresh_totals()
+	var near: float = foes[1].health.current
+	for i in 4:
+		_check(i > 0 or foes[1].health.current == near, "the storm waits for its hits", true)
+		_kit.deal(foes[0], 10.0)
+	_check(foes[1].health.current < near, "a relic of the Storm jumps to another enemy")
+	item.traits.relic = "pyre"
+	_kit.refresh_totals()
+	near = foes[1].health.current
+	_kit.deal(foes[0], 99999.0)
+	await _ticks(3)
+	_check(foes[1].health.current < near, "a relic of the Pyre makes the fallen explode")
+	item.traits.relic = "hunger"
+	_kit.refresh_totals()
+	_player._health.current = 20.0
+	_kit.deal(foes[1], 99999.0)
+	_check(_player._health.current > 25.0, "a relic of Hunger heals with each defeat")
+	_player._health.heal_full()
+	await _ticks(2)
 
 
 func _test_traits() -> void:

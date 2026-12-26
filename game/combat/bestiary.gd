@@ -37,11 +37,11 @@ const RANKS := {
 
 ## Every elite has one of these, so that no two camps fight the same.
 const TRAITS := {
-	"swift": {"prefix": "Swift ", "speed": 1.35, "cooldown": 0.72, "color": Color(1.0, 0.9, 0.25)},
-	"armored": {"prefix": "Armored ", "hp": 1.5, "speed": 0.9, "knock": 0.3, "color": Color(0.45, 0.65, 1.0)},
-	"volatile": {"prefix": "Volatile ", "color": Color(1.0, 0.4, 0.1)},
-	"leeching": {"prefix": "Leeching ", "color": Color(0.3, 1.0, 0.45)},
-	"warding": {"prefix": "Warding ", "color": Color(0.75, 0.4, 1.0)},
+	"swift": {"tip": "Swift elite: slow it down or keep it stunned.", "prefix": "Swift ", "speed": 1.35, "cooldown": 0.72, "color": Color(1.0, 0.9, 0.25)},
+	"armored": {"tip": "Armored elite: tough and hard to push. Leave it for last.", "prefix": "Armored ", "hp": 1.5, "speed": 0.9, "knock": 0.3, "color": Color(0.45, 0.65, 1.0)},
+	"volatile": {"tip": "Volatile elite: it explodes when it falls. Let it fall among its friends.", "prefix": "Volatile ", "color": Color(1.0, 0.4, 0.1)},
+	"leeching": {"tip": "Leeching elite: it heals with every hit. Stay out of its reach.", "prefix": "Leeching ", "color": Color(0.3, 1.0, 0.45)},
+	"warding": {"tip": "Warding elite: it protects everyone inside its ring. Take it down first.", "prefix": "Warding ", "color": Color(0.75, 0.4, 1.0)},
 }
 const WARD_M := 11.0
 const WARD_SHARE := 0.35

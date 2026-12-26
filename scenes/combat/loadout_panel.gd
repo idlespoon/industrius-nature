@@ -9,6 +9,7 @@ const Talents = preload("res://game/combat/talents.gd")
 const Quality = preload("res://game/combat/quality.gd")
 const Forms = preload("res://game/combat/forms.gd")
 const Reactions = preload("res://game/combat/reactions.gd")
+const Relics = preload("res://game/combat/relics.gd")
 const Glyphs = preload("res://scenes/combat/power_glyphs.gd")
 const PAGES := {"class": "Class", "talents": "Talents", "armor": "Gear"}
 
@@ -373,7 +374,12 @@ func _build_gear() -> void:
 		_gear_row(left, item, Arsenal.SLOT_LABELS[slot], "Take off" if item else "", func() -> void: kit.request_unwear.rpc_id(1, slot))
 	var totals := Arsenal.armor_totals(kit.worn)
 	_text(left, "Armor %d%%, shield %d, flux +%d, speed %+d%%" % [roundi(totals.resist * 100.0), roundi(totals.shield), roundi(totals.flux), roundi(totals.speed * 100.0)], 12, UiTheme.ACCENT)
-	_text(left, "Four pieces of one set add 25% to that set's shield.", 11, UiTheme.MUTED)
+	var pieces := Arsenal.set_pieces(kit.worn)
+	for id: String in pieces:
+		_text(left, "%s set, %d of 4" % [Arsenal.SETS[id].name, pieces[id]], 12, UiTheme.CYAN)
+		for need: int in Relics.SETS[id]:
+			_text(left, "%d pieces: %s" % [need, Relics.SETS[id][need].text], 11, UiTheme.TEXT if int(pieces[id]) >= need else UiTheme.MUTED)
+	_text(left, "Four pieces of one set also add 25% to that set's shield.", 11, UiTheme.MUTED)
 	var bag := _column("bag")
 	_text(bag, "Weapons and armor in your bag", 15, UiTheme.CYAN)
 	var found: Array[ItemInstance] = []
