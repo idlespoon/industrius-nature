@@ -1556,6 +1556,7 @@ func fx_shot(def_id: String, ends: PackedVector3Array, landed: PackedByteArray) 
 
 @rpc("authority", "unreliable", "call_remote")
 func fx_swing(def_id: String) -> void:
+	Fx.WaterFx.swing(player)
 	var glows := def_id.begins_with("arc_")
 	Fx.sound("forceField_00%d" % (randi() % 5) if glows else "laserRetro_001", player._muzzle(), -6.0 if glows else -12.0, 40.0)
 

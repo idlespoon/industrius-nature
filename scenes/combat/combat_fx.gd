@@ -3,6 +3,7 @@ extends RefCounted
 ## Short-lived combat visuals and sounds. Clients only; every node here frees itself.
 
 const SOUNDS := "res://assets/scifi_runtime/sounds/"
+const WaterFx = preload("res://scenes/world/water_fx.gd")
 
 static var _box: BoxMesh
 static var _ball: SphereMesh
@@ -131,6 +132,7 @@ static func line(world: Node, from: Vector3, to: Vector3, color: Color, width: f
 
 ## A bolt that visibly crosses the distance instead of appearing all at once.
 static func bolt(world: Node, from: Vector3, to: Vector3, color: Color, width: float = 0.035) -> void:
+	WaterFx.shot(from, to)
 	var length := from.distance_to(to)
 	if length < 0.3:
 		return
@@ -186,6 +188,7 @@ static func impact(world: Node, at: Vector3, color: Color) -> void:
 
 
 static func burst(world: Node, at: Vector3, color: Color, radius: float) -> void:
+	WaterFx.blast(at, radius)
 	var hot := color.lerp(Color(1.0, 0.95, 0.85), 0.45)
 	sprite(world, "flare_01", at, hot, radius * 2.6, 0.16, 1.3)
 	sprite(world, "light_01", at, hot, radius * 1.1, 0.12, 1.5)
