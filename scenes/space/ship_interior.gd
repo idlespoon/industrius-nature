@@ -8,6 +8,7 @@ const Layout = preload("res://game/ship_layout.gd")
 const Console = preload("res://scenes/space/ship_console.gd")
 const KitRoom = preload("res://scenes/space/kit_room.gd")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
+const CrewMember = preload("res://scenes/space/crew_member.gd")
 const CELL := Layout.CELL
 
 var slot := 0
@@ -54,6 +55,22 @@ func _add_probe(from: float, to: float, wide: float) -> void:
 	probe.ambient_color_energy = 0.55
 	probe.intensity = 1.0
 	_art.add_child(probe)
+
+
+## Both the server and the clients put the same people in the same places.
+func set_crew(ids: Array[String]) -> void:
+	for child in get_children():
+		if child is CrewMember and not str(child.name).trim_prefix("Crew_") in ids:
+			remove_child(child)
+			child.queue_free()
+	for id in ids:
+		if has_node("Crew_" + id):
+			continue
+		var post: Dictionary = CrewMember.Crew.ROLES[CrewMember.Crew.PEOPLE[id].role]
+		var node: Node3D = CrewMember.make(id)
+		node.position = post.at + Vector3(0, 0.02, Layout.bay_back(spec) if post.has("rear") else 0.0)
+		node.rotation_degrees.y = post.yaw
+		add_child(node)
 
 
 func set_finish(index: int) -> void:

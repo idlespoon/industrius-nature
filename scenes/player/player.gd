@@ -1094,6 +1094,13 @@ func _apply_level_ups(announce: bool) -> bool:
 	return raised
 
 
+## The ship's medic.
+func server_treat() -> void:
+	if is_alive() and _health.current < _health.max_health:
+		_health.current = _health.max_health
+		_push_stats()
+
+
 ## A bunk: full health and flux, and more experience for a while. Not while somebody is shooting at you.
 func server_rest() -> String:
 	if Time.get_ticks_msec() - _hurt_at < REST_AFTER_HURT_MS:

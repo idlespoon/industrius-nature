@@ -691,3 +691,38 @@ func part_loaded() -> void:
 	print("at loaded level %d, xp %d, class %s, bag %d stacks, pieces of mine %d, homes %d, place %s" % [me.level, me.xp, me.class_id, me.inventory.items.size(), pieces.size(), fleet.homes.homes.size(), me.global_position])
 	note(me.inventory.items.size() > 0 and pieces.size() > 0, "the bag and the buildings came back")
 	await shot("loaded")
+
+
+## Hires an engineer at the trade terminal and meets her aboard. Needs SERVER=rich_server.
+func part_crew() -> void:
+	me.request_dev_cheat.rpc_id(1)
+	var deck: Vector3 = fleet.origin(ship())
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	await wait(0.5)
+	note(ship().crew.is_empty(), "nobody is hired from inside the ship")
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), fleet.Layout.airlock_point(fleet.hull_spec(ship()))])
+	use("Ship_%d/Airlock" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y < 100.0, 6.0), "walked out")
+	fleet.request_trade.rpc_id(1, "crew_hire", "wren", 1)
+	note(await until(func() -> bool: return fleet.Crew.aboard(ship()).has("wren"), 4.0), "hired the engineer: %s" % ship().crew)
+	await until(func() -> bool: return view.services.visible, 3.0)
+	view.services.tab = "crew"
+	view.services._refresh()
+	await wait(0.4)
+	await shot("crew_panel")
+	view.services.close()
+	use("Hull_%d/Hatch" % int(ship().slot))
+	note(await until(func() -> bool: return me.global_position.y > 1000.0, 6.0), "back aboard")
+	await wait(1.5)
+	var who: Node3D = current_scene.interior(int(ship().slot)).get_node_or_null("Crew_wren")
+	note(who != null, "she stands aboard")
+	if who == null:
+		return
+	await _walk_to(deck, [Vector3(0, 0, me.global_position.z - deck.z), Vector3(0.6, 0, who.position.z)])
+	look(-PI * 0.5, -0.1)
+	await wait(1.0)
+	await shot("crew_aboard")
+	who.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me._dialogue != null and me._dialogue.visible, 4.0), "she talks")
+	await wait(0.4)
+	await shot("crew_talk")
