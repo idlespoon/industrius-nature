@@ -182,6 +182,7 @@ func _pick_up_decor(player: Node, piece: Node) -> Dictionary:
 	if not blocked.is_empty():
 		return _fail(blocked)
 	var costs := Furnishings.costs(BuildingRegistry.get_def(str(piece.def_id)), int(piece.finish))
+	Journal.homestead.cleared(player, piece)
 	piece.remove_from_group("building")
 	var spawner := get_tree().get_first_node_in_group("building_spawner")
 	if spawner != null and spawner.has_method("despawn_piece"):
@@ -250,8 +251,14 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 			facility._open_for(peer_id)
 		return
 	var def: Dictionary = BuildingRegistry.get_def(str(piece.def_id))
+	if str(piece.def_id) == "planter" and Journal.active:
+		Journal.homestead.open_planter(player, piece)
+		return
 	if not (def.get("makes", []) as Array).is_empty():
 		_tell(player, collect(player, piece))
+		return
+	if str(def.get("does", "")) == "cook":
+		Journal.homestead.open_stove(player, "hs:" + str(piece.entity_id))
 		return
 	if str(def.get("does", "")) == "teleport":
 		Fleet.teleporters.show_panel(player, piece)
@@ -330,6 +337,7 @@ func dismantle_local(peer_id: int, entity_id: String, request_id: String) -> Dic
 	var def: Dictionary = BuildingRegistry.get_def(str(piece.def_id))
 	var refunds := _refunds(def)
 	var refund_at: Vector3 = piece.global_position
+	Journal.homestead.cleared(player, piece)
 	piece.remove_from_group("building")
 	var spawner := get_tree().get_first_node_in_group("building_spawner")
 	if spawner != null and spawner.has_method("despawn_piece"):
@@ -359,7 +367,7 @@ func repair_local(peer_id: int, entity_id: String, request_id: String) -> Dictio
 	var costs: Array = def.get("costs", [])
 	if costs.is_empty():
 		return _fail("no repair material")
-	var primary := str(costs[0].get("def_id", ""))
+	var primary := "scrap_metal" if str(def.get("category", "")) == "trophies" else str(costs[0].get("def_id", ""))
 	if player.inventory.count_def(primary) < 1:
 		return _fail("missing materials")
 	if not player.inventory.consume_def(primary, 1):

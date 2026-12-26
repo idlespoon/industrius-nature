@@ -1,0 +1,6 @@
+build: 0.2.0a
+added: New characters of eight classes now begin on a world of their own. Existing characters stay where they are.
+added: Every one of these worlds has a training ground with a teacher, holograms to practise on and a timed trial with medals.
+added: Eight opening missions, one for each of these classes: hold a mine shaft, run a course through the clouds, open a strongbox unseen and more.
+added: Any character can visit all the training grounds. Teachers only train their own class.
+changed: The opening missions lead to Mara in Industria Valley, where the main story goes on as before.

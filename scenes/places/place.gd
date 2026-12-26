@@ -99,6 +99,7 @@ func _ready() -> void:
 	for z in [14.0, 25.0, 36.0]:
 		clear(-63.0, z, 7.0)
 	_build()
+	load("res://scenes/origins/ground.gd").dress(self)
 	set_process(not headless)
 	if not headless:
 		var life: Node3D = load("res://scenes/places/life.gd").new()

@@ -240,6 +240,9 @@ func ride_up(player: Node3D, data: Dictionary) -> bool:
 
 
 func ride_down(player: Node3D, data: Dictionary) -> bool:
+	if not Path.on:
+		fleet.leave(player, data)
+		return true
 	if data.is_empty() or not _may_ride(player):
 		return false
 	var site := str(data.site)
