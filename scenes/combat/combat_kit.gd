@@ -698,7 +698,7 @@ func bond(enemy: Node3D) -> void:
 	companions.append(Companions.make(id))
 	if companion_out < 0:
 		call_companion(companions.size() - 1)
-	_tell("%s joined you. Name it on the Companions page (N)" % Bestiary.kind(id).name)
+	_tell("%s joined you. Name it on the Companions page ({class_menu})" % Bestiary.kind(id).name)
 	player._mark_persist_dirty()
 	_push_state(true)
 

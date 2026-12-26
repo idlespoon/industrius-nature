@@ -105,7 +105,8 @@ func _process(delta: float) -> void:
 			_aim_left = AIM_INTERVAL
 			kit.update_aim.rpc_id(1, player._client_aim_point())
 	var weapon := Arsenal.weapon(def.id) if armed else {}
-	var can_aim := str(weapon.get("kind", "")) == "gun" or bool(weapon.get("guard", false)) or (def != null and def.equip_slot == "firearm")
+	var blade := str(weapon.get("kind", "")) == "blade" # all of them can block
+	var can_aim := str(weapon.get("kind", "")) == "gun" or blade or (def != null and def.equip_slot == "firearm")
 	var aiming: bool = free and can_aim and Input.is_action_pressed("aim")
 	if aiming != _aiming:
 		_aiming = aiming
@@ -116,7 +117,7 @@ func _process(delta: float) -> void:
 				kit.request_power.rpc_id(1, i, player._client_aim_point())
 	# A vehicle has its own camera distance and hides its driver itself.
 	if player.riding == null:
-		_zoom_view(delta, weapon, aiming and not bool(weapon.get("guard", false)))
+		_zoom_view(delta, weapon, aiming and not blade)
 
 
 func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
