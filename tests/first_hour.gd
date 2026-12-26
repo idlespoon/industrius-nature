@@ -6,6 +6,7 @@ extends "res://tests/newcomer.gd"
 
 var _lowest := 9999.0
 var _shots := 0
+var _aimed := []
 
 
 func fend_off() -> void:
@@ -21,6 +22,7 @@ func fight(quiet: float) -> void:
 	var kinds := {}
 	_lowest = before
 	_shots = 0
+	_aimed = []
 	var side := "move_left"
 	var turn_at := 0
 	while me.is_alive() and Time.get_ticks_msec() - last_seen < quiet * 1000.0 and Time.get_ticks_msec() - began < 120000:
@@ -47,7 +49,8 @@ func fight(quiet: float) -> void:
 			turn_at = Time.get_ticks_msec() + randi_range(900, 1700)
 		Input.action_press(side)
 		var far := foe.global_position.distance_to(me.global_position)
-		var reach: float = {"scatter_cannon": 9.0}.get(_in_hand(), 14.0)
+		var blade := str(load("res://game/combat/arsenal.gd").weapon(_in_hand()).get("kind", "gun")) != "gun"
+		var reach: float = 1.9 if blade else {"scatter_cannon": 9.0}.get(_in_hand(), 14.0)
 		for pair: Array in [["move_back", far < reach * 0.55], ["move_forward", far > reach]]:
 			if pair[1]:
 				Input.action_press(pair[0])
@@ -55,9 +58,12 @@ func fight(quiet: float) -> void:
 				Input.action_release(pair[0])
 		_face(foe)
 		await process_frame
+		if not is_instance_valid(foe):
+			continue
+		_aimed.append(_miss(foe))
 		if me._health.current < me._health.max_health * 0.4 and me.inventory.count_def("med_gel") > 0:
 			await _heal()
-		if me.magazine <= 0:
+		if not blade and me.magazine <= 0:
 			await press("reload")
 			await wait(0.8)
 		else:
@@ -66,7 +72,7 @@ func fight(quiet: float) -> void:
 	for action in ["move_left", "move_right", "move_back", "move_forward"]:
 		Input.action_release(action)
 	if fought > 0:
-		say("FIGHT %s with %s, %d shots: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d" % [kinds.keys(), _in_hand(), _shots, (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel")])
+		say("FIGHT %s with %s, %d shots: %.0f s, health %d to %d of %d, lowest %d, alive %s, level %d, gel left %d, aim off by %.1f m at the middle" % [kinds.keys(), _in_hand(), _shots, (last_seen - began) / 1000.0, before, me._health.current, me._health.max_health, _lowest, me.is_alive(), me.level, me.inventory.count_def("med_gel"), _middle()])
 
 
 func _in_hand() -> String:
@@ -214,17 +220,6 @@ func part_pylons() -> void:
 	await leave_talk()
 
 
-## Without a window the pointer is never caught. Weapons have a way round that for tests, a tool needs a push.
-func press(action: String, seconds := 0.08) -> void:
-	if DisplayServer.get_name() == "headless" and me != null:
-		me.set_meta("live_check", true)
-		if action == "attack" and not me._kit.handles(me._equipped_def()):
-			me.request_attack.rpc_id(1, me._client_aim_point())
-			await wait(seconds)
-			return
-	await super(action, seconds)
-
-
 func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
 	if goal.distance_to(me.global_position) > 400.0:
 		return false
@@ -234,32 +229,22 @@ func go(goal: Vector3, near := 1.6, seconds := 40.0) -> bool:
 	return there
 
 
-func leave_talk() -> void:
-	if me._dialogue.visible or me._ui != null and me._ui.is_blocking():
-		await press("ui_cancel")
-		await wait(0.3)
-
-
-## Without a window there is no workshop panel, so the machine is asked directly.
-func craft(path: String, recipe: String, inputs: Dictionary, result: String, times := 1) -> bool:
-	if me._ui != null:
-		return await super(path, recipe, inputs, result, times)
-	var station := find_prop(path)
-	await go(station.global_position + station.global_basis.z.normalized() * 1.9, 0.7, 60.0)
-	var goal: int = me.inventory.count_def(result) + times
-	for i in times:
-		station.request_start.rpc_id(1, recipe, "hour_%d_%d" % [Time.get_ticks_msec(), i])
-	var stop := Time.get_ticks_msec() + 45000
-	while me.inventory.count_def(result) < goal and Time.get_ticks_msec() < stop:
-		for uid: String in station.output_inventory.items.keys():
-			station.request_take.rpc_id(1, "output", uid, -1, -1, -1, "")
-		await wait(0.5)
-	return me.inventory.count_def(result) >= goal
-
-
 ## Aims at the middle of the body. Skitters are only knee high.
 func _face(foe: Node3D) -> void:
 	var tall := float(load("res://game/combat/bestiary.gd").kind(str(foe.kind_id)).get("height", 1.8))
 	var eye: Vector3 = root.get_camera_3d().global_position
 	var way := foe.global_position + Vector3.UP * tall * 0.5 - eye
 	look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+
+
+## How far the shot passes from the middle of the body.
+func _miss(foe: Node3D) -> float:
+	var tall := float(load("res://game/combat/bestiary.gd").kind(str(foe.get("kind_id"))).get("height", 1.8))
+	var from: Vector3 = me._muzzle()
+	var middle := foe.global_position + Vector3.UP * tall * 0.5
+	return Geometry3D.get_closest_point_to_segment_uncapped(middle, from, me._client_aim_point()).distance_to(middle)
+
+
+func _middle() -> float:
+	_aimed.sort()
+	return _aimed[_aimed.size() / 2] if not _aimed.is_empty() else -1.0
