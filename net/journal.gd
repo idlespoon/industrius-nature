@@ -660,6 +660,10 @@ func _find(player: Node, id: String) -> bool:
 				give(player, str(entry[0]), int(entry[1]))
 			event(player, "use", id)
 			_open_secret(cid, "buried_past")
+		"room":
+			player.server_add_xp(150)
+			event(player, "use", id)
+			_open_secret(cid, "rooms_below")
 		_:
 			player.server_add_xp(30)
 			event(player, "use", id)

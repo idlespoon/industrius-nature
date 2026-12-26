@@ -28,7 +28,7 @@ const GEAR := {
 	"last_relay": [["arc_blade_violet", 3]], "the_answer": [["armor_voidwalker_chest", 4]],
 	"cold_eyes": [["shock_baton", 1]], "bone_yard": [["scatter_cannon", 2]], "small_warmth": [["armor_lifeline_chest", 2]],
 	"garden_of_light": [["armor_luminar_chest", 2]], "cartographer": [["rail_lance", 3]], "cove_cleaning": [["plasma_smg", 2]],
-	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]],
+	"most_afraid": [["armor_voidwalker_head", 3]], "what_it_heard": [["armor_shade_head", 2]], "echoes": [["arc_staff", 4]], "five_ships": [["armor_luminar_head", 3]], "rooms_below": [["armor_shade_chest", 4]],
 }
 const GEAR_AMMO := {
 	"honest_work": {"energy_cell": 80}, "cinder_song": {"energy_cell": 120}, "red_ledger": {"energy_cell": 60}, "ice_remembers": {"scatter_shell": 30},
@@ -81,6 +81,12 @@ const TOPICS := {
 }
 
 const CODEX := {
+	"room_cinder": {"title": "The first letter", "group": "The rooms below", "text": "'To whoever has the next shift. You were told Station Three was never built. It was built to do one thing: count how many people the relays could hear asleep. Every night the number was nine thousand and one more than the living. I have stopped sending the reports. Look for the water under the sand. N.'"},
+	"room_rustfall": {"title": "The second letter", "group": "The rooms below", "text": "'They dug this well following a sound and found a drink, and were so pleased that nobody asked about the sound. It is four notes. It has been going since before there was a town. I have asked them to keep the water moving. It is quieter when something else is singing. Look under the ice. N.'"},
+	"room_frost": {"title": "The third letter", "group": "The rooms below", "text": "'This is the one room on nine worlds where the Choir cannot hear you. I built it so that somebody could say this aloud: it is not cruel. It asks. But it asks people when they are tired, and it never says what the others answered. Go and sit in the dream, and then come out again. That is important. N.'"},
+	"room_glow": {"title": "The fourth letter", "group": "The rooms below", "text": "'You sat down, did you not? Everybody does. It gives you the best afternoon you ever had and leaves the door open, because it is honest. I stayed eleven years. When I stood up, my tea was still warm. One of the sleepers wanted to leave as well. I carried her out. N.'"},
+	"room_meridian": {"title": "The last letter", "group": "The rooms below", "text": "'She has not woken yet. The bed is paid for, under a name that nobody will look up. If you have read the other four, you know what to do when she opens her eyes: do not ask her what she dreamed. Ask her what she would like for breakfast. I am getting old. The shift is yours. N.'"},
+	"rooms_all": {"title": "One who came back", "group": "The rooms below", "text": "Nine thousand sleepers said yes. One of them changed her mind, and somebody carried her across five worlds and paid for her bed for forty years. Behind the glass on Meridian her hand has moved. It is resting against the window now, as if somebody had just knocked."},
 	"fleet_halcyon": {"title": "The Long Morning", "group": "The first fleet", "text": SpaceSignals.LOST.halcyon.log},
 	"fleet_kestrel": {"title": "The Patient Hand", "group": "The first fleet", "text": SpaceSignals.LOST.kestrel.log},
 	"fleet_vesper": {"title": "The Quiet Orchard", "group": "The first fleet", "text": SpaceSignals.LOST.vesper.log},
@@ -128,6 +134,12 @@ const CODEX := {
 ## Things in the world. kind: terminal (read), shard, pylon, crystal, lock, relay, cache, echo, landmark, board, marker.
 ## "hidden" ones never get a map marker: the scanner or a sharp eye finds them.
 const SPOTS := {
+	# Letters in the hidden rooms under the hand-made places. They belong to one secret story.
+	"cin_room": {"site": "cinder", "kind": "room", "anchor": "vault", "at": Vector2(66, 30), "title": "A letter in Station Three", "codex": "room_cinder", "hidden": true},
+	"rus_room": {"site": "rustfall", "kind": "room", "anchor": "landmark_3", "at": Vector2(-60, 60), "title": "A letter by the water", "codex": "room_rustfall", "hidden": true},
+	"fro_room": {"site": "frosthollow", "kind": "room", "anchor": "vault", "at": Vector2(-70, -20), "title": "A letter in the quiet room", "codex": "room_frost", "hidden": true},
+	"glo_room": {"site": "glowmire", "kind": "room", "anchor": "vault", "at": Vector2(-60, 60), "title": "A letter in the dream", "codex": "room_glow", "hidden": true},
+	"mer_room": {"site": "meridian", "kind": "room", "anchor": "vault", "at": Vector2(12, 2), "title": "A letter in the hold", "codex": "room_meridian", "hidden": true},
 	# Industria Valley: world coordinates. "y" is where to look for the floor.
 	"ind_board": {"site": "industria", "kind": "board", "at": Vector2(6.4, 91.0), "yaw": 200, "title": "Contract board"},
 	"ind_summit": {"site": "industria", "kind": "landmark", "at": Vector2(15, -17), "y": 14.0, "title": "Summit camp", "codex": "hill_view"},
@@ -474,6 +486,11 @@ const QUESTS := {
 		"stages": [{"text": "There are three on every world, and three on Meridian. Your scanner hears them.", "do": [{"type": "use", "target": "*echo", "need": 21, "title": "Find echo marks"}]}],
 		"done": "The last echo joins the others, and all of them play at once.",
 		"reward": {"xp": 3000, "credits": 2000, "codex": ["echo_all"], "items": [["resonance_core", 1]], "rep": {"wayfinders": 300}}},
+	"rooms_below": {"title": "The Next Shift", "kind": "secret", "finish": "",
+		"summary": "Somebody who signs with an N has left letters in rooms that are on no map. Each one is addressed to whoever comes next.",
+		"stages": [{"text": "There are five rooms: one on Cinder, Rustfall, Frosthollow, Glowmire and Meridian. Look for lifts, wells, cracks and doors where no door should be.", "do": [{"type": "use", "target": "*room", "need": 5, "title": "Read the letters"}]}],
+		"done": "The last letter ends in the middle of the page. Under it there is room for one more, and a pencil.",
+		"reward": {"xp": 2600, "credits": 1500, "codex": ["rooms_all"], "items": [["choir_fragment", 8]], "rep": {"wayfinders": 150, "freehold": 100}}},
 	"buried_past": {"title": "Finders, Keepers", "kind": "secret", "finish": "",
 		"summary": "Someone has been hiding supplies on every world, always just off the path.",
 		"stages": [{"text": "Hidden caches answer to a survey pulse.", "do": [{"type": "use", "target": "*cache", "need": 6, "title": "Find hidden caches"}]}],

@@ -9,7 +9,7 @@ const Story = preload("res://game/quests/story.gd")
 @export var prompt_text := "Look closer"
 @export var max_range := 3.6
 
-const PROMPTS := {"terminal": "Read", "shard": "Take", "pylon": "Strike the", "crystal": "Strike the", "lock": "Examine", "relay": "Approach", "cache": "Open", "echo": "Touch", "board": "Read the"}
+const PROMPTS := {"terminal": "Read", "room": "Read", "shard": "Take", "pylon": "Strike the", "crystal": "Strike the", "lock": "Examine", "relay": "Approach", "cache": "Open", "echo": "Touch", "board": "Read the"}
 const TITLES := {"cache": "hidden cache", "echo": "cube of light", "board": "contract board"}
 
 var spot_id := ""
@@ -118,7 +118,7 @@ func show_art() -> void:
 	_art.name = "Art"
 	add_child(_art)
 	match str(spec.kind):
-		"terminal":
+		"terminal", "room":
 			match str(spec.get("look", "screen")):
 				"wreck":
 					_wreck()

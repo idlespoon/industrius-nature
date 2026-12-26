@@ -445,13 +445,13 @@ func _test_side_stories() -> void:
 
 
 func _test_secrets() -> void:
-	for id: String in Story.spots_of("echo") + Story.spots_of("cache"):
+	for id: String in Story.spots_of("echo") + Story.spots_of("cache") + Story.spots_of("room"):
 		_player.global_position = _journal.spots[id].global_position + Vector3(12, 1, 0)
 		_journal._scan_at.clear()
 		var echoes: Array = _journal.scan(_player)
 		_check(_state().found.has(id) or echoes.any(func(e: Dictionary) -> bool: return (e.at as Vector3).distance_to(_journal.spots[id].global_position) < 0.1), "the scanner finds " + id)
 		_speak(id)
-	_check(_state().done.has("echoes") and _state().done.has("buried_past"), "finding everything completes both mysteries")
+	_check(_state().done.has("echoes") and _state().done.has("buried_past") and _state().done.has("rooms_below"), "finding everything completes the three mysteries")
 	_journal._scan_at.clear()
 	_player.global_position = Galaxy.SITES.cinder.at + Vector3(0, 2, 0)
 	_journal.scan(_player)
