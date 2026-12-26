@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## same steps ahead of the server and is nudged back when the two disagree. Everyone else sees it glide
 ## between server updates. net/vehicles.gd creates vehicles and carries their messages.
 
+const Tuning = preload("res://game/vehicle_tuning.gd")
 const Catalog = preload("res://game/vehicle_catalog.gd")
 const Water = preload("res://game/water.gd")
 const Look = preload("res://scenes/vehicles/vehicle_look.gd")
@@ -28,6 +29,8 @@ var prompt_text := "Vehicle"
 var kind := "scout_rover"
 var vehicle_id := 0
 var def := {}
+## Improvements and finish, see game/vehicle_tuning.gd.
+var tune := {}
 var seats: Array[int] = []
 var pad_key := ""
 var hull := 100.0
@@ -62,14 +65,25 @@ var _over_ground := false
 var _rammed := {}
 
 
-func setup(new_kind: String, id: int) -> void:
+func setup(new_kind: String, id: int, new_tune: Dictionary = {}) -> void:
 	kind = new_kind
 	vehicle_id = id
-	def = Catalog.def(kind)
+	tune = new_tune.duplicate()
+	def = Tuning.apply(kind, tune)
 	name = "v%d" % id
 	hull = float(def.hull)
 	seats.resize((def.seats as Array).size())
 	seats.fill(0)
+
+
+## New improvements or a new finish while it stands in the world. The hull keeps its share.
+func set_tune(new_tune: Dictionary) -> void:
+	var share := hull / float(def.hull)
+	tune = new_tune.duplicate()
+	def = Tuning.apply(kind, tune)
+	hull = float(def.hull) * share
+	if look:
+		look.repaint(Tuning.PAINTS[Tuning.paint(tune)])
 
 
 func _ready() -> void:
@@ -88,6 +102,7 @@ func _ready() -> void:
 		look = Look.new()
 		add_child(look)
 		look.build(self)
+		look.repaint(Tuning.PAINTS[Tuning.paint(tune)])
 	_refresh_prompt()
 
 

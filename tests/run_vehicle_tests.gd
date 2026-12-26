@@ -43,6 +43,8 @@ func _run() -> void:
 		await _check_guns()
 	if wanted.has("terminal"):
 		await _check_terminals()
+	if wanted.has("workshop"):
+		await _check_workshop()
 	if wanted.is_empty() or wanted.has("save"):
 		await _check_save()
 	if wanted.is_empty() or wanted.has("swim"):
@@ -125,6 +127,11 @@ func _check_bought() -> void:
 			await _try(vehicle)
 			_vehicles.remove_vehicle(vehicle)
 			await _steps(4)
+
+
+## In run_garage_tests.gd.
+func _check_workshop() -> void:
+	pass
 
 
 func _check_guns() -> void:

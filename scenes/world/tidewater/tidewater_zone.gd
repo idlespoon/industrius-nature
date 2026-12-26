@@ -179,8 +179,9 @@ func _build_sea() -> void:
 	waves.seamless = true
 	waves.as_normal_map = true
 	waves.bump_strength = 5.0
-	waves.noise = FastNoiseLite.new()
-	(waves.noise as FastNoiseLite).frequency = 0.018
+	var swell := FastNoiseLite.new()
+	swell.frequency = 0.018
+	load("res://game/late_noise.gd").fill(waves, swell)
 	paint.set_shader_parameter("ripples", waves)
 	plane.material = paint
 	var drawn := MeshInstance3D.new()

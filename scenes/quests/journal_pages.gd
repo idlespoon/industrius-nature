@@ -134,6 +134,16 @@ static func _standing(body: VBoxContainer, state: Dictionary) -> void:
 		_text(body, str(spec.note), 12, UiTheme.MUTED)
 		_bar(body, 1.0 if top else float(points - low) / float(high - low), spec.color)
 		_text(body, "%d points. The next crate comes in %d." % [points, Journal.HONOR_STEP - (points - low) % Journal.HONOR_STEP] if top else "%d of %d points to %s" % [points, high, Story.REP_NAMES[rank + 1]], 11, UiTheme.MUTED)
+		if rank > 0:
+			_text(body, "✓ %s." % Story.REP_PERKS[rank], 12, UiTheme.OK)
+		if top:
+			_text(body, "✓ " + str(Story.REP_GIFT[id]), 12, UiTheme.OK)
+		else:
+			_text(body, "· %s: %s." % [Story.REP_NAMES[rank + 1], Story.REP_PERKS[rank + 1]], 12, UiTheme.MUTED)
+		for qid: String in Story.QUESTS:
+			var trust: Array = Story.QUESTS[qid].get("trust", [])
+			if not trust.is_empty() and str(trust[0]) == id and not state.done.has(qid) and not state.active.has(qid):
+				_text(body, "%s has a private job for you." % Journal.who_name(str(Story.QUESTS[qid].giver)) if Journal.offered(state, qid) else "%s keeps a private job for people they trust and have worked with." % Journal.who_name(str(Story.QUESTS[qid].giver)), 12, UiTheme.ACCENT if Journal.offered(state, qid) else UiTheme.MUTED)
 
 
 static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
@@ -196,7 +206,7 @@ static func _goals(panel: Node, body: VBoxContainer, state: Dictionary, player: 
 		return
 	var depth := int(state.get("tune", 0))
 	var open := mini(Pursuits.MAX_DEPTH, int(state.get("depth", 0)) + 1)
-	_text(body, "Anomalies you start come from depth %d. Deeper ones send stronger hostiles and pay %d%% of the usual reward, with a weapon or armor and Echo Prisms on top. Calm one at your deepest setting to open the next." % [depth, roundi(Pursuits.pay(depth) * 100.0)], 12, UiTheme.TEXT)
+	_text(body, ("Anomalies you start are ordinary ones. " if depth == 0 else "Anomalies you start come from depth %d and pay %d%% of the usual reward. " % [depth, roundi(Pursuits.pay(depth) * 100.0)]) + "Deeper ones send stronger hostiles and leave a weapon or armor and Echo Prisms. Calm one at your deepest setting to open the next.", 12, UiTheme.TEXT)
 	var today: Dictionary = Pursuits.TWISTS[Pursuits.twist()]
 	_text(body, "Today they are %s. %s" % [str(today.title).to_lower(), today.text], 12, UiTheme.MUTED)
 	var row := HBoxContainer.new()
