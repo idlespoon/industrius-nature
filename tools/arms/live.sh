@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/../.."; R="$LOCALAPPDATA/Godot/4.8"; P=${PORT:-28611}; W=${WORLD:-proving}
 OUT="$(cygpath -m "$(pwd)")/tests/results/live"; mkdir -p "$OUT"; rm -rf "$OUT/save_$P"
 rm -f "$OUT"/client_*.log
-timeout ${T:-100} "$R/Godot_v4.8-stable_win64_console.exe" --headless --path . -- --server --world $W --port $P --persist-dir "$OUT/save_$P" --allow-dev-auth --dev-cheats --exit-when-empty > "$OUT/server.log" 2>&1 &
+timeout ${T:-100} "$R/Godot_v4.8-stable_win64_console.exe" --headless --path . ${SERVER:+-s "$SERVER"} -- --server --world $W --port $P --persist-dir "$OUT/save_$P" --allow-dev-auth --dev-cheats --exit-when-empty > "$OUT/server.log" 2>&1 &
 S=$!; sleep 7; N=0; PIDS=()
 for J in "$@"; do
   rm -rf "$OUT/arms_$J"
@@ -11,4 +11,4 @@ for J in "$@"; do
   PIDS+=($!); N=$((N + 1))
 done
 for X in "${PIDS[@]}"; do wait $X; done; kill $S 2>/dev/null
-grep -h "LIVE" "$OUT"/client_*.log; grep -hE "SCRIPT ERROR|ERROR|SHADER ERROR" -A2 "$OUT"/server.log "$OUT"/client_*.log | grep -v "^--" | sort | uniq -c | sort -rn | head -${N2:-24}; ls "$OUT"/arms_*/ | head -80
+grep -hE "^(LIVE|CLICK|GROW|DUO)" "$OUT"/client_*.log "$OUT"/server.log; grep -hE "SCRIPT ERROR|ERROR|SHADER ERROR" -A2 "$OUT"/server.log "$OUT"/client_*.log | grep -v "^--" | sort | uniq -c | sort -rn | head -${N2:-24}; ls "$OUT"/arms_*/ | head -80

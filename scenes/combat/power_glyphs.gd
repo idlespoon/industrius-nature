@@ -83,6 +83,49 @@ static func paint(on: CanvasItem, id: String, c: Vector2, r: float, color: Color
 				var way := Vector2.from_angle(PI * 0.25 + i * PI * 0.5)
 				_chevrons(on, c + way * r * 0.75, r * 0.4, way.angle() + PI, 1, color)
 			on.draw_circle(c, r * 0.25, color)
+		"salvage_storm":
+			for i in 5:
+				var way := Vector2.from_angle(-PI * 0.5 + (i - 2) * 0.5)
+				on.draw_line(c + Vector2(0, r * 0.9) + way * r * 0.5, c + Vector2(0, r * 0.9) + way * r * 1.5, color, 3.0, true)
+				_chevrons(on, c + Vector2(0, r * 0.9) + way * r * 1.6, r * 0.3, way.angle(), 1, color)
+		"juggernaut":
+			_chevrons(on, c + Vector2(0, -r * 0.15), r * 0.95, -PI * 0.5, 3, color)
+			on.draw_arc(c, r * 1.25, 0.4, PI - 0.4, 24, color, 4.0, true)
+		"orbital_strike":
+			on.draw_arc(c + Vector2(0, r * 0.75), r * 0.8, 0, TAU, 28, color, 2.5, true)
+			for x: float in [-0.4, 0.0, 0.4]:
+				on.draw_line(c + Vector2(x * r, -r * 1.2), c + Vector2(x * r, r * (0.75 - absf(x) * 0.4)), color, 3.5, true)
+		"phantom_volley":
+			for i in 8:
+				var way := Vector2.from_angle(i * TAU / 8.0)
+				on.draw_line(c + way * r * 0.4, c + way * r * (1.2 if i % 2 == 0 else 0.85), color, 3.0, true)
+		"strafing_run":
+			on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 1.1), c + Vector2(r, r * 0.1), c + Vector2(0, -r * 0.25), c + Vector2(-r, r * 0.1)]), color)
+			for x: float in [-0.5, 0.0, 0.5]:
+				on.draw_line(c + Vector2(x * r, r * 0.35), c + Vector2(x * r, r * 1.05), color, 3.0, true)
+		"genesis_field":
+			_bar(on, c, r * 0.55, 0.0, color, 5.0)
+			_bar(on, c, r * 0.55, PI * 0.5, color, 5.0)
+			for i in 4:
+				on.draw_arc(c, r * 1.1, i * PI * 0.5 + 0.25, (i + 1) * PI * 0.5 - 0.25, 10, color, 3.5, true)
+		"fortress":
+			on.draw_arc(c + Vector2(0, r * 0.4), r * 1.15, PI, TAU, 32, color, 3.5, true)
+			for x: float in [-0.75, 0.0, 0.75]:
+				on.draw_rect(Rect2(c + Vector2(x * r - r * 0.2, r * 0.1), Vector2(r * 0.4, r * 0.8)), color)
+		"star_core":
+			var star := PackedVector2Array()
+			for i in 16:
+				star.append(c + Vector2.from_angle(i * TAU / 16.0) * r * (1.2 if i % 2 == 0 else 0.55))
+			on.draw_colored_polygon(star, color)
+		"radiant_cyclone", "singularity":
+			for i in 3:
+				for k in 8:
+					var a := i * TAU / 3.0 + k * 0.26
+					var far := r * (0.3 + k * 0.12)
+					on.draw_line(c + Vector2.from_angle(a) * far, c + Vector2.from_angle(a + 0.26) * (far + r * 0.12), color, 3.5, true)
+			if id == "singularity":
+				on.draw_arc(c, r * 1.3, 0, TAU, 32, color, 2.0, true)
+				on.draw_circle(c, r * 0.25, color)
 		_:
 			on.draw_circle(c, r * 0.6, color)
 

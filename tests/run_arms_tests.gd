@@ -433,3 +433,34 @@ func _test_newcomer() -> void:
 	kit.class_changed()
 	_check(str(kit.worn.chest.def_id) == "armor_aegis_chest" and fresh.inventory.count_def("armor_bastion_chest") == 1, "a later class puts the old armor in the bag")
 	fresh.queue_free()
+	for id: String in Abilities.CLASSES:
+		_test_class_kit(id)
+
+
+## Every class must keep its tools at hand, hold a melee weapon and leave half the bag free.
+func _test_class_kit(id: String) -> void:
+	var fresh: CharacterBody3D = load("res://scenes/player/player.tscn").instantiate()
+	fresh.owner_peer_id = 7
+	_world.add_child(fresh)
+	var kit: Node = fresh.get_node("Kit")
+	fresh.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	fresh._seed_starter_items()
+	kit.granted.clear()
+	fresh.class_id = id
+	kit.class_changed()
+	var bar := []
+	for uid: String in fresh.hotbar:
+		var held: ItemInstance = fresh.inventory.get_item(uid)
+		bar.append(held.def_id if held else "")
+	var melee := false
+	var used := 0
+	for uid: String in fresh.inventory.items:
+		var def: ItemDef = Items.catalog().get_def(fresh.inventory.items[uid].item.def_id)
+		used += def.width * def.height
+		melee = melee or str(Arsenal.weapon(def.id).get("kind", "")) == "blade"
+	_check("primitive_axe" in bar and "primitive_pickaxe" in bar, "%s keeps the axe and pickaxe on the hotbar %s" % [id, bar])
+	_check(melee, "%s has a melee weapon" % id)
+	_check(fresh.inventory.get_item(fresh.equipped_uid) != null, "%s holds something" % id)
+	_check(used <= 48, "%s leaves room in the bag, %d of 80 cells used" % [id, used])
+	print("KIT ", id, " ", used, " cells ", bar)
+	fresh.free()
