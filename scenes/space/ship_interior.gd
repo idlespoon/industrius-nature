@@ -42,6 +42,7 @@ func _ready() -> void:
 		_art.name = "Art"
 		add_child(_art)
 		_make = KitRoom.new(_art)
+		_make.closed_ends = true
 
 
 ## Metal looks black without something to reflect, so each room gets a probe with a soft grey surround.
