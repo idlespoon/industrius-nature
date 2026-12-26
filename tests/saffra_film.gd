@@ -108,7 +108,6 @@ func _side(kind: String) -> void:
 	_player.global_position = craft.global_position
 	if not vehicles.server_enter(craft, 1):
 		print("nobody at the wheel")
-	vehicles.use_scripted = true
 	var camera := Camera3D.new()
 	camera.far = 9000.0
 	camera.fov = 45.0
@@ -117,16 +116,20 @@ func _side(kind: String) -> void:
 	var away := maxf(body.length() * 1.7, 6.0)
 	for i in 300:
 		var ahead := 0.0 if i < 40 or i > 235 else 1.0
-		vehicles.scripted = Vector4(1.0 if i > 120 and i < 160 else 0.0, ahead, 1.0 if i > 185 and i < 215 else 0.0, 1.0 if i > 90 and i < 120 else 0.0)
+		_steer(craft, Vector4(1.0 if i > 120 and i < 160 else 0.0, ahead, 1.0 if i > 185 and i < 215 else 0.0, 1.0 if i > 90 and i < 120 else 0.0))
 		camera.look_at_from_position(craft.global_position + Vector3(away * 0.35, body.y * 0.55, away), craft.global_position + Vector3(0, body.y * 0.45, 0))
 		camera.make_current()
 		await process_frame
 		if i % 2 == 0:
 			await _shot("side_%s_%03d" % [kind, i])
-	vehicles.use_scripted = false
 	vehicles.server_leave(1, true)
 	vehicles.remove_vehicle(craft)
 	camera.queue_free()
+
+
+## Without a server nobody sends the keys, so they go straight in.
+func _steer(craft: Node3D, keys: Vector4) -> void:
+	craft.server_input(craft._seq, Vector3(keys.x, keys.y, keys.z), keys.w > 0.5)
 
 
 ## Follows a track, as fast as the vehicle goes, by looking 25 m along it.
@@ -143,7 +146,6 @@ func _drive(kind: String) -> void:
 	_player.global_position = craft.global_position
 	if not vehicles.server_enter(craft, 1):
 		print("nobody at the wheel")
-	vehicles.use_scripted = true
 	var flies: bool = craft.def.drive == "flyer"
 	var goal := 2
 	for i in 540:
@@ -152,11 +154,10 @@ func _drive(kind: String) -> void:
 			goal += 1
 		var way: Vector2 = road[goal] - here
 		var off := wrapf(craft.yaw - atan2(-way.x, -way.y), -PI, PI)
-		vehicles.scripted = Vector4(clampf(off * 2.2, -1, 1), 1.0, clampf((_site.position.y + _site.height(here.x, here.y) + 28.0 - craft.global_position.y) * 0.1, -1, 1) if flies else 0.0, 1.0 if i > 120 else 0.0)
+		_steer(craft, Vector4(clampf(off * 2.2, -1, 1), 1.0, clampf((_site.position.y + _site.height(here.x, here.y) + 28.0 - craft.global_position.y) * 0.1, -1, 1) if flies else 0.0, 1.0 if i > 120 else 0.0))
 		await process_frame
 		if i % 3 == 0:
 			await _shot("%s_%03d" % [kind, i])
 	print("%s: %.0f m/s at the end, %d late tiles" % [kind, craft.velocity.length(), _site.waits.size()])
-	vehicles.use_scripted = false
 	vehicles.server_leave(1, true)
 	vehicles.remove_vehicle(craft)
