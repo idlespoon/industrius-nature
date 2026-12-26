@@ -1883,6 +1883,12 @@ func _grant_loadout(id: String) -> void:
 	for uid in weapons:
 		if player.inventory.get_item(uid) != null:
 			queue.append(uid)
+	# Newcomers must find a gel in a fight without opening the bag.
+	if granted.size() == 1:
+		for uid: String in player.inventory.items.keys():
+			if player.inventory.get_item(uid).def_id == "med_gel":
+				queue.append(uid)
+				break
 	for i in player.hotbar.size():
 		var uid: String = player.hotbar[i]
 		if uid.is_empty() or uid in queue:
