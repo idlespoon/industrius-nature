@@ -12,7 +12,7 @@ const CATEGORIES := ["living", "stores", "lighting", "displays", "trophies", "te
 const LABELS := {
 	"foundation": "Foundations", "wall": "Walls", "floor": "Floors and roofs", "access": "Doors and stairs",
 	"utility": "Crates", "industrial": "Machines", "living": "Furniture", "stores": "Storage",
-	"lighting": "Lighting", "displays": "Displays", "trophies": "Trophies", "tech": "Technology", "outpost": "Prefabs",
+	"lighting": "Lighting", "displays": "Displays", "trophies": "Trophies", "tech": "Technology", "outpost": "Prefabs", "structures": "Structures",
 }
 
 ## Preset finishes. Tier 1 is free, tier 2 and 3 add a material to the price of the piece.

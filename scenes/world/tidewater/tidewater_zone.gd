@@ -311,7 +311,7 @@ func _dress() -> void:
 		var stony := ground < 2.6 or slope > 1.1 or pick % 5 == 0
 		if ground > -0.5 and ground < 1.2 or _on_level(at):
 			continue
-		if Places.near_course(at, 11.0):
+		if Places.near_lane(at, 11.0):
 			continue
 		if stony and (slope > 2.6 or ground < -1.0 and i % 2 == 0):
 			continue

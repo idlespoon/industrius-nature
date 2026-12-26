@@ -1,0 +1,255 @@
+extends "res://scenes/space/service_panel.gd"
+
+## Land office, the panel inside a structure, the counter of a shop, the notice board and the test menu.
+## It only shows what the server sent and asks for orders.
+
+const Catalog = preload("res://game/structure_catalog.gd")
+const PANELS := ["land", "structure", "counter", "board", "structure_test"]
+const FIRST_TAB := {"land": "deeds", "structure": "general", "counter": "goods", "board": "notice", "structure_test": "test"}
+const SOFT := Color(0.75, 0.86, 0.92)
+
+var _field: LineEdit
+var _price: SpinBox
+var _sure := false
+
+
+func open(what: String, now: Dictionary) -> void:
+	state = now
+	if action != what or not visible:
+		tab = FIRST_TAB[what]
+		if what == "counter" and int(now.get("level", 0)) == 3:
+			tab = "goods"
+		_sure = false
+		view.play("computerNoise_000", -16.0)
+	action = what
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+
+
+func ask(kind: String, id := "", value := 0) -> void:
+	view.play("computerNoise_003", -18.0)
+	Fleet.structures.request_order.rpc_id(1, int(state.index), kind, id, value)
+	if kind in ["test_spawn", "test_goto", "test_ship", "pack"]:
+		close()
+
+
+func _data() -> Dictionary:
+	return Fleet.structures.structures.get(int(state.index), {})
+
+
+func _refresh() -> void:
+	var data := _data()
+	if data.is_empty() and action in ["structure", "counter", "board"]:
+		close()
+		return
+	_title.text = {"land": "LAND OFFICE", "structure_test": "STRUCTURE TEST MENU"}.get(action, str(data.get("name", "")).to_upper())
+	_money.text = "%d credits" % int(state.credits)
+	_said.text = str(state.said)
+	for child in _tabs.get_children() + _list.get_children():
+		child.free()
+	var tabs := {}
+	match action:
+		"land":
+			tabs = {"deeds": "Deeds", "mine": "My structures"}
+		"structure":
+			tabs = {"general": "General", "people": "People", "paint": "Outside", "trim": "Walls", "deck": "Floor"}
+		"counter":
+			tabs = {"goods": "For sale"}
+			if int(state.level) == 3:
+				tabs = {"goods": "For sale", "add": "Put up for sale", "till": "Till"}
+	for id: String in tabs:
+		var button := _button(_tabs, tabs[id], func() -> void:
+			tab = id
+			_refresh())
+		button.custom_minimum_size = Vector2(130, 34)
+		if id == tab:
+			button.add_theme_color_override("font_color", GREEN)
+	match tab:
+		"paint", "trim", "deck":
+			_show_looks(data, tab)
+		_:
+			call("_list_" + tab, data)
+
+
+# --- land office -------------------------------------------------------------------------------
+
+func _list_deeds(_data: Dictionary) -> void:
+	_text(_list, "Carry the deed to open ground, press B, pick Structures and choose the spot. You can pack it up again.", 13, SOFT)
+	for type: String in Catalog.ORDER:
+		var kind: Dictionary = Catalog.TYPES[type]
+		var row := _row(str(kind.name), "%s\nOutside %d x %d m, rooms %d x %d m, vault %d x %d" % [kind.note, kind.outer.x * 4, kind.outer.y * 4, kind.inner.x * 4, kind.inner.y * 4, kind.vault.x, kind.vault.y])
+		_button(row, "Buy for %d" % int(kind.price), ask.bind("deed", type), int(state.credits) >= int(kind.price))
+
+
+func _list_mine(_data: Dictionary) -> void:
+	var mine: Array[int] = Fleet.structures.owned_by(str(Session.character_id))
+	var me: Node3D = Fleet.player_of(multiplayer.get_unique_id())
+	if mine.is_empty():
+		_text(_list, "You have not placed a structure yet.", 13, SOFT)
+	for index in mine:
+		var data: Dictionary = Fleet.structures.structures[index]
+		var far := ""
+		if me != null and str(data.site) == Galaxy.site_at(me.global_position):
+			var way: Vector3 = Fleet.structures.at(data) - me.global_position
+			far = ", %d m %s of here" % [Vector2(way.x, way.z).length(), _direction(way)]
+		_row(str(data.name), "%s on %s%s" % [Catalog.spec(str(data.type)).name, Galaxy.SITES[str(data.site)].name, far])
+
+
+static func _direction(way: Vector3) -> String:
+	return ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"][posmod(roundi(atan2(way.z, way.x) / (PI / 4.0)), 8)]
+
+
+# --- inside ------------------------------------------------------------------------------------
+
+func _line(text: String, hint: String, most: int, wide := 330) -> LineEdit:
+	var field := LineEdit.new()
+	field.text = text
+	field.placeholder_text = hint
+	field.max_length = most
+	field.custom_minimum_size = Vector2(wide, 32)
+	return field
+
+
+func _list_general(data: Dictionary) -> void:
+	_text(_list, "Press B in here to furnish it. Aim at a piece and press F to pick it up again.", 13, SOFT)
+	var row := _row("Name on the sign", "Up to 40 letters")
+	_field = _line(str(data.name), "Name", 40)
+	row.add_child(_field)
+	_button(row, "Change", func() -> void: ask("name", _field.text))
+	var open_now := bool(data.open)
+	_button(_row("Front door: %s" % ("open to everybody" if open_now else "only people on the list"), "Whoever comes in can use the machines and take what is in them. The vault and shelves stay closed to guests."), "Close it" if open_now else "Open it", ask.bind("open", "", 0 if open_now else 1))
+	if str(Catalog.spec(str(data.type)).kind) == "hall":
+		var crew := str(state.get("crew", ""))
+		var company: Variant = Journal.get("company")
+		if crew.is_empty():
+			_button(_row("Company", "Open the hall to your company. Members may decorate and use the vault, recruits may come in."), "Give it to my company", ask.bind("crew", "", 1), company != null)
+		else:
+			_button(_row("Company: %s" % crew, "Everybody in the company may come in."), "Take it back", ask.bind("crew", "", 0))
+	var pack := _row("Pack it up", "The deed goes back into your bag. Furniture, vault, machines and counter must be empty.", GOLD)
+	_button(pack, "Yes, pack it up" if _sure else "Pack up", func() -> void:
+		if _sure:
+			ask("pack")
+		else:
+			_sure = true
+			_refresh())
+
+
+func _list_people(data: Dictionary) -> void:
+	var people: Dictionary = state.get("people", {})
+	_text(_list, "%d of %d places on the list are taken." % [people.size(), Catalog.spec(str(data.type)).limit], 13, SOFT)
+	for id: String in people:
+		var level := int(people[id].level)
+		var row := _row(str(people[id].name), Fleet.structures.LEVEL_NAMES[level], GREEN if level == 2 else Color(0.88, 0.96, 1.0))
+		_button(row, "Guest only" if level == 2 else "Let them decorate", ask.bind("rights", id, 1 if level == 2 else 2))
+		_button(row, "Remove", ask.bind("remove", id))
+	var near: Dictionary = state.get("near", {})
+	if near.is_empty():
+		_text(_list, "Nobody else is in the game right now. Players show up here while they are online.", 13, SOFT)
+	for id: String in near:
+		_button(_row(str(near[id]), "In the game now"), "Add to the list", ask.bind("add", id))
+
+
+func _show_looks(data: Dictionary, kind: String) -> void:
+	for i in Furnishings.FINISHES.size():
+		var look := Furnishings.finish(i)
+		var price := 0 if i == 0 else int(Market.PAINT_PRICE[int(look.tier)])
+		var row := _row(str(look.name), "Tier %d" % look.tier)
+		var swatch := ColorRect.new()
+		swatch.color = look.color
+		swatch.custom_minimum_size = Vector2(90, 26)
+		row.add_child(swatch)
+		if int(data.get(kind, 0)) == i:
+			_text(row, "Fitted", 14, GREEN)
+		else:
+			_button(row, "Apply for %d" % price if price > 0 else "Apply", ask.bind(kind, "", i), int(state.credits) >= price)
+
+
+# --- shop --------------------------------------------------------------------------------------
+
+func _item_title(item: Dictionary) -> String:
+	var def: ItemDef = Items.catalog().get_def(str(item.def_id))
+	var title: String = def.display_name if def != null else str(item.def_id)
+	return "%s   x%d" % [title, int(item.quantity)] if int(item.quantity) > 1 else title
+
+
+func _item_note(item: Dictionary) -> String:
+	if not item.has("traits"):
+		return ""
+	var tier := int((item.traits as Dictionary).get("tier", (item.traits as Dictionary).get("quality", 0)))
+	return "Special item, quality %d. " % tier if tier > 0 else "Special item. "
+
+
+func _list_goods(_data: Dictionary) -> void:
+	var stock: Array = state.get("stock", [])
+	var mine := int(state.level) == 3
+	if stock.is_empty():
+		_text(_list, "Nothing is for sale yet." + (" Put something up in the next tab." if mine else ""), 13, SOFT)
+	for good: Dictionary in stock:
+		var id := str(int(good.id))
+		var many := int(good.item.quantity)
+		var row := _row(_item_title(good.item), "%s%d credits each" % [_item_note(good.item), int(good.price)])
+		if mine:
+			var price := _spin(int(good.price))
+			row.add_child(price)
+			_button(row, "Set price", func() -> void: ask("price", id, int(price.value)))
+			_button(row, "Take back", ask.bind("unstock", id))
+			continue
+		_button(row, "Buy 1", ask.bind("buy", id, 1), int(state.credits) >= int(good.price))
+		if many > 1:
+			_button(row, "Buy all for %d" % (many * int(good.price)), ask.bind("buy", id, many), int(state.credits) >= many * int(good.price))
+
+
+func _spin(value: int) -> SpinBox:
+	var box := SpinBox.new()
+	box.min_value = 1
+	box.max_value = Fleet.structures.PRICE_LIMIT
+	box.value = value
+	box.custom_minimum_size = Vector2(110, 32)
+	return box
+
+
+func _list_add(_data: Dictionary) -> void:
+	_text(_list, "Set a price for one piece and put it on the counter. Other players buy it here, also while you are away.", 13, SOFT)
+	var me: Node3D = Fleet.player_of(multiplayer.get_unique_id())
+	if me == null:
+		return
+	for uid: String in me.inventory.items:
+		var item: ItemInstance = me.inventory.get_item(uid)
+		var worth := int(Market.SUPPLIES.get(item.def_id, 10))
+		var row := _row(_item_title(item.to_dict()), _item_note(item.to_dict()) + ("Trade terminals sell it for %d" % worth if Market.SUPPLIES.has(item.def_id) else "In your bag"))
+		var price := _spin(worth)
+		row.add_child(price)
+		_button(row, "Sell", func() -> void: ask("stock", uid, int(price.value)))
+
+
+func _list_till(_data: Dictionary) -> void:
+	_button(_row("%d credits in the till" % int(state.get("till", 0)), "%d pieces sold so far" % int(state.get("sold", 0)), GOLD), "Take the money", ask.bind("till"), int(state.get("till", 0)) > 0)
+
+
+# --- notice board and test menu ----------------------------------------------------------------
+
+func _list_notice(_data: Dictionary) -> void:
+	var note := str(state.get("note", ""))
+	var words := _text(_list, note if not note.is_empty() else "Nobody has written anything yet.", 18, Color(0.95, 0.95, 1.0))
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if int(state.level) >= 2:
+		_field = _line(note, "Write something for everybody who comes in", 240, 560)
+		var row := HBoxContainer.new()
+		_list.add_child(row)
+		row.add_child(_field)
+		_button(row, "Put it up", func() -> void: ask("note", _field.text))
+
+
+func _list_test(_data: Dictionary) -> void:
+	_text(_list, "For testing. Build one puts it on the nearest free ground, on another world if this one is full, and takes you to its door.", 13, SOFT)
+	for type: String in Catalog.ORDER:
+		var row := _row(str(Catalog.TYPES[type].name), str(Catalog.TYPES[type].note))
+		_button(row, "Build one", ask.bind("test_spawn", type))
+		_button(row, "Give me the deed", ask.bind("test_deed", type))
+	_button(_row("Furnish the room I am in", "Puts a sample set of furniture into your own empty structure."), "Furnish", ask.bind("test_furnish"))
+	for index: int in Fleet.structures.structures:
+		var data: Dictionary = Fleet.structures.structures[index]
+		_button(_row(str(data.name), "%s on %s" % [Catalog.TYPES[data.type].name, Galaxy.SITES[data.site].name], SOFT), "Take me there", ask.bind("test_goto", str(index)))
+	_button(_row("Back to my ship", "From wherever you are."), "Go aboard", ask.bind("test_ship"))
+	_button(_row("Credits", "For finishes, deeds and shopping."), "Add 5000", ask.bind("test_credits"))

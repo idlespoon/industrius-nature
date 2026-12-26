@@ -114,6 +114,9 @@ func focus_point() -> Vector3:
 
 
 func can_use(character_id: String) -> bool:
+	if Fleet and Fleet.active and Fleet.structures.index_at(global_position) >= 0:
+		var stores: bool = role == "storage" or not (BuildingRegistry.get_def(def_id).get("holds", []) as Array).is_empty()
+		return character_id == owner_character_id or Fleet.structures.may_use(global_position, character_id, stores)
 	if character_id == owner_character_id:
 		return true
 	return permission_mode == "SHARED" or permission_mode == "PUBLIC"

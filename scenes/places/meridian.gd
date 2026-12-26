@@ -403,7 +403,7 @@ func _view() -> void:
 
 
 func _hall() -> void:
-	zone("Hall", Vector3(0, 2, -12), 60.0)
+	zone("Hall", Vector3(0, 2, -12), 95.0)
 	# The arrivals board. It was built for two hundred lines.
 	block(Vector3(0, 4.05, -11.4), Vector3(9.6, 1.5, 0.22), dark, 0, false)
 	block(Vector3(0, 3.27, -11.4), Vector3(9.6, 0.06, 0.26), paint(AMBER, 3.0), 0, false)

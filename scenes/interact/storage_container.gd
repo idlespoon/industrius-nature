@@ -149,6 +149,8 @@ func seed_catalog() -> void:
 		return a.width * a.height > b.width * b.height
 	)
 	for def in defs:
+		if str(def.id).begins_with("deed_"):
+			continue # land is bought at the land office
 		var item: ItemInstance = Items.catalog().make_instance(def.id, 1)
 		var spot := inventory.find_fit(item)
 		if spot.x < 0 and def.width != def.height:

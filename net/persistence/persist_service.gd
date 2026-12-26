@@ -386,10 +386,10 @@ func load_world_into_scene(scene_root: Node) -> void:
 	if Fleet and Fleet.active:
 		Fleet.restore(state.get("ships", []))
 		Fleet.homes.restore(state.get("homes", []))
+		Fleet.structures.restore(state.get("structures", []))
 	if Construction:
 		Construction.restore(state.get("buildings", []), state.get("settlement", {}))
 	Vehicles.restore(state.get("vehicles", []))
-	Vehicles.records = state.get("races", {})
 	Journal.company.restore(state.get("crews", {}))
 	Journal.homestead.restore(state.get("crops", {}))
 	Vehicles.owned = state.get("garage", {})
@@ -485,10 +485,10 @@ func capture_world_blob(scene_root: Node) -> Dictionary:
 		"settlement": settlement,
 		"ships": Fleet.snapshots() if Fleet and Fleet.active else [],
 		"homes": Fleet.homes.snapshots() if Fleet and Fleet.active else [],
+		"structures": Fleet.structures.snapshots() if Fleet and Fleet.active else [],
 		"vehicles": Vehicles.capture(),
 		"crews": Journal.company.snapshot(),
 		"crops": Journal.homestead.snapshot(),
-		"races": Vehicles.records.duplicate(true),
 		"garage": Vehicles.owned.duplicate(true),
 		"garage_tunes": Vehicles.workshop.tunes.duplicate(true),
 	}

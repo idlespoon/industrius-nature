@@ -3,6 +3,7 @@ extends Node
 ## Data-driven constructible definitions. Instances live in the world, not here.
 
 const Furnishings = preload("res://game/furnishings.gd")
+const Structures = preload("res://game/structure_catalog.gd")
 const GRID := 2.0
 const PLACE_RANGE := 6.0
 const STRUCTURE_LIMIT := 2000
@@ -46,6 +47,8 @@ func ids_in_category(category: String) -> PackedStringArray:
 			if not ordered.has(def_id):
 				ordered.append(def_id)
 		return ordered
+	if category == "structures":
+		return PackedStringArray(Structures.ORDER.map(func(type: String) -> String: return Structures.PREFIX + type))
 	if category in Furnishings.CATEGORIES:
 		var listed := PackedStringArray()
 		for row: Array in Furnishings.pieces():
@@ -63,7 +66,7 @@ func default_permission(def_id: String) -> String:
 
 
 func categories() -> PackedStringArray:
-	return PackedStringArray(["foundation", "wall", "floor", "access", "utility", "industrial"] + Furnishings.CATEGORIES)
+	return PackedStringArray(["foundation", "wall", "floor", "access", "utility", "industrial"] + Furnishings.CATEGORIES + ["structures"])
 
 
 ## Free-standing pieces that store things or make things.
@@ -114,7 +117,7 @@ func _register_defaults() -> void:
 		_piece("fabricator_install", "Mechanical Fabricator Installation", "A fabricator for later components.", "industrial", "item.machine_frame", Vector3(1.8, 1.4, 1.4), [{"def_id": "machine_frame", "qty": 1}, {"def_id": "iron_plate", "qty": 2}], 160, 2, Color(0.32, 0.38, 0.42)),
 	]:
 		_register(data)
-	for data in Furnishings.definitions():
+	for data in Furnishings.definitions() + Structures.definitions():
 		_register(data)
 	# Roofs share the floor category in the menu, but rules treat roof ids separately.
 	_defs["flat_roof"]["role"] = "roof"
