@@ -4,6 +4,8 @@ extends Node
 ## A terminal offers three jobs. The server picks the stops, watches the vehicle, and pays at the last stop.
 
 const Catalog = preload("res://game/vehicle_catalog.gd")
+const Galaxy = preload("res://game/galaxy.gd")
+const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Tracker = preload("res://scenes/vehicles/job_tracker.gd")
 
 const REACH := 11.0
@@ -90,14 +92,14 @@ func _invent(terminal: Node3D, listed: Array) -> Dictionary:
 		"buoys":
 			job.domain = "water"
 			job.cargo = [2, 4][rng.randi() % 2]
-			stops = _pick(_course_spots(terminal, "water", ""), bay, 3, rng)
+			stops = _pick(_lane_spots(terminal, "water", ""), bay, 3, rng)
 			job.title = "Service three buoys"
 			job.about = "Stop beside each buoy long enough to swap its battery."
 		"dive":
 			job.domain = "water"
 			job.drive = "sub"
 			job.cargo = 2
-			stops = _pick(_course_spots(terminal, "water", "sub"), bay, 2, rng)
+			stops = _pick(_lane_spots(terminal, "water", "sub"), bay, 2, rng)
 			job.title = "Seabed samples"
 			job.about = "Dive to each marker and hold still while the arm works. Needs a submarine."
 	var least := {"freight": 2, "passenger": 2, "airdrop": 3, "buoys": 2, "dive": 2}
@@ -125,21 +127,24 @@ func _pick(from: Array[Vector3], bay: Vector3, count: int, rng: RandomNumberGene
 	return out
 
 
-## Gates of the race courses around a terminal: places that can be reached by such a vehicle.
-func _course_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vector3]:
+## Places around a terminal that such a vehicle can reach: the lanes of an ocean world and the open tracks of
+## the planets.
+func _lane_spots(terminal: Node3D, domain: String, drive: String) -> Array[Vector3]:
+	var all: Array[Vector3] = []
+	for places: Node3D in get_tree().get_nodes_in_group("water_lanes"):
+		for at: Vector3 in places.lane(domain, drive):
+			all.append(places.to_global(at))
+	if domain == "ground" and Vehicles._scene.has_method("ground_height"):
+		all.append_array(OpenGround.stops(Vehicles._scene, Galaxy.site_at(terminal.global_position)))
 	var out: Array[Vector3] = []
-	for course: Node3D in get_tree().get_nodes_in_group("race_course"):
-		if str(course.domain) != domain or (str(course.drive) == "sub") != (drive == "sub"):
-			continue
-		for gate: Vector3 in course.gates:
-			var at: Vector3 = course.to_global(gate)
-			if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
-				out.append(at)
+	for at in all:
+		if at.distance_to(terminal.global_position) < 420.0 and not out.any(func(other: Vector3) -> bool: return other.distance_to(at) < 10.0):
+			out.append(at)
 	return out
 
 
 func _ground_spots(terminal: Node3D, rng: RandomNumberGenerator) -> Array[Vector3]:
-	var out := _course_spots(terminal, "ground", "")
+	var out := _lane_spots(terminal, "ground", "")
 	return out if out.size() >= 3 else _open_spots(terminal, rng, true)
 
 
