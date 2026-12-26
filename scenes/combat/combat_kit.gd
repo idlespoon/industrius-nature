@@ -445,7 +445,8 @@ func _use_supply(w: Dictionary) -> void:
 	var health: Health = player._health
 	var full: bool = (not w.has("heal") or health.current >= health.max_health) and (not w.has("flux") or flux >= max_flux)
 	if full:
-		player.client_harvest_message.rpc_id(int(player.owner_peer_id), "Already full") if _owner_online() else null
+		if _owner_online():
+			player.client_harvest_message.rpc_id(int(player.owner_peer_id), "Already full")
 		return
 	if not _spend_one():
 		return
