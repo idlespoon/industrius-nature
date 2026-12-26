@@ -1252,7 +1252,7 @@ func part_pods() -> void:
 		await wait(0.4)
 		await shot("pod_%s_out" % site)
 		await _pod_views(station, site)
-		if OS.has_environment("CROWD"):
+		if OS.get_environment("CROWD") == site:
 			_wish("crowd")
 			await wait(2.0)
 			for i in 12:
@@ -1262,7 +1262,7 @@ func part_pods() -> void:
 		await wait(1.2)
 		await shot("pod_%s_terminal" % site)
 		station.get_node("PodTerminal_0").request_interact.rpc_id(1)
-		if OS.has_environment("CROWD"):
+		if ship().size() > 0 and view.pod.panel_open() or OS.has_environment("CROWD"):
 			await wait(1.0)
 			await shot("pod_%s_list" % site)
 			pods.request_ride.rpc_id(1, int(ship().slot))

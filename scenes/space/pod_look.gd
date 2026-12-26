@@ -307,6 +307,14 @@ static func step_station(station: Node3D, rides: Array, now: float, delta: float
 # --- inside ------------------------------------------------------------------------------------
 
 ## The cabin round a rider. They look along -Z from (0, 1.45, 0.3).
+## The windows from inside: only seen at a flat angle, so they never tint what is outside.
+static func _pane() -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = Shader.new()
+	made.shader.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);\n\tALBEDO = vec3(0.55, 0.8, 1.0);\n\tALPHA = edge * 0.22;\n}\n"
+	return made
+
+
 static func cabin() -> Node3D:
 	var out := Node3D.new()
 	var pale := paint("cabin pale", Color(0.62, 0.65, 0.68), 0.1, 0.6)
@@ -324,6 +332,32 @@ static func cabin() -> Node3D:
 	for way: float in [1.0, 1.72, 2.52, TAU - 2.52, TAU - 1.72, TAU - 1.0]:
 		var post := box(out, Vector3(0.075, 0.98, 0.075), Vector3(sin(way) * 0.985, 1.48, cos(way) * 0.985), pale, way)
 		post.rotate_object_local(Vector3.RIGHT, -0.1)
+	# Panes with a little shine, seams in the wall, and an orange band like the one outside.
+	add(out, turned([Vector2(1.0, 1.0), Vector2(0.99, 1.5), Vector2(0.9, 1.95)], 1.02, TAU - 1.02, true, 56), _pane(), Transform3D.IDENTITY, false)
+	var orange := paint("cabin orange", Color(0.86, 0.36, 0.09), 0.1, 0.55)
+	add(out, turned([Vector2(1.022, 0.7), Vector2(1.024, 0.735)], 0.0, TAU, true, 56), orange)
+	for i in 14:
+		var seam := TAU * (i + 0.5) / 14.0
+		box(out, Vector3(0.012, 0.19, 0.012), Vector3(sin(seam) * 1.024, 0.84, cos(seam) * 1.024), dark, seam)
+	for way: float in [1.0, 1.72, 2.52, TAU - 2.52, TAU - 1.72, TAU - 1.0]: # where the frame is bolted to the wall
+		box(out, Vector3(0.15, 0.07, 0.05), Vector3(sin(way) * 0.975, 1.02, cos(way) * 0.975), dark, way)
+		box(out, Vector3(0.13, 0.06, 0.05), Vector3(sin(way) * 0.9, 1.93, cos(way) * 0.9), dark, way)
+	# A console and a grip on both sides, and a rail to hold on to overhead.
+	for side: float in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.7, 0.96, -0.5)
+		arm.rotation = Vector3(0.18, side * -0.85, 0)
+		out.add_child(arm)
+		box(arm, Vector3(0.24, 0.05, 0.3), Vector3.ZERO, dark)
+		box(arm, Vector3(0.26, 0.02, 0.32), Vector3(0, -0.03, 0), pale)
+		for row in 3:
+			for column in 3:
+				var color: Color = [Color(0.4, 0.95, 1.0), Color(1.0, 0.6, 0.2), Color(0.4, 1.0, 0.6)][(row * 2 + column + int(side > 0.0)) % 3]
+				box(arm, Vector3(0.034, 0.012, 0.024), Vector3((column - 1) * 0.06, 0.03, (row - 1) * 0.055 - 0.05), shine("cabin key %d" % ((row * 2 + column + int(side > 0.0)) % 3), color, 1.1 if (row + column) % 2 == 0 else 0.5))
+		box(arm, Vector3(0.12, 0.016, 0.02), Vector3(0, 0.034, 0.12), orange)
+		for end: float in [-0.5, 0.5]:
+			box(out, Vector3(0.025, 0.09, 0.025), Vector3(side * 0.5, 2.1, end * 0.7 - 0.35), dark)
+		box(out, Vector3(0.035, 0.035, 0.78), Vector3(side * 0.5, 2.05, -0.35), orange)
 	# The panel under the front window.
 	var slab := box(out, Vector3(0.62, 0.05, 0.24), Vector3(0, 0.99, -0.78), dark)
 	slab.rotation.x = 0.5

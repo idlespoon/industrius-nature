@@ -174,13 +174,14 @@ func _ride(delta: float) -> void:
 	var shake := float(now.power) * (0.006 if bool(now.site) else 0.0015)
 	if bool(now.site):
 		var base: Transform3D = ride.at
-		_cabin.global_transform = Transform3D(base.basis * Basis(Vector3.UP, PI), base.origin + Vector3(0, float(now.lift), 0))
-		_lean = lerpf(_lean, -0.34 * smoothstep(4.0, 40.0, float(now.lift)) * (1.0 - 0.6 * haze), 1.0 - exp(-3.0 * delta))
+		# Out of the tube the pod leans over, so that the land it leaves or comes to lies in front of the window.
+		_lean = lerpf(_lean, -0.62 * smoothstep(7.0, 34.0, float(now.lift)), 1.0 - exp(-4.0 * delta))
+		_cabin.global_transform = Transform3D(base.basis * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, _lean), base.origin + Vector3(0, float(now.lift), 0))
 	else:
 		_cabin.global_transform = Transform3D(Basis.IDENTITY, EYE)
-		_lean = lerpf(_lean, 0.0, 1.0 - exp(-2.0 * delta))
+		_lean = 0.0 if up else -0.62 # behind the haze nobody sees it change
 		_fly(float(now.space), up)
-	_camera.transform = Transform3D(Basis(Vector3.UP, _turn.x) * Basis(Vector3.RIGHT, _turn.y + _lean), Vector3(randf_range(-1, 1) * shake, 1.45 + randf_range(-1, 1) * shake, 0.3))
+	_camera.transform = Transform3D(Basis(Vector3.UP, _turn.x) * Basis(Vector3.RIGHT, _turn.y), Vector3(randf_range(-1, 1) * shake, 1.45 + randf_range(-1, 1) * shake, 0.3))
 	_veil.visible = not bool(now.site) and haze > 0.0
 	var paint := _veil.material_override as ShaderMaterial
 	paint.set_shader_parameter("veil", haze)
@@ -207,7 +208,9 @@ func _fly(way: float, up: bool) -> void:
 	var side := out.cross((data.rot as Quaternion) * Vector3.RIGHT).normalized()
 	if side.dot(tail) < 0.0:
 		side = -side
-	var from := dock + side * 460.0 - out * 110.0
+	# From close above the world, however high the ship is, so that the world grows on the way down.
+	var high := clampf(end.distance_to(body.at) - float(body.radius), 120.0, 900.0) if str(data.system) == str(spec.system) else 160.0
+	var from := dock + side * (180.0 + high * 0.5) - out * high * 0.72
 	var bend := dock + tail.normalized() * 90.0
 	var t := 1.0 - pow(1.0 - way, 2.2) if up else 1.0 - pow(1.0 - way, 1.7)
 	var at := from.lerp(bend, t).lerp(bend.lerp(dock, t), t)
@@ -217,7 +220,8 @@ func _fly(way: float, up: bool) -> void:
 		# Away from the ship and over to the world below.
 		var below := (side * 0.62 - out * 0.8).normalized()
 		ahead = ((data.rot as Quaternion) * Vector3(0.25, -0.1, 1.0)).normalized().slerp(below, smoothstep(1.0, 0.7, way))
-	view.rot = Quaternion(Basis.looking_at(ahead, out))
+	var top := out.slerp(((data.rot as Quaternion) * Vector3.UP).normalized(), smoothstep(0.15, 0.8, way)) if up else out
+	view.rot = Quaternion(Basis.looking_at(ahead, top))
 
 
 func _instruments(now: Dictionary, up: bool) -> void:
