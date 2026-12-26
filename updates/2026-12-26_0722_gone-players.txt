@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: A player whose game crashed leaves the world after about 60 seconds. Whoever comes back sooner takes their character over at once.
