@@ -5,6 +5,7 @@ extends Node3D
 
 const Galaxy = preload("res://game/galaxy.gd")
 const Art = preload("res://game/art.gd")
+const Solids = preload("res://scenes/places/solids.gd")
 const RESOURCE := preload("res://scenes/world/resource_node.tscn")
 const STORAGE := preload("res://scenes/interact/storage_container.tscn")
 
@@ -281,6 +282,7 @@ func _place_props() -> void:
 	_art = Node3D.new()
 	_art.name = "Art"
 	add_child(_art)
+	var finds: Array = get_children().filter(func(node: Node) -> bool: return node.is_in_group("interactable") or "resource_id" in node)
 	for i in 70:
 		var spot := _free_spot(rng, 40.0, 150.0, 1.6)
 		var piece: String = biome.rocks[rng.randi() % biome.rocks.size()]
@@ -289,8 +291,22 @@ func _place_props() -> void:
 		var turn := rng.randf_range(0, 360)
 		if spot == Vector3.INF or (big and Vector2(spot.x, spot.z).length() < 78.0):
 			continue
-		if scale > 0.55:
-			_rock_body(spot, (3.2 if big else 1.2) * scale, (6.0 if big else 3.0) * scale)
+		var wide := Solids.reach(piece) * scale
+		var flat := Vector2(spot.x, spot.z)
+		# A rock leaves places, and things to gather, free. Checked last, so that the other rocks stay where they are.
+		if _clear.any(func(c: Vector3) -> bool: return flat.distance_to(Vector2(c.x, c.y)) < c.z + wide * 0.8) \
+				or finds.any(func(node: Node3D) -> bool: return flat.distance_to(Vector2(node.position.x, node.position.z)) < wide + 1.0):
+			continue
+		var rock := StaticBody3D.new()
+		rock.collision_layer = 1
+		rock.collision_mask = 0
+		rock.position = spot
+		rock.set_meta("wide", wide * 0.8)
+		Solids.add_rock(rock, piece, Art.at(Vector3(0, -0.3, 0), turn, scale))
+		if rock.get_child_count() > 0:
+			add_child(rock)
+		else:
+			rock.free()
 		if shown:
 			_waiting.append(func() -> void: _tinted(Art.place(_art, Art.NATURE + piece + ".gltf", Art.at(spot - Vector3(0, 0.3, 0), turn, scale)), biome.rock_tint))
 	if (biome.plants as Array).is_empty():

@@ -7,6 +7,7 @@ const Data = preload("res://game/quests/counters.gd")
 const Story = preload("res://game/quests/story.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
 
+
 func serves(who: String) -> bool:
 	return Data.COUNTERS.has(who)
 
