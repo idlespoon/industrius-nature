@@ -99,6 +99,9 @@ func part_places() -> void:
 	if part == "winds":
 		await _ride_winds(places)
 		return
+	if part == "air":
+		await _breathe_bad_air()
+		return
 	if part == "day":
 		await _watch_day(places)
 		return
@@ -263,3 +266,33 @@ func _ride_winds(places: Node3D) -> void:
 			Input.action_release(key)
 		note(there, "%s: glided to %s, came down at %s" % [ride[0], ride[1], (me.global_position - base).snapped(Vector3.ONE * 0.1)])
 		await wait(0.5)
+
+
+## A world with heat, cold or bad air: the suit takes strain in the open, then its wearer is hurt, and a shelter mends it.
+func _breathe_bad_air() -> void:
+	var hazards: GDScript = load("res://game/hazards.gd")
+	var mine := root.multiplayer.get_unique_id()
+	var strain := func() -> float: return float(fleet.wilds.strain.get(mine, 0.0))
+	await _go(_spot(0, 30))
+	var there: Dictionary = hazards.at(self, me.global_position)
+	note(not there.is_empty(), "the air is bad here: %s" % there)
+	await wait(4.0)
+	note(strain.call() > 0.01, "the suit takes strain first: %.3f" % strain.call())
+	var whole: float = me._health.current
+	var text := FileAccess.open(OS.get_environment("WALK_OUT") + "/strain.txt", FileAccess.WRITE)
+	text.store_string("0.97")
+	text.close()
+	note(await until(func() -> bool: return strain.call() >= 1.0, 15.0), "the suit gives out")
+	var began := Time.get_ticks_msec()
+	var before: float = me._health.current
+	note(before > whole - 8.0, "no harm before that: %.0f of %.0f" % [before, whole])
+	await wait(5.0)
+	var rate: float = (before - me._health.current) / ((Time.get_ticks_msec() - began) * 0.001)
+	note(rate > 1.0 and rate < 6.0, "then %.1f health a second is lost" % rate)
+	var shelters := get_nodes_in_group("shelter").filter(func(node: Node3D) -> bool: return fleet.Galaxy.site_at(node.global_position) == site)
+	note(shelters.size() >= 2, "%d shelters" % shelters.size())
+	if shelters.is_empty():
+		return
+	await _go(shelters[0].global_position + Vector3(0, 0.4, 0))
+	note(hazards.at(self, me.global_position).is_empty(), "the shelter keeps it out")
+	note(await until(func() -> bool: return strain.call() <= 0.01, 18.0), "the suit recovers there")

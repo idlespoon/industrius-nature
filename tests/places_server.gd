@@ -12,6 +12,10 @@ func _initialize() -> void:
 		await create_timer(0.1).timeout
 		if OS.get_environment("WALK_SITE").begins_with("far_") and not get_nodes_in_group("player").is_empty(): # nobody has flown there
 			root.get_node("Fleet").wilds.open(OS.get_environment("WALK_SITE"))
+		var tired := OS.get_environment("WALK_OUT") + "/strain.txt" # sets how much a suit has taken
+		if FileAccess.file_exists(tired) and not get_nodes_in_group("player").is_empty():
+			root.get_node("Fleet").wilds.strain[int(get_nodes_in_group("player")[0].owner_peer_id)] = float(FileAccess.get_file_as_string(tired))
+			DirAccess.remove_absolute(tired)
 		if FileAccess.file_exists(order):
 			var spot := FileAccess.get_file_as_string(order).split_floats(",")
 			var players := get_nodes_in_group("player")
