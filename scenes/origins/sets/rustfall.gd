@@ -102,5 +102,5 @@ static func _wrecks(g: RefCounted) -> void:
 		place.tube(foot - Vector3(0, 0.6, 0), hill[2] * 1.9, 1.25, earth, 0.5, true, 18)
 		place.tube(foot + Vector3(0, 0.62, 0), hill[2] * 0.8, 0.05, hole, 1.0, false, 18)
 		for i in 7:
-			var way := Vector2.from_angle(rng.randf() * TAU) * hill[2] * rng.randf_range(1.3, 2.0)
+			var way: Vector2 = Vector2.from_angle(rng.randf() * TAU) * hill[2] * rng.randf_range(1.3, 2.0)
 			place.prop(["Prop_Mug", "Pickup_Jar", "Prop_Clamp"][i % 3], place.on(hill[0] + way.x, hill[1] + way.y, 0.05), rng.randf() * 360.0, 1.0)

@@ -132,12 +132,12 @@ func step_of(goal: Dictionary, qid: String) -> void:
 			await shot("use_" + str(goal.target))
 			await leave_talk()
 		"visit":
-			for spot: Node3D in get_nodes_in_group("quest_spot"):
-				if str(spot.spot_id) == str(goal.target):
+			for spot: Node3D in [journal().spots[goal.target]]:
+				if true:
 					await go(spot.global_position, 2.0, 80.0)
 		"guard":
-			for spot: Node3D in get_nodes_in_group("quest_spot"):
-				if str(spot.spot_id) == str(journal().Guards.GUARDS[goal.target].spot) and spot.global_position.distance_to(me.global_position) > 14.0:
+			for spot: Node3D in [journal().spots[journal().Guards.GUARDS[goal.target].spot]]:
+				if spot.global_position.distance_to(me.global_position) > 14.0:
 					await go(spot.global_position, 6.0, 60.0)
 			await shot("guard")
 			note(await stand_guard(qid, 150.0), "won the fight at %s" % goal.target)
