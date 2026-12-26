@@ -71,7 +71,9 @@ func _process(delta: float) -> void:
 	if _vehicle.grounded:
 		if _airborne > 0.25:
 			var hard := clampf(_fastest_fall / 20.0, 0.0, 1.0)
-			_play("impactMetal_001.ogg", -8.0 + 8.0 * hard)
+			sounds.play("step_heavy", -8.0 + 6.0 * hard, 0.8)
+			if hard > 0.4:
+				sounds.play("crash_heavy", -14.0 + 8.0 * hard, 0.8)
 			if _fastest_fall > _vehicle.STOMP_SPEED and Fx.shown():
 				Fx.ring(world, _vehicle.global_position + Vector3.UP * 0.2, Color(1.0, 0.7, 0.35), _vehicle.STOMP_REACH, 0.45)
 				Fx.sprite(world, "smoke_04", _vehicle.global_position + Vector3.UP * 0.6, Color(0.7, 0.62, 0.52, 0.6), 5.0, 0.8, 1.6, true)
@@ -91,7 +93,7 @@ func _process(delta: float) -> void:
 		_stride += absf(pace) * delta
 		if _stride > float(_vehicle.def.stride) * 0.42:
 			_stride = 0.0
-			_play("impactMetal_001.ogg", -20.0)
+			sounds.play("step_heavy", -14.0, clampf(1.5 - float((_vehicle.def.body as Vector3).y) * 0.12, 0.8, 1.2))
 	elif _fired > 0.0:
 		_show("Shoot_Small")
 	elif absf(_vehicle.input.x) > 0.3 and _vehicle.driver() != 0:

@@ -696,6 +696,7 @@ func _follow_server(delta: float) -> void:
 	global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_net_quat, 1.0 - exp(-12.0 * delta)))
 	var before := yaw
 	yaw = global_basis.get_euler().y
+	velocity = _net_vel
 	planar = Vector3(_net_vel.x, 0.0, _net_vel.z)
 	vertical = _net_vel.y
 	if str(def.drive) == "legs":

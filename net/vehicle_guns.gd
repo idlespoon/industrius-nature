@@ -136,7 +136,10 @@ func shown(id: int, muzzle: Vector3, to: Vector3, harm: float, wall: bool) -> vo
 	# Bolts are quick. A fading line keeps them readable from behind a fast vehicle.
 	Fx.line(world, from, to, color, float(gun.get("width", 0.13)) * 0.7, 0.2)
 	Fx.flash(world, from, color, 0.45)
-	Fx.sound(str(gun.sound), from, -4.0)
+	Fx.sound(str(gun.sound), from, -6.0, 200.0)
+	# The shot itself gives the beam its weight.
+	if vehicle.look:
+		vehicle.look.sounds.play("cannon" if float(gun.damage) > 25.0 else "gun", -8.0 if float(gun.damage) > 25.0 else -14.0)
 	if float(gun.get("blast", 0.0)) > 0.0 and (harm > 0.0 or wall):
 		Fx.burst(world, to, color, float(gun.blast))
 	elif harm > 0.0 or wall:
