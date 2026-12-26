@@ -1,0 +1,2 @@
+build: 0.2.0a
+changed: iron, silica and oil lie all over Saffra now, up to 1.5 km out, with one deposit of each near the landing pads
