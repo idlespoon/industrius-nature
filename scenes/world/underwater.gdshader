@@ -5,7 +5,6 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_dis
 #include "res://scenes/world/water_waves.gdshaderinc"
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
-uniform sampler2D ripples : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float clock = 0.0;
 uniform float surface = 0.0;
 
@@ -19,6 +18,6 @@ void fragment() {
 	behind.xyz /= behind.w;
 	vec3 at = (INV_VIEW_MATRIX * vec4(behind.xyz, 1.0)).xyz;
 	float down = surface - at.y;
-	float beams = caustic(ripples, at.xz + at.y * 0.35, clock);
-	ALBEDO = vec3(0.35, 0.6, 0.55) * beams * step(0.0, down) * exp(-max(down, 0.0) * 0.09) * exp(-length(behind.xyz) * 0.05);
+	float beams = caustic(at.xz + at.y * 0.35, clock, length(behind.xyz));
+	ALBEDO = vec3(0.2, 0.36, 0.33) * beams * step(0.0, down) * exp(-max(down, 0.0) * 0.09) * exp(-length(behind.xyz) * 0.05);
 }

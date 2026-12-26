@@ -77,9 +77,10 @@ func _run() -> void:
 	man.position = Vector3(0, 3, 0)
 	await create_timer(0.2).timeout
 	_check(fx.count.splash == 0, "nothing splashes in the air")
-	for i in 40:
-		man.position.y = maxf(-1.15, man.position.y - 0.15)
-		await create_timer(0.016).timeout
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < began + 700: # nine metres a second, however busy the computer is
+		man.position.y = maxf(-1.15, 3.0 - (Time.get_ticks_msec() - began) * 0.009)
+		await process_frame
 	_check(fx.count.splash == 1, "falling in splashes once (%d)" % fx.count.splash)
 	for i in 60:
 		man.position.x += 0.06

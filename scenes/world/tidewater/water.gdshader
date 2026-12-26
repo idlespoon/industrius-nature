@@ -8,6 +8,8 @@ uniform sampler2D ripples : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 shallow : source_color = vec3(0.16, 0.78, 0.74);
 uniform vec3 deep : source_color = vec3(0.01, 0.09, 0.19);
 uniform float clock = 0.0;
+// People and creatures in the water: where, and how big. The foam of the shore does not cling to them.
+uniform vec4 swimmers[8];
 varying vec3 world;
 varying float crest;
 
@@ -35,7 +37,7 @@ void fragment() {
 	SPECULAR = 0.6;
 	if (CAMERA_POSITION_WORLD.y < world.y - 0.05) {
 		// From below: a bright, restless ceiling.
-		float shine = caustic(ripples, world.xz * 0.8, clock);
+		float shine = caustic(world.xz * 0.6, clock, length(VERTEX));
 		ALBEDO = mix(shallow, vec3(0.8, 1.0, 1.0), shine);
 		NORMAL_MAP_DEPTH = 1.0;
 		ALPHA = 0.55 + shine * 0.3;
@@ -44,13 +46,17 @@ void fragment() {
 	} else {
 		float murk = 1.0 - exp(-thick * 0.16);
 		// Light on the ground under shallow water.
-		float beams = caustic(ripples, bed.xz, clock) * exp(-down * 0.4) * smoothstep(0.05, 0.5, down);
+		float body = 1.0;
+		for (int i = 0; i < 8; i++) {
+			body *= swimmers[i].w > 0.0 ? smoothstep(swimmers[i].w * 0.75, swimmers[i].w, distance(bed, swimmers[i].xyz)) : 1.0;
+		}
+		float beams = 0.6 * body * caustic(bed.xz, clock, -behind.z) * exp(-down * 0.4) * smoothstep(0.05, 0.5, down);
 		// Foam where the water touches something, and lines of it that run up the beach.
 		float rough = (a.r - 0.5) * 1.2;
-		float touch = (1.0 - smoothstep(0.0, 0.6, thick + rough)) * 0.75;
+		float touch = (1.0 - smoothstep(0.0, 0.6, thick + rough)) * 0.75 * body;
 		float run = sin(down * 5.5 + clock * 1.3 + (b.r - 0.5) * 7.0);
-		float lines = smoothstep(0.72, 0.98, run) * (1.0 - smoothstep(0.25, 1.5, down)) * (0.55 + b.g * 0.6);
-		float caps = smoothstep(0.085, 0.16, crest + (b.r - 0.5) * 0.12) * 0.22;
+		float lines = smoothstep(0.72, 0.98, run) * (1.0 - smoothstep(0.25, 1.5, down)) * (0.55 + b.g * 0.6) * body;
+		float caps = smoothstep(0.13, 0.2, crest + (b.r - 0.5) * 0.5) * 0.16;
 		float foam = clamp(max(max(touch, lines * 0.8), caps), 0.0, 1.0);
 		NORMAL_MAP_DEPTH = 0.75;
 		ALBEDO = mix(mix(shallow, deep, murk) + vec3(0.7, 0.9, 0.8) * beams, vec3(0.9, 1.0, 1.0), foam);

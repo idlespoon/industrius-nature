@@ -9,9 +9,16 @@ vec3 sea_wave(vec2 at, float t) {
 		0.075 * 0.17 * cos(a) + 0.05 * 0.42 * cos(b) - 0.025 * 0.7 * cos(c));
 }
 
-// Lines of light, where two moving patterns meet.
-float caustic(sampler2D ripples, vec2 at, float t) {
-	float a = texture(ripples, at * 0.11 + vec2(t * 0.021, t * 0.013)).r;
-	float b = texture(ripples, at * 0.13 - vec2(t * 0.017, t * 0.024)).g;
-	return pow(1.0 - clamp(abs(a - b) * 2.6, 0.0, 1.0), 7.0);
+float bent_lines(vec2 p, float t) {
+	p += vec2(sin(p.y * 1.7 + t * 0.9), sin(p.x * 1.5 - t * 0.8)) * 0.55;
+	p += vec2(sin(p.y * 2.9 - t * 1.3), sin(p.x * 3.3 + t * 1.1)) * 0.28;
+	return abs(sin(p.x * 1.6) + sin(p.y * 1.9 + p.x * 0.6));
+}
+
+// The moving net of light that waves draw. Far away it blurs into an even glow, so that it does not flicker.
+float caustic(vec2 at, float t, float far) {
+	float a = bent_lines(at * 1.3, t);
+	float b = bent_lines(vec2(at.y * 1.1 - at.x * 0.7, at.x * 1.2 + at.y * 0.6) + vec2(3.7, 1.9), t * 1.13);
+	float net = exp(-a * 5.0) * 0.6 + exp(-b * 5.0) * 0.6 + exp(-(a + b) * 2.0) * 0.5;
+	return mix(min(net, 1.0), 0.2, smoothstep(18.0, 60.0, far));
 }
