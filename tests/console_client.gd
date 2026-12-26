@@ -102,8 +102,9 @@ func _password(text: String) -> void:
 	write("admin")
 	await key(KEY_ENTER)
 	await until(func() -> bool: return con.panel._asking in ["ask", "choose"] or not con.panel._entry.secret, 20.0)
-	write(text)
-	await key(KEY_ENTER)
+	for i in 2 if con.panel._asking == "choose" else 1:
+		write(text)
+		await key(KEY_ENTER)
 
 
 func part_first() -> void:
