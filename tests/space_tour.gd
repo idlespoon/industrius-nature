@@ -399,9 +399,10 @@ func part_home() -> void:
 	var at: Vector3 = homes.origin(index)
 	var build := root.get_node("Construction")
 	var before: int = build.piece_records().size()
-	for row: Array in [["sofa", Vector3(-3.5, 0, -7), 90, 6], ["computer", Vector3(4.5, 0, -5), 270, 0], ["hab_dome", Vector3(0, 0, -7), 0, 0]]:
+	for row: Array in [["sofa", Vector3(-3.5, 0, -7), 90, 6], ["computer", Vector3(3.5, 0, -7), 270, 0], ["hab_dome", Vector3(0, 0, -7), 0, 0]]:
 		build.request_place.rpc_id(1, row[0], at.x + row[1].x, at.y, at.z + row[1].z, float(row[2]), "home-" + str(row[0]), int(row[3]))
 		await wait(0.4)
+	await until(func() -> bool: return build.piece_records().size() == before + 2, 4.0)
 	note(build.piece_records().size() == before + 2, "furnished it, and a dome does not fit: %d placed" % (build.piece_records().size() - before))
 	view.services.order_home("trim", 1)
 	await wait(1.0)
@@ -419,6 +420,7 @@ func part_home() -> void:
 	await wait(0.6)
 	await shot("home_door_side")
 	print("at home ", homes.homes[index], " ", view.services.state.said, " ", view.services.state.credits)
+	await _walk([at + Vector3(0, 0, -2)])
 	use("Home_%d/Door" % index)
 	note(await until(func() -> bool: return me.global_position.y < 100.0, 4.0), "back outside at %s" % me.global_position)
 
