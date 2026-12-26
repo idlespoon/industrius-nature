@@ -18,16 +18,19 @@ func _initialize() -> void:
 func _run() -> void:
 	var vehicles := root.get_node("Vehicles")
 	var kind := OS.get_environment(KIND)
+	var steady := 0
 	var me: Node3D
 	var craft: Node3D
-	for _i in 500:
+	for _i in 2400:
 		await create_timer(0.05).timeout
 		me = vehicles.player_of(root.multiplayer.get_unique_id()) if current_scene and current_scene.has_node("Spawner") else null
 		var found: Array = vehicles.all().filter(func(v: Node) -> bool: return v.kind == kind)
 		if me:
 			found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
 		craft = found[0] if not found.is_empty() and me and found[0].global_position.distance_to(me.global_position) < 12.0 else null
-		if me and craft:
+		# The game opens a second connection after a slow start, which replaces the player.
+		steady = steady + 1 if me and craft else 0
+		if steady > 80:
 			break
 	print("PROBE after %d ms: player %s, vehicle %s, vehicles %d, scene %s" % [Time.get_ticks_msec(), me, craft, vehicles.all().size(), current_scene])
 	if me == null or craft == null:
@@ -97,6 +100,7 @@ func _run() -> void:
 	out["worst_step"] = worst_step
 	out["worst_ride"] = worst_ride
 	out["top"] = top
+	out["shots"] = vehicles.guns.drawn
 	out["fps"] = Engine.get_frames_per_second()
 	out["draws"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 	out["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
@@ -134,6 +138,8 @@ func _race(vehicles: Node, craft: Node3D) -> void:
 		if is_instance_valid(course._hud) and course._hud._done:
 			out.finish = course._hud._clock.text + " | " + course._hud._line.text
 			await _shot("race_end")
+			await create_timer(2.0).timeout
+			out["still_shown"] = is_instance_valid(course._hud) and course._hud._done
 			break
 		var goal: Vector3 = course.next_gate() - craft.global_position
 		var off := wrapf(craft.yaw - atan2(-goal.x, -goal.z), -PI, PI)

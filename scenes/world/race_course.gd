@@ -23,6 +23,7 @@ const REPEAT_REWARD: Array[int] = [15, 10]
 @export var pars: Array[float] = [60.0, 75.0, 100.0]
 
 var _runs := {} # server: peer -> {next, from, vehicle}
+var _leaving := {} # server: who just finished and still has to leave the first gate
 var _rings: Array[Node3D] = []
 var _paints: Array[StandardMaterial3D] = []
 var _next := 0
@@ -59,6 +60,9 @@ func _physics_process(_delta: float) -> void:
 			continue
 		racing[peer] = true
 		_follow(peer, vehicle)
+	for peer: int in _leaving.keys():
+		if not racing.has(peer):
+			_leaving.erase(peer)
 	for peer: int in _runs.keys():
 		if not racing.has(peer):
 			_runs.erase(peer)
@@ -68,6 +72,11 @@ func _physics_process(_delta: float) -> void:
 func _follow(peer: int, vehicle: Node3D) -> void:
 	var at := to_local(vehicle.global_position + Vector3.UP * float(vehicle.def.clear))
 	var now := Time.get_ticks_msec()
+	# Many courses end where they start. Without this the finish would start the next run at once.
+	if _leaving.has(peer):
+		if at.distance_to(gates[0]) < reach * 1.6:
+			return
+		_leaving.erase(peer)
 	if at.distance_to(gates[0]) < reach and (not _runs.has(peer) or int(_runs[peer].next) == 1):
 		# The clock starts on leaving the first gate.
 		var fresh := not _runs.has(peer)
@@ -90,6 +99,7 @@ func _follow(peer: int, vehicle: Node3D) -> void:
 		_tell(peer, "progress", [run.next, seconds])
 		return
 	_runs.erase(peer)
+	_leaving[peer] = true
 	_finish(peer, seconds)
 
 

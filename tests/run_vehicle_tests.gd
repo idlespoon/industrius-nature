@@ -105,9 +105,10 @@ func _try(vehicle: Node3D) -> void:
 	await _steps(60)
 	var wet := Water.surface(self, _player.global_position)
 	_check(_player.global_position.distance_to(vehicle.global_position) < 14.0 and (is_nan(wet) or _player.global_position.y > wet - 1.6), "driver of %s is safe outside" % kind)
+	# Out of the way of the next one.
+	vehicle.place(vehicle.home.origin, vehicle.home.basis.get_euler().y)
 
 
-## Distance from where the vehicle should rest: water line, or ground.
 ## Vehicles that only a terminal provides, each driven from the landing field.
 func _check_bought() -> void:
 	var parked := {}
@@ -145,7 +146,9 @@ func _check_guns() -> void:
 		_check(fired, "%s fires" % kind)
 		_check(ahead.taken >= float(gun.damage) and ahead.by == PEER, "%s hits what is ahead (%.0f)" % [kind, ahead.taken])
 		_check(not again, "%s cannot fire faster than its gun" % kind)
-		await create_timer(float(gun.every) + 0.1, true, false, true).timeout
+		var ready_at := Time.get_ticks_msec() + roundi(float(gun.every) * 1000.0) + 100
+		while Time.get_ticks_msec() < ready_at:
+			await physics_frame
 		_vehicles.guns.server_fire(vehicle, behind.global_position + chest)
 		_check((behind.taken > 0.0) == bool(gun.get("turret", false)), "%s only shoots backwards with a turret (%.0f)" % [kind, behind.taken])
 		ahead.free()
@@ -195,6 +198,7 @@ func _check_terminals() -> void:
 	await _steps(10)
 
 
+## Distance from where the vehicle should rest: water line, or ground.
 func _clearance(vehicle: Node3D) -> float:
 	var wet := Water.surface(self, vehicle.global_position)
 	var ground: float = vehicle._probe(1.5).height

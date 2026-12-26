@@ -9,6 +9,8 @@ const Fx = preload("res://scenes/combat/combat_fx.gd")
 
 ## Set by tests instead of holding the attack button.
 var scripted_fire := false
+## Shots drawn on this computer. Tests read it.
+var drawn := 0
 var _wait := 0.0
 var _ready_at := {} # vehicle id -> msec
 var _side := 1.0
@@ -106,20 +108,25 @@ func server_fire(vehicle: Node3D, at: Vector3) -> bool:
 	for enemy: Node3D in hurt:
 		enemy.server_receive_damage(harm, vehicle.driver())
 	for peer: int in Vehicles._listeners:
-		shown.rpc_id(peer, vehicle.vehicle_id, from, end, harm if not hurt.is_empty() else 0.0, not wall.is_empty())
+		shown.rpc_id(peer, vehicle.vehicle_id, vehicle.to_local(from), end, harm if not hurt.is_empty() else 0.0, not wall.is_empty())
 	return true
 
 
 @rpc("authority", "unreliable", "call_remote")
-func shown(id: int, from: Vector3, to: Vector3, harm: float, wall: bool) -> void:
+func shown(id: int, muzzle: Vector3, to: Vector3, harm: float, wall: bool) -> void:
 	var vehicle: Node3D = Vehicles.find(id)
 	if vehicle == null or not Fx.shown():
 		return
+	# From where the gun is on this screen, which is ahead of the server at speed.
+	var from: Vector3 = vehicle.to_global(muzzle)
+	drawn += 1
 	var world := get_tree().current_scene
 	var gun: Dictionary = vehicle.def.gun
 	var color: Color = gun.color
-	Fx.bolt(world, from, to, color, float(gun.get("width", 0.07)))
-	Fx.flash(world, from, color, 0.3)
+	Fx.bolt(world, from, to, color, float(gun.get("width", 0.13)))
+	# Bolts are quick. A fading line keeps them readable from behind a fast vehicle.
+	Fx.line(world, from, to, color, float(gun.get("width", 0.13)) * 0.7, 0.2)
+	Fx.flash(world, from, color, 0.45)
 	Fx.sound(str(gun.sound), from, -4.0)
 	if float(gun.get("blast", 0.0)) > 0.0 and (harm > 0.0 or wall):
 		Fx.burst(world, to, color, float(gun.blast))

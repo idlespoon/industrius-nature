@@ -33,7 +33,7 @@ const DEFS := {
 		"body": Vector3(5.0, 3.2, 7.6), "clear": 0.9, "ride": 0.0,
 		"top": 14.0, "reverse": 6.0, "accel": 6.0, "brake": 16.0, "turn": 1.05, "grip": 8.0, "hull": 420.0,
 		"seats": [Vector3(-0.8, 1.9, -1.4), Vector3(0.8, 1.9, -1.4), Vector3(-0.8, 1.9, 0.6), Vector3(0.8, 1.9, 0.6)], "closed": true, "camera": 14.0,
-		"gun": {"turret": true, "damage": 46.0, "every": 1.5, "reach": 110.0, "blast": 4.0, "width": 0.16, "color": Color(1.0, 0.45, 0.2), "sound": "laserLarge_002"},
+		"gun": {"turret": true, "damage": 46.0, "every": 1.5, "reach": 110.0, "blast": 4.0, "width": 0.26, "color": Color(1.0, 0.45, 0.2), "sound": "laserLarge_002"},
 		"sound": "spaceEngineLow_001.ogg", "about": "Slow, tough six-wheeler for four.",
 	},
 	"hover_bike": {
@@ -75,7 +75,7 @@ const DEFS := {
 		"body": Vector3(5.6, 2.4, 11.0), "clear": 0.1, "ride": 0.1, "draft": 0.9,
 		"top": 14.0, "reverse": 5.0, "accel": 4.5, "brake": 5.0, "turn": 0.7, "grip": 1.6, "hull": 450.0,
 		"seats": [Vector3(0.0, 2.2, -1.0), Vector3(-1.0, 2.0, 3.0), Vector3(1.0, 2.0, 3.0), Vector3(0.0, 2.0, 4.0)], "closed": false, "camera": 18.0,
-		"gun": {"turret": true, "damage": 40.0, "every": 1.3, "reach": 140.0, "blast": 4.0, "width": 0.16, "color": Color(0.4, 1.0, 0.8), "sound": "laserLarge_000"},
+		"gun": {"turret": true, "damage": 40.0, "every": 1.3, "reach": 140.0, "blast": 4.0, "width": 0.26, "color": Color(0.4, 1.0, 0.8), "sound": "laserLarge_000"},
 		"sound": "spaceEngineLow_002.ogg", "about": "Heavy work boat with room for a crew.",
 	},
 	"deep_diver": {
