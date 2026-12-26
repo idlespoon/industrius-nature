@@ -1100,3 +1100,38 @@ func turbine(x: float, z: float, tall: float, reach: float, yaw: float, seconds:
 			blade.material_override = pale
 			spin.add_child(blade)
 		spin.create_tween().set_loops().tween_property(spin, "rotation:z", TAU, seconds).as_relative())
+
+
+# --- the sky ------------------------------------------------------------------------------------
+
+## A world that hangs in the sky. colors: low, mid, high, air, star. sun is the way its light comes from.
+func sky_globe(at: Vector3, radius: float, colors: Array, sun: Vector3, clouds := 0.4, bands := 0.0, tilt := Vector3.ZERO) -> void:
+	job(func(data: Dictionary) -> void:
+		var globe := MeshInstance3D.new()
+		globe.mesh = SphereMesh.new()
+		globe.mesh.radius = radius
+		globe.mesh.height = radius * 2.0
+		globe.mesh.radial_segments = 96
+		globe.mesh.rings = 48
+		globe.position = at
+		globe.rotation_degrees = tilt
+		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var look := ShaderMaterial.new()
+		look.shader = _clear_sky_shader()
+		for i in 5:
+			look.set_shader_parameter(["low", "mid", "high", "air", "star_color"][i], colors[i])
+		look.set_shader_parameter("star_dir", sun)
+		look.set_shader_parameter("clouds", clouds)
+		look.set_shader_parameter("bands", bands)
+		look.set_shader_parameter("seed", radius * 0.01)
+		globe.material_override = look
+		data.node.add_child(globe))
+
+
+## The planet shader of the space view, left alone by the haze of a site.
+static func _clear_sky_shader() -> Shader:
+	if not _paints.has("sky globe"):
+		var made := Shader.new()
+		made.code = (load("res://scenes/space/shaders/planet.gdshader") as Shader).code.replace("render_mode ambient_light_disabled;", "render_mode ambient_light_disabled, fog_disabled;")
+		_paints["sky globe"] = made
+	return _paints["sky globe"]
