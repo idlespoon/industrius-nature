@@ -137,6 +137,7 @@ func _refresh_ships() -> void:
 		hull.set_title(str(data.name))
 		hull.set_finish(int(data.get("paint", 0)))
 		inside.set_finish(int(data.get("trim", 0)))
+		inside.set_crew(Fleet.Crew.aboard(data))
 	for child in _ships.get_children():
 		if not Fleet.ships.has(int(child.slot)):
 			child.queue_free()

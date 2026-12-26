@@ -112,7 +112,7 @@ func _refresh() -> void:
 	var here := str(data.system) == system
 	var mode := str(data.mode)
 	_title.text = str(spec.name).to_upper()
-	_about.text = "You are here. %s space." % spec.danger if here else "%.1f light years away. %s space. Jump cost: %d fuel." % [Galaxy.distance_ly(str(data.system), system), spec.danger, int(Galaxy.jump_cost(str(data.system), system))]
+	_about.text = "You are here. %s space." % spec.danger if here else "%.1f light years away. %s space. Jump cost: %d fuel." % [Galaxy.distance_ly(str(data.system), system), spec.danger, int(Fleet.jump_cost(data, system))]
 	for child in _bodies.get_children():
 		child.queue_free()
 	for id: String in spec.bodies:
@@ -134,7 +134,7 @@ func _refresh() -> void:
 		_go.disabled = mode != Fleet.FLYING or not spec.bodies.has(target)
 	else:
 		_go.text = "Jump to %s" % spec.name
-		_go.disabled = mode != Fleet.FLYING or float(data.fuel) < Galaxy.jump_cost(str(data.system), system)
+		_go.disabled = mode != Fleet.FLYING or float(data.fuel) < Fleet.jump_cost(data, system)
 
 
 func _pick_body(id: String) -> void:
@@ -187,7 +187,7 @@ func _draw() -> void:
 	var here := str(data.system)
 	for id: String in Galaxy.SYSTEMS:
 		if id != here:
-			var ok: bool = float(data.fuel) >= Galaxy.jump_cost(here, id)
+			var ok: bool = float(data.fuel) >= Fleet.jump_cost(data, id)
 			draw_dashed_line(_spot(here), _spot(id), Color(CYAN, 0.7 if id == system else 0.16) if ok else Color(1.0, 0.4, 0.3, 0.35), 1.8 if id == system else 1.0, 7.0)
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)
 	for id: String in Galaxy.SYSTEMS:
