@@ -1030,7 +1030,11 @@ func part_launch() -> void:
 	if not body.is_empty():
 		if ship().mode == "docked":
 			fleet.request_flight.rpc_id(1, "launch", "")
-			await until(func() -> bool: return ship().mode == "flying", 14.0)
+			await until(func() -> bool: return ship().mode == "flying", 25.0)
+		var system := OS.get_environment("TOUR_SYSTEM")
+		if not system.is_empty() and ship().system != system:
+			fleet.request_flight.rpc_id(1, "jump", system)
+			note(await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 25.0), "jumped to %s" % system)
 		fleet.request_flight.rpc_id(1, "course", body)
 		await until(func() -> bool: return fleet.landable(ship()) == body, 60.0)
 		await _sequence("land", "la_%s_in" % body, false)
