@@ -13,6 +13,8 @@ signal client_connected
 signal client_failed(reason: String)
 signal join_accepted(character_id: String)
 signal join_rejected(reason: String)
+## Why the server refused the last join. It closes the connection right after saying so.
+var refused_reason := ""
 
 var mode := "menu"
 var address := DEFAULT_ADDRESS
@@ -367,6 +369,7 @@ func start_server() -> Error:
 
 func start_client() -> Error:
 	_clear_peer()
+	refused_reason = ""
 	var problem := validate_address(address)
 	if not problem.is_empty():
 		return ERR_INVALID_PARAMETER
@@ -745,7 +748,8 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
-	lose_connection("The server closed the connection.")
+	lose_connection("The server closed the connection." if refused_reason.is_empty() else refused_reason)
+	refused_reason = ""
 
 
 func lose_connection(reason: String) -> void:

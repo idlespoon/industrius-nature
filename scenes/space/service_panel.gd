@@ -81,7 +81,8 @@ func _text(parent: Node, text: String, size_px: int, color: Color) -> Label:
 func _button(parent: Node, text: String, what: Callable, enabled := true) -> Button:
 	var button: Button = view.map._button(parent, text)
 	button.disabled = not enabled
-	button.pressed.connect(what)
+	# After the click is dealt with, because most buttons rebuild the list they are in.
+	button.pressed.connect(what, CONNECT_DEFERRED)
 	return button
 
 
@@ -238,7 +239,7 @@ func _show_rooms(home: Dictionary) -> void:
 			_text(row, "After the %s" % str(Homes.SIZES[i - 1].name).to_lower(), 14, Color(0.6, 0.74, 0.82))
 	if not home.is_empty():
 		var open_now := bool(home.open)
-		_button(_row("Front door: %s" % ("open to visitors" if open_now else "locked"), "Visitors can use the vault too, so open it for people you trust."), "Lock it" if open_now else "Open it", order_home.bind("open", 0 if open_now else 1))
+		_button(_row("Front door: %s" % ("open to visitors" if open_now else "locked"), "Visitors can look around. Only you can open the vault."), "Lock it" if open_now else "Open it", order_home.bind("open", 0 if open_now else 1))
 
 
 func _show_walls(home: Dictionary) -> void:

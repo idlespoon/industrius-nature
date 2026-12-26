@@ -122,7 +122,7 @@ func request_rotate(item_uid: String) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	var player := _player_for(peer_id)
-	if player == null or not can_reach(player.global_position):
+	if player == null or not can_reach(player.global_position) or not _access_allowed(player):
 		return
 	var item := inventory.get_item(item_uid)
 	if item == null:

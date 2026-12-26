@@ -1,9 +1,11 @@
 extends Node
 
 const WORLD_ITEM_SCENE := preload("res://scenes/interact/world_item.tscn")
-## How many dropped items may lie around. Past this the oldest goes, so new loot can always be seen:
-## the spawner refuses to show players anything above its limit.
+## How much loot from enemies may lie around. Past this the oldest loot goes. What players drop never counts.
 const KEEP := 300
+
+## Seconds that loot from a defeated enemy waits to be picked up.
+const LOOT_SEC := 600.0
 
 @onready var _spawner: MultiplayerSpawner = $MultiplayerSpawner
 
@@ -13,7 +15,8 @@ func _ready() -> void:
 	# Path is relative to the MultiplayerSpawner node (ItemSpawner/MultiplayerSpawner).
 	_spawner.spawn_path = NodePath("../../WorldItems")
 	_spawner.spawn_function = _spawn_for_replicator
-	_spawner.spawn_limit = KEEP + 40
+	# With a limit, items beyond it exist only on the server and nobody can see them.
+	_spawner.spawn_limit = 0
 
 
 func spawn_item(def_id: String, quantity: int, at: Vector3, rotated: bool = false) -> Node:
@@ -39,7 +42,6 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 		if host == null:
 			host = get_parent().get_node_or_null("WorldItems")
 		if host != null:
-			_make_room(host)
 			spawned = _spawner.spawn(payload)
 	if spawned == null:
 		spawned = _spawn_local(payload)
@@ -48,8 +50,24 @@ func spawn_instance(item: ItemInstance, at: Vector3) -> Node:
 	return spawned
 
 
-func _make_room(host: Node) -> void:
-	var lying := host.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+## Loot from an enemy. It goes away after a while, so that long sessions do not fill the ground.
+## Things players drop themselves stay.
+func spawn_loot(item: ItemInstance, at: Vector3) -> Node:
+	_make_room()
+	var node := spawn_instance(item, at)
+	if node != null:
+		node.add_to_group("enemy_loot")
+		var timer := Timer.new()
+		timer.wait_time = LOOT_SEC
+		timer.one_shot = true
+		timer.autostart = true
+		timer.timeout.connect(node.queue_free)
+		node.add_child(timer)
+	return node
+
+
+func _make_room() -> void:
+	var lying := get_tree().get_nodes_in_group("enemy_loot").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
 	for i in lying.size() - KEEP + 1:
 		lying[i].queue_free()
 

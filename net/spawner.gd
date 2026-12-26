@@ -44,6 +44,11 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 		print("Spawn refused peer %d: development identity disabled" % peer_id)
 		spawn_rejected.rpc_id(peer_id, "This server requires the playtest join flow.")
 		return
+	if not _is_this_computer(peer_id):
+		# These identities have no secret, so somebody else could take over the owner's character.
+		print("Spawn refused peer %d: development identity from another computer" % peer_id)
+		spawn_rejected.rpc_id(peer_id, "Use Join a friend in the main menu.")
+		return
 	if not _allow_join_attempt(peer_id):
 		spawn_rejected.rpc_id(peer_id, "Join requests are arriving too quickly.")
 		return
@@ -86,6 +91,17 @@ func request_spawn(character_id: String = "", dev_token: String = "") -> void:
 		Construction.sync_peer(peer_id)
 	if Fleet:
 		Fleet.welcome(peer_id, not blob.is_empty())
+
+
+func _is_this_computer(peer_id: int) -> bool:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if net == null or net.get_peer(peer_id) == null:
+		return net == null
+	return is_loopback(net.get_peer(peer_id).get_remote_address())
+
+
+static func is_loopback(address: String) -> bool:
+	return address.begins_with("127.") or address in ["::1", "0:0:0:0:0:0:0:1"] or address.to_lower().begins_with("::ffff:127.")
 
 
 @rpc("any_peer", "reliable", "call_remote")
@@ -149,6 +165,7 @@ func join_accepted(character_id: String, credential: String, public_name: String
 @rpc("authority", "reliable", "call_remote")
 func join_rejected(reason: String) -> void:
 	Session.last_fail_reason = reason
+	Session.refused_reason = reason
 	Session.join_rejected.emit(reason)
 	Session.client_failed.emit(reason)
 	if Session.report_path.is_empty():

@@ -56,6 +56,11 @@ func _ready() -> void:
 	add_child(vault)
 
 
+## Asked by the vault: visitors may look around, but what is stored here belongs to the owner.
+func can_use(character_id: String) -> bool:
+	return str(Fleet.homes.homes.get(index, {}).get("owner", "")) == character_id
+
+
 func _box(center: Vector3, size: Vector3) -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()

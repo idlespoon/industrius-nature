@@ -224,7 +224,7 @@ func _change(player: Node3D, peer_id: int, cid: String, site: String, mine: Dict
 			return "The walls are %s now." % str(Furnishings.finish(value).name).to_lower()
 		"open":
 			mine.open = value == 1
-			return "Anyone may visit now, and use the vault." if mine.open else "Your door is locked."
+			return "Anyone may visit now. Your vault stays yours." if mine.open else "Your door is locked."
 	return "Unknown order."
 
 

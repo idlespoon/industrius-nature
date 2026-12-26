@@ -819,14 +819,16 @@ func _test_ammo_market() -> void:
 func _test_many_drops() -> void:
 	var spawner: Node = get_first_node_in_group("world_item_spawner")
 	var host: Node = spawner.get_parent().get_node("WorldItems")
-	var limit: int = spawner._spawner.spawn_limit
-	_check(limit > spawner.KEEP, "the spawner shows everything that may lie around")
+	_check(spawner._spawner.spawn_limit == 0, "the spawner shows everything that lies around")
+	var mine: Node = spawner.spawn_item("scrap_metal", 1, Vector3(0.0, -50.0, 0.0))
+	var newest: Node
 	for i in spawner.KEEP + 20:
-		spawner._make_room(host)
-		spawner._spawn_local({"item": Items.catalog().make_instance("scrap_metal", 1).to_dict(), "x": 0.0, "y": -50.0, "z": 0.0})
+		newest = spawner.spawn_loot(Items.catalog().make_instance("scrap_metal", 1), Vector3(0.0, -50.0, 0.0))
 	await process_frame
 	await process_frame
-	_check(host.get_child_count() <= spawner.KEEP, "old drops make room: %d" % host.get_child_count())
+	var loot := get_nodes_in_group("enemy_loot")
+	_check(loot.size() == spawner.KEEP and loot.has(newest), "old loot makes room for new loot: %d" % loot.size())
+	_check(is_instance_valid(mine) and mine.is_inside_tree(), "what a player dropped stays")
 	for item: Node in host.get_children():
 		item.queue_free()
 	await process_frame

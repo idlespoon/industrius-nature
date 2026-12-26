@@ -69,7 +69,7 @@ func _test_connection_validation() -> void:
 
 
 func _test_identity_and_version() -> void:
-	_check(BuildInfo.VERSION == "0.2.0a" and BuildInfo.PROTOCOL == 28, "build and protocol versions are set")
+	_check(BuildInfo.VERSION == "0.2.0a" and BuildInfo.PROTOCOL == 30, "build and protocol versions are set")
 	var persist: Node = root.get_node("Persist")
 	var dir := ProjectSettings.globalize_path("res://").path_join("tests/results/dist_identity")
 	_wipe(dir)
