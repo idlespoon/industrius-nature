@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_catalog()
 	_slots()
 	_ground()
+	_edges()
 	await _rocks()
 	await _life()
 	print("%s run_structure_tests checks=%d failed=%d" % ["OK" if failed == 0 else "FAIL", checks, failed])
@@ -129,7 +130,7 @@ func _map(site: String) -> void:
 	for z in range(-126, 127, 12):
 		var line := ""
 		for x in range(-126, 127, 12):
-			var top := middle + Vector3(x, 0, z)
+			var top := middle + Vector3(x + 0.013, 0, z + 0.017)
 			var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3(0, 150, 0), top - Vector3(0, 90, 0), 1))
 			if hit.is_empty():
 				line += " "
@@ -148,6 +149,42 @@ func _map(site: String) -> void:
 		if OS.has_environment("MAP"):
 			print("MAP %s %5d %s" % [site, z, line])
 	print("FREE %s %d%% of %d spots, %s" % [site, 100 * free / maxi(1, all), all, count])
+
+
+## The walkable part of the valley ends at the mountains, not at the end of the ground.
+func _edges() -> void:
+	var walk: Dictionary = land._walkable()
+	var box := Rect2(Vector2.ZERO, Vector2.ZERO)
+	for square: Vector2i in walk:
+		box = box.expand(Vector2(square) * land.WALK_STEP)
+	print("WALK %d squares, %s to %s" % [walk.size(), box.position, box.end])
+	# Nothing stands at or past the edge of any world, and no door opens onto it.
+	for site: String in Galaxy.SITES:
+		if str(Galaxy.SITES[site].kind) == "station":
+			continue
+		var middle: Vector3 = Galaxy.SITES[site].at
+		var rim := Rect2(-143, -143, 286, 286)
+		if site == Galaxy.HOME_SITE:
+			rim = land.VALLEY
+		elif site == "tidewater":
+			rim = Rect2(-390, -390, 780, 780)
+		var wrong := 0
+		var tried := 0
+		for step in 24:
+			var along := step / 23.0
+			for spot: Vector2 in [Vector2(rim.position.x, lerpf(rim.position.y, rim.end.y, along)), Vector2(rim.end.x, lerpf(rim.position.y, rim.end.y, along)), Vector2(lerpf(rim.position.x, rim.end.x, along), rim.position.y), Vector2(lerpf(rim.position.x, rim.end.x, along), rim.end.y)]:
+				for out: float in [0.98, 1.0, 1.05, 1.15]:
+					var flat := rim.get_center() + (spot - rim.get_center()) * out
+					var at := middle + Vector3(flat.x, 0, flat.y)
+					var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0.013, 150, 0.017), at + Vector3(0.013, -90, 0.017), 1))
+					if not hit.is_empty():
+						at.y = hit.position.y
+					for yaw: int in [0, 90, 180, 270]:
+						tried += 1
+						wrong += int(str(land.survey("cabin", at, yaw).problem).is_empty())
+		ok(wrong == 0, "%s: nothing is built at its edge, %d of %d were" % [site, wrong, tried])
+	ok(walk.size() > 1000, "most of the valley can be walked")
+	ok(land.VALLEY.grow(12).encloses(box), "the valley is closed, walkable from %s to %s" % [box.position, box.end])
 
 
 ## Rocks and trees make room for a structure and come back when it is gone.

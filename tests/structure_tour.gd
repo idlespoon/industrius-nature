@@ -210,6 +210,18 @@ func _to_door(index: int) -> void:
 	await wait(0.6)
 
 
+## Walks straight to a point and says whether it got there in time.
+func _stroll(goal: Vector3, seconds: float) -> bool:
+	var there := await until(func() -> bool:
+		var away := goal - me.global_position
+		away.y = 0
+		look(atan2(-away.x, -away.z))
+		Input.action_press("move_forward")
+		return away.length() < 0.6, seconds)
+	Input.action_release("move_forward")
+	return there
+
+
 ## Houses on the steepest ground around: one with a deep foundation, one dug into the hill. For pictures.
 func part_slopes() -> void:
 	await with_view()
@@ -218,7 +230,8 @@ func part_slopes() -> void:
 	view.land.close()
 	await until(func() -> bool: return mine_of("cabin") >= 0 and me.global_position.y < 100.0, 6.0)
 	await wait(1.0)
-	for want: String in ["drop", "buried"]:
+	for want: String in ["buried", "drop"]:
+		await _to_door(mine_of("cabin")) # look for both from the same place
 		var best := {}
 		for x in range(-33, 34, 6):
 			for z in range(-33, 34, 6):
@@ -242,11 +255,21 @@ func part_slopes() -> void:
 		await wait(1.0)
 		var data: Dictionary = land().structures[index]
 		var turn := Basis(Vector3.UP, deg_to_rad(data.yaw))
-		for side: Array in [[Vector3(3, 0, 12), 0.2], [Vector3(16, 0, -4), 1.4]]:
-			await _walk([land().door_point(data) + turn * (side[0] as Vector3)])
+		# In, out, away from the door on foot and back to it.
+		await _to_door(index)
+		await go_in(index)
+		await go_out(index)
+		var door: Vector3 = land().door_point(data)
+		var ways := 0
+		for out: Vector3 in [Vector3(0, 0, 5), Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
+			ways += int(await _stroll(door + turn * out, 4.0) and await _stroll(door, 5.0))
+		note(ways > 0, "the door can be reached on foot, %d of 5 ways" % ways)
+		for side: Array in [[Vector3(4, 0, 11), 0.2], [Vector3(16, 0, 4), 1.4]]:
+			await _stroll(door + turn * (side[0] as Vector3), 5.0)
 			var way: Vector3 = land().at(data) - me.global_position
 			look(atan2(-way.x, -way.z), -0.05)
 			await wait(0.8)
+			note(me.global_position.y > -20.0 and me.global_position.y < 200.0, "still on the ground")
 			await shot("slope_%s_%d" % [want, int(side[1])])
 
 

@@ -33,6 +33,9 @@ const PRICE_LIMIT := 100000
 const VALLEY_ROAD: Array[Vector2] = [
 	Vector2(-7, 6), Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -80), Vector2(0, -88),
 ]
+## The home valley between its mountains, x and z, a little inside its bounds.
+const VALLEY := Rect2(-55, -184, 110, 304)
+const WALK_STEP := 2.0
 ## Towns and stations that were here first: x, z and radius, from the middle of their world.
 const SETTLEMENTS := {
 	"industria": [Vector3(-3, 82, 45), Vector3(0, -150, 45)],
@@ -65,6 +68,7 @@ const LEVEL_NAMES := ["Not allowed", "May come in", "May decorate and use the va
 var fleet: Node
 var structures := {} # index -> Dictionary, see _blank()
 var _root: Node3D
+var _walk := {} # squares of the home valley a player can walk to
 var _loose := {} # site -> rocks and trees that may be cleared away
 var _cleared := {} # what is cleared away -> its collision layer
 var _art_count := 0
@@ -86,6 +90,7 @@ func start(world: Node3D) -> void:
 	_root.name = "Structures"
 	world.add_child(_root)
 	_loose.clear()
+	_walk.clear()
 	_cleared.clear()
 	_add_offices(world)
 	var company := _company()
@@ -376,8 +381,7 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 	var flat := Vector2(spot.x, spot.z)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	# The cheap checks come first, because the preview asks every frame.
-	var middle: Vector3 = Galaxy.SITES[site].at
-	if str(Galaxy.SITES[site].kind) == "planet" and maxf(absf(spot.x - middle.x), absf(spot.z - middle.z)) + half.x > 138.0:
+	if not _inside_world(site, type, spot, turn):
 		out.problem = "Too close to the edge of the map."
 		return out
 	for keep: Array in keep_clear(site):
@@ -472,7 +476,7 @@ func _way_in(space: PhysicsDirectSpaceState3D, skip: Array[RID], door: Vector3, 
 	# Somebody who comes out has to stand here without sliding down.
 	for side: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)]:
 		var point := door + turn * side
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x, height + 3.0, point.z), Vector3(point.x, height - 3.0, point.z), 1, skip))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x + 0.013, height + 3.0, point.z + 0.017), Vector3(point.x + 0.013, height - 3.0, point.z + 0.017), 1, skip))
 		if hit.is_empty() or absf(hit.position.y - height) > 0.85 or hit.normal.y < 0.75:
 			return false
 	for way: Vector3 in [Vector3(0, 0, 1), Vector3(0.7, 0, 0.7), Vector3(-0.7, 0, 0.7), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
@@ -480,7 +484,7 @@ func _way_in(space: PhysicsDirectSpaceState3D, skip: Array[RID], door: Vector3, 
 		var free := true
 		for step in 5:
 			var point := door + turn * way * (step + 1.0)
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x, last + 3.0, point.z), Vector3(point.x, last - 3.0, point.z), 1, skip))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x + 0.013, last + 3.0, point.z + 0.017), Vector3(point.x + 0.013, last - 3.0, point.z + 0.017), 1, skip))
 			if hit.is_empty() or absf(hit.position.y - last) > 0.85 or Water.depth(get_tree(), hit.position) > 0.6:
 				free = false
 				break
@@ -488,6 +492,62 @@ func _way_in(space: PhysicsDirectSpaceState3D, skip: Array[RID], door: Vector3, 
 		if free:
 			return true
 	return false
+
+
+## Squares of the home valley a player can walk to from the landing pads. Its mountains have no wall behind them,
+## so a door may only stand where people could get to anyway. The other worlds end at walls.
+func _walkable() -> Dictionary:
+	if not _walk.is_empty():
+		return _walk
+	var space: PhysicsDirectSpaceState3D = fleet.world.get_world_3d().direct_space_state
+	var first := Vector2i((_flat(fleet.world.pad_position(Galaxy.HOME_SITE, 0)) / WALK_STEP).round())
+	var heights := {first: _soil(space, Vector2(first) * WALK_STEP)}
+	var open: Array[Vector2i] = [first]
+	_walk[first] = true
+	while not open.is_empty():
+		var here: Vector2i = open.pop_back()
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := here + way
+			if _walk.has(next):
+				continue
+			if not heights.has(next):
+				heights[next] = _soil(space, Vector2(next) * WALK_STEP)
+			if absf(float(heights[next]) - float(heights[here])) < WALK_STEP * 0.95:
+				_walk[next] = true
+				open.append(next)
+	return _walk
+
+
+## Height of the bare ground, below trees and roofs. Far down where there is none.
+func _soil(space: PhysicsDirectSpaceState3D, at_point: Vector2) -> float:
+	var skip: Array[RID] = []
+	for _try in 6:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at_point.x + 0.013, 120, at_point.y + 0.017), Vector3(at_point.x + 0.013, -60, at_point.y + 0.017), 1, skip))
+		if hit.is_empty():
+			break
+		if _is_ground(hit.collider):
+			return hit.position.y
+		skip.append(hit.rid)
+	return -1.0e6
+
+
+## True when the building and the ground in front of its door lie where a player can be.
+func _inside_world(site: String, type: String, spot: Vector3, turn: Basis) -> bool:
+	var half := Catalog.half(type)
+	var middle: Vector3 = Galaxy.SITES[site].at
+	var edge := 390.0 if site == "tidewater" else 143.0
+	for corner: Vector3 in [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y + 3.0), Vector3(half.x, 0, half.y + 3.0)]:
+		var point := spot + turn * corner
+		if site != Galaxy.HOME_SITE and maxf(absf(point.x - middle.x), absf(point.z - middle.z)) > edge:
+			return false
+		if site == Galaxy.HOME_SITE and not VALLEY.has_point(_flat(point)):
+			return false
+	if site == Galaxy.HOME_SITE:
+		for side: float in [-1.0, 0.0, 1.0]:
+			var door := spot + turn * Vector3(side * 1.5, 0, half.y + 1.5)
+			if not _walkable().has(Vector2i((_flat(door) / WALK_STEP).round())):
+				return false
+	return true
 
 
 static func _flat(point: Vector3) -> Vector2:
