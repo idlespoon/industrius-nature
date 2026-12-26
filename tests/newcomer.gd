@@ -727,6 +727,67 @@ func use_spot(words: String, at: Vector2, stand: Vector2) -> bool:
 	return worked
 
 
+## Bram's next job: back aboard, up to Cinder, down again, and the song of the pylons.
+func part_cinder() -> void:
+	await talk_to("surveyor")
+	if quest_state("cinder_song") != "active":
+		await choose("Job: ")
+		await choose("I will do it")
+	note(quest_state("cinder_song") == "active", "took The Song on Cinder")
+	await leave_talk()
+	var hatch := find_prop("Hull_%d/Hatch" % int(mine().slot)) as Node3D
+	var out_front := hatch.global_position + hatch.global_basis.z.normalized() * 2.2
+	await go(hatch.global_position + hatch.global_basis.z.normalized() * 9.0, 2.0, 90.0)
+	await go(out_front, 0.8, 20.0)
+	var away := hatch.global_position - me.global_position
+	look(atan2(-away.x, -away.z), 0.0)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return me.global_position.y > 1500.0, 5.0), "went back aboard")
+	await wait(1.0)
+	var origin: Vector3 = fleet.origin(mine())
+	await go(origin, 1.0)
+	note(await go(origin + Vector3(0, 0, -10.0), 0.7), "walked to the cockpit")
+	look(0.0, -0.1)
+	await wait(0.4)
+	await press("interact")
+	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
+	await wait(0.6)
+	await press("jump")
+	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	await wait(1.0)
+	await part_land()
+	await shot("cinder")
+	note(str(mine().site) == "cinder", "stands on Cinder")
+	note(await talk_to("oriel"), "Oriel answers")
+	await shot("oriel")
+	await leave_talk()
+	note(await at_spot("cin_log"), "read the maintenance post")
+	await shot("cinder_log")
+	await leave_talk()
+	say("journal %s" % [journal().mine.get("active", {}).get("cinder_song")])
+
+
+## Walks to a quest object by its name in the story and uses it.
+func at_spot(id: String) -> bool:
+	for spot: Node3D in get_nodes_in_group("quest_spot"):
+		if str(spot.spot_id) != id:
+			continue
+		await fend_off()
+		await go(spot.global_position, 2.2, 80.0)
+		var way := spot.global_position - me.global_position
+		look(atan2(-way.x, -way.z), -0.1)
+		await wait(0.5)
+		var before := str(journal().mine)
+		if me._focus != spot:
+			say("wanted %s, focus is %s, %.1f m away" % [id, me._focus, way.length()])
+			await shot("no_" + id)
+		await press("interact")
+		return await until(func() -> bool: return str(journal().mine) != before, 5.0)
+	say("no spot called " + id)
+	return false
+
+
 ## Only checks the start: joining and the class.
 func part_nothing() -> void:
 	await shot("start")
