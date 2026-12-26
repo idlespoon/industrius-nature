@@ -15,7 +15,7 @@ const DASHES := {
 }
 ## near, far: distance of the gates from the middle, in turn. low, high: height above the hills, in turn.
 const LOOPS := {
-	"cinder": {"title": "Rim Circuit", "near": 92.0, "far": 122.0, "low": 16.0, "high": 30.0, "pars": [29.0, 36.0, 52.0]},
+	"cinder": {"title": "Rim Circuit", "near": 92.0, "far": 110.0, "low": 16.0, "high": 30.0, "pars": [25.0, 32.0, 47.0]},
 	"rustfall": {"title": "Dust Devil", "near": 80.0, "far": 124.0, "low": 15.0, "high": 36.0, "pars": [33.0, 41.0, 58.0]},
 	"frosthollow": {"title": "Aurora Loop", "near": 86.0, "far": 120.0, "low": 16.0, "high": 44.0, "pars": [35.0, 43.0, 60.0]},
 	"glowmire": {"title": "Canopy Flight", "near": 76.0, "far": 118.0, "low": 18.0, "high": 32.0, "pars": [33.0, 41.0, 58.0]},

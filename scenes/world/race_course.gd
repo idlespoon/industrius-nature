@@ -28,6 +28,7 @@ var _rings: Array[Node3D] = []
 var _paints: Array[StandardMaterial3D] = []
 var _next := 0
 var _hud: CanvasLayer
+var _sign: Label3D
 
 
 func _ready() -> void:
@@ -143,6 +144,9 @@ func progress(next: int, seconds: float) -> void:
 	if not is_instance_valid(_hud) and DisplayServer.get_name() != "headless":
 		_hud = RaceHud.new()
 		add_child(_hud)
+		# The sign would cover the clock and the result.
+		_sign.hide()
+		_hud.tree_exited.connect(func() -> void: if is_instance_valid(_sign): _sign.show())
 	if is_instance_valid(_hud):
 		_hud.follow(self, next, seconds)
 	_next = next
@@ -206,6 +210,7 @@ func _draw_gates() -> void:
 	sign.position = gates[0] + Vector3.UP * (reach + 1.8)
 	sign.visibility_range_end = 160.0
 	add_child(sign)
+	_sign = sign
 
 
 ## Before a run only the first gate shows. During a run, the next one is bright and the one after it is faint.
