@@ -1,0 +1,4 @@
+build: 0.2.0a
+added: Tenants move into a house with a bunk, a light and at least five pieces of furniture. What you put in decides who comes.
+added: Tenants walk about, pay a small rent into a box, and sometimes ask you to bring materials for credits.
+changed: More open ground to build on, because the race gates no longer take up space.
