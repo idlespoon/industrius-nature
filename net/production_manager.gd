@@ -105,7 +105,7 @@ func submit_job(station: Node, peer_id: int, recipe_id: String, request_id: Stri
 		"character_id": str(player.get("character_id")),
 		"request_id": clean_request,
 		"status": "queued",
-		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id"))),
+		"duration_sec": float(recipe.duration_sec) * Journal.craft_speed(str(player.get("character_id")), str(station.station_type)),
 		"queued_unix": now(),
 		"started_unix": 0.0,
 		"completes_unix": 0.0,
@@ -219,7 +219,7 @@ func _advance_station(station: Node, at_time: float) -> void:
 			station.active = true
 			changed = true
 			break
-		if not _create_outputs(station.output_inventory, recipe.get("outputs", [])):
+		if not _create_outputs(station.output_inventory, recipe.get("outputs", []), str(job.get("character_id", ""))):
 			job["status"] = "blocked"
 			station.active = true
 			break
@@ -320,7 +320,7 @@ func _outputs_fit(grid: InventoryGrid, outputs: Array) -> bool:
 	return _create_outputs(probe, outputs)
 
 
-func _create_outputs(grid: InventoryGrid, outputs: Array) -> bool:
+func _create_outputs(grid: InventoryGrid, outputs: Array, maker := "") -> bool:
 	for entry in outputs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			return false
@@ -328,7 +328,7 @@ func _create_outputs(grid: InventoryGrid, outputs: Array) -> bool:
 		var def_id := str(entry.get("def_id", ""))
 		if qty <= 0 or not Items.catalog().has_def(def_id):
 			return false
-		var item: ItemInstance = Items.catalog().make_instance(def_id, qty)
+		var item: ItemInstance = Journal.crafted(maker, def_id, qty)
 		var leftover: ItemInstance = grid.add_or_stack(item)
 		if leftover != null:
 			return false

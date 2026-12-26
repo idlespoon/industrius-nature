@@ -46,6 +46,8 @@ func _run() -> void:
 	_test_core_can_be_finished()
 	_test_ammo_market()
 	_test_case()
+	_test_professions()
+	_test_pursuits()
 	_test_spare_gear()
 	_test_bells()
 	await _test_many_drops()
@@ -936,3 +938,138 @@ func _test_case() -> void:
 	_check(bool(said.ok) and int(state["case"].get("lumen_gel", 0)) + _player.inventory.count_def("lumen_gel") == 2 and furnace.output_inventory.count_def("lumen_gel") == 0, "a full bag does not hold up the machine: %s" % said)
 	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
 	_check(_journal.fresh_state().has("case") and cid != "", "new characters have a case")
+
+
+## Gathering ranks, the quality of made gear, callings and prisms.
+func _test_professions() -> void:
+	var Professions: GDScript = load("res://game/quests/professions.gd")
+	var cid := str(_player.character_id)
+	var state: Dictionary = _state()
+	for id: String in Professions.MASTERIES:
+		for def_id: String in Professions.MASTERIES[id].items:
+			_check(Items.catalog().get_def(def_id) != null and Crafting.VALUES.has(def_id), "%s is gathered by %s" % [def_id, id])
+	state["mastery"] = {}
+	for i in 30:
+		_journal.note_harvest(_player, "iron_ore", 2)
+	_check(int(state.mastery.mining) == 60 and _journal.mastery_rank(state, "mining") == 3 and _journal.mastery_rank(state, "foraging") == 1, "mining grows by mining")
+	state.mastery.mining = 99999
+	var more := 0
+	for i in 400:
+		more += _journal.harvest_bonus(_player, "iron_ore") - _journal.harvest_bonus(_player, "")
+	_check(more > 130 and more < 230, "a master brings home nearly half again: %d of 400" % more)
+	# Quality of 400 pieces each: a plain maker, a gunsmith, and a gunsmith with prisms.
+	var mean := func(calling: String, prism: bool, def_id: String) -> float:
+		var sum := 0.0
+		for i in 400:
+			var q: int = Professions.quality(def_id, 5, calling, prism)
+			_check(q >= (2 if prism else (1 if calling == "gunsmith" and def_id == "pulse_rifle" else 0)) and q <= 4, "quality in range")
+			sum += q
+		return sum / 400.0
+	var plain: float = mean.call("", false, "pulse_rifle")
+	var own: float = mean.call("gunsmith", false, "pulse_rifle")
+	var best: float = mean.call("gunsmith", true, "pulse_rifle")
+	print("mean quality at rank 5: %.2f, gunsmith %.2f, with a prism %.2f" % [plain, own, best])
+	_check(plain < own and own < best and absf(mean.call("gunsmith", false, "armor_nomad_legs") - plain) < 0.35, "each step helps, and only where it should")
+	# Callings: not before rank 4, first one free, a change is paid for.
+	var economy: Node = root.get_node("Economy")
+	var peer := int(_player.owner_peer_id)
+	state["calling"] = ""
+	state.craft_xp = 0
+	_check(not _journal.choose_calling(_player, "gunsmith"), "a beginner has no calling")
+	state.craft_xp = Crafting.RANK_XP[3]
+	economy.set_credits(peer, 499)
+	_check(_journal.choose_calling(_player, "gunsmith") and economy.credits_of(peer) == 499, "the first one is free")
+	_check(not _journal.choose_calling(_player, "armorer") and state.calling == "gunsmith", "a change needs 500 credits")
+	economy.set_credits(peer, 500)
+	_check(_journal.choose_calling(_player, "armorer") and economy.credits_of(peer) == 0, "and costs them")
+	_check(not _journal.choose_calling(_player, "king"), "a made-up calling is refused")
+	# A made piece uses up one prism and does not sell for more than its parts.
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	_player.inventory.add_or_stack(Items.catalog().make_instance("echo_prism", 2))
+	state["prism"] = true
+	var piece: ItemInstance = _journal.crafted(cid, "pulse_rifle", 1)
+	_check(load("res://game/combat/quality.gd").of(piece.traits) >= 2 and _player.inventory.count_def("echo_prism") == 1, "a prism is used up")
+	_check(_journal.gear_price(piece) == _journal.gear_price(Items.catalog().make_instance("pulse_rifle", 1)), "made gear sells for its parts only")
+	_check(ItemInstance.from_dict(piece.to_dict()).traits.hash() == piece.traits.hash(), "and it survives saving")
+	_journal.crafted(cid, "iron_plate", 3)
+	_check(_player.inventory.count_def("echo_prism") == 1, "materials use no prism")
+	state["prism"] = false
+	state["calling"] = ""
+	state.craft_xp = 0
+
+
+## Goals of the day and week, crates past the last rank, and anomalies at a depth.
+func _test_pursuits() -> void:
+	var P: GDScript = load("res://game/quests/pursuits.gd")
+	var state: Dictionary = _state()
+	var level: int = _player.level
+	for day in 400:
+		for part: Array in [[P.DAILY, 1], [P.WEEKLY, 1], [P.DAILY, 20], [P.WEEKLY, 20]]:
+			var ids: Array = P.pick(part[0], day, part[1])
+			_check(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2], "three different goals")
+			_check(ids.all(func(id: String) -> bool: return int(P.goal(id).level) <= int(part[1])), "goals fit the level")
+	P.now_override = 86400.0 * 21000
+	state["goals"] = {}
+	_player.level = 20
+	_journal.renew_goals(_player)
+	var today: Dictionary = state.goals.daily
+	_check(today.size() == 3 and state.goals.weekly.size() == 3, "goals are set")
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})
+	var peer := int(_player.owner_peer_id)
+	root.get_node("Economy").set_credits(peer, 0)
+	for id: String in today.keys():
+		var goal: Dictionary = P.goal(id)
+		var more := {"rank": str(goal.get("target", "")).trim_prefix("rank:"), "site": "cinder"}
+		for i in int(goal.need) + 3:
+			_journal.event(_player, str(goal.type), "anything", 1, more)
+	_check(P.all_done(today) and _player.inventory.count_def("echo_prism") == 1, "a finished day pays one prism, once")
+	var paid: int = root.get_node("Economy").credits_of(peer)
+	_check(paid >= 3 * int(P.reward("d_kill", 20).credits), "and three rewards: %d" % paid)
+	P.now_override += 86400.0
+	_journal.renew_goals(_player)
+	_check(state.goals.daily.values().all(func(have: int) -> bool: return have == 0), "a new day starts empty")
+	# Crates.
+	state["honors"] = {}
+	state.rep["compact"] = 1390
+	_journal.add_rep(str(_player.character_id), "compact", 1020)
+	_check(int(state.honors.get("compact", 0)) == 2, "two crates for 1010 points past the last rank: %s" % state.honors)
+	_journal.add_rep(str(_player.character_id), "compact", 5)
+	_check(int(state.honors.get("compact", 0)) == 2, "and no third")
+	# Depth.
+	_player.level = 5
+	state.ending = ""
+	state["depth"] = 0
+	_check(not _journal.tune(_player, 1), "not before level 10 or the end of the story")
+	_player.level = 10
+	_check(_journal.tune(_player, 1) and not _journal.tune(_player, 2) and not _journal.tune(_player, -1), "one step at a time")
+	var anomalies: Node = _journal.anomalies
+	for deep in [1, 3, 5]:
+		state["depth"] = deep - 1
+		_check(_journal.tune(_player, deep), "depth %d can be chosen" % deep)
+		anomalies.now_override = 90000000.0 + deep * 9000.0
+		anomalies.step(0.1)
+		var spot: Dictionary = anomalies.here.cinder
+		_check(spot.has("at"), "an anomaly for depth %d" % deep)
+		_player.global_position = spot.at
+		spot.kind = "hold"
+		anomalies.step(3.0)
+		_check(int(spot.depth) == deep and anomalies._camps.cinder.level == 3 + deep, "depth %d is set when it starts" % deep)
+		_check(_journal.tune(_player, 0) and int(spot.depth) == deep, "and does not change afterwards")
+		var ranks := []
+		for i in 60:
+			for foe: Node in anomalies._camps.cinder._alive.values():
+				if is_instance_valid(foe):
+					ranks.append(str(foe.rank_id))
+					foe.queue_free()
+			anomalies._camps.cinder._alive.clear()
+			_player.global_position = spot.at
+			anomalies.step(1.0)
+		_check(bool(spot.done) and int(state.depth) == deep, "calming depth %d opens the next: %s" % [deep, state.depth])
+		_check(ranks.has("boss") == (deep == 5) and (deep < 3 or ranks.has("elite") or ranks.has("boss")), "the third wave at depth %d: %s" % [deep, ranks])
+	anomalies.now_override = -1.0
+	P.now_override = -1.0
+	state["tune"] = 0
+	state["depth"] = 0
+	state.rep["compact"] = 0
+	_player.level = level
+	_player.inventory.from_dict({"width": 8, "height": 10, "items": []})

@@ -5,6 +5,8 @@ extends RefCounted
 const UiTheme = preload("res://scenes/ui/ui_theme.gd")
 const Story = preload("res://game/quests/story.gd")
 const Crafting = preload("res://game/quests/crafting.gd")
+const Professions = preload("res://game/quests/professions.gd")
+const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 
 static var page := "Quests"
@@ -13,7 +15,7 @@ static var page := "Quests"
 static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 	var row := HBoxContainer.new()
 	body.add_child(row)
-	for name in ["Quests", "Codex", "Standing", "Fabrication"]:
+	for name in ["Quests", "Goals", "Codex", "Standing", "Fabrication"]:
 		var tab := _button(name, func() -> void:
 			page = name
 			panel.refresh())
@@ -26,6 +28,8 @@ static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 		_text(body, "Your journal is still loading.", 13, UiTheme.MUTED)
 		return
 	match page:
+		"Goals":
+			_goals(panel, body, state, player)
 		"Codex":
 			_codex(body, state)
 		"Standing":
@@ -129,7 +133,7 @@ static func _standing(body: VBoxContainer, state: Dictionary) -> void:
 		_text(body, "%s: %s" % [spec.name, Story.REP_NAMES[rank]], 15, spec.color)
 		_text(body, str(spec.note), 12, UiTheme.MUTED)
 		_bar(body, 1.0 if top else float(points - low) / float(high - low), spec.color)
-		_text(body, "%d points" % points if top else "%d of %d points to %s" % [points, high, Story.REP_NAMES[rank + 1]], 11, UiTheme.MUTED)
+		_text(body, "%d points. The next crate comes in %d." % [points, Journal.HONOR_STEP - (points - low) % Journal.HONOR_STEP] if top else "%d of %d points to %s" % [points, high, Story.REP_NAMES[rank + 1]], 11, UiTheme.MUTED)
 
 
 static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
@@ -158,6 +162,7 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 			Journal.request_use.rpc_id(1, def_id)
 			panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)))
 	_case(panel, body, state)
+	_professions(panel, body, state, player)
 	_text(body, "Blueprints", 13, UiTheme.ACCENT)
 	for id: String in Crafting.BLUEPRINTS:
 		var known: bool = state.blueprints.has(id)
@@ -169,6 +174,68 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 		for entry: Array in row["in"]:
 			parts.append("%d %s" % [int(entry[1]), Story.item_name(str(entry[0]))])
 		_text(body, "%s  (%s: %s)%s" % [Story.item_name(str(row.out[0])), str(row.station_type).capitalize(), ", ".join(parts), "" if why.is_empty() else "  " + why], 12, UiTheme.TEXT if why.is_empty() else UiTheme.MUTED)
+
+
+static func _goals(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
+	var goals: Dictionary = state.get("goals", {})
+	for part: Array in [["daily", "Today", "Finish all three for an Echo Prism."], ["weekly", "This week", "Finish all three for three Echo Prisms."]]:
+		_text(body, "%s. %s" % [part[1], part[2]], 13, UiTheme.ACCENT)
+		var mine: Dictionary = goals.get(part[0], {})
+		for id: String in mine:
+			var goal := Pursuits.goal(id)
+			if goal.is_empty():
+				continue
+			var have := int(mine[id])
+			var done: bool = have >= int(goal.need)
+			var pay := Pursuits.reward(id, int(player.level))
+			_text(body, "%s %s: %s. %s" % ["✓" if done else "·", goal.title, Pursuits.text(id), "Paid." if done else "%d of %d. Pays %d credits and %d XP." % [have, int(goal.need), pay.credits, pay.xp]], 12, UiTheme.OK if done else UiTheme.TEXT)
+			_bar(body, float(have) / float(int(goal.need)), UiTheme.OK if done else UiTheme.ACCENT)
+	_text(body, "Depth", 13, UiTheme.ACCENT)
+	if not Journal.can_tune(state, int(player.level)):
+		_text(body, "At level 10, or after the end of the story, you can call anomalies up from deeper down.", 12, UiTheme.MUTED)
+		return
+	var depth := int(state.get("tune", 0))
+	var open := mini(Pursuits.MAX_DEPTH, int(state.get("depth", 0)) + 1)
+	_text(body, "Anomalies you start come from depth %d. Deeper ones send stronger hostiles and pay %d%% of the usual reward, with a weapon or armor and Echo Prisms on top. Calm one at your deepest setting to open the next." % [depth, roundi(Pursuits.pay(depth) * 100.0)], 12, UiTheme.TEXT)
+	var today: Dictionary = Pursuits.TWISTS[Pursuits.twist()]
+	_text(body, "Today they are %s. %s" % [str(today.title).to_lower(), today.text], 12, UiTheme.MUTED)
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	for step: Array in [["Shallower", depth - 1], ["Deeper", depth + 1], ["Deepest open: %d" % open, open]]:
+		var button := _button(str(step[0]), func() -> void:
+			Journal.request_tune.rpc_id(1, int(step[1]))
+			panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh))
+		button.disabled = int(step[1]) < 0 or int(step[1]) > open or int(step[1]) == depth
+		row.add_child(button)
+
+
+static func _professions(panel: Node, body: VBoxContainer, state: Dictionary, player: Node) -> void:
+	var again := func() -> void: panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)
+	_text(body, "Gathering", 13, UiTheme.ACCENT)
+	for skill: String in Professions.MASTERIES:
+		var points := int((state.get("mastery", {}) as Dictionary).get(skill, 0))
+		var rank := Professions.rank(points)
+		var top: bool = rank >= Professions.STEPS.size()
+		_text(body, "%s rank %d. %d%% chance of one more each time.%s" % [Professions.MASTERIES[skill].title, rank, roundi(Professions.extra(rank) * 100.0), "" if top else " Next rank at %d, you have %d." % [Professions.STEPS[rank], points]], 12, UiTheme.TEXT)
+		_bar(body, 1.0 if top else float(points - int(Professions.STEPS[rank - 1])) / float(int(Professions.STEPS[rank]) - int(Professions.STEPS[rank - 1])), UiTheme.OK)
+	var prisms: int = player.inventory.count_def(Professions.PRISM)
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_text(row, "Echo Prisms: %d. One turns up now and then while you gather. Used on a weapon or armor, it makes the piece Refined or better." % prisms, 12, UiTheme.TEXT)
+	row.add_child(_button("Use them: %s" % ("yes" if bool(state.get("prism", false)) else "no"), func() -> void:
+		Journal.request_calling.rpc_id(1, "prism")
+		again.call()))
+	var mine := str(state.get("calling", ""))
+	var ready := Crafting.rank(int(state.craft_xp)) >= Professions.CALLING_RANK
+	_text(body, "Your calling" if ready else "Your calling. Choose one at fabrication rank %d." % Professions.CALLING_RANK, 13, UiTheme.ACCENT)
+	for id: String in Professions.CALLINGS:
+		var line := HBoxContainer.new()
+		body.add_child(line)
+		_text(line, "%s: %s" % [Professions.CALLINGS[id].title, Professions.CALLINGS[id].text], 12, UiTheme.OK if id == mine else (UiTheme.TEXT if ready else UiTheme.MUTED))
+		if id != mine and ready:
+			line.add_child(_button("Choose" if mine.is_empty() else "Change (%d credits)" % Professions.CHANGE_PRICE, func() -> void:
+				Journal.request_calling.rpc_id(1, id)
+				again.call()))
 
 
 ## The materials case: what is inside, how much fits, and a way in and out.

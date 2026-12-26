@@ -209,6 +209,8 @@ func _draw_anomaly(camera: Camera3D, font: Font, site: String) -> void:
 		return
 	var charge := float(spot.charge)
 	var text := "Stand inside the ring until it settles" if str(spot.kind) == "hold" else "Catch the lights: %d left" % (spot.left as Array).size()
+	if int(spot.get("depth", 0)) > 0:
+		text = "Depth %d, %s. %s" % [int(spot.depth), str(Journal.Pursuits.TWISTS[Journal.Pursuits.twist()].title).to_lower(), text]
 	var wide := 220.0
 	var at := Vector2((_marks.size.x - wide) * 0.5, 94)
 	var long := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x

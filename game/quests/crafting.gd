@@ -31,6 +31,7 @@ const ITEMS := [
 	{"id": "power_cell", "display_name": "Power Cell", "category": "component", "width": 1, "height": 2, "weight": 0.6, "max_stack": 10, "color": [0.3, 0.6, 1.0, 1], "icon_id": "items.battery"},
 	{"id": "cryo_lens", "display_name": "Cryo Lens", "category": "component", "width": 2, "height": 2, "weight": 0.4, "max_stack": 5, "color": [0.6, 0.95, 1.0, 1], "icon_id": "materials.glass"},
 	{"id": "lumen_gel", "display_name": "Lumen Gel", "category": "component", "width": 1, "height": 2, "weight": 0.4, "max_stack": 5, "color": [0.9, 0.5, 1.0, 1], "icon_id": "industrial.scifi_resource_canister"},
+	{"id": "echo_prism", "display_name": "Echo Prism", "category": "component", "width": 1, "height": 1, "weight": 0.1, "max_stack": 20, "color": [0.55, 1.0, 0.9, 1], "icon_id": "resources.gems_blue"},
 	{"id": "resonance_core", "display_name": "Resonance Core", "category": "component", "width": 3, "height": 3, "weight": 3.0, "max_stack": 1, "color": [0.75, 0.55, 1.0, 1], "icon_id": "items.atomic_sign"},
 	{"id": "fuel_cell", "display_name": "Fuel Cell", "category": "consumable", "width": 2, "height": 2, "weight": 1.5, "max_stack": 5, "color": [1.0, 0.6, 0.2, 1], "icon_id": "navigation.canister_gas"},
 	{"id": "choir_fragment", "display_name": "Choir Fragment", "category": "relic", "width": 1, "height": 1, "weight": 0.1, "max_stack": 50, "color": [0.75, 0.5, 1.0, 1], "icon_id": "general.gem_purple"},
