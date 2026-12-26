@@ -1248,6 +1248,7 @@ func part_voyage() -> void:
 		view.chase = false
 	var from := Time.get_ticks_msec()
 	fleet.request_flight.rpc_id(1, "course", goal)
+	note(await until(func() -> bool: return str(ship().course) == goal, 4.0), "the course is set")
 	var i := 0
 	while str(ship().course) == goal and Time.get_ticks_msec() - from < 240000:
 		view.chase = i % 2 == 1
