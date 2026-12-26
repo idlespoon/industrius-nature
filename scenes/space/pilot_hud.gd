@@ -97,7 +97,7 @@ func _draw() -> void:
 	if _message_left > 0.0:
 		_center(Vector2(mid.x, 74), _message, Color(BAD if _message_bad else CYAN, minf(1.0, _message_left)), 18)
 	# Low over the hood of the dashboard, or at the bottom of the picture from outside.
-	var line := area.y - 92.0 if view.chase else area.y * 0.69
+	var line := area.y - 92.0 if view.chase else area.y * 0.635
 	match mode:
 		Fleet.DOCKED:
 			if view.chase:
