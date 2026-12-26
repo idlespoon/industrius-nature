@@ -152,7 +152,7 @@ func _play(site: String) -> void:
 	var good := str(int(data.town.goods[0].id))
 	had = economy.credits_of(7)
 	ok(land.order(7, index, "stall_buy", good, 3).contains("bought 3") and cat.inventory.count_def("iron_plate") == 3 and economy.credits_of(7) == had - 27, "Cat buys three")
-	ok(land.order(5, index, "pack").contains("still on the stall"), "a settlement with goods on the stall stays")
+	ok(land.order(5, index, "pack").contains("out of the chest"), "a settlement with credits in its chest stays")
 	had = economy.credits_of(6)
 	land.order(6, index, "earnings")
 	ok(economy.credits_of(6) == had + 27, "Bob gets his 27 credits")
@@ -192,11 +192,39 @@ func _play(site: String) -> void:
 	# Giving it up.
 	ann.global_position = here
 	bob.global_position = here
-	land.order(6, index, "stall_back", good)
-	land.order(6, index, "earnings")
 	land.order(5, index, "take", "", 100000)
 	land.order(5, index, "pack")
 	ok(not land.structures.has(index) and ann.inventory.count_def("deed_settlement") == 1 and (cabin < 0 or land.structures.has(cabin)), "%s: given up, the deed is back and Cat's cabin stands" % site)
+	# What Bob had on the stall waits until he plays again, also over a restart.
+	land.restore(JSON.parse_string(JSON.stringify(land.snapshots())))
+	var waits: Dictionary = land.towns.owed.get("bob", {})
+	ok(not waits.is_empty() and (not waits.goods.is_empty() or int(waits.money) > 0), "%s: Bob's things wait for him: %s" % [site, waits])
+	var plates := 0
+	for item: Dictionary in waits.goods:
+		plates += int(item.quantity)
+	had = economy.credits_of(6)
+	var money := int(waits.money)
+	root.get_node("Persist")._character_peer["bob"] = 6
+	# A bank with room for half a stack: nothing is lost and nothing comes twice.
+	var room: int = Items.catalog().get_def("iron_plate").max_stack
+	for i in 80:
+		if bob.bank.add_or_stack(Items.catalog().make_instance("iron_plate", room)) != null:
+			break
+	var first: ItemInstance = bob.bank.get_item(bob.bank.items.keys()[0])
+	first.quantity -= mini(3, plates)
+	var full: int = bob.bank.count_def("iron_plate")
+	land.towns.turn(preload("res://game/clock.gd").now())
+	land.towns.turn(preload("res://game/clock.gd").now())
+	var left: int = 0
+	for item: Dictionary in land.towns.owed.get("bob", {"goods": []}).goods:
+		left += int(item.quantity)
+	ok(bob.bank.count_def("iron_plate") - full + left == plates, "%s: a full bank takes %d of %d plates, %d wait" % [site, bob.bank.count_def("iron_plate") - full, plates, left])
+	plates = left
+	bob.bank.setup(8, 10, "bank_bob")
+	bob.bank.items.clear()
+	land.towns.turn(preload("res://game/clock.gd").now())
+	ok(land.towns.owed.is_empty() and bob.bank.count_def("iron_plate") == plates and economy.credits_of(6) == had + money, "%s: he finds %d plates in his bank and %d credits" % [site, plates, money])
+	root.get_node("Persist")._character_peer.erase("bob")
 	land.structures.clear()
 	land.refresh()
 	for one: Actor in [ann, bob, cat]:

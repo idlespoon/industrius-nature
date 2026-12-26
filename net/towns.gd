@@ -104,6 +104,8 @@ static func _flat(point: Vector3) -> Vector2:
 # --- time, on the server -----------------------------------------------------------------------
 
 func turn(now: float) -> void:
+	if not owed.is_empty():
+		deliver()
 	var changed := false
 	for index: int in all():
 		var data: Dictionary = land.structures[index]
@@ -216,7 +218,7 @@ func show(player: Node3D, data: Dictionary) -> Dictionary:
 	}
 	seen.fresh = own and _new.erase(int(data.index))
 	for role: String in town.staff:
-		if float((guards.get("%d:%s" % [int(data.index), role], {}) as Dictionary).get("down", 0.0)) > 0.0:
+		if is_down(int(data.index), role):
 			seen.down.append(role)
 	return seen
 
@@ -382,11 +384,75 @@ func _stall(player: Node3D, peer_id: int, data: Dictionary, kind: String, id: St
 
 
 func pack_problem(data: Dictionary) -> String:
-	if not (data.town.goods as Array).is_empty() or not (data.town.due as Dictionary).is_empty():
-		return "Goods or earnings are still on the stall. Everybody has to take theirs first."
 	if int(data.town.money) > 0:
 		return "Take the credits out of the chest first."
 	return ""
+
+
+# --- what is left on the stall of a settlement that is given up --------------------------------
+
+var owed := {} # character id -> {"money": credits, "goods": [items]}, waits until they play again
+
+
+func send_home(data: Dictionary) -> void:
+	for cid: String in data.town.due:
+		_owe(cid).money += int(data.town.due[cid])
+	for good: Dictionary in data.town.goods:
+		_owe(str(good.by)).goods.append((good.item as Dictionary).duplicate(true))
+	data.town.due = {}
+	data.town.goods = []
+	deliver()
+
+
+func _owe(cid: String) -> Dictionary:
+	if not owed.has(cid):
+		owed[cid] = {"money": 0, "goods": []}
+	return owed[cid]
+
+
+## Into the bank storage of everybody who is in the game. What finds no room there waits.
+func deliver() -> void:
+	for cid: String in owed.keys():
+		var peer: int = Persist.peer_of_character(cid)
+		var player: Node3D = land.fleet.player_of(peer) if peer > 0 else null
+		if player == null or str(player.character_id) != cid or player.get("_bank_open") == true:
+			continue
+		var mine: Dictionary = owed[cid]
+		var money := int(mine.money)
+		var rest := []
+		var moved := 0
+		for item: Dictionary in mine.goods:
+			moved += int(item.get("quantity", 1))
+			var over: ItemInstance = player.bank.add_or_stack(ItemInstance.from_dict(item))
+			if over != null:
+				rest.append(over.to_dict())
+				moved -= int(over.quantity)
+		if money == 0 and moved == 0:
+			continue
+		if money > 0:
+			Economy.add_credits(peer, money)
+			player._push_credits()
+		mine.money = 0
+		mine.goods = rest
+		if rest.is_empty():
+			owed.erase(cid)
+		player._mark_persist_dirty()
+		land.fleet.tell(peer, "A settlement you sold in was given up. %s%s." % ["Your goods are in your bank storage" if rest.is_empty() else "Your bank storage is full, the rest of your goods waits", ", and %d credits are yours" % money if money > 0 else ""])
+		Persist.commit_related([cid], true)
+
+
+func take_back(saved: Variant) -> void:
+	for cid: String in saved if saved is Dictionary else {}:
+		if not saved[cid] is Dictionary:
+			continue
+		_owe(cid).money = maxi(0, int(saved[cid].get("money", 0)))
+		for item: Variant in saved[cid].goods if saved[cid].get("goods") is Array else []:
+			if item is Dictionary and Items.catalog().get_def(str(item.get("def_id", ""))) != null:
+				owed[cid].goods.append(item)
+
+
+func is_down(index: int, role: String) -> bool:
+	return float((guards.get("%d:%s" % [index, role], {}) as Dictionary).get("down", 0.0)) > 0.0
 
 
 # --- what a player notices, on the client ------------------------------------------------------
