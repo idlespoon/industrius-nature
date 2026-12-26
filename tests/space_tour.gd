@@ -393,10 +393,10 @@ func part_home() -> void:
 		for down: bool in [true, false]:
 			press = press.duplicate()
 			press.pressed = down
+			# Both at once: the real mouse pointer may move in between and take the click off the button.
 			Input.parse_input_event(press)
-			await wait(0.1)
-		await wait(0.2)
-		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s" % title)
+		await wait(0.3)
+		note(view.services.tab == {"Visit": "visit", "Your home": "rooms"}[title] and view.services._list.get_child_count() > 0, "clicked the tab %s at %s, showing %s" % [title, press.position, view.services.tab])
 	view.services.order_home("buy")
 	var bought := await until(func() -> bool: return homes.homes.size() == 1, 4.0)
 	note(bought, "bought a studio, %s" % view.services.state.said)
@@ -418,6 +418,22 @@ func part_home() -> void:
 		await wait(0.4)
 	await until(func() -> bool: return build.piece_records().size() == before + 2, 4.0)
 	note(build.piece_records().size() == before + 2, "furnished it, and a dome does not fit: %d placed" % (build.piece_records().size() - before))
+	# A bunk to sleep in and a planter that is still empty.
+	for row: Array in [["bunk", Vector3(-3.6, 0, -4.4), 90], ["planter", Vector3(3.6, 0, -4.4), 270]]:
+		var had: int = build.piece_records().size()
+		build.request_place.rpc_id(1, row[0], at.x + row[1].x, at.y, at.z + row[1].z, float(row[2]), "use-" + str(row[0]), 0)
+		await until(func() -> bool: return build.piece_records().size() > had, 3.0)
+		await _walk([at + Vector3(row[1].x * 0.35, 0, row[1].z)])
+		var found: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return n.def_id == row[0])
+		# The ship has a bunk and a planter of its own.
+		found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+		if found.is_empty():
+			note(false, "placed a %s" % row[0])
+			continue
+		found[0].request_interact.rpc_id(1)
+		var want: String = {"bunk": "rested", "planter": "Nothing is ready"}[row[0]]
+		note(await until(func() -> bool: return want in me._hud._toast.text, 5.0), "%s: %s" % [found[0].prompt_text, me._hud._toast.text])
+	await shot("home_bunk")
 	view.services.order_home("trim", 1)
 	await wait(1.0)
 	view.services.close()
@@ -489,7 +505,7 @@ func part_base() -> void:
 	await _walk([pad + Vector3(0, 0, 17)])
 	var plan := [
 		["hab_open", Vector3(-7, 0, 3), 0, 0], ["hab_dome", Vector3(7, 0, 5), 30, 5], ["solar_array", Vector3(-6, 0, -3), 0, 0],
-		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["antenna", Vector3(-3, 0, 1), 0, 0], ["cargo_stack", Vector3(4.5, 0, -5), 15, 2],
+		["solar_small", Vector3(2.5, 0, -2), 0, 0], ["ore_drill", Vector3(-3, 0, 0.6), 0, 0], ["cargo_stack", Vector3(4.5, 0, -5), 15, 2],
 		["sofa", Vector3(0, 0, 3), 180, 3], ["planter", Vector3(-2.2, 0, 2.6), 0, 1],
 	]
 	await _walk([site])

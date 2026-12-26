@@ -35,6 +35,9 @@ var hp_bonus := 0.0
 var shield := 0.0
 var max_shield := 0.0
 var flux := BASE_FLUX
+## Sleeping in a bunk brings more experience until this time.
+const RESTED_MS := 1200000
+var rested_until := 0
 var max_flux := BASE_FLUX
 var cooldowns := [0.0, 0.0, 0.0, 0.0]
 ## Experience in each class, trained power ranks by "class/power", and talent points from rewards.
@@ -1290,7 +1293,7 @@ func _drop(item: ItemInstance) -> void:
 
 ## Experience for the class being played. Returns the experience with bonuses, for the player's own level.
 func gain_xp(amount: int) -> int:
-	var total := roundi(amount * (1.0 + mod("xp")))
+	var total := roundi(amount * (1.0 + mod("xp")) * (1.25 if Time.get_ticks_msec() < rested_until else 1.0))
 	var before := mastery_rank()
 	mastery[str(player.class_id)] = int(mastery.get(str(player.class_id), 0)) + total
 	if mastery_rank() > before:
