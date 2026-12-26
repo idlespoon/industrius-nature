@@ -73,7 +73,18 @@ func arrive(player: Node3D, class_id: String) -> void:
 		_show_arrival.rpc_id(peer, class_id)
 	Journal.start_path(cid, class_id)
 	_arm(player)
-	Fleet.pods.ride_down(player, ship)
+	_descend(player, ship)
+
+
+## Down to the ground, as soon as this player's game has the world. Until then they wait aboard.
+func _descend(player: Node3D, ship: Dictionary) -> void:
+	for _try in 60:
+		if not is_instance_valid(player) or Fleet.ship_at(player.global_position).is_empty() or str(ship.mode) != Fleet.DOCKED:
+			return
+		if Fleet.wilds.has_built(int(player.owner_peer_id), str(ship.site)):
+			Fleet.pods.ride_down(player, ship)
+			return
+		await get_tree().create_timer(0.5).timeout
 
 
 ## The class's own weapon in hand, where the first slot holds an axe.
