@@ -81,6 +81,7 @@ func _ready() -> void:
 		const Look = preload("res://scenes/player/character_visual.gd")
 		Look.unseen = true
 		Look.prepare()
+		WarmUp.keep_for_server()
 		get_tree().call_deferred("change_scene_to_file", _world_path())
 		return
 	UiTheme.install()
