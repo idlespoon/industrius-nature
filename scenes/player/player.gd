@@ -3,6 +3,7 @@ extends CharacterBody3D
 const CombatRays = preload("res://game/combat_rays.gd")
 const Movement = preload("res://net/movement.gd")
 const Water = preload("res://game/water.gd")
+const Winds = preload("res://game/winds.gd")
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const CharacterCatalog = preload("res://game/character_catalog.gd")
 const ChatOverlayScript = preload("res://scenes/player/chat_overlay.gd")
@@ -2845,6 +2846,7 @@ func _predict_local(delta: float) -> void:
 
 ## Deep water carries the player. Changes the movement result on the server and in prediction alike.
 func _swim(result: Dictionary) -> void:
+	Winds.carry(get_tree(), global_position, velocity, _wish, result, _jump_held, get_physics_process_delta_time())
 	var depth := Water.depth(get_tree(), global_position)
 	if depth < Water.SWIM_DEPTH - 0.1:
 		return

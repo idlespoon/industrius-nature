@@ -10,6 +10,8 @@ func _initialize() -> void:
 	change_scene_to_file("res://scenes/boot/boot.tscn")
 	while true:
 		await create_timer(0.1).timeout
+		if OS.get_environment("WALK_SITE").begins_with("far_") and not get_nodes_in_group("player").is_empty(): # nobody has flown there
+			root.get_node("Fleet").wilds.open(OS.get_environment("WALK_SITE"))
 		if FileAccess.file_exists(order):
 			var spot := FileAccess.get_file_as_string(order).split_floats(",")
 			var players := get_nodes_in_group("player")

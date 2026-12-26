@@ -26,6 +26,7 @@ const SITES := {
 	"rustfall": {"danger": 1.4, "level": 6, "wave": ["raptor", "raptor", "raider_gunner"], "goods": "cobalt_ore"},
 	"nocturne": {"danger": 1.6, "level": 7, "wave": ["syndicate_trooper", "syndicate_trooper", "watcher"], "goods": "cobalt_ore"},
 	"frosthollow": {"danger": 1.8, "level": 9, "wave": ["gnasher", "gnasher", "drifter_moth"], "goods": "cryo_crystal"},
+	"zephyr": {"danger": 1.9, "level": 10, "wave": ["drifter_moth", "raider_gunner", "drifter_moth"], "goods": "lunite_ore"},
 	"glowmire": {"danger": 2.3, "level": 13, "wave": ["void_adept", "gnasher", "gnasher:elite"], "goods": "lumen_resin"},
 }
 

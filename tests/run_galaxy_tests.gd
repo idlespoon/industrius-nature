@@ -62,7 +62,7 @@ func _galaxy() -> void:
 			if not site.is_empty():
 				seen.append(site)
 				_check(Galaxy.SITES.has(site) and str(Galaxy.SITES[site].system) == system, "%s leads to a real landing site" % id)
-				_check(Galaxy.PLAY_BOUNDS.has_point(Galaxy.SITES[site].at) and Galaxy.site_at(Galaxy.SITES[site].at) == site, site + " is inside the world")
+				_check(Galaxy.is_wild(site) or Galaxy.PLAY_BOUNDS.has_point(Galaxy.SITES[site].at) and Galaxy.site_at(Galaxy.SITES[site].at) == site, site + " is inside the world")
 	_check(seen.size() == Galaxy.SITES.size(), "every landing site can be flown to")
 	for slot in [0, 7, Galaxy.SHIP_SLOTS - 1]:
 		_check(Galaxy.ship_slot_at(Galaxy.ship_origin(slot) + Vector3(3, 1, 9)) == slot, "deck of slot %d belongs to it" % slot)
@@ -220,7 +220,7 @@ func _homes() -> void:
 	_check(homes.homes.size() == 2 and str(homes.homes[9].owner) == "bob", "broken home records are dropped")
 	_check(int(homes.homes[9].size) == homes.SIZES.size() - 1 and not homes.homes[9].open, "a home record is kept in range")
 	for index in homes.LIMIT:
-		homes.homes[index] = {"index": index, "owner": "x%d" % index, "site": Galaxy.SITES.keys()[index % Galaxy.SITES.size()], "size": 2, "open": false}
+		homes.homes[index] = {"index": index, "owner": "x%d" % index, "site": Galaxy.placed.keys()[index % Galaxy.placed.size()], "size": 2, "open": false}
 	for index: int in homes.homes:
 		var at: Vector3 = homes.inside_point(index)
 		if homes.index_at(at) != index or Galaxy.site_at(at) != str(homes.homes[index].site) or not Galaxy.PLAY_BOUNDS.has_point(at) or Galaxy.ship_slot_at(at) >= 0:

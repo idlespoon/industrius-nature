@@ -1,6 +1,7 @@
 extends Control
 
-## The star map: pick a system to jump to, or a planet, station or belt to fly to.
+## The star map: pick a system to jump to, or a planet, station or belt to fly to. Drag to move it, turn the wheel
+## to come closer or go further out. The circle shows how far the fuel goes.
 
 const Galaxy = preload("res://game/galaxy.gd")
 const CYAN := Color(0.45, 0.9, 1.0)
@@ -20,6 +21,9 @@ var _about: Label
 var _status: Label
 var _had_mouse := Input.MOUSE_MODE_CAPTURED
 var _stars := PackedVector2Array()
+var _focus := Vector2.ZERO ## The light year in the middle of the map.
+var _zoom := 38.0 ## Pixels for one light year.
+var _dragged := 0.0
 
 
 func _ready() -> void:
@@ -90,6 +94,7 @@ func open(ship_slot: int) -> void:
 		return
 	system = str(data.system)
 	target = str(data.course)
+	_focus = (Galaxy.SYSTEMS[system].star as Vector2) + Vector2(0, 1.0)
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	view.play("computerNoise_000", -16.0)
@@ -119,11 +124,11 @@ func _refresh() -> void:
 		var body: Dictionary = spec.bodies[id]
 		var site := str(body.get("site", ""))
 		var kind: String = {"planet": "Planet", "moon": "Moon", "gas": "Gas giant", "station": "Station", "belt": "Asteroids"}[str(body.kind)]
-		var button := _button(_bodies, "%s   %s%s" % [body.name, kind, "" if site.is_empty() else "   LANDING SITE"])
+		var button := _button(_bodies, "%s   %s%s" % [body.name, kind, "" if site.is_empty() else ("   UNCHARTED" if Galaxy.is_wild(site) and not Fleet.wilds.found.has(site) else "   LANDING SITE")])
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if id == target:
 			button.add_theme_color_override("font_color", Color(0.4, 1.0, 0.7))
-		button.tooltip_text = str(Galaxy.SITES[site].note) if not site.is_empty() else ""
+		button.tooltip_text = _about_site(site)
 		button.pressed.connect(_pick_body.bind(id))
 	_launch.visible = mode == Fleet.DOCKED
 	_status.text = "Fuel %d of %d" % [int(data.fuel), int(Galaxy.MAX_FUEL)]
@@ -152,21 +157,50 @@ func _on_go() -> void:
 	close()
 
 
+func _about_site(site: String) -> String:
+	if site.is_empty():
+		return ""
+	var text := str(Galaxy.SITES[site].note)
+	if Fleet.wilds.found.has(site):
+		text += "\nFirst landing: %s." % Fleet.wilds.found[site].by
+	return text
+
+
+func _middle() -> Vector2:
+	return Vector2((size.x - PANEL - 18.0) * 0.5, size.y * 0.5 + 20.0)
+
+
 func _spot(id: String) -> Vector2:
-	var area := Vector2(size.x - PANEL - 60.0, size.y - 90.0)
-	var at: Vector2 = Galaxy.SYSTEMS[id].star
-	# The stars span -3.6..5.6 by -7.8..0 light years.
-	return Vector2(50 + (at.x + 3.6) / 9.2 * (area.x - 60.0), 80 + (at.y + 7.8) / 7.8 * (area.y - 40.0))
+	return _middle() + ((Galaxy.SYSTEMS[id].star as Vector2) - _focus) * _zoom
+
+
+func _on_map(at: Vector2) -> bool:
+	return at.x > -30.0 and at.x < size.x - PANEL - 10.0 and at.y > 40.0 and at.y < size.y + 40.0
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		for id: String in Galaxy.SYSTEMS:
-			if _spot(id).distance_to(event.position) < 34.0:
-				system = id
-				target = ""
-				view.play("computerNoise_003", -18.0)
-				_refresh()
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_dragged += event.relative.length()
+		if _dragged > 6.0:
+			_focus = (_focus - event.relative / _zoom).limit_length(45.0)
+		accept_event()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# What lies under the pointer stays there.
+		var under: Vector2 = _focus + (event.position - _middle()) / _zoom
+		_zoom = clampf(_zoom * (1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 11.0, 90.0)
+		_focus = (under - (event.position - _middle()) / _zoom).limit_length(45.0)
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_dragged = 0.0
+		elif _dragged <= 6.0:
+			for id: String in Galaxy.SYSTEMS:
+				if _spot(id).distance_to(event.position) < 34.0:
+					system = id
+					target = ""
+					view.play("computerNoise_003", -18.0)
+					_refresh()
+					break
 		accept_event()
 
 
@@ -178,27 +212,31 @@ func _draw() -> void:
 		draw_line(Vector2(0, y), Vector2(size.x, y), Color(CYAN, 0.035))
 	for i in _stars.size():
 		draw_circle(_stars[i] * size, 0.6 + (i % 3) * 0.35, Color(0.7, 0.85, 1.0, 0.18 + (i % 5) * 0.07))
-	draw_rect(Rect2(size.x - PANEL - 18, 0, PANEL + 18, size.y), Color(0.01, 0.06, 0.09, 0.85))
-	draw_line(Vector2(size.x - PANEL - 18, 0), Vector2(size.x - PANEL - 18, size.y), Color(CYAN, 0.5), 1.5)
-	draw_string(_font, Vector2(26, 42), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, CYAN)
 	var data: Dictionary = Fleet.ship(slot)
 	if data.is_empty():
 		return
 	var here := str(data.system)
-	for id: String in Galaxy.SYSTEMS:
-		if id != here:
-			var ok: bool = float(data.fuel) >= Fleet.jump_cost(data, id)
-			draw_dashed_line(_spot(here), _spot(id), Color(CYAN, 0.7 if id == system else 0.16) if ok else Color(1.0, 0.4, 0.3, 0.35), 1.8 if id == system else 1.0, 7.0)
+	var home := _spot(here)
+	var per_ly := Galaxy.JUMP_FUEL_PER_LY * (1.0 - Fleet.Crew.adds(data, "fuel"))
+	var tank := float(data.fuel) / per_ly * _zoom
+	draw_circle(home, tank, Color(CYAN, 0.025))
+	draw_arc(home, tank, 0, TAU, 160, Color(CYAN, 0.4), 1.4, true)
+	if system != here:
+		var ok: bool = float(data.fuel) >= Fleet.jump_cost(data, system)
+		draw_dashed_line(home, _spot(system), Color(CYAN, 0.8) if ok else Color(1.0, 0.4, 0.3, 0.7), 1.8, 7.0)
+	var small := _zoom < 24.0
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)
 	for id: String in Galaxy.SYSTEMS:
 		var at := _spot(id)
+		if not _on_map(at):
+			continue
 		var color: Color = Galaxy.SYSTEMS[id].star_color
 		for ring in 4:
 			draw_circle(at, 9.0 + ring * 6.0, Color(color, 0.11 - ring * 0.02))
 		draw_circle(at, 7.0, color)
 		draw_circle(at, 3.5, Color.WHITE)
 		var bodies: Dictionary = Galaxy.SYSTEMS[id].bodies
-		for i in bodies.size():
+		for i in bodies.size() if not small else 0:
 			var reach := 17.0 + i * 6.0
 			draw_arc(at, reach, 0, TAU, 40, Color(CYAN, 0.14), 1.0, true)
 			var turn := i * 2.1 + Time.get_ticks_msec() * 0.00025 / (1 + i)
@@ -209,6 +247,12 @@ func _draw() -> void:
 		if id == here:
 			draw_arc(at, 46.0 + beat * 5.0, 0, TAU, 48, Color(0.4, 1.0, 0.7, 1.0 - beat * 0.6), 1.6, true)
 			draw_string(_font, at + Vector2(-60, 66), "YOU ARE HERE", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, Color(0.4, 1.0, 0.7))
-		draw_string(_font, at + Vector2(-80, -52), str(Galaxy.SYSTEMS[id].name), HORIZONTAL_ALIGNMENT_CENTER, 160, 16, Color(0.9, 0.97, 1.0))
+		draw_string(_font, at + Vector2(-80, -16 if small else -52), str(Galaxy.SYSTEMS[id].name), HORIZONTAL_ALIGNMENT_CENTER, 160, 12 if small else 16, Color(0.9, 0.97, 1.0, 0.75 if Galaxy.SYSTEMS[id].has("wild") else 1.0))
+		if small:
+			continue
 		var danger := str(Galaxy.SYSTEMS[id].danger)
-		draw_string(_font, at + Vector2(-80, 58 if id != here else 80), danger, HORIZONTAL_ALIGNMENT_CENTER, 160, 11, {"Patrolled": Color(0.5, 0.9, 0.7, 0.8), "Contested": Color(1.0, 0.75, 0.35, 0.9), "Lawless": Color(1.0, 0.4, 0.35, 0.95)}.get(danger, CYAN))
+		draw_string(_font, at + Vector2(-80, 58 if id != here else 80), danger, HORIZONTAL_ALIGNMENT_CENTER, 160, 11, {"Patrolled": Color(0.5, 0.9, 0.7, 0.8), "Contested": Color(1.0, 0.75, 0.35, 0.9), "Lawless": Color(1.0, 0.4, 0.35, 0.95), "Uncharted": Color(0.75, 0.65, 1.0, 0.8)}.get(danger, CYAN))
+	draw_rect(Rect2(size.x - PANEL - 18, 0, PANEL + 18, size.y), Color(0.01, 0.06, 0.09, 0.94))
+	draw_line(Vector2(size.x - PANEL - 18, 0), Vector2(size.x - PANEL - 18, size.y), Color(CYAN, 0.5), 1.5)
+	draw_string(_font, Vector2(26, 42), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, CYAN)
+	draw_string(_font, Vector2(26, 62), "Drag to move, wheel to zoom. The circle is as far as your fuel goes.", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.86, 0.92))

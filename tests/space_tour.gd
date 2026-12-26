@@ -803,6 +803,27 @@ func part_circuit() -> void:
 		note(close and await until(func() -> bool: return ship().mode == "docked", 12.0), "landed on %s, hull %.0f, %d s after launch" % [goals[0], ship().hp, (Time.get_ticks_msec() - began) / 1000])
 		if ship().mode != "docked":
 			return
+		if system.begins_with("far_"):
+			await _set_foot(goals[0])
+		elif not left_world.is_empty():
+			note(await until(func() -> bool: return not current_scene.sites.has(left_world), 60.0), "%s closed behind us" % left_world)
+
+
+var left_world := ""
+
+
+## Out of the ship and onto an uncharted world, and back aboard.
+func _set_foot(site: String) -> void:
+	note(await until(func() -> bool: return current_scene.sites.has(site) and current_scene.sites[site].built, 8.0), "%s is there, %s" % [site, fleet.Galaxy.SITES[site].name])
+	var hull: Node3D = current_scene.get_node("Ships/Hull_%d" % int(ship().slot))
+	note(hull.visible and fleet.Galaxy.site_at(hull.global_position) == site, "the ship stands on its pad")
+	if int(ship().pilot) != 0:
+		fleet.request_leave_seat.rpc_id(1)
+		await wait(1.0)
+	await _walk_out()
+	note(fleet.wilds.found.has(site), "first landing: %s" % fleet.wilds.found.get(site, {}))
+	print("at strain %.3f, hazard %s" % [fleet.wilds.strain.get(root.multiplayer.get_unique_id(), 0.0), load("res://game/hazards.gd").at(self, me.global_position)])
+	left_world = site
 
 
 ## Collects from a solar panel and a drill, and uses a wall med kit. Needs SERVER=works_server.
@@ -890,3 +911,12 @@ func part_smuggle() -> void:
 		await until(func() -> bool: return ship().mode == "flying" and ship().system == system, 14.0)
 	note(await until(func() -> bool: return not ship().cargo.has("ghost_cores"), 4.0), "the patrol took them: %s" % [heard])
 	await shot("smuggle_caught")
+
+
+## After a restart: the ship still stands on the uncharted world it was left on. Needs SAVE from a circuit that ended there.
+func part_back() -> void:
+	var where := str(ship().site)
+	note(fleet.Galaxy.is_wild(where), "the ship is still on %s" % where)
+	note(await until(func() -> bool: return current_scene.sites.has(where) and current_scene.sites[where].built, 15.0), "the world is there again")
+	note(fleet.wilds.found.has(where), "it remembers who came first: %s" % fleet.wilds.found.get(where, {}))
+	await _walk_out()

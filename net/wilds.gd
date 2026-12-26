@@ -1,0 +1,218 @@
+extends Node
+
+## Opens uncharted worlds when a ship comes in to land and closes them when everybody has left. There are a few
+## places for them in the galaxy, and the same places are used again. The server decides; clients build the same
+## world from its number. Also runs the hazards of every world: a warning, then slow harm.
+
+const Galaxy = preload("res://game/galaxy.gd")
+const Hazards = preload("res://game/hazards.gd")
+const Wild = preload("res://scenes/places/wild.tscn") ## Ready before the first landing.
+const KEEP_SEC := 45.0 ## An empty world stays this long, for somebody who turns round at once.
+
+var fleet: Node
+var open_worlds := {} # place -> site id
+var found := {} # site id -> {"by": name, "unix": time}: who set foot there first
+var strain := {} # peer -> 0 to 1: how much a suit has taken
+var _kept := {} # entity id -> what was left in it
+var _empty := {} # place -> seconds without anybody
+var _check := 0.0
+var _hud: CanvasLayer
+
+
+func setup(owner_fleet: Node) -> void:
+	fleet = owner_fleet
+
+
+func reset() -> void:
+	for place: int in open_worlds.keys():
+		Galaxy.put(open_worlds[place], Vector3.INF)
+	open_worlds.clear()
+	found.clear()
+	strain.clear()
+	_kept.clear()
+	_empty.clear()
+	if _hud != null:
+		_hud.queue_free()
+		_hud = null
+
+
+## Makes sure a site can be landed on. False when every place is taken by other expeditions.
+func open(site: String) -> bool:
+	if not Galaxy.is_wild(site) or open_worlds.values().has(site):
+		return true
+	for place in Galaxy.Frontier.SPOTS.size():
+		if not open_worlds.has(place):
+			_raise(place, site)
+			return true
+	return false
+
+
+func _raise(place: int, site: String) -> void:
+	open_worlds[place] = site
+	_empty[place] = 0.0
+	Galaxy.put(site, Galaxy.Frontier.SPOTS[place])
+	if fleet.world != null and fleet.world.has_method("add_site"):
+		var began := Time.get_ticks_msec()
+		fleet.world.add_site(site)
+		var node: Node3D = fleet.world.sites[site]
+		node.finished.connect(func() -> void:
+			if multiplayer.is_server():
+				_put_back(site)
+				_tell_all()
+			print("Opened %s (%s) in %d ms" % [site, Galaxy.SITES[site].name, Time.get_ticks_msec() - began]))
+
+
+func _close(place: int) -> void:
+	var site := str(open_worlds[place])
+	if multiplayer.is_server():
+		_keep(site)
+	open_worlds.erase(place)
+	_empty.erase(place)
+	if fleet.world != null and fleet.world.has_method("remove_site"):
+		fleet.world.remove_site(site)
+	Galaxy.put(site, Vector3.INF)
+	print("Closed %s" % site)
+
+
+func sync_peer(peer_id: int) -> void:
+	_show.rpc_id(peer_id, _standing(), found)
+
+
+func _tell_all() -> void:
+	if fleet._online():
+		_show.rpc(_standing(), found)
+
+
+## Clients only hear of a world once the server has all of it: its camps answer nobody before that.
+func _standing() -> Dictionary:
+	var out := {}
+	for place: int in open_worlds:
+		var root: Node = fleet.world.sites.get(open_worlds[place]) if fleet.world != null else null
+		if root != null and root.built:
+			out[place] = open_worlds[place]
+	return out
+
+
+@rpc("authority", "reliable", "call_remote")
+func _show(worlds: Dictionary, finders: Dictionary) -> void:
+	if not fleet.active:
+		return
+	found = finders
+	for place: int in open_worlds.keys():
+		if str(worlds.get(place, "")) != str(open_worlds[place]):
+			_close(place)
+	for place: int in worlds:
+		if not open_worlds.has(place):
+			_raise(place, str(worlds[place]))
+	fleet.ships_changed.emit() # a ship may have been waiting for its pad
+
+
+# --- what stays when a world closes ----------------------------------------------------------------
+
+## Chests stay as they were left, so that nobody can empty the same one twice.
+func _keep(site: String) -> void:
+	var root: Node = fleet.world.sites.get(site) if fleet.world != null else null
+	if root == null or not root.built:
+		return
+	for node in get_tree().get_nodes_in_group("storage_container"):
+		if root.is_ancestor_of(node):
+			_kept[str(node.entity_id)] = node.snapshot()
+	for item in get_tree().get_nodes_in_group("world_item"):
+		if item is Node3D and Galaxy.site_at(item.global_position) == site:
+			item.queue_free()
+
+
+func _put_back(site: String) -> void:
+	var root: Node = fleet.world.sites.get(site) if fleet.world != null else null
+	if root == null or not root.built:
+		return
+	for node in get_tree().get_nodes_in_group("storage_container"):
+		if root.is_ancestor_of(node) and _kept.has(str(node.entity_id)):
+			node.apply_snapshot(_kept[str(node.entity_id)])
+
+
+func snapshot() -> Dictionary:
+	for place: int in open_worlds:
+		var root: Node = fleet.world.sites.get(open_worlds[place]) if fleet.world != null else null
+		if root != null and root.built:
+			for node in get_tree().get_nodes_in_group("storage_container"):
+				if root.is_ancestor_of(node):
+					_kept[str(node.entity_id)] = node.snapshot()
+	return {"kept": _kept.duplicate(), "found": found.duplicate(true)}
+
+
+func restore(saved: Variant) -> void:
+	if not saved is Dictionary:
+		return
+	_kept = (saved.get("kept", {}) as Dictionary).duplicate()
+	for site: String in saved.get("found", {}):
+		if Galaxy.is_wild(site):
+			found[site] = saved.found[site]
+
+
+# --- every second --------------------------------------------------------------------------------
+
+func step(delta: float) -> void:
+	_check += delta
+	if _check < 1.0:
+		return
+	var gone := _check
+	_check = 0.0
+	var busy := {}
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if str(data.mode) in [fleet.DOCKED, fleet.LANDING, fleet.LAUNCHING]:
+			busy[str(data.site)] = true
+	for player: Node3D in get_tree().get_nodes_in_group("player"):
+		if player.is_queued_for_deletion():
+			continue
+		var site := Galaxy.site_at(player.global_position)
+		if not site.is_empty():
+			busy[site] = true
+			if Galaxy.is_wild(site) and not found.has(site):
+				_claim(site, player)
+		_expose(player, gone)
+	for place: int in open_worlds.keys():
+		_empty[place] = 0.0 if busy.has(open_worlds[place]) else float(_empty.get(place, 0.0)) + gone
+		if float(_empty[place]) > KEEP_SEC:
+			_close(place)
+			Persist.mark_world_dirty()
+			_tell_all()
+
+
+func _claim(site: String, player: Node) -> void:
+	var name := str(player.display_name).get_slice("#", 0)
+	found[site] = {"by": name, "unix": int(Time.get_unix_time_from_system())}
+	fleet.tell(int(player.owner_peer_id), "You are the first to set foot on %s. The star map now carries your name." % Galaxy.SITES[site].name)
+	Persist.mark_world_dirty()
+	_tell_all()
+
+
+## A suit takes strain where the air is bad and recovers where it is not. Only a full measure hurts.
+func _expose(player: Node3D, seconds: float) -> void:
+	var peer := int(player.owner_peer_id)
+	var before := float(strain.get(peer, 0.0))
+	var there := Hazards.at(get_tree(), player.global_position) if player.is_alive() else {}
+	var now := before
+	var kind := str(there.get("kind", ""))
+	if there.is_empty():
+		now = maxf(0.0, before - seconds / 12.0)
+	else:
+		var power := float(there.power) * (1.0 - Hazards.guard(player, kind))
+		now = minf(1.0, before + seconds * power / Hazards.SECONDS) if power > 0.02 else maxf(0.0, before - seconds / 30.0)
+		if now >= 1.0:
+			player.server_receive_damage(Hazards.HURT * seconds + float(player.get("endurance")) * 0.5, 0)
+	strain[peer] = now
+	if (now > 0.0 or before > 0.0) and fleet._online() and multiplayer.get_peers().has(peer):
+		_feel.rpc_id(peer, now, kind)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _feel(amount: float, kind: String) -> void:
+	strain[multiplayer.get_unique_id()] = amount
+	if DisplayServer.get_name() == "headless":
+		return
+	if _hud == null:
+		_hud = load("res://scenes/places/hazard_hud.gd").new()
+		add_child(_hud)
+	_hud.show_strain(amount, kind)
