@@ -106,7 +106,7 @@ func _others(action: String) -> String:
 
 
 func _keep(said: String) -> void:
-	Session.save_client_settings()
+	get_node("/root/Session").save_client_settings()
 	_show_all(said)
 
 
