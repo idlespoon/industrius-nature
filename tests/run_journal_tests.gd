@@ -342,6 +342,8 @@ func _play(qid: String, option := "") -> void:
 							_journal.note_craft(_cid, recipe)
 					if target == "resonance_core":
 						_journal.give(_player, target, 1)
+				"plant", "water", "eat", "cook", "dig":
+					_journal.event(_player, str(do.type), target, int(do.need))
 				"build":
 					_journal.event(_player, "build", "", int(do.need))
 				"kill":

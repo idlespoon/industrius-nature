@@ -155,6 +155,13 @@ static func _make(root: Node3D, what: String, def: Dictionary) -> void:
 			_box(root, Vector3(0, 0.012, 0), Vector3(3.0, 0.024, 2.0), Color(0.2, 0.3, 0.42))
 			_box(root, Vector3(0, 0.02, 0), Vector3(2.7, 0.026, 1.7), Color(0.55, 0.6, 0.68))
 			_box(root, Vector3(0, 0.026, 0), Vector3(2.5, 0.028, 1.5), Color(0.24, 0.34, 0.48))
+		"stove":
+			_box(root, Vector3(0, 0.4, 0), Vector3(1.0, 0.8, 0.6), dark)
+			_box(root, Vector3(0, 0.82, 0), Vector3(1.0, 0.04, 0.6), pale)
+			_box(root, Vector3(0, 0.38, 0.305), Vector3(0.7, 0.4, 0.02), Color(1.0, 0.45, 0.15), 1.6)
+			for x in [-0.26, 0.26]:
+				_box(root, Vector3(x, 0.85, 0), Vector3(0.3, 0.02, 0.3), Color(1.0, 0.4, 0.12), 1.8)
+			_box(root, Vector3(-0.26, 0.91, 0), Vector3(0.24, 0.1, 0.24), Color(0.62, 0.66, 0.7))
 		"planter":
 			_box(root, Vector3(0, 0.2, 0), Vector3(1.6, 0.4, 0.6), pale)
 			_box(root, Vector3(0, 0.41, 0), Vector3(1.48, 0.04, 0.48), Color(0.16, 0.11, 0.08))

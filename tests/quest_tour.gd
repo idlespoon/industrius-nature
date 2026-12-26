@@ -62,7 +62,7 @@ func part_start() -> void:
 func part_journal() -> void:
 	await _ready_up()
 	var pages: GDScript = load("res://scenes/quests/journal_pages.gd")
-	for page in ["Quests", "Goals", "Codex", "Standing", "Fabrication"]:
+	for page in ["Quests", "Goals", "Codex", "Catalog", "Standing", "Fabrication"]:
 		pages.page = page
 		me._open_systems("quests")
 		await wait(0.3)
@@ -602,6 +602,18 @@ func _do_job(do: Dictionary) -> void:
 		"solve":
 			await _solve(target)
 			_shut()
+		"harvest":
+			await _pick_wild(target, int(do.need))
+		"plant", "water":
+			await _tend("Plant " if str(do.type) == "plant" else "Water")
+		"cook", "eat":
+			if str(do.type) == "cook":
+				await _pick_wild("sunroot", 3)
+			await _at_pot("Cook " if str(do.type) == "cook" else "Eat ")
+		"dig":
+			await _dig_all("industria", int(do.need))
+		"build":
+			await _show_off()
 
 
 func _solve(puzzle: String) -> void:
@@ -1505,3 +1517,96 @@ func _through_rift(door: Node3D, leave: bool) -> void:
 
 
 const Layout = preload("res://game/quests/rift_layout.gd")
+
+
+# --- farming, cooking and digging ----------------------------------------------------------------
+
+func _to_thing(id: String) -> bool:
+	var thing: Node3D = journal.homestead.things[id]
+	if not await _reach(Galaxy.site_at(thing.global_position), func() -> Vector3: return thing.global_position, 1.8):
+		note(false, "could not get to %s %s" % [id, _clock()])
+		return false
+	thing.request_interact.rpc_id(1)
+	await wait(0.8)
+	return true
+
+
+func _pick_wild(crop: String, need: int) -> void:
+	for id: String in journal.homestead.things.keys():
+		if journal.held(me, crop) >= need:
+			break
+		if journal.homestead.things[id].crop == crop and journal.homestead.rests(journal.mine, id) <= 0:
+			await _to_thing(id)
+	note(journal.held(me, crop) >= need, "picked %d %s, %d seeds %s" % [journal.held(me, crop), crop, journal.held(me, "seed_" + crop), _clock()])
+	await shot("picked_" + crop)
+
+
+func _dig_all(site: String, need: int) -> void:
+	for i in need:
+		if await _to_thing("dig_%s_%d" % [site, i]):
+			note(journal.homestead.rests(journal.mine, "dig_%s_%d" % [site, i]) > 0, "dug at place %d %s" % [i, _clock()])
+	await shot("dug_" + site)
+
+
+func _at_pot(words: String) -> void:
+	var site := Galaxy.site_at(me.global_position) if me.global_position.y < 1000.0 else str(ship().site)
+	if await _to_thing("pot_" + site):
+		note(await until(func() -> bool: return me._dialogue.visible, 3.0), "the pot opens")
+		await shot("pot")
+		await press(words)
+		await wait(0.6)
+		_shut()
+
+
+func _aboard() -> bool:
+	if me.global_position.y > 1000.0:
+		return true
+	var here := Galaxy.site_at(me.global_position)
+	var pad: Vector3 = current_scene.pad_position(here, int(ship().pad))
+	var way: float = current_scene._hatch_side(here)
+	if not await _reach(here, func() -> Vector3: return pad + Vector3(0, 0, 17 * way), 2.0):
+		return false
+	await _road(pad + Vector3(0, 0, 4.6 * way), 0.7, true)
+	use("Hatch")
+	return await until(func() -> bool: return me.global_position.y > 1000.0, 6.0)
+
+
+func _tend(words: String) -> void:
+	if not await _aboard():
+		note(false, "could not board %s" % _clock())
+		return
+	await wait(1.0)
+	var planter: Node3D = null
+	for piece: Node in get_nodes_in_group("building"):
+		if piece.def_id == "planter" and piece.global_position.distance_to(me.global_position) < 40.0:
+			planter = piece
+	note(planter != null, "there is a planter on the ship")
+	if planter == null:
+		return
+	var middle: Vector3 = fleet.origin(ship())
+	await _walk([Vector3(middle.x, me.global_position.y, planter.global_position.z), planter.global_position + Vector3(-1.4, 0, 0)])
+	planter.request_interact.rpc_id(1)
+	note(await until(func() -> bool: return me._dialogue.visible, 3.0), "the planter answers")
+	await wait(0.4)
+	await shot("planter")
+	await press(words)
+	await wait(0.6)
+	note(journal.homestead.crops.has(str(planter.entity_id)), "something grows in it: %s" % [journal.homestead.crops])
+	_shut()
+	await wait(1.5)
+	await shot("planted")
+
+
+func _show_off() -> void:
+	if not await _aboard():
+		return
+	var relic := ""
+	for id: String in journal.homestead.Data.RELICS:
+		if me.inventory.count_def(id) > 0:
+			relic = id
+	note(not relic.is_empty(), "carries a relic: " + relic)
+	var before: int = get_nodes_in_group("building").size()
+	root.get_node("Construction").request_place.rpc_id(1, relic + "_shown", me.global_position.x, me.global_position.y, me.global_position.z - 1.8, 0.0, "tour_%d" % Time.get_ticks_msec(), 0)
+	note(await until(func() -> bool: return get_nodes_in_group("building").size() > before and me.inventory.count_def(relic) == 0, 4.0), "the relic stands on the ship %s" % _clock())
+	await wait(1.0)
+	await shot("trophy")

@@ -248,8 +248,14 @@ func handle_interact(piece: Node, peer_id: int, lock_action: bool) -> void:
 			facility._open_for(peer_id)
 		return
 	var def: Dictionary = BuildingRegistry.get_def(str(piece.def_id))
+	if str(piece.def_id) == "planter" and Journal.active:
+		Journal.homestead.open_planter(player, piece)
+		return
 	if not (def.get("makes", []) as Array).is_empty():
 		_tell(player, collect(player, piece))
+		return
+	if str(def.get("does", "")) == "cook":
+		Journal.homestead.open_stove(player, "hs:" + str(piece.entity_id))
 		return
 	if str(def.get("does", "")) != "":
 		_tell(player, _comfort(player, piece, str(def.does)))

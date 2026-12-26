@@ -142,6 +142,8 @@ func refresh_totals() -> void:
 	for slot: String in worn:
 		if worn[slot] is Dictionary:
 			_add_bonus(_bonus, worn[slot].get("traits", {}))
+	if player:
+		_add_bonus(_bonus, {"bonus": Journal.homestead.bonus_for(player)})
 	refresh_weapon()
 	max_shield = float(_totals.shield) + mod("shield")
 	max_flux = BASE_FLUX + float(_totals.flux) + mod("flux")

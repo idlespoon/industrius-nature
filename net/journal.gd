@@ -46,6 +46,7 @@ var _scan_at := {} # character id -> msec
 var _dirty := {}
 var company: Node
 var rifts: Node
+var homestead: Node
 var _was_at := {} # character id -> site
 var _pieces := {} # character id -> buildings owned at the last look
 var _talking_to := "" # who the player is speaking with while an event is handled
@@ -59,6 +60,9 @@ func _ready() -> void:
 	rifts = load("res://net/rifts.gd").new()
 	rifts.name = "Rifts"
 	add_child(rifts)
+	homestead = load("res://net/homestead.gd").new()
+	homestead.name = "Homestead"
+	add_child(homestead)
 	company = load("res://net/company.gd").new()
 	company.name = "Company"
 	add_child(company)
@@ -76,6 +80,8 @@ func _reset() -> void:
 		company.reset()
 	if rifts != null:
 		rifts.reset()
+	if homestead != null:
+		homestead.reset()
 
 
 ## Tests turn the system on without a world.
@@ -113,7 +119,7 @@ func _is_server() -> bool:
 
 func fresh_state() -> Dictionary:
 	return {"active": {}, "done": {}, "tracked": "", "found": {}, "codex": [], "rep": {}, "craft_xp": 0, "made": [], "blueprints": [],
-		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}}
+		"contracts": {}, "contract_done": {}, "contract_count": 0, "sites": [], "systems": [], "scans": [], "ending": "", "case": {}, "mastery": {}, "calling": "", "prism": false, "goals": {}, "depth": 0, "tune": 0, "rifts": {}, "rift_back": [], "honors": {}, "garden": {}, "catalog": {}, "sets": {}, "meal": {}}
 
 
 func state_of(character_id: String) -> Dictionary:
@@ -196,6 +202,7 @@ func request_state() -> void:
 		renew_goals(player)
 		anomalies.send_all(int(player.owner_peer_id))
 		rifts.send_to(player)
+		homestead.send_to(player)
 
 
 # --- quests --------------------------------------------------------------------------------------
@@ -1067,6 +1074,8 @@ func _show_glow(id: String, seconds: float) -> void:
 # --- conversations -------------------------------------------------------------------------------
 
 func who_name(who: String) -> String:
+	if who.begins_with("hs:"):
+		return homestead.title(who)
 	if Story.NPCS.has(who):
 		return str(Story.NPCS[who].name)
 	if Story.SPOTS.has(who):
@@ -1196,6 +1205,9 @@ func pick(player: Node, choice_id: String) -> void:
 		return
 	var who := parts[1]
 	var arg := parts[3]
+	if who.begins_with("hs:"):
+		homestead.pick(player, who, parts[2], arg)
+		return
 	var cid := str(player.character_id)
 	var state := state_of(cid)
 	var back := _choice(who, "back", "", "Back")
@@ -1408,7 +1420,7 @@ func _show_sell(player: Node, who: String, back: Dictionary) -> void:
 	var out := []
 	for def_id: String in Crafting.VALUES:
 		var held: int = player.inventory.count_def(def_id)
-		if held > 0 and out.size() < 8:
+		if held > 0 and out.size() < 12:
 			out.append(_choice(who, "sell", def_id, "%s x%d  (%d credits)" % [Story.item_name(def_id), held, held * int(Crafting.VALUES[def_id])]))
 	_show(player, who, "I buy in bulk and I pay fairly. Contracts pay better, if you can wait." if not out.is_empty() else "You have nothing I deal in.", out + [back])
 
@@ -1622,6 +1634,7 @@ func scan(player: Node3D) -> Array:
 	var site := Galaxy.site_at(here)
 	var reach := scan_reach(state, player.inventory)
 	var echoes: Array = rifts.echoes(player)
+	echoes.append_array(homestead.scanned(player, reach))
 	for id: String in spots if not rifts.up_here(here) else {}:
 		var spec: Dictionary = Story.SPOTS[id]
 		if str(spec.site) != site or state.found.has(id) or not is_instance_valid(spots[id]):
@@ -1852,7 +1865,8 @@ func use_item(player: Node, def_id: String) -> bool:
 			health.current = minf(health.max_health, health.current + 35.0)
 			player._push_stats()
 		_:
-			return false
+			if not homestead.eat(player, homestead.Data.meal_of(def_id)):
+				return false
 	player._push_inventory()
 	player._mark_persist_dirty()
 	return true
@@ -1878,6 +1892,8 @@ func _remote(peer_id: int) -> bool:
 
 
 func _near(player: Node3D, who: String) -> bool:
+	if who.begins_with("hs:"):
+		return homestead.near(player, who)
 	if spots.has(who) and is_instance_valid(spots[who]):
 		return spots[who].global_position.distance_to(player.global_position) < TALK_RANGE
 	for npc: Node3D in get_tree().get_nodes_in_group("town_npc"):
@@ -1931,7 +1947,7 @@ func quest_view(qid: String, inventory: InventoryGrid) -> Dictionary:
 			if item != null:
 				icon = item.icon_id
 			else:
-				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator"}.get(str(do.type), "general.ui_info"))
+				icon = str({"talk": "general.message_open", "kill": "general.ui_crosshair", "raider": "general.ui_crosshair", "visit": "general.flag", "race": "general.flag", "anomaly": "items.atomic_sign", "rift": "items.atomic_sign", "vault": "items.atomic_sign", "ride": "industrial.rocket_module", "salvage": "items.crate_supply", "logs": "industrial.vr_headset", "land": "industrial.planet_ring", "warp": "industrial.rocket_module", "scan": "industrial.matter_manipulator", "plant": "locations.seed_plant", "water": "locations.seed_plant", "cook": "items.meat_haunch", "eat": "items.meat_haunch", "dig": "skills.bone"}.get(str(do.type), "general.ui_info"))
 			rows.append({"id": str(i), "title": str(do.title), "icon_id": icon, "have": have, "need": int(do.need), "done": complete})
 			done += 1 if complete else 0
 	return {"id": qid, "title": str(def.title), "hint": str(stage.get("text", "")), "summary": str(stage.get("text", def.get("summary", ""))), "objectives": rows, "done": done, "total": rows.size(), "complete": false}
@@ -1974,6 +1990,8 @@ func waypoints(inventory: InventoryGrid) -> Array:
 					var door: Dictionary = anomalies.here[site]
 					if rifts.door_open(site) or door.has("at") and not bool(door.done):
 						out.append({"site": site, "at": (door.at as Vector3) + Vector3(0, 3.0, 0), "label": "Door to a rift" if rifts.door_open(site) else "Anomaly"})
+			"harvest", "cook" when str(do.type) == "cook" or homestead.Data.CROPS.has(str(do.target)):
+				out.append_array(homestead.marks(str(do.type), str(do.target), str(do.title)))
 			"ride":
 				_add_vehicle(out, str(do.target), str(do.title))
 			"land":

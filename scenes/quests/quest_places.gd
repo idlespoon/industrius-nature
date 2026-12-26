@@ -51,6 +51,7 @@ func _ready() -> void:
 			_add_camp(id)
 	Journal.anomalies.add_camps(_hosts)
 	Journal.rifts.add_places(_hosts, self)
+	Journal.homestead.add_places(_hosts)
 	if DisplayServer.get_name() != "headless" and Session.mode != "server":
 		for site: String in Journal.anomalies.SITES:
 			var view := AnomalyView.new()

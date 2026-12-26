@@ -22,6 +22,8 @@ const DAILY := {
 	"d_mine": {"title": "Rock breaker", "text": "Mine %d ore from asteroids", "type": "mine", "need": 12, "level": 3},
 	"d_drive": {"title": "Behind the wheel", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 2, "level": 1},
 	"d_race": {"title": "Against the clock", "text": "Finish %d races", "type": "race", "need": 2, "level": 2},
+	"d_cook": {"title": "Something warm", "text": "Cook %d meals", "type": "cook", "need": 2, "level": 2},
+	"d_dig": {"title": "Cellar of the world", "text": "Dig in %d buried places", "type": "dig", "need": 2, "level": 2},
 }
 const WEEKLY := {
 	"w_kill": {"title": "A quieter galaxy", "text": "Defeat %d hostiles anywhere", "type": "kill", "need": 100, "level": 1},
@@ -33,6 +35,7 @@ const WEEKLY := {
 	"w_rift": {"title": "Nobody left inside", "text": "Bring down the keepers of %d rifts", "type": "rift", "need": 4, "level": 5},
 	"w_salvage": {"title": "Nobody left behind", "text": "Work %d signals in open space", "type": "salvage", "need": 8, "level": 4},
 	"w_drive": {"title": "Known at every gate", "text": "Finish %d jobs from a vehicle terminal", "type": "vehicle_job", "need": 8, "level": 1},
+	"w_cook": {"title": "Open kitchen", "text": "Cook %d meals", "type": "cook", "need": 10, "level": 2},
 }
 
 const MAX_DEPTH := 20

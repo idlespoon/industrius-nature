@@ -9,6 +9,7 @@ const Professions = preload("res://game/quests/professions.gd")
 const Pursuits = preload("res://game/quests/pursuits.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const PeoplePage = preload("res://scenes/quests/people_page.gd")
+const Homestead = preload("res://game/quests/homestead.gd")
 
 static var page := "Quests"
 
@@ -16,7 +17,7 @@ static var page := "Quests"
 static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 	var row := HBoxContainer.new()
 	body.add_child(row)
-	for name in ["Quests", "Goals", "People", "Codex", "Standing", "Fabrication"]:
+	for name in ["Quests", "Goals", "People", "Codex", "Catalog", "Standing", "Fabrication"]:
 		var tab := _button(name, func() -> void:
 			page = name
 			panel.refresh())
@@ -35,6 +36,8 @@ static func build(panel: Node, body: VBoxContainer, player: Node) -> void:
 			PeoplePage.build(panel, body, player)
 		"Codex":
 			_codex(body, state)
+		"Catalog":
+			_catalog(body, state)
 		"Standing":
 			_standing(body, state)
 		"Fabrication":
@@ -104,7 +107,7 @@ static func _quest_card(panel: Node, body: VBoxContainer, state: Dictionary, qid
 static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 	var landmarks := Story.spots_of("landmark")
 	var seen := landmarks.filter(func(id: String) -> bool: return state.found.has(id)).size()
-	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of 18.  Hidden caches %d of 5." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Journal._count_found(state, "cache")], 12, UiTheme.CYAN)
+	_text(body, "Records %d of %d.  Landmarks %d of %d.  Echo marks %d of %d.  Hidden caches %d of %d." % [state.codex.size(), Story.CODEX.size(), seen, landmarks.size(), Journal._count_found(state, "echo"), Story.spots_of("echo").size(), Journal._count_found(state, "cache"), Story.spots_of("cache").size()], 12, UiTheme.CYAN)
 	if (state.codex as Array).is_empty():
 		_text(body, "Read old screens, find landmarks and use your scanner (U). What you learn is kept here.", 13, UiTheme.MUTED)
 	for group in ["Relay records", "Memory shards", "Mystery", "People", "Places", "History"]:
@@ -124,6 +127,25 @@ static func _codex(body: VBoxContainer, state: Dictionary) -> void:
 				_text(body, "Echoes", 13, UiTheme.ACCENT)
 				heard = true
 			_text(body, "%s: %s" % [str(Galaxy.SITES[Story.SPOTS[id].site].name), str(Story.SPOTS[id].text)], 12, UiTheme.MUTED)
+
+
+## Everything a survey pulse has recorded, page by page. What is still missing is only counted.
+static func _catalog(body: VBoxContainer, state: Dictionary) -> void:
+	_text(body, "A survey pulse (U) records creatures, plants and places close to you. Relics lie buried on every world: the scanner finds them, digging brings them up, and they can stand on a shelf at home.", 12, UiTheme.MUTED)
+	for set_id: String in Homestead.SETS:
+		var all: Array = Homestead.members(set_id)
+		var have: int = Journal.homestead.have(state, set_id)
+		_text(body, "%s  %d of %d%s" % [Homestead.SETS[set_id].title, have, all.size(), "  ✓" if have >= all.size() else ""], 13, UiTheme.OK if have >= all.size() else UiTheme.ACCENT)
+		_bar(body, float(have) / maxf(1.0, all.size()), UiTheme.CYAN)
+		for id: String in all:
+			if (state.catalog as Dictionary).has("%s:%s" % [set_id, id]):
+				_text(body, "%s. %s" % [Homestead.entry_name(set_id, id), Homestead.entry_text(set_id, id)], 12, UiTheme.TEXT)
+		if set_id == "relics":
+			for site: String in Galaxy.SITES:
+				var under := Homestead.relics_of(site)
+				if not under.is_empty():
+					var got := under.filter(func(r: String) -> bool: return (state.catalog as Dictionary).has("relics:" + r)).size()
+					_text(body, "· %s: %d of %d" % [Galaxy.SITES[site].name, got, under.size()], 12, UiTheme.OK if got == under.size() else UiTheme.MUTED)
 
 
 static func _standing(body: VBoxContainer, state: Dictionary) -> void:
@@ -161,9 +183,12 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 	_text(body, "Every finished job teaches you something. Harder recipes teach more, and the first time you make a thing teaches four times as much.", 12, UiTheme.MUTED)
 	for need: int in Crafting.PERKS:
 		_text(body, "%s Rank %d: %s" % ["✓" if rank >= need else "·", need, Crafting.PERKS[need]], 12, UiTheme.OK if rank >= need else UiTheme.MUTED)
+	var meal: String = Journal.homestead.meal_in(state)
+	if not meal.is_empty():
+		_text(body, "Your last meal was %s: %s. %d min left." % [Homestead.MEALS[meal].name, Homestead.MEALS[meal].text, ceili((int(state.meal.until) - Journal.homestead.now()) / 60.0)], 12, UiTheme.OK)
 	var supplies := false
-	for def_id in ["fuel_cell", "ration_pack"]:
-		var held: int = player.inventory.count_def(def_id)
+	for def_id: String in ["fuel_cell", "ration_pack"] + Homestead.MEALS.keys().map(func(id: String) -> String: return "meal_" + id):
+		var held: int = Journal.held(player, def_id) if def_id.begins_with("meal_") else player.inventory.count_def(def_id)
 		if held <= 0:
 			continue
 		if not supplies:
@@ -171,9 +196,9 @@ static func _fabrication(panel: Node, body: VBoxContainer, state: Dictionary, pl
 			supplies = true
 		var row := HBoxContainer.new()
 		body.add_child(row)
-		var label := _text(row, "%s x%d. %s" % [Story.item_name(def_id), held, "Adds 25 fuel to your ship." if def_id == "fuel_cell" else "Restores 35 health."], 12, UiTheme.TEXT)
+		var label := _text(row, "%s x%d. %s" % [Story.item_name(def_id), held, {"fuel_cell": "Adds 25 fuel to your ship.", "ration_pack": "Restores 35 health."}.get(def_id, "Gives %s." % Homestead.meal_text(def_id.trim_prefix("meal_")) if def_id.begins_with("meal_") else "")], 12, UiTheme.TEXT)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(_button("Use", func() -> void:
+		row.add_child(_button("Eat" if def_id.begins_with("meal_") else "Use", func() -> void:
 			Journal.request_use.rpc_id(1, def_id)
 			panel.get_tree().create_timer(0.3).timeout.connect(panel.refresh)))
 	_case(panel, body, state)
