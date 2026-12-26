@@ -16,6 +16,7 @@ const Rigs = preload("res://game/combat/rigs.gd")
 const Companions = preload("res://game/combat/companions.gd")
 const Modules = preload("res://game/combat/modules.gd")
 const BladeLight = preload("res://scenes/combat/blade_light.gd")
+const Flinch = preload("res://scenes/combat/flinch.gd")
 const HitPause = preload("res://scenes/combat/hit_pause.gd")
 const FightVoice = preload("res://scenes/combat/fight_voice.gd")
 const BladeTrail = preload("res://scenes/combat/blade_trail.gd")
@@ -1065,6 +1066,16 @@ func show_guard(what: String, attacker: Node3D) -> void:
 	fx_guard.rpc(what, player._muzzle() + player._aim_forward() * 0.5)
 	if what == "parry" and is_instance_valid(attacker):
 		fx_line.rpc(player._muzzle() + player._aim_forward() * 0.5, _middle(attacker), Color(1.0, 0.95, 0.7))
+
+
+## This player was struck by an enemy: the body gives way, and a blow throws sparks.
+@rpc("authority", "unreliable", "call_remote")
+func fx_struck(from: Vector3, amount: float) -> void:
+	var power := clampf(amount / maxf(player._health.max_health, 1.0) * 4.0, 0.25, 0.7)
+	Flinch.hit(player, from, power)
+	var chest: Vector3 = player.global_position + Vector3.UP * 1.15
+	if from.distance_to(player.global_position) < 5.0:
+		Fx.sparks(self, chest + (from - player.global_position).normalized() * 0.3, Color(1.0, 0.7, 0.35), 6, 0.5)
 
 
 @rpc("authority", "unreliable", "call_remote")

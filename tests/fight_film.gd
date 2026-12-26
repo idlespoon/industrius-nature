@@ -72,10 +72,15 @@ func _film(shot: String, seconds: float, foe: Node3D) -> void:
 		await physics_frame
 		_camera.make_current()
 		var now: float = foe.health.current if foe != null and is_instance_valid(foe) else 0.0
+		if shot.begins_with("enemy"):
+			now = _player._health.current
 		var hit := now < _last_health - 0.01
+		var was := _last_health
 		_last_health = now
 		if hit:
 			_back.color = Color(0.85, 0.1, 0.1)
+			if shot.begins_with("enemy"):
+				_kit.fx_struck(foe.global_position, was - now)
 			if not (shot.begins_with("enemy") or shot.begins_with("hurt") or shot.begins_with("guard")):
 				_kit.fx_contact([foe.get_path()], shot.ends_with("heavy")) # the server does not send it to itself
 		elif i % 2 == 1 and not _was_hit:
@@ -147,4 +152,5 @@ func _enemy(kind: String) -> void:
 		if foe.get("_windup") != null and float(foe._windup) >= 0.0:
 			break
 	foe.show_windup(maxf(float(foe._windup), 0.1)) # the server does not send it to itself
+	_last_health = _player._health.current
 	await _film("enemy_" + kind, 1.3, foe)

@@ -62,7 +62,21 @@ func _process(delta: float) -> void:
 	if _share != want:
 		_share = move_toward(_share, want, delta / (OUT_SEC if lit else IN_SEC))
 		extend(_hold, _share)
+	_soften()
 	_run_hum()
+
+
+## A lowered blade is close to the ground and would flood it with light.
+func _soften() -> void:
+	if _share <= 0.0 or DisplayServer.get_name() == "headless":
+		return
+	var skeleton := _hold.get_parent().get_parent()
+	var carry := skeleton.get_node_or_null("CarryPose") if skeleton != null else null
+	if carry == null:
+		return
+	for lamp: OmniLight3D in _hold.find_children("*", "OmniLight3D", true, false):
+		if lamp.has_meta("full"):
+			lamp.light_energy = float(lamp.get_meta("full")) * _share * lerpf(1.0, 0.35, carry.weight)
 
 
 ## A quiet hum while it is lit. It is part of the held model, so it moves and disappears with it.

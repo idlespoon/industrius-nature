@@ -1,0 +1,5 @@
+build: 0.2.0a
+changed: Armor looks used: chipped edges, scratches, grime and joints between the plates, with light only on the visor, the chest, one forearm and the pack
+added: Your body gives way when a blow or a shot hits you, and others see it too
+changed: Big machines rear up before a blow and stop in front of you instead of going through you
+changed: A lowered energy blade no longer floods the ground with light

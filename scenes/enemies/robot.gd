@@ -650,6 +650,8 @@ func _hurt(target: Node3D, amount: float) -> void:
 			return
 	if target.has_method("server_receive_damage"):
 		target.server_receive_damage(amount, 0)
+		if kit and target.get("riding") == null:
+			kit.fx_struck.rpc(global_position, amount)
 		if trait_id == "leeching" and health.alive:
 			health.current = minf(health.max_health, health.current + health.max_health * 0.05)
 
@@ -735,14 +737,37 @@ func show_windup(sec: float = 0.4) -> void:
 		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius), _def.color, 0.16)
 		return
 	# People have a swing of their own and only lean into it. Machines throw the whole body.
-	Lunge.play(_visual, sec, float(_def.radius) * _size, 0.6 if _has_any(["Sword_Slash", "Punch"]) else 1.0)
+	var person := _has_any(["Sword_Slash", "Punch"])
+	var wide := float(_def.radius) * _size
+	_visual.set_meta("flies", _hover > 0.0)
+	Lunge.play(_visual, sec, wide, 0.8 if person else 1.0, _gap_ahead() - (0.75 if person else wide * 1.45 + 0.25))
 	# The swing is stretched so that it lands with the blow, and a glint warns when it is about to.
 	if _anim != null and _anim.is_playing():
 		_anim.speed_scale = clampf(_anim.current_animation_length * 0.5 / maxf(sec, 0.1), 0.4, 1.6)
 		_clip_left = sec + 0.3
 	await get_tree().create_timer(maxf(0.05, sec - Tempo.ENEMY_AIM_LOCK - 0.12)).timeout
 	if is_inside_tree() and state != "dead":
-		Fx.flash(self, _muzzle() - _visual.global_basis.z * float(_def.radius) * _size, Color(1.0, 0.85, 0.5), clampf(0.06 + 0.1 * float(_def.radius) * _size, 0.08, 0.2))
+		Fx.sprite(self, "star_08", _striking_part(), Color(1.0, 0.62, 0.2), clampf(0.25 + 0.3 * wide, 0.35, 0.8), 0.2)
+
+
+## How far away the player is whom it faces.
+func _gap_ahead() -> float:
+	var best := attack_range
+	var ahead := -_visual.global_basis.z
+	for node in get_tree().get_nodes_in_group("player"):
+		var way := (node as Node3D).global_position - global_position
+		way.y = 0.0
+		if way.length() < best and (way.length() < 0.6 or ahead.dot(way.normalized()) > 0.3 or way.length() < attack_range * 0.8):
+			best = way.length()
+	return best
+
+
+## The tip of its weapon, or the front of its body.
+func _striking_part() -> Vector3:
+	var gun := _visual.find_child("Gun", true, false) as Node3D
+	if gun != null and str(_def.style) == "melee":
+		return gun.global_position + gun.global_basis.y.normalized() * 0.55
+	return _muzzle() - _visual.global_basis.z * float(_def.radius) * _size * 0.95 + Vector3.UP * _visual.position.y
 
 
 @rpc("authority", "unreliable", "call_remote")
