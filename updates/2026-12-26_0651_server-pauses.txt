@@ -1,2 +1,0 @@
-build: 0.2.0a
-fixed: You are no longer thrown out of a game when its server stands still for a few seconds on a busy computer.
