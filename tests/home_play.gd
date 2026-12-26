@@ -132,12 +132,12 @@ func step_of(goal: Dictionary, qid: String) -> void:
 			await shot("use_" + str(goal.target))
 			await leave_talk()
 		"visit":
-			for spot: Node3D in get_nodes_in_group("quest_spot"):
-				if str(spot.spot_id) == str(goal.target):
+			for spot: Node3D in [journal().spots[goal.target]]:
+				if true:
 					await go(spot.global_position, 2.0, 80.0)
 		"guard":
-			for spot: Node3D in get_nodes_in_group("quest_spot"):
-				if str(spot.spot_id) == str(journal().Guards.GUARDS[goal.target].spot) and spot.global_position.distance_to(me.global_position) > 14.0:
+			for spot: Node3D in [journal().spots[journal().Guards.GUARDS[goal.target].spot]]:
+				if spot.global_position.distance_to(me.global_position) > 14.0:
 					await go(spot.global_position, 6.0, 60.0)
 			await shot("guard")
 			note(await stand_guard(qid, 150.0), "won the fight at %s" % goal.target)
@@ -220,13 +220,14 @@ func drill(id: String, qid: String) -> void:
 				await wait(0.3)
 				await shot("power_" + id)
 				if id in ["gho_cloak", "gho_eye", "sco_fast"]:
-					var k := 0
+					var k := int(stand[2])
 					while Time.get_ticks_msec() < ends and not goals(qid).is_empty() and str(goals(qid)[0].target) == id:
 						await strike(targets, k)
 						k += 1
 						if id == "gho_cloak":
 							break
 				await wait(1.0)
+				say("  %s: %s, rounds %d, flux %d, cooldown %.1f" % [id, me._hud._toast.text if me._hud != null else "no hud", me.magazine, me._kit.flux, me._kit.cooldowns[int(spec.power)]])
 
 
 ## Waits for a power to come back.
@@ -244,7 +245,7 @@ func strike(targets: Array, first: int) -> void:
 		aim_at(target)
 		if me.magazine <= 0 and str(me.class_id) != "luminar":
 			await press("reload")
-			await wait(1.4)
+			await until(func() -> bool: return me.magazine > 0, 5.0)
 		await press("attack", 0.2)
 		await wait(0.15)
 		return

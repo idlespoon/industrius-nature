@@ -1,12 +1,12 @@
 extends RefCounted
 
-## Frosthollow, where Luminars begin: a circle of forty stones swept clean of snow, and the duelling ice west of it
+## Frosthollow, where Luminars begin: a circle of forty stones swept clean of snow, and the duelling ice north of it
 ## with its bell.
 
 const Ground = preload("res://scenes/origins/ground.gd")
 const BLUE := Color(0.35, 0.65, 1.0)
-const FIELD := Vector2(-88, 14)
-const BELL := Vector2(-98, 10)
+const FIELD := Vector2(-48, -33)
+const BELL := Vector2(-59.6, -33)
 
 
 static func deck(place: Node3D) -> Material:
@@ -62,8 +62,8 @@ static func _ice(g: RefCounted) -> void:
 	place.zone("DuellingIce", Vector3(FIELD.x, 0, FIELD.y), 190.0)
 	place.clear(FIELD.x, FIELD.y, 13.0)
 	place.clear(BELL.x, BELL.y, 6.0)
-	place.clear_way([Vector2(-61, 2), Vector2(-80, 12)], 7.0)
-	place.track([Vector2(-60, 1), Vector2(-70, 6), Vector2(-82, 13)], 3.6, Color(0.36, 0.56, 0.66, 0.75))
+	place.clear_way([Vector2(-50, -13), Vector2(-49, -23)], 6.0)
+	place.track([Vector2(-50.5, -13), Vector2(-49, -18), Vector2(-48, -23)], 3.6, Color(0.36, 0.56, 0.66, 0.75))
 	var ice: Material = place.weathered(Color(0.42, 0.66, 0.8), Color(0.7, 0.88, 0.96), 0.15, 0.06, 0.12)
 	var steel: Material = place.paint(Color(0.3, 0.34, 0.4), 0.0, 0.7, 0.35)
 	var bronze: Material = place.weathered(Color(0.42, 0.3, 0.16), Color(0.24, 0.36, 0.32), 0.7, 0.4, 0.5)
@@ -72,8 +72,8 @@ static func _ice(g: RefCounted) -> void:
 	rng.seed = 40
 	for i in 13:
 		var angle := TAU * i / 13.0 + 0.2
-		if cos(angle) > 0.75:
-			continue # the way in from the circle
+		if sin(angle) > 0.75 or cos(angle) < -0.85:
+			continue # the way in from the circle, and the bell
 		var foot := Vector3(FIELD.x + cos(angle) * 11.6, 0, FIELD.y + sin(angle) * 11.6)
 		foot = place.on(foot.x, foot.z)
 		var lean := Vector3(rng.randf_range(-0.25, 0.25), 1.0, rng.randf_range(-0.25, 0.25)).normalized()

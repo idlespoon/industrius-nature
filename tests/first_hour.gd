@@ -55,7 +55,7 @@ func fight(quiet: float) -> void:
 				Input.action_release(pair[0])
 		_face(foe)
 		await process_frame
-		if me._health.current < me._health.max_health * 0.4 and me.inventory.count_def("med_gel") > 0:
+		if me._health.current < me._health.max_health * 0.4 and me.hotbar.any(func(uid: String) -> bool: return not uid.is_empty() and me.inventory.get_item(uid) != null and me.inventory.get_item(uid).def_id == "med_gel"):
 			await _heal()
 		if me.magazine <= 0:
 			await press("reload")

@@ -192,12 +192,16 @@ func _physics_process(delta: float) -> void:
 		elif _runs.has(peer):
 			_stop_course(peer)
 		if where.is_empty() and (not player.is_alive() or _goals(player, "").is_empty()):
+			if _here.has(peer) and player.is_alive() and not str(_here[peer]["class"]).is_empty():
+				_restock(player)
 			_here.erase(peer)
 			if _trials.has(peer):
 				_end_trial(player, false)
 			continue
 		if not _here.has(peer):
 			_here[peer] = {"class": where, "cool": (player.get_node("Kit").cooldowns as Array).duplicate(), "casts": [], "shot": SHOT_SEC, "struck": []}
+		if where.is_empty() and not str(_here[peer]["class"]).is_empty():
+			_restock(player)
 		_here[peer]["class"] = where
 		_watch(player, _here[peer], delta)
 		if where.is_empty() and _trials.has(peer):
@@ -234,6 +238,23 @@ func _watch(player: Node3D, seen: Dictionary, delta: float) -> void:
 		if float(seen.shot) <= 0.0:
 			seen.shot = SHOT_SEC
 			_shoot(player, str(seen["class"]))
+
+
+## Practice for the first mission is not meant to leave somebody without rounds for the real thing.
+func _restock(player: Node) -> void:
+	var state: Dictionary = Journal.state_of(str(player.character_id))
+	if not state.active.keys().any(func(qid: String) -> bool: return bool(Journal.Story.QUESTS.get(qid, {}).get("first", false))):
+		return
+	var full: Dictionary = Abilities.class_def(str(player.class_id)).get("loadout", {})
+	var got := false
+	for id: String in full:
+		var short: int = int(full[id]) - player.inventory.count_def(id)
+		if Arsenal.AMMO.has(id) and short > 0:
+			Journal.give(player, id, short)
+			got = true
+	if got:
+		player._push_inventory()
+		Fleet.tell(int(player.owner_peer_id), "You take fresh rounds along from the yard.")
 
 
 ## The drills of one kind that this player's missions ask for now, or of any kind for "".

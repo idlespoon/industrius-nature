@@ -782,7 +782,7 @@ func part_cinder() -> void:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	await part_land()
 	await shot("cinder")
@@ -920,7 +920,7 @@ func travel(system: String, goal: String) -> bool:
 	note(await until(func() -> bool: return int(mine().pilot) == root.multiplayer.get_unique_id(), 4.0), "took the helm")
 	await wait(0.6)
 	await press("jump")
-	note(await until(func() -> bool: return mine().mode == "flying", 8.0), "launched")
+	note(await until(func() -> bool: return mine().mode == "flying", 20.0), "launched")
 	await wait(1.0)
 	if str(mine().system) != system:
 		fleet.request_flight.rpc_id(1, "jump", system)

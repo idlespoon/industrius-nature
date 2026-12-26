@@ -857,6 +857,8 @@ func keep_clear(site: String) -> Array:
 	var out := []
 	for town: Vector3 in SETTLEMENTS.get(site, []):
 		out.append([middle + Vector3(town.x, 0, town.y), town.z, "Too close to a settlement. Go a little further out."])
+	for yard: Array in load("res://game/quests/origins.gd").kept_free(site):
+		out.append([middle + yard[0], yard[1], "A class trains here. Go a little further out."])
 	if fleet.world != null:
 		for stop: Vector3 in OpenGround.stops(fleet.world, site):
 			out.append([stop, 6.0, "Vehicle deliveries stop here. Move a little."])

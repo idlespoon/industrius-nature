@@ -5,7 +5,7 @@ extends RefCounted
 
 const Ground = preload("res://scenes/origins/ground.gd")
 const MINT := Color(0.4, 1.0, 0.75)
-const BEDS := [[Vector2(-7, 62), "M_Worker"], [Vector2(40, 14), "M_Adventurer"], [Vector2(-60, 8), "M_Casual_Hoodie"]]
+const BEDS := [[Vector2(-7, 62), "M_Worker"], [Vector2(40, 14), "M_Adventurer"], [Vector2(-57, 22), "M_Casual_Hoodie"]]
 
 
 static func deck(place: Node3D) -> Material:

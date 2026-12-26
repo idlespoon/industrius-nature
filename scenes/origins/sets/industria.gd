@@ -4,7 +4,7 @@ extends RefCounted
 
 const Ground = preload("res://scenes/origins/ground.gd")
 const AMBER := Color(1.0, 0.7, 0.25)
-const PUMP := Vector2(-84, 60)
+const PUMP := Vector2(-33, 98)
 
 
 static func deck(place: Node3D) -> Material:
@@ -55,9 +55,9 @@ static func _floor(g: RefCounted) -> void:
 static func _pump(g: RefCounted) -> void:
 	var place: Node3D = g.place
 	place.zone("PumpTwo", Vector3(PUMP.x, 0, PUMP.y), 190.0)
-	place.clear(PUMP.x, PUMP.y, 14.0)
-	place.clear_way([Vector2(-70, 60), Vector2(-80, 60)], 6.0)
-	place.track([Vector2(-70, 58), Vector2(-76, 60), Vector2(-81, 61)], 3.0, Color(0.36, 0.3, 0.22, 0.7))
+	place.clear(PUMP.x, PUMP.y, 9.0)
+	place.clear_way([Vector2(-22, 98), Vector2(-28, 98)], 4.0)
+	place.track([Vector2(-16, 97), Vector2(-23, 99), Vector2(-30, 98)], 3.0, Color(0.36, 0.3, 0.22, 0.7))
 	var case: Material = place.weathered(Color(0.2, 0.34, 0.36), Color(0.36, 0.24, 0.16), 0.45, 0.55, 0.35)
 	var dark: Material = place.paint(Color(0.1, 0.105, 0.115), 0.0, 0.6, 0.45)
 	var foot: Vector3 = place.on(PUMP.x - 2.6, PUMP.y)

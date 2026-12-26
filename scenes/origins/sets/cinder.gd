@@ -4,7 +4,9 @@ extends RefCounted
 
 const Ground = preload("res://scenes/origins/ground.gd")
 const PINS := 19
-const SHAFT := Vector2(-111, 30)
+const SHAFT := Vector2(-78, 47)
+## Where one stands to hold it.
+const HOLD := Vector2(-67, 47)
 
 
 static func deck(place: Node3D) -> Material:
@@ -109,9 +111,9 @@ static func _shaft(g: RefCounted) -> void:
 	var place: Node3D = g.place
 	place.zone("AirShaft", Vector3(SHAFT.x, 0, SHAFT.y), 190.0)
 	place.clear(SHAFT.x, SHAFT.y, 7.0)
-	place.clear(-100, 30, 14.0)
-	place.clear_way([Vector2(-55, 24), Vector2(-88, 28)], 8.0)
-	place.track([Vector2(-54, 24), Vector2(-72, 26), Vector2(-100, 30)], 4.0, Color(0.23, 0.225, 0.22, 0.75))
+	place.clear(HOLD.x, HOLD.y, 13.0)
+	place.clear_way([Vector2(-44, 48), Vector2(-56, 48)], 7.0)
+	place.track([Vector2(-43, 46), Vector2(-54, 46), HOLD], 4.0, Color(0.23, 0.225, 0.22, 0.75))
 	var iron: Material = place.weathered(Color(0.3, 0.27, 0.24), Color(0.44, 0.25, 0.14), 0.45, 0.6, 0.5)
 	var dark: Material = place.paint(Color(0.075, 0.08, 0.09), 0.0, 0.5, 0.5)
 	var hole: Material = place.paint(Color(0.004, 0.004, 0.005), 0.0, 0.0, 1.0)
@@ -151,10 +153,10 @@ static func _shaft(g: RefCounted) -> void:
 	place.ball(post + Vector3(0, 3.5, 0), 0.2, red)
 	place.light(post + Vector3(0, 3.4, 0), Color(1.0, 0.2, 0.08), 3.2, 14.0)
 	place.light(foot + Vector3(0, 0.9, 0), Color(0.5, 1.0, 0.4), 1.2, 5.0)
-	place.anchor("van_shaft", place.on(-100, 30))
+	place.anchor("van_shaft", place.on(HOLD.x, HOLD.y))
 	place.anchor("van_lid", place.on(SHAFT.x + 3.6, SHAFT.y + 4.2), -120.0)
-	place.board("AIR SHAFT 2", -88.0, 36.5, 100.0, Color(1.0, 0.62, 0.22), 3.8)
-	for bit in [["Prop_Crate_Large", -90.6, 25.0, 82.0], ["Prop_Crate_Tarp", -90.2, 21.4, 70.0], ["Prop_Barrel1", -91.0, 34.6, 0.0], ["Prop_Barrel1", -90.4, 35.4, 40.0]]:
+	place.board("AIR SHAFT 2", -57.5, 53.5, 100.0, Color(1.0, 0.62, 0.22), 3.8)
+	for bit in [["Prop_Crate_Large", -60.6, 42.0, 82.0], ["Prop_Crate_Tarp", -60.2, 38.4, 70.0], ["Prop_Barrel1", -61.0, 53.6, 0.0], ["Prop_Barrel1", -60.4, 54.4, 40.0]]:
 		place.stand(bit[0], bit[1], bit[2], bit[3])
 	place.motes(foot + Vector3(0, 1.6, 0), Vector3(3.2, 3.0, 3.2), 26, Color(0.6, 0.62, 0.55, 0.3), 0.16, 0.5, 0.2, 0.6, 5.0)
 	place.hum("spaceEngineLow_002", foot + Vector3(0, 1, 0), -12.0, 24.0, 0.5)

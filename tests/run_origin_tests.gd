@@ -113,7 +113,7 @@ func _test_ground(class_id: String) -> void:
 				spots["ring %d" % i] = at - Vector3(0, float(Data.COURSES[course].gates[i][1]), 0)
 	for label: String in spots:
 		var at: Vector3 = spots[label]
-		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 6.0, 0), at + Vector3(0, -8.0, 0), 1))
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 2.6, 0), at + Vector3(0, -8.0, 0), 1))
 		if down.is_empty():
 			_check(false, "%s: there is floor at %s" % [class_id, label])
 			continue

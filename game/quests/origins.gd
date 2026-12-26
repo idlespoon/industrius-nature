@@ -22,7 +22,7 @@ const YARDS := {
 		"foe": "gnasher", "ring": [Vector2(-2.6, 6.0), Vector2(0.0, 7.4), Vector2(2.6, 6.0), Vector2(-5.8, 4.0), Vector2(5.8, 4.0)]},
 	"medic": {"site": "tidewater", "at": Vector2(-34, -20), "gate": Vector2(-20, -4), "radius": 10.5, "name": "THE WARD", "trainer": "amparo", "stand": Vector2(-3.8, -5.0), "turn": -20.0,
 		"foe": "skitter", "ring": [Vector2(-1.5, 4.8), Vector2(0.0, 6.0), Vector2(1.5, 4.8), Vector2(-5.6, 3.2), Vector2(5.6, 3.2)]},
-	"builder": {"site": "industria", "at": Vector2(-60, 60), "gate": Vector2(-37, 50), "radius": 10.5, "name": "THE PROVING FLOOR", "trainer": "odile", "stand": Vector2(4.0, -5.0), "turn": 20.0,
+	"builder": {"site": "industria", "at": Vector2(20, 61), "gate": Vector2(4, 61), "radius": 9.5, "name": "THE PROVING FLOOR", "trainer": "odile", "stand": Vector2(4.0, -5.0), "turn": 20.0,
 		"foe": "strider", "ring": [Vector2(-2.4, 5.6), Vector2(0.0, 7.2), Vector2(2.4, 5.6), Vector2(-6.0, 3.6), Vector2(6.0, 3.6)]},
 }
 
@@ -64,12 +64,12 @@ const DRILLS := {
 	"med_stim": {"yard": "medic", "do": "hits", "buff": "haste", "power": 1, "hint": "Use Stim Field first, then shoot."},
 	"med_bed_1": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(-7, 62), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
 	"med_bed_2": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(40, 14), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
-	"med_bed_3": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(-60, 8), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
+	"med_bed_3": {"yard": "medic", "do": "at", "power": 0, "site": "tidewater", "at": Vector2(-57, 22), "reach": 9.0, "hint": "Too far away. The cloud reaches ten metres."},
 	"bld_shoot": {"yard": "builder", "do": "hits", "hint": ""},
 	"bld_sentry": {"yard": "builder", "do": "catch", "power": 0, "many": 3, "window": 25.0, "hint": "Set it down where it can see at least three."},
 	"bld_dome": {"yard": "builder", "do": "endure", "buff": "dome", "power": 1, "hint": "Stay inside the dome."},
 	"bld_shock": {"yard": "builder", "do": "catch", "power": 2, "many": 3, "window": 0.4, "hint": "Stand between the three in the middle."},
-	"bld_post": {"yard": "builder", "do": "at", "power": 0, "site": "industria", "at": Vector2(-84, 60), "reach": 9.0, "hint": "Closer to the pump, so that it covers the pump."},
+	"bld_post": {"yard": "builder", "do": "at", "power": 0, "site": "industria", "at": Vector2(-33, 98), "reach": 9.0, "hint": "Closer to the pump, so that it covers the pump."},
 }
 
 ## Holograms brought down in one minute for bronze, silver and gold, and the class experience each medal pays once.
@@ -96,7 +96,7 @@ const PEOPLE := {
 		"greet": "They told you it would eat you. It does. You just have to stay hungrier than it is."},
 	"amparo": {"name": "Amparo Reis", "role": "Ward sister of Tidewater", "faction": "wayfinders", "site": "tidewater", "anchor": "amparo", "at": Vector2(-28, -12), "yaw": 180, "look": "F_SciFi", "trains": "medic",
 		"greet": "Wash your hands. Yes, now. Hello, by the way."},
-	"odile": {"name": "Odile Marchetti", "role": "Engineer, builds it twice", "faction": "compact", "site": "industria", "anchor": "odile", "at": Vector2(-52, 58), "yaw": 180, "look": "F_Worker", "trains": "builder",
+	"odile": {"name": "Odile Marchetti", "role": "Engineer, builds it twice", "faction": "compact", "site": "industria", "anchor": "odile", "at": Vector2(14, 57), "yaw": 180, "look": "F_Worker", "trains": "builder",
 		"greet": "Don't lean on that. Or that. The floor is fine, I did the floor myself."},
 }
 
@@ -147,21 +147,21 @@ const CODEX := {
 }
 
 const SPOTS := {
-	"van_shaft": {"site": "cinder", "kind": "landmark", "at": Vector2(-100, 30), "title": "Air Shaft Two"},
-	"van_lid": {"site": "cinder", "kind": "terminal", "anchor": "van_lid", "at": Vector2(-95, 27), "title": "Lid control, Air Shaft Two", "prompt": "Drop the lid", "codex": "van_shaft"},
-	"sur_heap_1": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-72, 56), "title": "Burnt-out lander", "prompt": "Search the lander", "say": "Under the seat: a copper coil, still wrapped. Somebody was saving it."},
-	"sur_heap_2": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-90, 74), "title": "Half a cargo sled", "prompt": "Search the sled", "say": "A tuning dial, in a sock, in a boot. You do not ask the boot any questions."},
-	"sur_heap_3": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-66, 84), "title": "Somebody's tent", "prompt": "Search the tent", "say": "A speaker horn. And tracks around it, small and many, going in and not out."},
-	"sur_nest": {"site": "rustfall", "kind": "landmark", "at": Vector2(-78, 70), "title": "The skitter nest", "hidden": true},
+	"van_shaft": {"site": "cinder", "kind": "landmark", "at": Vector2(-67, 47), "title": "Air Shaft Two"},
+	"van_lid": {"site": "cinder", "kind": "terminal", "anchor": "van_lid", "at": Vector2(-74, 51), "title": "Lid control, Air Shaft Two", "prompt": "Drop the lid", "codex": "van_shaft"},
+	"sur_heap_1": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-58, 56), "title": "Burnt-out lander", "prompt": "Search the lander", "say": "Under the seat: a copper coil, still wrapped. Somebody was saving it."},
+	"sur_heap_2": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-74, 80), "title": "Half a cargo sled", "prompt": "Search the sled", "say": "A tuning dial, in a sock, in a boot. You do not ask the boot any questions."},
+	"sur_heap_3": {"site": "rustfall", "kind": "terminal", "look": "wreck", "at": Vector2(-56, 92), "title": "Somebody's tent", "prompt": "Search the tent", "say": "A speaker horn. And tracks around it, small and many, going in and not out."},
+	"sur_nest": {"site": "rustfall", "kind": "landmark", "at": Vector2(-60, 78), "title": "The skitter nest", "hidden": true},
 	"sur_radio": {"site": "rustfall", "kind": "terminal", "look": "none", "anchor": "sur_radio", "at": Vector2(-26, 58), "title": "Bo's radio", "prompt": "Fit the parts", "codex": "sur_radio"},
 	"gho_wall": {"site": "nocturne", "kind": "terminal", "look": "none", "anchor": "gho_wall", "at": Vector2(-74, 66), "title": "Lender's strongbox", "prompt": "Open the box", "codex": "gho_file", "buff": "cloak", "seen": "The eye above the box turns to you, and the lock folds itself shut. It opens for nobody. So be nobody: use Cloak ({power_1}) and try again."},
 	"sco_glass": {"site": "zephyr", "kind": "terminal", "look": "none", "anchor": "sco_glass", "at": Vector2(-24, 54), "title": "Pell's long glass", "prompt": "Look through the glass", "codex": "sco_glass"},
-	"lum_field": {"site": "frosthollow", "kind": "landmark", "anchor": "lum_field", "at": Vector2(-88, 14), "title": "The duelling ice"},
-	"lum_bell": {"site": "frosthollow", "kind": "terminal", "look": "none", "anchor": "lum_bell", "at": Vector2(-96, 10), "title": "The bell on the ice", "prompt": "Strike the bell once", "codex": "lum_bell"},
+	"lum_field": {"site": "frosthollow", "kind": "landmark", "anchor": "lum_field", "at": Vector2(-48, -33), "title": "The duelling ice"},
+	"lum_bell": {"site": "frosthollow", "kind": "terminal", "look": "none", "anchor": "lum_bell", "at": Vector2(-60, -33), "title": "The bell on the ice", "prompt": "Strike the bell once", "codex": "lum_bell"},
 	"umb_post": {"site": "glowmire", "kind": "terminal", "look": "none", "anchor": "umb_post", "at": Vector2(-40, 74), "title": "Lantern keeper's post", "prompt": "Read the keeper's board", "codex": "umb_lantern"},
-	"med_shed": {"site": "tidewater", "kind": "landmark", "at": Vector2(-60, 8), "title": "The boat shed", "hidden": true},
+	"med_shed": {"site": "tidewater", "kind": "landmark", "at": Vector2(-57, 22), "title": "The boat shed", "hidden": true},
 	"med_chart": {"site": "tidewater", "kind": "terminal", "look": "none", "anchor": "med_chart", "at": Vector2(-38, -14), "title": "The Ward's charts", "prompt": "Write up the charts", "codex": "med_chart"},
-	"bld_pump": {"site": "industria", "kind": "terminal", "look": "none", "anchor": "bld_pump", "at": Vector2(-84, 60), "title": "Pump Two", "prompt": "Start the pump", "codex": "bld_meter"},
+	"bld_pump": {"site": "industria", "kind": "terminal", "look": "none", "anchor": "bld_pump", "at": Vector2(-33, 98), "title": "Pump Two", "prompt": "Start the pump", "codex": "bld_meter"},
 }
 
 const QUESTS := {
@@ -173,7 +173,7 @@ const QUESTS := {
 			{"text": "Ground Slam ({power_2}) throws back everything around you. Stand among the three in the middle and use it.", "do": [{"type": "train", "target": "van_slam", "need": 1, "title": "Catch three with one Ground Slam"}]},
 			{"text": "The drone will shoot at you now. Let it. Raise Bulwark ({power_1}) and hold your ground.", "do": [{"type": "train", "target": "van_bulwark", "need": 4, "title": "Take shots behind Bulwark"}]},
 			{"text": "Charge ({power_3}) carries you straight through whatever you look at.", "do": [{"type": "train", "target": "van_charge", "need": 2, "title": "Charge through a hologram"}]},
-			{"text": "An alarm. Something is climbing out of Air Shaft Two, west of the landing place, and there is nobody else to send.", "do": [{"type": "visit", "target": "van_shaft", "need": 1, "title": "Run to Air Shaft Two"}]},
+			{"text": "An alarm. Something is climbing out of Air Shaft Two, west of the yard, and there is nobody else to send.", "do": [{"type": "visit", "target": "van_shaft", "need": 1, "title": "Run to Air Shaft Two"}]},
 			{"text": "Stand between the shaft and the camp. Let them come to you, slam when three are close, and raise Bulwark when it hurts.", "do": [{"type": "guard", "target": "van_shaft", "need": 1, "title": "Hold Air Shaft Two"}]},
 			{"text": "The lid still works. Drop it before the next ones find the way up.", "do": [{"type": "use", "target": "van_lid", "need": 1, "title": "Drop the lid"}]}],
 		"done": "I had the scope on you the whole time. If you'd run I'd have come, and I'd have been too late, and we'd both have known it. You didn't run. That's the whole job. There, on the collar. That's the Watch's pin. Two of us now.",
@@ -192,7 +192,7 @@ const QUESTS := {
 			{"text": "Frag Toss ({power_2}) is for when there are too many. Aim at the ground between them.", "do": [{"type": "train", "target": "sur_frag", "need": 1, "title": "Catch three with one Frag Toss"}]},
 			{"text": "Adrenaline ({power_3}) makes you quicker for eight seconds. Use it, then shoot as fast as you can.", "do": [{"type": "train", "target": "sur_haste", "need": 6, "title": "Hit holograms on Adrenaline"}]},
 			{"text": "Now the drone shoots at you. Everybody gets hit. A Drifter gets up again: use Second Wind ({power_1}) once you are hurt.", "do": [{"type": "train", "target": "sur_wind", "need": 1, "title": "Get hurt, then use Second Wind"}]},
-			{"text": "Bo's radio needs a coil, a dial and a horn. There is no shop for that. There are wrecks, west of the yard.", "do": [
+			{"text": "Bo's radio needs a coil, a dial and a horn. There is no shop for that. There are wrecks, south-west of the yard.", "do": [
 				{"type": "use", "target": "sur_heap_1", "need": 1, "title": "Search the burnt-out lander"},
 				{"type": "use", "target": "sur_heap_2", "need": 1, "title": "Search the cargo sled"},
 				{"type": "use", "target": "sur_heap_3", "need": 1, "title": "Search the tent"}]},
@@ -250,7 +250,7 @@ const QUESTS := {
 			{"text": "Hold {aim} to guard. A blade that is held still turns shots aside. Face the drone and let it come.", "do": [{"type": "train", "target": "lum_guard", "need": 4, "title": "Turn shots aside"}]},
 			{"text": "Resonant Push ({power_2}) moves everything in front of you away, and gives you room to breathe.", "do": [{"type": "train", "target": "lum_push", "need": 1, "title": "Push three at once"}]},
 			{"text": "Blade Throw ({power_1}) flies out and comes home. Line two of them up.", "do": [{"type": "train", "target": "lum_throw", "need": 1, "title": "Cut two with one Blade Throw"}]},
-			{"text": "West of the circle lies the duelling ice, with a bell at its far side. The bell should be rung at dawn, and nobody has dared for a while. Resonant Leap ({power_3}) makes the way short.", "do": [{"type": "visit", "target": "lum_field", "need": 1, "title": "Go to the duelling ice"}]},
+			{"text": "Behind the circle, to the north, lies the duelling ice, and beside it hangs a bell. The bell should be rung at dawn, and nobody has dared for a while. Resonant Leap ({power_3}) makes the way short.", "do": [{"type": "visit", "target": "lum_field", "need": 1, "title": "Go to the duelling ice"}]},
 			{"text": "Outlaws have made themselves at home on the ice. Turn their shots aside, close in, and push them off you when they crowd you.", "do": [{"type": "guard", "target": "lum_field", "need": 1, "title": "Clear the duelling ice"}]},
 			{"text": "It is quiet now. Strike the bell, once, and wait for the answer.", "do": [{"type": "use", "target": "lum_bell", "need": 1, "title": "Strike the bell"}]}],
 		"done": "You heard it as well. From above. For nineteen years I have struck that bell, and it was only ever a bell. Forgive me, I find I need to sit down. No. No, it is not a bad feeling. It is like hearing your name in a house that you thought was empty.",
@@ -307,12 +307,12 @@ const QUESTS := {
 	"bld_first": {"title": "Build It Twice", "kind": "main", "class": "builder", "first": true, "finish": "odile",
 		"summary": "Odile Marchetti keeps the valley's pumps running. One of them has started to behave, which worries her.",
 		"stages": [
-			{"text": "Sparks and swearing, from the workshop floor west of the landing place.", "do": [{"type": "talk", "target": "odile", "need": 1, "title": "Talk to Odile Marchetti", "say": "You're the engineer? Oh, thank heavens, I'd started talking to the pump. Right, quick tour. Those are striders, in light. You'll meet real ones, they come down for the copper. Pop a few with the revolver while I find my good spanner."}]},
+			{"text": "Sparks and swearing, from the workshop floor between the landing place and the outpost.", "do": [{"type": "talk", "target": "odile", "need": 1, "title": "Talk to Odile Marchetti", "say": "You're the engineer? Oh, thank heavens, I'd started talking to the pump. Right, quick tour. Those are striders, in light. You'll meet real ones, they come down for the copper. Pop a few with the revolver while I find my good spanner."}]},
 			{"text": "Aim at the holograms with your arc revolver and press {attack}.", "do": [{"type": "train", "target": "bld_shoot", "need": 4, "title": "Hit the holograms"}]},
 			{"text": "Now let something else do it. A Sentry Turret ({power_1}) shoots at whatever it can see. Set one down in the middle of the floor.", "do": [{"type": "train", "target": "bld_sentry", "need": 1, "title": "Let one sentry hit three"}]},
 			{"text": "The drone will shoot at you. Raise a Shield Dome ({power_2}) and stay inside it.", "do": [{"type": "train", "target": "bld_dome", "need": 3, "title": "Take shots inside the dome"}]},
 			{"text": "Shock Field ({power_3}) is for when the clever plan did not work. Stand among them and use it.", "do": [{"type": "train", "target": "bld_shock", "need": 1, "title": "Stun three at once"}]},
-			{"text": "Something has been at Pump Two, west of the yard, and it will be back. Get there first and set up a Sentry Turret ({power_1}) beside the pump.", "do": [{"type": "train", "target": "bld_post", "need": 1, "title": "Set up a sentry at Pump Two"}]},
+			{"text": "Something has been at Pump Two, at the west end of the valley, and it will be back. Get there first and set up a Sentry Turret ({power_1}) beside the pump.", "do": [{"type": "train", "target": "bld_post", "need": 1, "title": "Set up a sentry at Pump Two"}]},
 			{"text": "Here they come. Keep a sentry standing, fall back into your dome, and stun whatever gets through.", "do": [{"type": "guard", "target": "bld_pump", "need": 1, "title": "Defend Pump Two"}]},
 			{"text": "The pump is in one piece. Start it again, and have a look at the meter.", "do": [{"type": "use", "target": "bld_pump", "need": 1, "title": "Start Pump Two"}]}],
 		"done": "It ran backwards? For four minutes? It can't run backwards, I built it. Twice! Show me. Huh. That power came down the old line, and the only thing at the other end of the old line is... no. That station's been off for nine years. I pulled the breaker with this hand.",
@@ -320,13 +320,13 @@ const QUESTS := {
 	"bld_word": {"title": "Somebody Paid the Bill", "kind": "main", "class": "builder", "giver": "odile", "finish": "quartermaster", "after": ["bld_first"], "settles": ["wake_up"],
 		"summary": "The dead station above the valley is sending power down. Mara should know before the lamps start to sing.",
 		"offer": "Take that to Mara, will you, in the outpost, just over there. She'll say I've been at the wiring again. I have. That's got nothing to do with it. Tell her: the station is on, it's really on, and whoever's up there has manners. Four minutes, on the dot, and not one fuse blown. I couldn't have done it better, and I don't say that. Ever.",
-		"stages": [{"text": "Mara is in the outpost on the other side of the landing place.", "do": [{"type": "talk", "target": "quartermaster", "need": 1, "title": "Tell Mara in the outpost", "say": "If Odile wants more copper, the answer is still no. What? It did what?"}]}],
+		"stages": [{"text": "Mara is in the outpost, right next door.", "do": [{"type": "talk", "target": "quartermaster", "need": 1, "title": "Tell Mara in the outpost", "say": "If Odile wants more copper, the answer is still no. What? It did what?"}]}],
 		"done": "So the lights weren't just lights. Bram said it, and I told him to go to bed. Go and see him, he's outside, tell him I'm sorry, or let him work it out from my face. And stay a while, would you? I've got a list of things that want fixing, and Odile only ever does the interesting ones.",
 		"reward": {"xp": 60, "credits": 80, "rep": {"compact": 20}}},
 }
 
 const GUARDS := {
-	"van_shaft": {"site": "cinder", "spot": "van_shaft", "at": Vector2(-104.5, 30), "level": 1, "reach": 15.0, "delay": 3.0, "title": "Air Shaft Two", "text": "The grate bends upward. They are coming out.",
+	"van_shaft": {"site": "cinder", "spot": "van_shaft", "at": Vector2(-72, 47), "level": 1, "reach": 15.0, "delay": 3.0, "title": "Air Shaft Two", "text": "The grate bends upward. They are coming out.",
 		"waves": [[1.0, ["gnasher", "gnasher"], 4.0], [0.4, ["skitter", "gnasher", "skitter"], 4.5], [0.3, ["gnasher:elite"], 4.0]]},
 	"sur_nest": {"site": "rustfall", "spot": "sur_nest", "level": 1, "reach": 26.0, "delay": 2.0, "title": "The skitter nest", "text": "The sand is moving. All of it.",
 		"waves": [[1.0, ["skitter", "skitter", "skitter"], 6.0], [0.4, ["skitter", "skitter", "skitter", "skitter"], 6.5], [0.3, ["gnasher", "skitter", "skitter"], 6.0]]},
@@ -338,7 +338,7 @@ const GUARDS := {
 		"waves": [[1.0, ["gnasher", "gnasher"], 7.0], [0.5, ["skitter", "gnasher", "skitter"], 7.0], [0.3, ["gnasher:elite", "skitter"], 7.0]]},
 	"med_shed": {"site": "tidewater", "spot": "med_shed", "level": 1, "reach": 24.0, "delay": 2.0, "title": "The boat shed", "text": "Something is scratching at the planks, low down.",
 		"waves": [[1.0, ["skitter", "skitter", "skitter"], 7.0], [0.4, ["skitter", "gnasher", "skitter"], 7.5], [0.3, ["gnasher", "gnasher", "skitter"], 7.0]]},
-	"bld_pump": {"site": "industria", "spot": "bld_pump", "level": 1, "reach": 24.0, "delay": 5.0, "title": "Pump Two", "text": "Feet on the rocks. More of them than last time.",
+	"bld_pump": {"site": "industria", "spot": "bld_pump", "level": 1, "reach": 20.0, "delay": 5.0, "title": "Pump Two", "text": "Feet on the rocks. More of them than last time.",
 		"waves": [[1.0, ["skitter", "skitter", "skitter"], 9.0], [0.4, ["watcher", "skitter", "skitter"], 9.0], [0.3, ["strider"], 9.0]]},
 }
 
@@ -365,3 +365,22 @@ static func spot_in(yard: Dictionary, seen: Vector2) -> Vector2:
 static func add_to(into: Dictionary, more: Dictionary) -> void:
 	for id: String in more:
 		into[id] = more[id]
+
+
+## Where nobody may build in a world: the yards, and the places that first missions lead to. [middle, metres].
+static func kept_free(site: String) -> Array:
+	var out := []
+	for class_id: String in YARDS:
+		if str(YARDS[class_id].site) == site:
+			out.append([Vector3(YARDS[class_id].at.x, 0, YARDS[class_id].at.y), float(YARDS[class_id].radius) + 5.0])
+	for id: String in SPOTS:
+		if str(SPOTS[id].site) == site:
+			out.append([Vector3(SPOTS[id].at.x, 0, SPOTS[id].at.y), 9.0])
+	for id: String in DRILLS:
+		if str(DRILLS[id].get("site", "")) == site:
+			out.append([Vector3(DRILLS[id].at.x, 0, DRILLS[id].at.y), 5.0])
+	for id: String in COURSES:
+		if str(COURSES[id].site) == site:
+			for gate: Array in COURSES[id].gates:
+				out.append([Vector3(gate[0].x, 0, gate[0].y), 5.0])
+	return out
