@@ -651,7 +651,7 @@ func _add_thrusters(holder: Node3D, size: float, color: Color) -> void:
 	for x in [-0.075, 0.075]:
 		var flame := MeshInstance3D.new()
 		flame.mesh = CylinderMesh.new()
-		flame.mesh.top_radius = 0.0
+		flame.mesh.top_radius = size * 0.003
 		flame.mesh.bottom_radius = size * 0.022
 		flame.mesh.height = size * 0.3
 		flame.mesh.radial_segments = 24

@@ -18,7 +18,7 @@ void vertex() {
 }
 
 void fragment() {
-	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.6);
+	float rim = pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0001, 1.0), 1.6);
 	float near = 1.0 - smoothstep(40.0, 110.0, length(VERTEX));
 	float lines = mix(0.8, 0.55 + 0.45 * sin(at.y * 26.0 - TIME * 5.0), near);
 	ALBEDO = tint * (0.16 + 1.5 * rim) * lines * power;

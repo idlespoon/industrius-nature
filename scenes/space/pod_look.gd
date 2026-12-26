@@ -440,7 +440,7 @@ static func step_station(station: Node3D, rides: Array, now: float, delta: float
 static func _pane() -> ShaderMaterial:
 	var made := ShaderMaterial.new()
 	made.shader = Shader.new()
-	made.shader.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);\n\tALBEDO = vec3(0.55, 0.8, 1.0);\n\tALPHA = edge * 0.22;\n}\n"
+	made.shader.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tfloat edge = pow(clamp(1.0 - abs(dot(NORMAL, VIEW)), 0.0001, 1.0), 3.0);\n\tALBEDO = vec3(0.55, 0.8, 1.0);\n\tALPHA = edge * 0.22;\n}\n"
 	return made
 
 
