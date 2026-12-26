@@ -297,7 +297,8 @@ func _rocks() -> void:
 					continue
 				found.yaw = yaw
 				var index: int = land.raise("ann", "Ann", "cabin", found, 0)
-				ok(not body.visible and body.collision_layer == 0, "%s: a rock or tree makes room" % site)
+				# A tree of the valley is drawn apart from its trunk; part fronts of structure_tour.gd checks its picture.
+				ok((land._batched(body) or not body.visible) and body.collision_layer == 0, "%s: a rock or tree makes room" % site)
 				land.structures.erase(index)
 				land.refresh()
 				ok(body.visible and body.collision_layer == 1, "%s: and comes back" % site)

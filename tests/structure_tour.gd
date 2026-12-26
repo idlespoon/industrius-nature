@@ -428,6 +428,104 @@ func part_types() -> void:
 		await go_out(index)
 
 
+## Every type in the real world: how long the picture stands still when the first one goes up, and pictures of
+## the fronts from a free camera by day and at night. HOLD=20 waits that long first, for reading the models ahead.
+func part_fronts() -> void:
+	await with_view()
+	var sky: Node = root.get_node("DevConsole").sky
+	sky._turn_to(10.5, "")
+	await order("test_spawn", "generator") # to get to the ground
+	note(await until(func() -> bool: return mine_of("generator") >= 0 and me.global_position.y < 100.0, 30.0), "on the ground")
+	view.land.close()
+	await wait(maxf(3.0, float(OS.get_environment("HOLD"))))
+	print("at models read ahead: ", load("res://scenes/structures/models_ahead.gd").ready())
+	print("at %s" % await _longest(func() -> bool: return false, 3.0, "without building"))
+	var cam := Camera3D.new()
+	cam.fov = 60
+	root.add_child(cam)
+	for type: String in Catalog.ORDER:
+		land().request_order.rpc_id(1, -1, "test_spawn", type, 0)
+		print("at %s" % await _longest(func() -> bool: return mine_of(type) >= 0 and land().outside_of(mine_of(type)) != null, 30.0, "first " + type))
+		view.land.close()
+		if mine_of(type) < 0:
+			note(false, "built a " + type)
+			continue
+		var data: Dictionary = land().structures[mine_of(type)]
+		var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(data.yaw)), land().at(data))
+		var half: Vector2 = Catalog.half(type)
+		await wait(1.0)
+		note(land()._drawn.drawn_in(pose.basis, half, pose.origin) == 0, "no tree drawn inside the %s" % type)
+		var views := {"front": [Vector3(half.x * 0.8, 2.6, half.y + half.x + 7.0), Vector3(0, 2.4, 0)], "back": [Vector3(-half.x - 5.0, 5.0, -half.y - 8.0), Vector3(0, 2.0, 0)], "close": [Vector3(-2.2, 1.7, half.y + 4.5), Vector3(0.8, 1.9, half.y - 1.0)],
+			"side": [Vector3(-half.x - 9.0, 4.0, half.y + 5.0), Vector3(0, 2.0, 0)], "high": [Vector3(half.x + 7.0, 11.0, half.y + 11.0), Vector3(0, 2.0, 0)]}
+		cam.make_current()
+		var layers := root.find_children("*", "CanvasLayer", true, false).filter(func(layer: CanvasLayer) -> bool: return layer.visible)
+		for layer: CanvasLayer in layers:
+			layer.visible = false
+		for hour: float in [10.5, 23.0]:
+			sky._turn_to(hour, "")
+			await wait(1.4)
+			print("at hour %.1f: %.2f dark" % [hour, land()._darkness()])
+			for layer: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
+				layer.visible = false
+			for name: String in views:
+				if hour > 20.0 and name == "high":
+					continue
+				var from: Vector3 = pose * (views[name][0] as Vector3)
+				var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3(0, 30, 0), from - Vector3(0, 30, 0), 1))
+				if not hit.is_empty():
+					from.y = maxf(from.y, hit.position.y + 1.6)
+				cam.look_at_from_position(from, pose * (views[name][1] as Vector3))
+				await wait(0.5)
+				await shot("front_%s_%s_%s" % [type, name, "day" if hour < 20.0 else "night"])
+		sky._turn_to(10.5, "")
+		for layer: CanvasLayer in layers:
+			layer.visible = true
+	sky._turn_to(-1.0, "")
+	note(not land()._drawn._gone.is_empty(), "%d trees made room" % land()._drawn._gone.size())
+	# All of them together, from above their middle.
+	var middle := Vector3.ZERO
+	for type: String in Catalog.ORDER:
+		middle += land().at(land().structures[mine_of(type)]) / Catalog.ORDER.size()
+	for hour: float in [10.5, 23.0]:
+		sky._turn_to(hour, "")
+		await wait(1.4)
+		for i in 4:
+			cam.look_at_from_position(middle + Vector3(55, 26, 0).rotated(Vector3.UP, i * PI * 0.5), middle)
+			await wait(0.6)
+			await shot("town_%d_%s" % [i, "day" if hour < 20.0 else "night"])
+	sky._turn_to(-1.0, "")
+	# Packed up, as far as this player can tell: every tree is drawn again as it was.
+	var drawn: RefCounted = land()._drawn
+	var kept: Dictionary = land().structures.duplicate()
+	land().structures.clear()
+	land()._tidy()
+	note(drawn._gone.is_empty() and drawn._trees.all(func(row: Array) -> bool: return row[1].get_instance_transform(row[2]).is_equal_approx(row[3])), "all %d trees are back" % drawn._trees.size())
+	land().structures.merge(kept)
+	land()._tidy()
+	cam.queue_free()
+	await wait(0.3)
+
+
+## The longest frame until something is there and for 1.5 seconds more.
+func _longest(done: Callable, seconds: float, what: String) -> String:
+	var worst := 0
+	var all := 0
+	var frames := 0
+	var ends := Time.get_ticks_msec() + int(seconds * 1000)
+	var there := false
+	while Time.get_ticks_msec() < ends:
+		var from := Time.get_ticks_usec()
+		await process_frame
+		var took := Time.get_ticks_usec() - from
+		worst = maxi(worst, took)
+		all += took
+		frames += 1
+		if not there and done.call():
+			there = true
+			ends = Time.get_ticks_msec() + 1500
+	return "%s: longest frame %.0f ms, usual %.0f ms" % [what, worst / 1000.0, all / 1000.0 / maxi(1, frames)]
+
+
 ## The signs at the first two landing pads, from both sides.
 func part_signs() -> void:
 	await with_view()

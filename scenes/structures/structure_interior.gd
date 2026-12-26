@@ -28,6 +28,7 @@ var _solid: StaticBody3D
 var _art: Node3D
 var _walls: Node3D
 var _floor: Node3D
+var _machines := []
 
 
 func setup(structure_index: int, structure_type: String, slot: int) -> void:
@@ -111,13 +112,21 @@ func _ready() -> void:
 		var turned := Vector3(def.size.z, def.size.y, def.size.x)
 		_box(host.position + Vector3(0, turned.y * 0.5, 0), turned)
 		if not headless:
-			var look := Node3D.new()
-			look.name = "Look"
-			look.position.y = def.size.y * 0.5
-			host.add_child(look)
-			var Models = load("res://game/furniture_models.gd")
-			Models.show_piece(look, def)
-			Models.add_light(look, def)
+			_machines.append([host, def])
+
+
+## The machines are drawn when somebody comes in for the first time.
+func _show_machines() -> void:
+	for one: Array in _machines:
+		var host: Node3D = one[0]
+		var def: Dictionary = one[1]
+		var look := Node3D.new()
+		look.name = "Look"
+		look.position.y = def.size.y * 0.5
+		host.add_child(look)
+		var Models = load("res://game/furniture_models.gd")
+		Models.show_piece(look, def)
+		Models.add_light(look, def)
 
 
 func _box(center: Vector3, size: Vector3) -> void:
@@ -147,6 +156,7 @@ func set_art_visible(shown: bool) -> void:
 		_floor = Node3D.new()
 		_art.add_child(_floor)
 		_build_art()
+		_show_machines()
 		set_finish(trim, deck)
 	if _art != null:
 		_art.visible = shown

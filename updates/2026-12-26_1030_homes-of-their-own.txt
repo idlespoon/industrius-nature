@@ -1,0 +1,10 @@
+build: 0.2.0a
+changed: the three homes no longer look alike: a timber cabin with a pitched roof, a green homestead with a veranda, a pale manor with columns and a roof terrace
+changed: the sides and backs of buildings match their fronts, and roofs have chimneys, coolers and solar panels
+changed: windows are glass with curtains by day and lit rooms at night, and light strips are faint until it gets dark
+changed: the goods in a shop window are lit, and a sign with a bag or a cogwheel shows what a building is for
+changed: company halls have pale walls, tall lit windows and two light towers
+added: a second ramp to the roller door of a workshop
+changed: a building on uneven ground stands high enough that the ground no longer covers its door
+fixed: the first building you place no longer halts the picture for up to a second
+fixed: trees no longer stick through a building placed over them in the home valley

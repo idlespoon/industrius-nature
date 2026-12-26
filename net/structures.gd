@@ -4,6 +4,7 @@ extends Node
 ## deed in the bag until it is placed. Its outside stands on the ground, its rooms lie high above the site, and
 ## the door joins them. The server decides everything here; clients get what they need to draw and to preview.
 
+const Trees = preload("res://scenes/look/trees.gd")
 const Galaxy = preload("res://game/galaxy.gd")
 const Market = preload("res://game/market.gd")
 const Furnishings = preload("res://game/furnishings.gd")
@@ -90,6 +91,7 @@ var _edge := {} # site -> metres from its middle
 var _round := {} # sites whose edge is a circle
 var _loose := {} # site -> rocks and trees that may be cleared away
 var _made_of := {} # site -> the node its rocks belong to: an uncharted world is made anew each time
+var _drawn := preload("res://scenes/structures/drawn_trees.gd").new()
 var _cleared := {} # what is cleared away -> its collision layer
 var _art_count := 0
 var _keep_at := {} # site -> where its middle was
@@ -421,12 +423,16 @@ func _process(_delta: float) -> void:
 	var me: Node3D = fleet.player_of(multiplayer.get_unique_id()) if _root != null else null
 	if me == null:
 		return
+	if Engine.get_process_frames() % 6 == 0 and not ModelsAhead.ready():
+		ModelsAhead.step(Exterior.models, Exterior.prepare)
 	var here := index_at(me.global_position)
 	var site := Galaxy.site_at(me.global_position)
 	# Models of rocks and plants are made when a player first comes to a world.
 	var art: Node = fleet.world.sites[site].get("_art") if fleet.world != null and fleet.world.sites.has(site) else null
 	if art != null and art.get_child_count() != _art_count:
 		_art_count = art.get_child_count()
+		_tidy()
+	if _drawn.look_for(fleet.world):
 		_tidy()
 	for index: int in structures:
 		var rooms := inside_of(index)
@@ -618,6 +624,7 @@ func survey(type: String, spot: Vector3, yaw: int, fine := true) -> Dictionary:
 	var high := -INF
 	var front := 0.0
 	var ahead := -INF
+	var sill := -INF # the highest ground along the front wall
 	# A square or a machine has an open floor, so no hump may be missed. The ground has a point every metre.
 	var last := ceili(maxf(half.x, half.y)) * 2 if bare(type) and fine else 4
 	for ix in last + 1:
@@ -645,10 +652,19 @@ func survey(type: String, spot: Vector3, yaw: int, fine := true) -> Dictionary:
 				continue
 			low = minf(low, height)
 			high = maxf(high, height)
+	# The front has windows down to the floor, so the ground may not climb up there. It has a point every metre.
+	if not bare(type):
+		var across := ceili(half.x) * (2 if fine else 1)
+		for ix in across + 1:
+			var point := spot + turn * Vector3((ix * 2.0 / across - 1.0) * half.x, 0, half.y + 0.4)
+			var query := PhysicsRayQueryParameters3D.create(point + Vector3(0.013, 24.0, 0.017), point + Vector3(0.013, -24.0, 0.017), 1, skip)
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty() and _is_ground(hit.collider):
+				sill = maxf(sill, hit.position.y)
 	# The floor is level with the ground at the door. A hill behind it may bury the back wall a little,
 	# and the foundation reaches down wherever the ground falls away.
 	var buried := -0.1 if bare(type) else BURIED
-	var deck := clampf(high - buried, front, front + STAIRS_UP) + 0.05
+	var deck := clampf(high - buried if bare(type) else maxf(high - buried, maxf(sill, ahead) - 0.1), front, front + STAIRS_UP) + 0.05
 	if high - deck > buried or deck - low > Exterior.DEPTH - 1.0 or ahead > deck + 1.0:
 		out.problem = STEEP
 		return out
@@ -823,7 +839,7 @@ func _scenery(site: String) -> Array:
 	var out := []
 	var hosts: Array[Node] = []
 	if site == Galaxy.HOME_SITE:
-		for title: String in ["Trees", "Rocks"]:
+		for title: String in ["Trees", "NorthTrees", "Rocks"]:
 			hosts.append(fleet.world.find_child(title, true, false))
 	elif fleet.world.sites.has(site):
 		hosts.append(fleet.world.sites[site])
@@ -852,13 +868,14 @@ func _tidy() -> void:
 		# A little more in front, so nothing grows in the doorway.
 		var spot := at(data) + turn.z * 1.5
 		half.y += 1.5
+		var crown := 0.0 if bare(str(data.type)) else 2.8 # branches reach further than the trunk
 		var stairs := _stairs(str(data.type), at(data), turn, float(data.steps) + 2.5) if float(data.steps) > 0.0 else []
 		var gone: Array[Vector2] = []
 		for body: Node3D in _scenery(site):
 			var wide: float = body.get_meta("wide", 0.5)
 			for child: Node in body.get_children():
 				if child is CollisionShape3D and child.shape is CylinderShape3D:
-					wide = child.shape.radius
+					wide = child.shape.radius + (0.0 if body.has_meta("wide") else crown)
 			if absf(body.global_position.y - spot.y) < 30.0 and (_gap(turn, half, spot, body.global_position) < wide or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], body.global_position) < wide):
 				covered[body] = true
 				gone.append(_flat(body.global_position))
@@ -867,10 +884,14 @@ func _tidy() -> void:
 			for model: Node in art.get_children():
 				if model is Node3D and (_gap(turn, half, spot, model.global_position) < 0.5 or not stairs.is_empty() and _gap(turn, stairs[1], stairs[0], model.global_position) < 0.5 or gone.any(func(p: Vector2) -> bool: return p.distance_to(_flat(model.global_position)) < 0.2)):
 					covered[model] = true
+	var trunks := {}
 	for node: Node3D in covered:
+		if _batched(node):
+			trunks[node] = true
 		if not _cleared.has(node):
 			_cleared[node] = node.get("collision_layer") if node is StaticBody3D else 0
-			node.visible = false
+			if not _batched(node): # or it would be left out when the valley plants its trees
+				node.visible = false
 			if node is StaticBody3D:
 				node.collision_layer = 0
 	for node: Variant in _cleared.keys():
@@ -881,6 +902,12 @@ func _tidy() -> void:
 			if node is StaticBody3D:
 				node.collision_layer = int(_cleared[node])
 			_cleared.erase(node)
+	_drawn.clear_only(trunks)
+
+
+## A trunk of the home valley whose picture is drawn apart from it.
+static func _batched(node: Node) -> bool:
+	return str(node.get_parent().name) in ["Trees", "NorthTrees"] and Trees.here()
 
 
 ## What stays open at a site: [middle, radius, why].
@@ -1061,7 +1088,7 @@ func _watch() -> void:
 			towns.notice(me)
 			BareGround.update(self, me.global_position)
 			if DisplayServer.get_name() != "headless":
-				ModelsAhead.step(Exterior.models)
+				Exterior.set_dark(_darkness())
 	var now := {}
 	for index: int in structures:
 		if _wild(str(structures[index].site)) and standing(structures[index]):
@@ -1077,6 +1104,12 @@ func _watch() -> void:
 		if multiplayer.is_server():
 			_settle(site)
 	refresh()
+
+
+## How dark it is around this player, from 0 to 1, by the light that falls there.
+func _darkness() -> float:
+	var sun := fleet.world.get_node_or_null("Sun") as DirectionalLight3D
+	return clampf((1.05 - sun.light_energy * sun.light_color.get_luminance()) / 0.6, 0.0, 1.0) if sun != null else 0.0
 
 
 ## An uncharted world is made again each time, by rules that may change in a later build. A structure whose ground
