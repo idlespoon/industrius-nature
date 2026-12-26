@@ -37,7 +37,7 @@ func _ready() -> void:
 		set_process(false)
 		set_process_unhandled_input(false)
 		return
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" and not OS.has_environment("PLAY_WITHOUT_WINDOW"):
 		set_process_unhandled_input(false)
 		return
 	$SpringArm3D/Camera3D.current = true

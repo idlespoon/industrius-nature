@@ -1,0 +1,1 @@
+none: tests can now play the game with all its panels without opening a window
