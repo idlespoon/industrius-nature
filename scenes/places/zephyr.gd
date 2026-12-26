@@ -100,6 +100,8 @@ func isle(label: String, middle: Vector3, radius: float, seed_value: int, root :
 	zone(label, middle, 170.0)
 	for i in int(radius * 2.4):
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 0.8) * radius
+		if (middle + Vector3(way.x, 0, way.y)).distance_to(FALLS + Vector3(-3.6, 0, 6.4)) < 3.5:
+			continue # Sister Alba stands here
 		art(["Grass_1", "Grass_2", "Grass_3", "Bush_1"][i % 4], pose(middle + Vector3(way.x, -0.03, way.y), rng.randf() * 360.0, rng.randf_range(0.3, 0.65)), Color.WHITE, 0.0, false)
 
 
