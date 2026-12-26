@@ -1486,6 +1486,35 @@ func waypoints(inventory: InventoryGrid) -> Array:
 	return out
 
 
+## The next bend of the road from here to there: {at (flat), left (metres still to walk)}. Empty when straight on is fine.
+func along_road(site: String, from: Vector3, to: Vector3) -> Dictionary:
+	var road: Array = Story.ROADS.get(site, [])
+	var middle: Vector3 = Galaxy.SITES[site].at if Galaxy.SITES.has(site) else Vector3.ZERO
+	var here := Vector2(from.x - middle.x, from.z - middle.z)
+	var there := Vector2(to.x - middle.x, to.z - middle.z)
+	if road.is_empty() or here.distance_to(there) < 30.0:
+		return {}
+	var near := func(spot: Vector2) -> int:
+		var best := 0
+		for i in road.size():
+			if spot.distance_to(road[i]) < spot.distance_to(road[best]):
+				best = i
+		return best
+	var at: int = near.call(here)
+	var last: int = near.call(there)
+	if absi(last - at) < 3:
+		return {}
+	var step := signi(last - at)
+	if here.distance_to(road[at]) < 14.0:
+		at += step
+	if here.distance_to(road[at]) < 9.0:
+		at += step
+	var left := here.distance_to(road[at]) + there.distance_to(road[last])
+	for i in range(at, last, step):
+		left += (road[i] as Vector2).distance_to(road[i + step])
+	return {"at": middle + Vector3(road[at].x, 0, road[at].y), "left": left}
+
+
 func _add_waypoint(out: Array, who: String, label: String) -> void:
 	if spots.has(who) and is_instance_valid(spots[who]):
 		if not bool(Story.SPOTS[who].get("hidden", false)):

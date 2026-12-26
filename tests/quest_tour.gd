@@ -312,3 +312,93 @@ func part_link() -> void:
 		var server := link.get_peer(1)
 		print("at link %2d s: %6d bytes %4d packets, %3d frames, worst %4d ms, round trip %d, loss %d" % [i + 1, link.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA), link.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS), frames, worst, server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), server.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS)])
 	note(heard >= 0 and heard < 3000, "the class choice was answered after %d ms" % heard)
+
+
+## After part_start: Bram's job, on foot through the north pass to the dead station, its records and its shard.
+func part_station() -> void:
+	if journal == null:
+		await _ready_up()
+	var panel: Node = me.get("_dialogue")
+	await _hike([Vector3(2, 0, 97.6), Vector3(2, 0, 88), Vector3(3, 0, 76), Vector3(5.6, 0, 74.4)])
+	_talk("surveyor")
+	note(await until(func() -> bool: return panel.visible, 3.0), "Bram answers")
+	await press("Job: ")
+	await press("I will do it")
+	note(await until(func() -> bool: return journal.mine.active.has("dead_station"), 3.0), "The Dead Station was taken")
+	panel.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var stage := func(n: int) -> bool: return int(journal.mine.active.get("dead_station", {}).get("stage", -1)) >= n
+	var points: Array = load("res://tests/terrain_hill_walker.gd").ROUTES.valley.slice(2, -1)
+	for point: Vector2 in points:
+		var at := Vector3(point.x, 0, point.y)
+		if not await _road(at):
+			await shot("blocked")
+			return
+		if points.find(point) % 5 == 4:
+			await shot("road_%d" % points.find(point))
+	note(await until(func() -> bool: return stage.call(1), 4.0), "reached the station")
+	var rooms := {"ind_log": [Vector2(0, -147.6)], "ind_order": [Vector2(1, -150.4), Vector2(6.4, -150.8), Vector2(8.6, -152)], "ind_shard": [Vector2(8.4, -152), Vector2(4, -151), Vector2(0, -152.2), Vector2(-2.2, -153.4), Vector2(-6, -155), Vector2(-8.5, -156)]}
+	for id: String in ["ind_log", "ind_order", "ind_shard"]:
+		for point: Vector2 in rooms[id]:
+			await _road(Vector3(point.x, 0, point.y), 0.8)
+		var to: Vector3 = journal.spots[id].global_position
+		var got := await _road(to, 2.4)
+		note(got, "walked to " + id)
+		look(atan2(-(to.x - me.global_position.x), -(to.z - me.global_position.z)))
+		await wait(0.3)
+		await shot(id)
+		journal.spots[id].request_interact.rpc_id(1)
+		note(await until(func() -> bool: return journal.mine.found.has(id), 3.0), "used " + id)
+		panel.close()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	note(await until(func() -> bool: return str(journal.mine.active.get("dead_station", {})).contains("ready") or stage.call(3), 3.0), "everything is found: %s" % [journal.mine.active.get("dead_station")])
+	print("at level ", me.level, " xp ", me.xp, " health ", me._health.current)
+
+
+## Walks to a place, shoots what comes close, and goes round what is in the way.
+func _road(goal: Vector3, near := 2.0) -> bool:
+	var stop := Time.get_ticks_msec() + 60000
+	var last := me.global_position
+	var stuck := 0
+	var side := 1.0
+	while Time.get_ticks_msec() < stop:
+		if not me.is_alive():
+			note(false, "died at %s on the way to %s" % [me.global_position, goal])
+			return false
+		var foes := get_nodes_in_group("enemy").filter(func(e: Node3D) -> bool: return e.health.current > 0.0 and e.global_position.distance_to(me.global_position) < 22.0 and _sees(e))
+		if not foes.is_empty():
+			foes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+			Input.action_release("move_forward")
+			var way: Vector3 = foes[0].global_position + Vector3.UP * 0.9 - root.get_camera_3d().global_position
+			look(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			Input.action_press("attack")
+			await wait(0.4)
+			Input.action_release("attack")
+			last = me.global_position + Vector3.UP * 9.0
+			continue
+		var away := goal - me.global_position
+		away.y = 0
+		if away.length() < near:
+			Input.action_release("move_forward")
+			return true
+		look(atan2(-away.x, -away.z))
+		Input.action_press("move_forward")
+		await wait(0.2)
+		stuck = stuck + 1 if me.global_position.distance_to(last) < 0.25 else 0
+		last = me.global_position
+		if stuck > 2:
+			look(atan2(-away.x, -away.z) + side * 1.7)
+			Input.action_press("jump")
+			await wait(0.1)
+			Input.action_release("jump")
+			await wait(0.9)
+			side = -side
+			stuck = 0
+	Input.action_release("move_forward")
+	note(false, "could not walk to %s, stuck at %s" % [goal, me.global_position])
+	return false
+
+
+func _sees(foe: Node3D) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.6, foe.global_position + Vector3.UP * 0.9, 1)
+	return me.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()

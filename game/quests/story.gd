@@ -12,6 +12,14 @@ const FACTIONS := {
 	"wayfinders": {"name": "Wayfinders", "color": Color(0.72, 0.52, 1.0), "note": "Explorers and archivists. They would rather know than own."},
 }
 const SpaceSignals = preload("res://net/space_signals.gd")
+## Roads that the marker follows, because the straight way leads into a hillside. From the outpost to the dead station.
+const ROADS := {
+	"industria": [
+		Vector2(0, 78), Vector2(0.4, 68), Vector2(2.5, 57), Vector2(3, 46), Vector2(1, 37), Vector2(0, 28), Vector2(-2, 18), Vector2(-7, 6),
+		Vector2(-9.5, -6), Vector2(-13, -18), Vector2(-16, -32), Vector2(-14, -45), Vector2(-7, -57), Vector2(-1.5, -69), Vector2(0, -82),
+		Vector2(0, -92), Vector2(3.5, -101), Vector2(2.5, -111), Vector2(-0.5, -120), Vector2(0, -130), Vector2(0, -143),
+	],
+}
 const REP_STEPS := [0, 100, 300, 700, 1400]
 ## Equipment that comes on top of a quest's reward: [item, quality 0 to 4], and what it needs to be useful.
 const GEAR := {
@@ -214,8 +222,8 @@ const SPOTS := {
 
 ## Camps of enemies: only used where scenes/enemies/encounter.gd exists.
 const CAMPS := {
-	"ind_pass_camp": {"site": "industria", "at": Vector2(-26, -98), "y": 20.0, "members": ["watcher", "watcher", "skitter"], "level": 1, "radius": 5.0},
-	"ind_station_camp": {"site": "industria", "at": Vector2(14, -122), "y": 12.0, "members": ["skitter", "skitter", "watcher"], "level": 2, "radius": 6.0},
+	"ind_pass_camp": {"site": "industria", "at": Vector2(-26, -98), "y": 20.0, "members": ["watcher", "skitter"], "level": 1, "radius": 5.0},
+	"ind_station_camp": {"site": "industria", "at": Vector2(14, -122), "y": 12.0, "members": ["watcher", "skitter"], "level": 1, "radius": 6.0},
 	"cin_relay_camp": {"site": "cinder", "at": Vector2(-70, -72), "members": ["watcher", "strider", "watcher"], "level": 3, "radius": 7.0},
 	"cin_raid_camp": {"site": "cinder", "at": Vector2(72, 82), "members": ["raider", "raider", "raider_gunner"], "level": 3, "radius": 7.0},
 	"rus_wreck_camp": {"site": "rustfall", "at": Vector2(52, -64), "members": ["raider", "raider_gunner", "raider", "raptor"], "level": 5, "radius": 8.0},

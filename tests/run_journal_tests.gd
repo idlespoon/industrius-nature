@@ -41,6 +41,7 @@ func _run() -> void:
 	_test_way_to_the_core()
 	_test_gear()
 	_test_anomaly_waits()
+	_test_roads()
 	await _test_camps()
 	_test_saving()
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
@@ -645,3 +646,26 @@ func _test_anomaly_waits() -> void:
 	anomalies.step(0.1)
 	_check(int(anomalies.here.cinder.slot) == anomalies.slot_of("cinder"), "and moves on when they leave")
 	anomalies.now_override = -1.0
+
+
+## The marker leads round the hill by road, and points straight at what is close or on a world without a road.
+func _test_roads() -> void:
+	var goal := Vector3(0, 0, -143)
+	var at := Vector3(5, 0, 74)
+	var longest := 0.0
+	var steps := 0
+	while steps < 60:
+		var next: Dictionary = _journal.along_road("industria", at, goal)
+		if next.is_empty():
+			break
+		if steps == 0:
+			longest = float(next.left)
+		longest = maxf(longest, at.distance_to(next.at))
+		_check(at.distance_to(next.at) < 30.0, "the next bend is near, %s from %s" % [next.at, at])
+		at = at.move_toward(next.at, 6.0)
+		steps += 1
+	_check(steps > 20 and steps < 60 and at.distance_to(goal) < 32.0, "the road ends at the station: %d steps, %s" % [steps, at])
+	_check(longest > 217.0 and longest < 320.0, "the way by road is longer than the straight one: %d m" % int(longest))
+	_check(not _journal.along_road("industria", goal, Vector3(5, 0, 90)).is_empty(), "the road leads back as well")
+	_check(_journal.along_road("industria", Vector3(0, 0, 97), Vector3(7, 0, 74)).is_empty(), "people in the outpost are marked directly")
+	_check(_journal.along_road("cinder", Vector3(1500, 0, 90), Vector3(1500, 0, -90)).is_empty(), "no road, no detour")
