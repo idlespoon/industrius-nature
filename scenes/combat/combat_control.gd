@@ -132,6 +132,6 @@ func _zoom_view(delta: float, weapon: Dictionary, on: bool) -> void:
 	camera.fov = lerpf(_base_fov, tight, eased)
 	arm.spring_length = lerpf(BASE_ARM, 0.4 if scoped else 1.9, eased)
 	player.get_node("CameraRig").set("look_scale", lerpf(1.0, tight / _base_fov, eased))
-	player.get_node("Visual").visible = not (scoped and _zoom > 0.6)
+	player.get_node("Visual").visible = not (scoped and _zoom > 0.6) and not player.get_node("CameraRig").too_close
 	if _hud and _hud.is_inside_tree():
 		_hud.set_scope(scoped and _zoom > 0.6)

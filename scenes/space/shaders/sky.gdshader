@@ -58,11 +58,13 @@ void sky() {
 		col += vec3(s) * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.88, 0.75), hash(floor(d * 45.0))) * stars * 1.5;
 	}
 	if (warp > 0.001) {
-		float around = atan(d.x, d.y) * 30.0;
+		// Measured from the ship, whose nose is always -Z, so the lines come from ahead whichever way it flies.
+		vec3 nose = normalize(EYEDIR);
+		float around = atan(nose.x, nose.y) * 30.0;
 		float lane = hash(vec3(floor(around), 3.0, 9.0));
-		float run = fract(lane * 7.0 + TIME * (1.5 + lane * 2.5) + d.z * 0.9);
+		float run = fract(lane * 7.0 + TIME * (1.5 + lane * 2.5) - nose.z * 0.9);
 		float line = smoothstep(0.45, 0.0, abs(fract(around) - 0.5)) * smoothstep(0.55, 1.0, run) * step(0.35, lane);
-		col = mix(col, vec3(0.03, 0.05, 0.14) + line * vec3(0.55, 0.8, 1.6) + vec3(0.6, 0.8, 1.4) * pow(max(-d.z, 0.0), 24.0) * 1.2, warp);
+		col = mix(col, vec3(0.03, 0.05, 0.14) + line * vec3(0.55, 0.8, 1.6) + vec3(0.6, 0.8, 1.4) * pow(max(-nose.z, 0.0), 24.0) * 1.2, warp);
 	}
 	float up = clamp(d.y, 0.0, 1.0);
 	vec3 gas = mix(sky_horizon, sky_top, pow(up, 0.45));
