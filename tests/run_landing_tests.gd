@@ -5,7 +5,7 @@ extends SceneTree
 
 const Galaxy = preload("res://game/galaxy.gd")
 const LandingSites = preload("res://game/landing_sites.gd")
-const PlanetSite = preload("res://scenes/space/planet_site.gd")
+var PlanetSite: GDScript ## Loaded once the game is there: its things need the game data.
 var failed := 0
 var checks := 0
 
@@ -19,6 +19,11 @@ func ok(good: bool, text: String) -> void:
 
 
 func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	PlanetSite = load("res://scenes/space/planet_site.gd")
 	var nearest := INF
 	var slowest := 0
 	var words := {}

@@ -848,13 +848,13 @@ func motes(middle: Vector3, box: Vector3, count: int, color: Color, size := 0.08
 		node.process_material = how
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE * size
-		quad.material = _mote_material(glow)
+		quad.material = _mote_material(glow, size > 1.2)
 		node.draw_pass_1 = quad
 		data.node.add_child(node))
 
 
-static func _mote_material(glow: float) -> StandardMaterial3D:
-	var key := "mote %.2f" % glow
+static func _mote_material(glow: float, fog := false) -> StandardMaterial3D:
+	var key := "mote %.2f %s" % [glow, fog]
 	if not _paints.has(key):
 		var made := StandardMaterial3D.new()
 		made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -873,7 +873,11 @@ static func _mote_material(glow: float) -> StandardMaterial3D:
 		dot.fill_to = Vector2(0.5, 0.0)
 		made.albedo_texture = dot
 		made.proximity_fade_enabled = true
-		made.proximity_fade_distance = 0.4
+		made.proximity_fade_distance = 2.2 if fog else 0.4
+		if fog: # smoke and mist thin out in front of the eyes instead of standing there like a ball
+			made.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			made.distance_fade_min_distance = 2.0
+			made.distance_fade_max_distance = 16.0
 		_paints[key] = made
 	return _paints[key]
 
@@ -1141,8 +1145,10 @@ func skin(frame: Transform3D, stations: Array, from: float, to: float, sides: in
 					normal = -normal
 				if layer != out:
 					normal = -normal
+				var far := [Vector2(stations[i][0], a), Vector2(stations[i + 1][0], a), Vector2(stations[i + 1][0], b), Vector2(stations[i][0], b)]
 				for k in ([0, 1, 2, 0, 2, 3] if layer == out else [0, 2, 1, 0, 3, 2]):
 					tool.set_normal(normal)
+					tool.set_uv(far[k] * Vector2(1.0, 8.0)) # metres, near enough
 					tool.add_vertex(p[k])
 	var mesh := tool.commit()
 	if blocks:

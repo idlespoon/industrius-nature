@@ -9,7 +9,7 @@ const SYSTEMS := 48
 const PLOTS := 7 ## Level pieces of ground on every world, each with a place to land beside it.
 const YARD := 29.0 ## How wide the level landing ground beside a plot is, from its middle.
 const VERSION := 1 ## How worlds are made. Buildings are saved on them, so version 1 must never change again: see VERSIONS below.
-const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000)] ## Where a world lies while somebody is on it.
+const SPOTS: Array[Vector3] = [Vector3(0, 0, 6000), Vector3(1500, 0, 6000), Vector3(3000, 0, 6000), Vector3(4500, 0, 6000), Vector3(6000, 0, 6000), Vector3(7500, 0, 6000), Vector3(9000, 0, 6000), Vector3(10500, 0, 6000)] ## Where a world lies while somebody is on it.
 const NOWHERE := Vector3(-9000000, 0, 0)
 
 # VERSIONS
