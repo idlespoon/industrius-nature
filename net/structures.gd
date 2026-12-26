@@ -17,6 +17,7 @@ const Tenant = preload("res://scenes/structures/tenant.gd")
 const OpenGround = preload("res://scenes/world/open_ground.gd")
 const Exterior = preload("res://scenes/structures/structure_exterior.gd")
 const WorksExterior = preload("res://scenes/structures/works_exterior.gd")
+const ModelsAhead = preload("res://scenes/structures/models_ahead.gd")
 const SignPost = preload("res://scenes/space/sign_post.gd")
 const BareGround = preload("res://scenes/structures/bare_ground.gd")
 const TownExterior = preload("res://scenes/structures/town_exterior.gd")
@@ -1045,6 +1046,8 @@ func _watch() -> void:
 		if me != null:
 			towns.notice(me)
 			BareGround.update(self, me.global_position)
+			if DisplayServer.get_name() != "headless":
+				ModelsAhead.step(Exterior.models)
 	var now := {}
 	for index: int in structures:
 		if _wild(str(structures[index].site)) and standing(structures[index]):

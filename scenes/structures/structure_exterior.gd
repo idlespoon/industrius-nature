@@ -17,6 +17,14 @@ const STAIRS_SINK := 1.5 # the flight runs on into the ground, so no edge is lef
 const STEEL := Color(0.13, 0.15, 0.18)
 const CONCRETE := Color(0.33, 0.33, 0.32)
 const GLOW := {"home": Color(1.0, 0.76, 0.42), "shop": Color(0.3, 0.9, 1.0), "workshop": Color(1.0, 0.5, 0.2), "hall": Color(0.7, 0.5, 1.0), "work": Color(0.5, 0.9, 1.0), "town": Color(0.4, 1.0, 0.85)}
+## Wall and top of each kind of building, by turns.
+const LOOKS := {
+	"home": [["WallAstra_Straight_Window", "TopAstra_Straight"], ["WallAstra_Straight", "TopAstra_Straight"]],
+	"shop": [["WallWindow_Straight", "TopWindow_Straight"], ["WallWideBand_Straight", "TopSimple_Straight"]],
+	"workshop": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]],
+	"hall": [["WallAstra_Straight_Flat_Window", "TopSimple_Straight"], ["WallAstra_Straight_Divided", "TopSimple_Straight"]],
+}
+const GOODS := ["Prop_Crate", "Prop_HealthPack", "Prop_Ammo_Closed", "Gun_Rifle", "Prop_Barrel1", "Prop_HealthPack_Tube", "Gun_Pistol", "Prop_Ammo"] # in a shop window
 
 var index := 0
 var type := "cabin"
@@ -96,6 +104,21 @@ func dress(paint: int, title: String) -> void:
 		load("res://game/furniture_models.gd").paint(_art, finish)
 
 
+## Every model a building uses, for reading them before the first one is needed.
+static func models() -> Array:
+	var out := []
+	for look: Array in LOOKS.values():
+		for pair: Array in look:
+			for piece: String in pair:
+				if not out.has(Art.KIT + piece + ".gltf"):
+					out.append(Art.KIT + piece + ".gltf")
+	for thing: String in GOODS + ["Prop_SatelliteDish"]:
+		out.append(Art.ESSENTIALS + thing + ".gltf")
+	for thing: String in ["SolarPanel_Roof", "Roof_Antenna", "Bush_1", "Roof_Radar", "Roof_VentL"]:
+		out.append(Art.NATURE + thing + ".gltf")
+	return out
+
+
 ## The look alone, also used by the preview in build mode.
 static func make_art(parent: Node3D, what: String) -> Node3D:
 	if str(Catalog.spec(what).kind) == "work":
@@ -110,15 +133,9 @@ static func make_art(parent: Node3D, what: String) -> Node3D:
 	var kind := str(spec.kind)
 	var half := Catalog.half(what)
 	var glow: Color = GLOW[kind]
-	var looks: Dictionary = {
-		"home": [["WallAstra_Straight_Window", "TopAstra_Straight"], ["WallAstra_Straight", "TopAstra_Straight"]],
-		"shop": [["WallWindow_Straight", "TopWindow_Straight"], ["WallWideBand_Straight", "TopSimple_Straight"]],
-		"workshop": [["WallPipe_Straight", "TopCables_Straight"], ["WallBand_Straight", "TopPlates_Straight"]],
-		"hall": [["WallAstra_Straight_Flat_Window", "TopSimple_Straight"], ["WallAstra_Straight_Divided", "TopSimple_Straight"]],
-	}
 	_plinth(root, half)
 	_block(root, Vector3(0, 0.06, half.y - 0.35), Vector3(4.4, 0.12, 1.3), STEEL.lightened(0.12))
-	_storey(root, cells, 0.0, looks[kind], true, glow, kind)
+	_storey(root, cells, 0.0, LOOKS[kind], true, glow, kind)
 	var top := Catalog.HEIGHT
 	if int(spec.storeys) > 1:
 		var upper := Vector2i(cells.x - 2, maxi(2, cells.y - 1)) if cells.x > 3 else Vector2i(cells.x, cells.y - 1)
@@ -226,9 +243,8 @@ static func _bay(root: Node3D, kind: String, number: int, at: Vector3, glow: Col
 			_block(root, at + Vector3(0, 4.15, 0.2), Vector3(4.0, 1.5, 0.6), STEEL)
 			_back(root, at + Vector3(0, 2.1, -0.1), Vector3(3.8, 2.6, 0.04), Color(0.55, 0.75, 0.85), 0.45)
 			_block(root, at + Vector3(0, 2.02, 0.12), Vector3(3.7, 0.05, 0.34), Color(0.7, 0.72, 0.75))
-			var goods := ["Prop_Crate", "Prop_HealthPack", "Prop_Ammo_Closed", "Gun_Rifle", "Prop_Barrel1", "Prop_HealthPack_Tube", "Gun_Pistol", "Prop_Ammo"]
 			for i in 8:
-				_model(root, Art.ESSENTIALS + str(goods[(i + number * 3) % 8]) + ".gltf", 0.62 if i < 4 else 0.5, at + Vector3(-1.35 + (i % 4) * 0.9, 0.81 if i < 4 else 2.06, 0.2))
+				_model(root, Art.ESSENTIALS + str(GOODS[(i + number * 3) % 8]) + ".gltf", 0.62 if i < 4 else 0.5, at + Vector3(-1.35 + (i % 4) * 0.9, 0.81 if i < 4 else 2.06, 0.2))
 			_pane(root, at + Vector3(0, 2.1, 0.62), Vector3(3.8, 2.6, 0.03))
 			for x: float in [-1.92, 0.0, 1.92]:
 				_block(root, at + Vector3(x, 2.1, 0.6), Vector3(0.12, 2.7, 0.2), STEEL)

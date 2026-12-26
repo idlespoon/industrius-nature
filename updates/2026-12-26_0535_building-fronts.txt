@@ -7,3 +7,4 @@ added: signs for the shop and the bank of a settlement, and lights over the guar
 changed: guards stand behind armoured shields, and names no longer cover each other from afar
 changed: the panel of a settlement shows what each person costs and asks again before you let somebody go
 changed: the Obsidian finish is lighter, so that furniture no longer looks like a black hole
+changed: the models of buildings are read in the background, so the first house you place should no longer halt the picture
