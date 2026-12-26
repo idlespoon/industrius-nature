@@ -13,9 +13,9 @@ const GUARDS := {
 	"vents": {"site": "industria", "spot": "ind_order", "woken": "ind_order", "at": Vector2(8.8, -151.6), "y": 1.2, "level": 1, "reach": 14.0, "delay": 4.0, "title": "The dead station", "text": "Claws, in the walls.",
 		"waves": [[1.0, ["skitter", "skitter", "skitter"], 1.6]]},
 	"station": {"site": "industria", "spot": "ind_station", "at": Vector2(0, -124), "y": 2.0, "level": 2, "reach": 23.0, "delay": 1.5, "title": "The night watch", "text": "Something heavy stands up in the yard. It has waited forty years for a thief.",
-		"waves": [[1.0, ["strider:elite"], 0.0], [0.5, ["watcher", "watcher"], 9.0]]},
+		"waves": [[1.0, ["strider:elite/volatile"], 0.0], [0.5, ["watcher", "watcher"], 9.0]]},
 	"song": {"site": "cinder", "spot": "cin_shard", "level": 3, "reach": 16.0, "delay": 8.0, "title": "Somebody else was listening", "text": "Raiders are coming over the rim. They heard the song too.",
-		"waves": [[1.0, ["raider", "raider"], 19.0], [0.4, ["raider_gunner", "raider:elite"], 21.0]]},
+		"waves": [[1.0, ["raider", "raider"], 19.0], [0.4, ["raider_gunner", "raider:elite/warding"], 21.0]]},
 }
 
 ## Honest Work pays with a weapon that the player chooses. Three for each class, none of which it starts with.
