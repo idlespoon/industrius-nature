@@ -146,6 +146,9 @@ func _drive(kind: String) -> void:
 	_player.global_position = craft.global_position
 	if not vehicles.server_enter(craft, 1):
 		print("nobody at the wheel")
+	_player.visible = true
+	_player.get_node("CameraRig").rotation.y = yaw
+	_player.get_node("CameraRig/SpringArm3D/Camera3D").make_current()
 	var flies: bool = craft.def.drive == "flyer"
 	var goal := 2
 	for i in 540:
