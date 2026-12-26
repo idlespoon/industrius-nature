@@ -21,7 +21,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.offset_top = 14
+	box.offset_top = 82 # below the line about the next stop of a ship
 	add_child(box)
 	UiTheme.apply_label(_title, 16, COLOR)
 	UiTheme.apply_label(_line, 14)
