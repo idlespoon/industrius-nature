@@ -248,7 +248,7 @@ func strike(targets: Array, first: int) -> void:
 			await until(func() -> bool: return me.magazine > 0, 5.0)
 		await press("attack", 0.7 if str(me.class_id) == "scout" else 0.2)
 		if OS.has_environment("STRIKES"):
-			say("    at %d, %.1f m off, health %.0f, rounds %d" % [targets.find(target), target.global_position.distance_to(me.global_position), target.health.current, me.magazine])
+			say("    with %s at %d, %.1f m off, health %.0f, rounds %d" % [me._equipped_def().id if me._equipped_def() != null else "nothing", targets.find(target), target.global_position.distance_to(me.global_position), target.health.current, me.magazine])
 		await wait(0.15)
 		return
 	await wait(0.3)

@@ -31,12 +31,24 @@ func _run() -> void:
 	for i in 90:
 		await physics_frame
 	_test_data()
+	_test_hits()
 	for class_id: String in Homes.HOMES:
 		_test_ground(class_id)
 	for class_id: String in Homes.HOMES:
 		await _test_play(class_id)
 	print("OK" if _failures == 0 else "FAIL %d" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+## What strikes real enemies also strikes holograms: everything that a hit asks of an enemy must be there.
+func _test_hits() -> void:
+	var source := FileAccess.get_file_as_string("res://scenes/combat/combat_kit.gd")
+	var deal := source.substr(source.find("func deal("))
+	deal = deal.substr(0, deal.find("\n\n\n"))
+	var calls := RegEx.create_from_string("enemy\\.(\\w+)\\(")
+	var target: Node3D = _origins.yards.values()[0].targets[0]
+	for call: RegExMatch in calls.search_all(deal):
+		_check(target.has_method(call.get_string(1)), "a hologram answers %s, which every hit asks for" % call.get_string(1))
 
 
 func _first(class_id: String) -> Array:
