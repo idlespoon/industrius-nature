@@ -624,3 +624,48 @@ func part_new() -> void:
 	await shot("new_console")
 	print("LINE console says ", con.panel.find_children("*", "RichTextLabel", true, false).map(func(one: RichTextLabel) -> String: return one.get_parsed_text().right(300)))
 	con.close()
+
+
+## Room in the bag the way the route says it, then the weapons it hands out; the way to Meridian from the pilot's seat.
+func part_bag() -> void:
+	await login()
+	print("LINE stacks ", me.inventory.items.size())
+	await press("quests")
+	await wait(0.8)
+	for page: String in ["Fabrication", "Materials", "Store all from my bag"]:
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and each.text == page:
+				each.pressed.emit()
+				break
+		await wait(1.0)
+	await shot("stored")
+	await press("ui_cancel")
+	print("LINE stacks after storing ", me.inventory.items.size())
+	for line: String in ["give arc blade azure", "give gravity maul", "give bond snare 5", "give rime rifle", "give sunroot seeds 5", "give sunroot 3", "give refined fuel 20"]:
+		note(not (await type(line)).contains("no room"), line)
+
+
+func part_meridian() -> void:
+	await helm()
+	await login()
+	await type("jump kestrel")
+	await until(func() -> bool: return str(mine().system) == "kestrel" and mine().mode == "flying", 25.0)
+	note(int(mine().pilot) == root.multiplayer.get_unique_id(), "still in the seat after the jump, system %s, %s" % [mine().system, mine().mode])
+	await press("star_map")
+	await wait(1.0)
+	await shot("map_kestrel")
+	for word: String in ["Meridian Station", "Fly to Meridian"]:
+		var found := false
+		for each: Button in root.find_children("*", "Button", true, false):
+			if each.is_visible_in_tree() and (each.text.contains(word) or each.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == word)):
+				each.pressed.emit()
+				found = true
+				break
+		note(found, "a button " + word)
+		await wait(0.8)
+	await shot("map_chosen")
+	note(await until(func() -> bool: return fleet.landable(mine()) == "meridian", 150.0), "the autopilot reaches Meridian")
+	await shot("wheel")
+	await tap(KEY_L)
+	note(await until(func() -> bool: return mine().mode == "orbit", 30.0), "holds beside it")
+	await press("interact")
