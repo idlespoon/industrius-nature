@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Galaxy = preload("res://game/galaxy.gd")
+
 ## What lies where on the worlds that are kilometres across. Everything is relative to the middle of the site.
 ## places: flat is the radius of level ground. tracks: lines that wheels follow from place to place.
 
@@ -7,11 +9,11 @@ const WORLDS := {
 	"saffra": {
 		"swell": 80.0, "rocks": 7, "plants": 15, "track_color": Color(0.5, 0.36, 0.22),
 		"places": [
-			{"id": "windbreak", "name": "Windbreak", "at": Vector2(560, -640), "flat": 44.0},
-			{"id": "saltglass", "name": "Saltglass Works", "at": Vector2(-820, -540), "flat": 50.0},
+			{"id": "windbreak", "name": "Windbreak", "at": Vector2(560, -640), "flat": 44.0, "terminal": Vector2(-20, 14)},
+			{"id": "saltglass", "name": "Saltglass Works", "at": Vector2(-820, -540), "flat": 50.0, "terminal": Vector2(8, 14)},
 			{"id": "longshadow", "name": "Longshadow", "at": Vector2(-1130, 640), "flat": 40.0},
-			{"id": "ferrys_end", "name": "Ferry's End", "at": Vector2(180, 1390), "flat": 46.0},
-			{"id": "red_antenna", "name": "The Red Antenna", "at": Vector2(1310, 520), "flat": 36.0},
+			{"id": "ferrys_end", "name": "Ferry's End", "at": Vector2(180, 1390), "flat": 46.0, "terminal": Vector2(-20, 20)},
+			{"id": "red_antenna", "name": "The Red Antenna", "at": Vector2(1310, 520), "flat": 36.0, "terminal": Vector2(8, 22)},
 			{"id": "far_gate", "name": "Far Gate", "at": Vector2(330, -1540), "flat": 48.0},
 		],
 		"tracks": [
@@ -23,3 +25,29 @@ const WORLDS := {
 		],
 	},
 }
+
+
+## The noise behind the long hills. The same everywhere, for the ground itself and for whoever asks without it.
+static func hills(id: String) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = int(Galaxy.SITES[id].seed) + 11
+	noise.frequency = 1.0 / 2100.0
+	noise.fractal_octaves = 3
+	return noise
+
+
+static func swell(id: String, noise: FastNoiseLite, x: float, z: float) -> float:
+	return (noise.get_noise_2d(x, z) + 0.19) * float(WORLDS[id].swell) * smoothstep(90.0, 520.0, sqrt(x * x + z * z))
+
+
+## The vehicle terminals at the far places, as game/vehicle_layout.gd lists them.
+static func terminals(id: String) -> Array:
+	var out := []
+	var noise := hills(id)
+	var here: Vector3 = Galaxy.SITES[id].at
+	for place: Dictionary in WORLDS[id].places:
+		if place.has("terminal"):
+			var spot: Vector2 = place.at + place.terminal
+			var at := here + Vector3(spot.x, swell(id, noise, place.at.x, place.at.y), spot.y)
+			out.append({"key": "%s_%s" % [id, place.id], "domains": ["ground", "sky"], "at": at, "turn": 0.0, "bay": at + Vector3(8, 0.4, 0), "yaw": 0.0})
+	return out

@@ -58,6 +58,8 @@ static func terminals_for(path: String) -> Array:
 		match str(Galaxy.SITES[id].kind):
 			"planet":
 				out.append({"key": id, "domains": land, "at": here + Vector3(24, 0, 50), "turn": 0.0, "bay": here + Vector3(32, 0.4, 50), "yaw": 0.0})
+				if Galaxy.SITES[id].get("wide", false):
+					out.append_array(load("res://game/wide_worlds.gd").terminals(id))
 			"ocean":
 				for spec: Dictionary in sea:
 					var moved := spec.duplicate()

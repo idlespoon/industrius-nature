@@ -414,17 +414,17 @@ func _place_props() -> void:
 		var turn := rng.randf_range(0, 360)
 		if spot == Vector3.INF or (big and Vector2(spot.x, spot.z).length() < 78.0):
 			continue
-		var wide := Solids.reach(piece) * scale
+		var broad := Solids.reach(piece) * scale
 		var flat := Vector2(spot.x, spot.z)
 		# A rock leaves places, and things to gather, free. Checked last, so that the other rocks stay where they are.
-		if _clear.any(func(c: Vector3) -> bool: return flat.distance_to(Vector2(c.x, c.y)) < c.z + wide * 0.8) \
-				or finds.any(func(node: Node3D) -> bool: return flat.distance_to(Vector2(node.position.x, node.position.z)) < wide + 1.0):
+		if _clear.any(func(c: Vector3) -> bool: return flat.distance_to(Vector2(c.x, c.y)) < c.z + broad * 0.8) \
+				or finds.any(func(node: Node3D) -> bool: return flat.distance_to(Vector2(node.position.x, node.position.z)) < broad + 1.0):
 			continue
 		var rock := StaticBody3D.new()
 		rock.collision_layer = 1
 		rock.collision_mask = 0
 		rock.position = spot
-		rock.set_meta("wide", wide * 0.8)
+		rock.set_meta("wide", broad * 0.8)
 		Solids.add_rock(rock, piece, Art.at(Vector3(0, -0.3, 0), turn, scale))
 		if rock.get_child_count() > 0:
 			add_child(rock)

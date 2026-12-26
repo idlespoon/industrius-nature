@@ -20,7 +20,7 @@ const SEEN_FROM := 5000.0
 const AT_ONCE := 4 ## Pieces on worker threads at the same time.
 
 var _plan := {} ## What this world has and where, from game/wide_worlds.gd.
-var _broad := FastNoiseLite.new()
+var _broad: FastNoiseLite
 var _tracks := {} # Vector2i square of 128 m -> [from, to, from, to...] of the tracks in reach
 var _tiles := {} # Vector2i -> {"body", "loose": {id: node}, "drawn": bool}
 var _wanted := {} # Vector2i -> true: on a worker thread
@@ -48,9 +48,7 @@ var look_from := Vector3.INF
 
 func setup(id: String) -> void:
 	_plan = Spots.WORLDS[id]
-	_broad.seed = int(Galaxy.SITES[id].seed) + 11
-	_broad.frequency = 1.0 / 2100.0
-	_broad.fractal_octaves = 3
+	_broad = Spots.hills(id)
 	super(id)
 	_chart_tracks()
 
@@ -92,8 +90,7 @@ func track_distance(x: float, z: float) -> float:
 
 ## Only the long hills, which tracks and places follow.
 func _swell(x: float, z: float) -> float:
-	var out := sqrt(x * x + z * z)
-	return (_broad.get_noise_2d(x, z) + 0.19) * float(_plan.swell) * smoothstep(90.0, 520.0, out)
+	return Spots.swell(site_id, _broad, x, z)
 
 
 func ground_at(x: float, z: float) -> float:
