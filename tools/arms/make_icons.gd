@@ -47,7 +47,12 @@ func _run() -> void:
 		sun.light_energy = 1.6 if turn.y > 0 else 0.9
 		_view.add_child(sun)
 	var count := 0
-	for data: Dictionary in Arsenal.item_dicts():
+	var all: Array = Arsenal.item_dicts()
+	for old: String in Arsenal.LOOKS:
+		var def: ItemDef = load("res://items/items.gd").catalog().get_def(old)
+		if def != null:
+			all.append({"id": old, "width": def.width, "height": def.height})
+	for data: Dictionary in all:
 		var id := str(data.id)
 		for child in _stage.get_children():
 			child.free()
@@ -66,7 +71,7 @@ func _run() -> void:
 			print("BLANK ICON ", id)
 		else:
 			count += 1
-	print("ICONS with a picture: %d of %d" % [count, Arsenal.item_dicts().size()])
+	print("ICONS with a picture: %d of %d" % [count, all.size()])
 	quit()
 
 
@@ -88,7 +93,7 @@ func _frame(box: AABB, turn: Basis) -> void:
 func _show_model(id: String, data: Dictionary) -> void:
 	var model: Node3D = load(Arsenal.model_path(id)).instantiate()
 	_stage.add_child(model)
-	if str(Arsenal.weapon(id).get("kind", "")) == "blade" and int(data.width) == 1:
+	if str(Arsenal.look(id).get("kind", "")) == "blade" and int(data.width) == 1:
 		# Blades are so thin that they vanish at icon size.
 		model.scale = Vector3(2.4, 1.0, 2.4)
 	var box := AABB()
@@ -100,7 +105,7 @@ func _show_model(id: String, data: Dictionary) -> void:
 		var part: AABB = inst.global_transform * inst.get_aabb()
 		box = part if first else box.merge(part)
 		first = false
-	var kind := str(Arsenal.weapon(id).get("kind", ""))
+	var kind := str(Arsenal.look(id).get("kind", ""))
 	var turn := Basis.IDENTITY
 	if kind == "gun":
 		turn = Basis.from_euler(Vector3(deg_to_rad(-8), deg_to_rad(-12), 0))
