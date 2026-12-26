@@ -58,6 +58,9 @@ func _obey() -> void:
 		return
 	DirAccess.remove_absolute(path)
 	for p in get_nodes_in_group("player"):
+		# Somebody who only watches stays where they are.
+		if "beta" in str(p.character_id):
+			continue
 		match words[0]:
 			"lift":
 				p.global_position.y += float(words[1])

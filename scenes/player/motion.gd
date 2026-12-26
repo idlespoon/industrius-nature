@@ -94,6 +94,8 @@ var _no_ladder := 0.0
 var _seen_at := 0
 var _air := 0.0
 var _eager := 0.0
+## When the last vault was seen, on every computer.
+var vaulted_msec := -1000
 var _owed_climb := [] # kind, way, seconds left
 
 
@@ -446,6 +448,8 @@ func gait(locomotion: int) -> int:
 
 ## For the body on every computer: the share of a climb that is over, or -1. Others work out the edge for themselves.
 func climbed() -> float:
+	if shown()[0] == VAULT:
+		vaulted_msec = Time.get_ticks_msec()
 	if plan.is_empty():
 		return -1.0
 	if not player.is_local_owner() and not player.multiplayer.is_server():
@@ -618,6 +622,10 @@ func turn(delta: float) -> void:
 		most = 3.0
 	elif speed > 0.4 and player._wish.length() > 0.05:
 		wanted = atan2(-flat.x, -flat.y)
+		var goal := Basis(Vector3.UP, player._yaw) * Vector3(player._wish.x, 0.0, player._wish.y)
+		if flat.dot(Vector2(goal.x, goal.z)) < 0.0 and speed < 2.6:
+			# Going back the other way: the feet brake, and the body comes round over them before it stands still.
+			wanted = atan2(-goal.x, -goal.z)
 	if act in CLIMBS:
 		wanted = atan2(-act_way.x, -act_way.z)
 		quick = 30.0

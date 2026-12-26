@@ -66,6 +66,7 @@ var _ball_rest := 0.015
 var _feet := [{}, {}]
 var _on := 0.0
 var _drop := 0.0
+var _brake := 0.0
 var _ride := 0.0
 var _last_y := NAN
 var _last_yaw := 0.0
@@ -177,7 +178,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# In a run both feet leave the ground, and the hips keep their own line.
 	var share := lerpf(1.0, 0.55, clampf((speed - 3.0) / 4.0, 0.0, 1.0))
 	_drop = lerpf(_drop, clampf(low * share, -MOST_DROP, 0.12), 1.0 - exp(-12.0 * delta))
-	var sink := (_drop + _ride) * _on - (_stand * 0.055 + _knees) * _on
+	var sink := (_drop + _ride) * _on - (_stand * 0.055 + _knees + _brake * 0.13) * _on
 	var into := world.affine_inverse()
 	var pelvis := skeleton.get_bone_global_pose(_pelvis)
 	pelvis.origin += into.basis * Vector3(0.0, sink, 0.0)
@@ -240,6 +241,13 @@ func _feel(delta: float) -> void:
 			# Into the hill going up, back on the heels going down.
 			var rise := -normal.dot(-body.z) / normal.y
 			wanted.x += clampf(rise * 0.3, -0.12, 0.26)
+	# Braking and turning on the spot, the hips go down between the feet.
+	var braking := 0.0
+	if grounded and speed > 0.6:
+		braking = clampf(-push.dot(velocity.normalized()) / 16.0, 0.0, 1.0)
+	if grounded:
+		braking = maxf(braking, clampf((absf(turning) - 4.0) / 8.0, 0.0, 0.8))
+	_brake = lerpf(_brake, braking, 1.0 - exp(-(16.0 if braking > _brake else 5.0) * delta))
 	wanted = wanted.clamp(Vector2(-0.36, -0.2), Vector2(0.36, 0.2))
 	_lean = _lean.lerp(wanted, 1.0 - exp(-7.0 * delta))
 	_stand = move_toward(_stand, 1.0 - stanced if (flags & Motion.STEADY) != 0 and grounded and not crouched and speed < 6.5 else 0.0, delta * 4.0)
@@ -400,7 +408,7 @@ func _place(side: int, ankle: Transform3D, ball: Vector3, floor_y: float, delta:
 	var under := 0.0
 	if not hit.is_empty():
 		under = clampf((hit.position as Vector3).y - floor_y, -REACH_DOWN, REACH_UP)
-		normal = normal.slerp(hit.normal, 1.0 - exp(-16.0 * delta)).normalized() if normal.dot(hit.normal) > -0.9 else hit.normal
+		normal = normal.lerp(hit.normal, 1.0 - exp(-16.0 * delta)).normalized() if normal.dot(hit.normal) > -0.9 else hit.normal
 		foot.ground = hit.collider
 	# A foot in the air already looks for where it will land. It rises quickly and sinks slowly.
 	var was := float(foot.get("rise", under))
@@ -466,6 +474,11 @@ func _climb_body(skeleton: Skeleton3D, world: Transform3D, balls: Array[Vector3]
 		if (hand.origin - spot).length() > 1.2:
 			continue
 		hand.origin = hand.origin.lerp(spot, hold)
+		# The palm lies flat on the edge, fingers forward.
+		var fingers := (inward * 0.96 + Vector3.DOWN * 0.12).normalized()
+		var now := hand.basis.y.normalized()
+		if now.cross(fingers).length() > 0.01:
+			hand.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, fingers), hold)) * hand.basis
 		_solve_leg(skeleton, _arms[side], into * hand, into.basis * (Vector3.DOWN - inward * 0.5))
 
 

@@ -3,6 +3,7 @@ extends "res://scenes/places/place.gd"
 ## Cinder: Anvil Camp, a Compact mining camp; the Ring, pylons round a dead relay; the Deep Nine mine
 ## under the headframe; and a survey ship that never made it home.
 
+const Climbing = preload("res://scenes/player/climbing.gd")
 const AMBER := Color(1.0, 0.62, 0.22)
 const WARM := Color(1.0, 0.82, 0.6)
 const COOL := Color(0.75, 0.88, 1.0)
@@ -211,13 +212,14 @@ func _refinery() -> void:
 	ramp(Vector3(42, 0.35, -23), 0, 5.0, 2.2, 0.42, steel)
 	for spot in [[Vector3(47, 0.3, -44), 3.0, 11.0], [Vector3(47, 0.3, -36.6), 3.0, 11.0], [Vector3(47.6, 0.3, -29), 2.4, 8.0]]:
 		tube(spot[0], spot[1], spot[2], pale)
-		tube(spot[0] + Vector3(0, spot[2], 0), spot[1], 1.2, pale, 0.35, false)
+		if spot[0].z > -40.0:
+			tube(spot[0] + Vector3(0, spot[2], 0), spot[1], 1.2, pale, 0.35, false)
 		for y in [1.2, spot[2] * 0.5, spot[2] - 0.4]:
 			ring(spot[0] + Vector3(0, y, 0), spot[1] * 1.03, spot[1] * 0.06, yellow)
-	for i in 14:
-		bar(Vector3(43.7, 0.6 + i * 0.75, -44.4), Vector3(43.7, 0.6 + i * 0.75, -43.6), 0.06, yellow)
-	for z in [-44.4, -43.6]:
-		bar(Vector3(43.7, 0.3, z), Vector3(43.7, 11.4, z), 0.08, yellow)
+	# The furthest tank has a flat lid and a ladder: the best view over the camp.
+	tube(Vector3(47, 11.3, -44), 2.9, 0.02, steel, 1.0, false)
+	bar(Vector3(47, 11.3, -44), Vector3(47, 11.8, -44), 0.35, yellow)
+	Climbing.add_ladder(self, "TankLadder", Vector3(43.86, 0.35, -44), -PI * 0.5, 10.95)
 	# Smelter: a squat furnace with a burning mouth and two stacks.
 	block(Vector3(38.5, 2.6, -34), Vector3(6.5, 4.6, 6.5), rust)
 	block(Vector3(38.5, 5.2, -34), Vector3(5.0, 0.9, 5.0), dark)

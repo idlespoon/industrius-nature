@@ -293,9 +293,11 @@ static func _drive_act(anim: AnimationPlayer, tree: AnimationTree, host: Charact
 				var high: bool = not body_motion.plan.is_empty() and body_motion.plan.high > 1.45
 				clip = "ClimbUp_2m@%.2f" % (1.3 / body_motion.act_time) if high else "ClimbUp_1m@%.2f" % (0.67 / body_motion.act_time)
 			Motion.ROLL:
-				clip = "Roll@1.9"
+				clip = "Roll01@1.7" if anim.has_animation("Roll01") and OS.get_environment("OLD_ROLL").is_empty() else "Roll@1.9"
 			Motion.HARD_LAND:
 				clip = "Jump_Land@1.5"
+				if layer != null:
+					layer._knees_speed = 0.0
 			Motion.STEP:
 				var visual := host.get_node("Visual") as Node3D
 				var side := (act[2] as Vector3).dot(visual.global_basis.x)
@@ -984,6 +986,9 @@ static func _settled_locomotion(anim: AnimationPlayer, tree: AnimationTree, loco
 		tree.set_meta("fell", maxf(-falling.velocity.y, 0.0 if calls == 1 else float(tree.get_meta("fell", 0.0))))
 	var body := _host_body(anim)
 	var jumped := body != null and body.velocity.y > 2.0
+	# Behind a wall that was just vaulted there is nothing under the feet, and no step to ignore.
+	if falling != null and falling.get("_motion") != null and Time.get_ticks_msec() - int(falling._motion.vaulted_msec) < 400:
+		return locomotion
 	if jumped or calls > AIR_CALLS or current in ["JumpStart", "Fall"]:
 		return locomotion
 	return int(tree.get_meta("ground_loco", locomotion))
@@ -1019,6 +1024,11 @@ static func _player_state(anim: AnimationPlayer, tree: AnimationTree, playback: 
 	match current:
 		"JumpStart", "Fall":
 			# After a small jump the knees take the landing (see body_motion.gd). Only a real drop has its own movement.
+			var after := _host_body(anim)
+			var acts := int(after._motion.shown()[0]) if after != null and after.get("_motion") != null else 0
+			if acts in [Motion.HARD_LAND, Motion.ROLL]:
+				# That movement holds the whole landing already.
+				return "Locomotion"
 			return "Land" if float(tree.get_meta("fell", 0.0)) > SOFT_LANDING or not Movement.weighty else "Locomotion"
 		"Crouch", "CrouchEnter":
 			return "CrouchExit"
