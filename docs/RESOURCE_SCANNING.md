@@ -58,11 +58,16 @@ tests/strata_duo.sh <port> [window] for the whole way with two players and a res
 
 ## Limits to keep
 - A factory recipe never sells for more than its inputs cost. Three mines earn at most 250 credits an hour. Hold two
-  refineries to 250 an hour as well.
+  refineries to about 300 (run_strata_tests prints it).
+- A generator gives 12, enough for a pump jack 3, gas extractor 2, well 2 and refinery 4. Four for each owner.
+- A scan or sample teaches again only 25 m away from the last one of the same material.
 - One go and many small steps give the same result (run_works_tests). Catch-up is at most 72 hours.
 - Machine numbers 200 to 439 are shared with settlement markers. Keep edits in net/structures.gd small.
 - Lunite, cobalt and cryo deposits stay on the surface; Moon Metal, A Small Warmth and The Last Relay need them.
 - Riches.MAP_SHOWS_SPOTS stays true until the scanner is in the build.
+
+## What others see
+- scenes/quests/scan_gear.gd: a wrist scanner and a sample drill. prospecting._show() tells players within 90 m.
 
 ## Not done yet
 - The company store and settlement stores turn a variety into the plain material.
