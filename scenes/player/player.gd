@@ -69,6 +69,8 @@ var _predicted_yaw := 0.0
 var _settle_until_msec := 0
 var _strikes_played := 0
 var _have_prediction := false
+var _trail_speed := 0.0
+var _trail_until_msec := 0
 var _diag_corr_count := 0
 var _diag_corr_dist := 0.0
 var _diag_pred_err := 0.0
@@ -2763,8 +2765,12 @@ func _keep_local_pose() -> void:
 	var limit := MOVE_CORRECT_M if settling else IDLE_CORRECT_M
 	# A delayed snapshot is expected to trail a moving client by roughly speed * RTT.
 	if moving and rtt_s > 0.0:
-		var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 0.1)
-		limit = maxf(limit, speed * rtt_s + 0.12)
+		# Jumps and falls trail too, and a dash still trails for a round trip after it has ended.
+		var speed := maxf(velocity.length(), 0.1)
+		if speed >= _trail_speed or now > _trail_until_msec:
+			_trail_speed = speed
+			_trail_until_msec = now + int(rtt_s * 1000.0) + 100
+		limit = maxf(limit, _trail_speed * rtt_s + 0.12)
 	if err <= limit:
 		global_position = _predicted
 	else:
