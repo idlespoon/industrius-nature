@@ -325,7 +325,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_local_owner() or Session.drive or Session.watch:
+	if not is_local_owner() or Session.drive or Session.watch or DevConsole.is_open():
 		return
 	if event.is_action_pressed("inventory") and not event.is_echo():
 		_toggle_inventory()
@@ -385,8 +385,6 @@ func _process(_delta: float) -> void:
 		if not ui_open and _chat != null and Input.is_action_just_pressed("chat"):
 			_chat.toggle()
 			ui_open = true
-		if Input.is_action_just_pressed("dev_cheat"):
-			request_dev_cheat.rpc_id(1)
 		if Input.is_action_just_pressed("debug_overlay"):
 			_debug_overlay = not _debug_overlay
 			_apply_debug_overlay()
@@ -524,6 +522,7 @@ func _use_input(input: Array) -> void:
 		_jump = true
 
 
+
 func _send_local_input(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or ui_capture_active:
 		return
@@ -546,6 +545,7 @@ func _send_local_input(delta: float) -> void:
 
 
 ## While typing or in the menu no key moves the player, neither here nor on the server.
+## Without this the own screen keeps walking on with the last keys while something is being typed.
 func _let_go() -> void:
 	_wish = Vector2.ZERO
 	_jump = false
@@ -1167,7 +1167,7 @@ func server_rest() -> String:
 
 
 func server_receive_damage(amount: float, source_id: int) -> void:
-	if not multiplayer.is_server() or not is_alive():
+	if not multiplayer.is_server() or not is_alive() or DevConsole.is_god(owner_peer_id):
 		return
 	if riding != null and riding.takes_hit(amount):
 		return
@@ -2974,7 +2974,12 @@ func request_dev_cheat() -> void:
 		print("Development cheat rejected for peer %d" % owner_peer_id)
 		client_harvest_message.rpc_id(owner_peer_id, "This server has free build and craft disabled.")
 		return
-	dev_cheat = not dev_cheat
+	set_free_build(not dev_cheat)
+
+
+## Server only. Building and making things without materials, which was the F9 key once.
+func set_free_build(on: bool) -> void:
+	dev_cheat = on
 	print("Development cheat %s for peer %d character %s" % ["enabled" if dev_cheat else "disabled", owner_peer_id, character_id])
 	client_sync_cheat.rpc_id(owner_peer_id, dev_cheat)
 	client_harvest_message.rpc_id(owner_peer_id, "Free build and craft %s" % ("on" if dev_cheat else "off"))
@@ -3126,7 +3131,8 @@ func _can_fit_stance(stance_id: int) -> bool:
 
 
 func _setup_social_ui() -> void:
-	if DisplayServer.get_name() == "headless":
+	# Tests that play without a window ask for the panels anyway.
+	if DisplayServer.get_name() == "headless" and not OS.has_environment("HEADLESS_PLAY"):
 		return
 	_chat = ChatOverlayScript.new()
 	_chat.name = "ChatOverlay"
