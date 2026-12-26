@@ -67,6 +67,7 @@ const LIST := {
 	"time": ["[0-24 | dawn | noon | dusk | night | off]", "The time of day, for everybody. It stands still until time off. Without a word, says how late it is.", ["time"], "time dusk"],
 	"weather": ["clear | fog | rain | storm | snow | off", "The weather outside, for everybody. Only a look.", ["weather"], "weather rain"],
 	"building": ["list | go | new | finish | clear | menu", "Your own buildings. building list, building go 3, building new cabin, building finish [3] ends waiting times, building clear 3 removes an empty one, building clear 3 all also removes what is inside for good, building menu is F10.", ["building_word", "building"], "building new cabin"],
+	"settlement": ["[new [name] | staff | days N | go N]", "Lists the settlements. new founds yours here, with everybody hired. staff hires who is missing. days lets that many days of pay and sales pass.", ["settlement"], "settlement new Hope"],
 	"state": ["[person]", "Shows everything about a character: health, speed, stance, weapon and so on.", ["person"], "state"],
 	"rift": ["[site | leave] [depth]", "Opens a rift where the anomalies are, here or at a site, and takes you in.", ["site"], "rift cinder"],
 	"stamina": ["[on | off]", "You never get tired.", ["switch"], "stamina on"],
@@ -209,6 +210,9 @@ func _names(kind: String) -> Dictionary:
 				out[id] = str(VehicleCatalog.def(id).label)
 		"switch":
 			out = {"on": "on", "off": "off"}
+		"settlement":
+			for id: String in ["new", "staff", "days", "go"]:
+				out[id] = id
 		"pod":
 			for id: String in ["up", "down", "skip"]:
 				out[id] = id
@@ -242,7 +246,7 @@ func run(player: Node3D, line: String) -> Dictionary:
 		var near := _matching(_names("command"), name_)
 		return no("There is no command %s.%s" % [name_, " Did you mean %s?" % " or ".join(near.slice(0, 4)) if not near.is_empty() else " Type help for a list."])
 	# A pod carries on by itself, so nobody may be taken out of it halfway.
-	if name_ in ["tp", "jump", "rift", "home", "landing"] and not _ride(player).is_empty():
+	if name_ in ["tp", "jump", "rift", "home", "landing", "settlement"] and not _ride(player).is_empty():
 		return no("You are in a pod. pod skip arrives at once.")
 	return call("_do_" + name_, player, Array(words.slice(1)))
 
@@ -367,6 +371,96 @@ func _new_building(player: Node3D, words: Array) -> Dictionary:
 	_go(player, land.door_point(land.structures[index]), deg_to_rad(float(land.structures[index].yaw)))
 	Persist.commit_related([str(player.character_id)], true)
 	return yes("%s is ready, number %d. You stand at its door." % [types[found.id], index])
+
+
+func _do_settlement(player: Node3D, words: Array) -> Dictionary:
+	var land: Node = Fleet.structures
+	var towns: Object = land.get("towns")
+	if towns == null:
+		return no("This version has no settlements yet.")
+	var cid := str(player.character_id)
+	var own := -1
+	for index: int in towns.all():
+		if str(land.structures[index].owner) == cid:
+			own = index
+	var what := str(words.pop_front()).to_lower() if not words.is_empty() else "list"
+	match what:
+		"list":
+			var out := PackedStringArray()
+			for index: int in towns.all():
+				out.append(_town_line(index))
+			return yes("\n".join(out) if not out.is_empty() else "Nobody has founded a settlement yet. settlement new founds yours here.")
+		"new":
+			if own >= 0:
+				return no("You have founded %s already. settlement go %d takes you there, building clear %d all gives it up." % [land.structures[own].name, own, own])
+			var label: String = land._clean(" ".join(words), 32)
+			if not words.is_empty() and label.length() < 3:
+				return no("A name has 3 to 32 letters.")
+			var made := _new_building(player, ["settlement"])
+			if not made.ok:
+				return made
+			for index: int in towns.all():
+				if str(land.structures[index].owner) == cid:
+					own = index
+			if not label.is_empty():
+				land.structures[own].name = label
+			return _hire_all(own)
+		"staff":
+			return _hire_all(own) if own >= 0 else no("You have no settlement. settlement new founds one here.")
+		"days":
+			if own < 0:
+				return no("You have no settlement. settlement new founds one here.")
+			var days: Variant = _number(words)
+			if days == null or days < 1 or days > 30:
+				return no("settlement days 1 to 30")
+			# Its own clocks go back, so that the time until now is that much longer.
+			var town: Dictionary = land.structures[own].town
+			for role: String in town.staff:
+				town.staff[role].until = float(town.staff[role].until) - days * 86400.0
+			town.sold_at = maxf(0.0, float(town.sold_at) - days * 86400.0)
+			towns.turn(land.Clock.now())
+			return _town_changed(own)
+		"go":
+			var index: Variant = _number(words) if not words.is_empty() else own
+			if index == null or not index in towns.all():
+				return no("settlement go NUMBER. settlement lists them.")
+			var data: Dictionary = land.structures[index]
+			var opening := _open(player, str(data.site), _do_settlement.bind(["go", str(index)]))
+			if not opening.is_empty():
+				return opening
+			_go(player, land.door_point(data), deg_to_rad(float(data.yaw)))
+			return _arrived(player)
+	return no(help("settlement"))
+
+
+## Everybody works there from now on, and the chest pays them for ten days.
+func _hire_all(index: int) -> Dictionary:
+	var land: Node = Fleet.structures
+	var town: Dictionary = land.structures[index].town
+	var rules: GDScript = land.towns.Towns
+	town.money = rules.MONEY_ROOM
+	for role: String in rules.STAFF:
+		if not town.staff.has(role):
+			rules.hire(town, role, land.Clock.now(), randi())
+			land.towns.guards.erase("%d:%s" % [index, role])
+	town.left = ""
+	town.money = rules.wages(town) * 10
+	return _town_changed(index)
+
+
+func _town_changed(index: int) -> Dictionary:
+	Fleet.structures.refresh()
+	Fleet.structures.broadcast()
+	Persist.mark_world_dirty()
+	return yes(_town_line(index))
+
+
+func _town_line(index: int) -> String:
+	var data: Dictionary = Fleet.structures.structures[index]
+	var due := 0
+	for money: int in data.town.due.values():
+		due += money
+	return "%d  %s by %s, %s, %d members, %d people at work, chest %d, stall %d goods, sold for %d" % [index, data.name, data.owner_name, Galaxy.SITES[str(data.site)].name if Galaxy.SITES.has(str(data.site)) else str(data.site), data.town.members.size() + 1, data.town.staff.size(), int(data.town.money), data.town.goods.size(), due]
 
 
 static func _is_machine(data: Dictionary) -> bool:
