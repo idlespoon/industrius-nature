@@ -65,6 +65,11 @@ func open_dialogue(payload: Dictionary) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## npc_id of the character on the page.
+func partner() -> String:
+	return str(_payload.get("npc_id", ""))
+
+
 func close() -> void:
 	visible = false
 	closed.emit()

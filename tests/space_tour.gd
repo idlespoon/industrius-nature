@@ -927,3 +927,115 @@ func part_back() -> void:
 ## Stays where it is until it is stopped. For tests that a server script leads.
 func part_idle() -> void:
 	await wait(600.0)
+
+
+## Goes and stands somewhere, looking at something. Needs SERVER=look_server.
+func _go(label: String, at: Vector3, target: Vector3) -> void:
+	var order := FileAccess.open(out + "/part.txt", FileAccess.WRITE)
+	order.store_string("%f %f %f" % [at.x, at.y, at.z])
+	order.close()
+	DirAccess.rename_absolute(out + "/part.txt", out + "/goto.txt")
+	if not await until(func() -> bool: return Vector2(me.global_position.x - at.x, me.global_position.z - at.z).length() < 4.0, 8.0):
+		note(false, "went to %s" % label)
+		return
+	for i in 12:
+		var way := target - me.global_position - Vector3(0, 1.6, 0)
+		look(atan2(-way.x, -way.z), clampf(atan2(way.y, Vector2(way.x, way.z).length()), -0.6, 0.6))
+		await wait(0.25)
+	await shot("look_" + label)
+	print("at %s stands at %s, floor %s, camera %s" % [label, me.global_position, me.is_on_floor(), root.get_camera_3d().global_position])
+
+
+## What M saw wrong and what replaced it, one picture each.
+func part_look() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var pad: Vector3 = current_scene.pad_position("industria", int(ship().pad))
+	await _go("docked", pad + Vector3(11, 0.5, 12), pad + Vector3(0, 2, 0))
+	for id: String in ["ind_board", "cin_board"]:
+		var board: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return str(n.name) == id or str(n.get("spot_id")) == id or str(n.get("npc_id")) == id)
+		if board.is_empty():
+			note(false, "found " + id)
+			continue
+		var front: Vector3 = board[0].global_transform.basis.z.normalized()
+		await _go(id, board[0].global_position + front * 5.0 + Vector3(1.0, 0.6, 0), board[0].global_position + Vector3(0, 1.2, 0))
+	var solids := current_scene.get_node_or_null("Outpost/SkylineSolids")
+	if solids != null:
+		for i in [0, 2, 4]:
+			var body: Node3D = solids.get_child(i)
+			await _go("valley_%d" % i, body.global_position + Vector3(-signf(body.global_position.x) * 16.0, 3, 6), body.global_position + Vector3(0, 3, 0))
+	var sites: Dictionary = fleet.Galaxy.SITES
+	await _go("cinder", (sites.cinder.at as Vector3) + Vector3(20, 2, 0), (sites.cinder.at as Vector3) + Vector3(0, 3, -20))
+	await _go("cinder_east", (sites.cinder.at as Vector3) + Vector3(20, 2, -24), (sites.cinder.at as Vector3) + Vector3(0, 3, -24))
+	await _go("yara", (sites.meridian.at as Vector3) + Vector3(22, 0.3, 5.0), (sites.meridian.at as Vector3) + Vector3(22, 1.2, 0))
+	await _go("yara_near", (sites.meridian.at as Vector3) + Vector3(23.4, 0.3, 2.6), (sites.meridian.at as Vector3) + Vector3(22, 1.4, -1.2))
+	# The blade, then the seat, the engines and a jump.
+	await _go("aboard", fleet.origin(ship()) + Vector3(0, 0.2, -9.5), fleet.origin(ship()) + Vector3(0, 1.6, -16))
+	use("PilotSeat")
+	note(await until(func() -> bool: return int(ship().pilot) != 0, 4.0), "sits in the seat")
+	view.chase = true
+	await wait(0.8)
+	await shot("look_docked_out")
+	fleet.request_flight.rpc_id(1, "launch", "")
+	await until(func() -> bool: return ship().mode == "flying", 14.0)
+	view._throttle = 0.0
+	await wait(1.5)
+	await shot("look_still")
+	view._throttle = 0.5
+	await wait(1.5)
+	await shot("look_half")
+	view._throttle = 1.0
+	Input.action_press("sprint")
+	await wait(2.0)
+	await shot("look_boost")
+	Input.action_release("sprint")
+	view._stick = Vector2(0.8, 0.3)
+	await wait(1.2)
+	fleet.request_flight.rpc_id(1, "jump", "kestrel")
+	await wait(3.6)
+	await shot("look_jump_out")
+	view.chase = false
+	await wait(0.6)
+	await shot("look_jump")
+
+
+## The rooms above and below the ship, the lift, and the teleporter pad with its menu. Needs SERVER=look_server.
+func part_decks() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var order := FileAccess.open(out + "/goto.txt", FileAccess.WRITE)
+	order.store_string("decks")
+	order.close()
+	var deck: Vector3 = fleet.origin(ship())
+	note(await until(func() -> bool: return int(ship().upgrades.get("decks", 0)) == 2, 6.0), "the ship has more decks")
+	await wait(1.0)
+	await _go("deck_main", deck + Vector3(0, 0.2, 2), deck + Vector3(0, 1.6, -7))
+	for y: float in [-8.0, 8.0]:
+		await _go("deck_%d" % int(y), deck + Vector3(0, y + 0.2, 4), deck + Vector3(0, y + 1.6, -7))
+		look(PI, -0.1)
+		await wait(0.6)
+		await shot("look_deck_%d_back" % int(y))
+	await _go("deck_main2", deck + Vector3(0, 0.2, 2), deck + Vector3(0, 1.6, -7))
+	me.request_dev_cheat.rpc_id(1)
+	var mode: Node = me.get("_build")
+	mode.enter_mode()
+	mode.select_category(mode.categories().find("living"))
+	mode.piece_index = root.get_node("BuildingRegistry").ids_in_category("living").find("teleporter")
+	for pitch: float in [-0.35, -0.5, -0.25]:
+		for yaw: float in [0.0, PI * 0.5, PI, -PI * 0.5]:
+			if not mode.last_valid:
+				look(yaw, pitch)
+				await wait(0.4)
+	await shot("look_pad_ghost")
+	mode.request_place()
+	await wait(1.2)
+	mode.exit_mode()
+	var pads: Array = get_nodes_in_group("building").filter(func(n: Node) -> bool: return str(n.def_id) == "teleporter")
+	note(pads.size() == 1, "a teleporter pad stands aboard")
+	if pads.is_empty():
+		return
+	pads[0].request_interact.rpc_id(1)
+	note(await until(func() -> bool: return view.services.visible, 4.0), "its menu opened")
+	await wait(0.6)
+	await shot("look_pad_menu")
+	view.services.close()
+	await wait(0.3)
+	await shot("look_pad")

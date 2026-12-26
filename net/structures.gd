@@ -596,7 +596,7 @@ func _scenery(site: String) -> Array:
 	for host: Node in hosts:
 		if host != null:
 			for child: Node in host.get_children():
-				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.get_child_count() == 1):
+				if child is StaticBody3D and not _is_ground(child) and (site == Galaxy.HOME_SITE or child.has_meta("wide") or child.get_child_count() == 1):
 					out.append(child)
 	_loose[site] = out
 	return out
@@ -617,7 +617,7 @@ func _tidy() -> void:
 		half.y += 1.5
 		var gone: Array[Vector2] = []
 		for body: Node3D in _scenery(site):
-			var wide := 0.5
+			var wide: float = body.get_meta("wide", 0.5)
 			for child: Node in body.get_children():
 				if child is CollisionShape3D and child.shape is CylinderShape3D:
 					wide = child.shape.radius

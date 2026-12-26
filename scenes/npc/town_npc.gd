@@ -2,6 +2,7 @@ extends Node3D
 
 const CharacterVisual = preload("res://scenes/player/character_visual.gd")
 const GearVisual = preload("res://scenes/player/gear_visual.gd")
+const Attention = preload("res://scenes/npc/attention.gd")
 ## Work clothes by slot: head, chest, arms, legs. Townspeople leave their helmets off.
 const SUITS := [",nomad,nomad,nomad", ",lifeline,,lifeline", ",voidwalker,voidwalker,", ",luminar,,nomad"]
 
@@ -98,6 +99,7 @@ func _ensure_body() -> void:
 		visual.name = "Visual"
 		visual.position.y = 0.0
 		add_child(visual)
+	Attention.attach(self, get_node("Visual"))
 	if get_node_or_null("Body") == null:
 		var body := StaticBody3D.new()
 		body.name = "Body"

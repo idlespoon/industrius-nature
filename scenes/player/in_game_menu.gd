@@ -52,10 +52,7 @@ func _ready() -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shell.add_theme_constant_override("separation", 8)
 	margin.add_child(shell)
-	var title := Label.new()
-	title.text = "INDUSTRIUS NATURE"
-	UiTheme.apply_title(title, 18, UiTheme.CYAN)
-	shell.add_child(title)
+	shell.add_child(load("res://scenes/ui/title_mark.gd").make(24))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	shell.add_child(tabs)
