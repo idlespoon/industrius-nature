@@ -922,3 +922,8 @@ func part_back() -> void:
 	note(await until(func() -> bool: return current_scene.sites.has(where) and current_scene.sites[where].built, 15.0), "the world is there again")
 	note(fleet.wilds.found.has(where), "it remembers who came first: %s" % fleet.wilds.found.get(where, {}))
 	await _walk_out()
+
+
+## Stays where it is until it is stopped. For tests that a server script leads.
+func part_idle() -> void:
+	await wait(600.0)

@@ -44,7 +44,37 @@ func open(site: String) -> bool:
 		if not open_worlds.has(place):
 			_raise(place, site)
 			return true
+	for place: int in open_worlds.keys():
+		if _deserted(place):
+			for slot: int in fleet.ships: # the owner finds it in orbit, with everything aboard
+				var data: Dictionary = fleet.ships[slot]
+				if str(data.site) == str(open_worlds[place]) and str(data.mode) == fleet.DOCKED:
+					fleet._put_in_orbit(data)
+					data.speed = 0.0
+					data.throttle = 0.0
+			_close(place)
+			_raise(place, site)
+			fleet._broadcast()
+			return true
 	return false
+
+
+## Only ships stand there whose owners are away, and nobody is on the ground or aboard.
+func _deserted(place: int) -> bool:
+	var site := str(open_worlds[place])
+	var here := {}
+	for player: Node3D in get_tree().get_nodes_in_group("player"):
+		if player.is_queued_for_deletion():
+			continue
+		if Galaxy.site_at(player.global_position) == site:
+			return false
+		here[str(player.get("character_id"))] = true
+		here[Galaxy.ship_slot_at(player.global_position)] = true
+	for slot: int in fleet.ships:
+		var data: Dictionary = fleet.ships[slot]
+		if str(data.site) == site and (str(data.mode) != fleet.DOCKED or here.has(str(data.owner)) or here.has(slot)):
+			return false
+	return true
 
 
 func _raise(place: int, site: String) -> void:

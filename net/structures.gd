@@ -43,6 +43,8 @@ const SETTLEMENTS := {
 	"rustfall": [Vector3(0, -29, 40)],
 	"frosthollow": [Vector3(0, -28, 40)],
 	"glowmire": [Vector3(0, -32, 38)],
+	"nocturne": [Vector3(0, -30, 75), Vector3(86, 26, 28), Vector3(-88, -42, 34), Vector3(0, 82, 36), Vector3(76, 82, 20)],
+	"zephyr": [Vector3(0, -20, 42), Vector3(-4, -112, 16), Vector3(62, -88, 16), Vector3(-98, -38, 16), Vector3(106, -8, 14), Vector3(-78, -106, 18), Vector3(98, 70, 12), Vector3(-100, 58, 14)],
 }
 ## Small spots that others need: metres to stay away, and what to tell the player.
 const GAPS := {
@@ -321,7 +323,7 @@ func _add_offices(world: Node3D) -> void:
 	if not world.has_method("pad_position"):
 		return
 	for site: String in Galaxy.SITES:
-		if str(Galaxy.SITES[site].kind) == "station":
+		if str(Galaxy.SITES[site].kind) in ["station", "wild"]:
 			continue
 		var side: float = world._hatch_side(site)
 		var desk: Node3D = Console.make("LandOffice_" + site, -1, "land_office", "Land office", Vector3(1.2, 1.8, 1.0), office_point(world, site) + Vector3(0, 0.9, 0))
@@ -372,6 +374,9 @@ func survey(type: String, spot: Vector3, yaw: int) -> Dictionary:
 		return out
 	if str(Galaxy.SITES[site].kind) == "station":
 		out.problem = "Meridian security does not allow building here."
+		return out
+	if Galaxy.is_wild(site):
+		out.problem = "This world has no land office. You can't build on uncharted worlds."
 		return out
 	if structures.size() >= LIMIT:
 		out.problem = "All the land is taken."
@@ -979,7 +984,7 @@ func _pack(player: Node3D, index: int) -> String:
 
 func _buy_deed(player: Node3D, peer_id: int, type: String) -> String:
 	var site := Galaxy.site_at(player.global_position)
-	if site.is_empty() or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
+	if site.is_empty() or Galaxy.is_wild(site) or fleet.world == null or office_point(fleet.world, site).distance_to(player.global_position) > 5.0:
 		fleet.tell(peer_id, "Use the land office.")
 		return "not here"
 	var said := ""
@@ -1171,14 +1176,14 @@ func _test(player: Node3D, peer_id: int, what: String, id: String) -> String:
 				return "unknown"
 			var near := player.global_position
 			var site := Galaxy.site_at(near)
-			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) == "station":
+			if near.y > 300.0 or site.is_empty() or str(Galaxy.SITES[site].kind) in ["station", "wild"]:
 				# From a ship or a room: beside the landing pads of the same world.
-				site = site if not site.is_empty() and str(Galaxy.SITES[site].kind) != "station" else Galaxy.HOME_SITE
+				site = site if not site.is_empty() and not str(Galaxy.SITES[site].kind) in ["station", "wild"] else Galaxy.HOME_SITE
 				near = fleet.world.pad_position(site, 0)
 			var found := find_spot(id, near)
 			for other: String in Galaxy.SITES:
 				# This world is full, so another one has to do.
-				if found.is_empty() and other != site and str(Galaxy.SITES[other].kind) != "station":
+				if found.is_empty() and other != site and not str(Galaxy.SITES[other].kind) in ["station", "wild"]:
 					found = find_spot(id, fleet.world.pad_position(other, 0))
 			if found.is_empty():
 				said = "There is no free ground anywhere."
